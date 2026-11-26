@@ -1,0 +1,37 @@
+menu "Pantalla LactIA"
+
+    config ESP_WIFI_SSID
+        string "WiFi SSID"
+        default "myssid"
+        help
+            Red WiFi a la que se conecta la pantalla mientras no se elija otra
+            desde ella (Config > Configurar WiFi).
+
+    config ESP_WIFI_PASSWORD
+        string "WiFi Password"
+        default "mypassword"
+        help
+            Contraseña de esa red.
+
+    config LACTIA_BASE_URL
+        string "URL base de LactIA (esquema+host+puerto, sin ruta)"
+        default "http://192.168.1.213:5310"
+        help
+            IP LOCAL de la PC donde corre LactIA (no la de internet/Cloudflare
+            -- la pantalla vive en la red del tambo, mas simple y no depende
+            de que ande la conexion a internet para ver un dato que esta ahi
+            mismo). Sin barra ni ruta al final: el codigo arma
+            /api/iot/pantalla y /api/iot/pantalla/historico sobre esto.
+
+    config LACTIA_TAMBO
+        string "Tambo (id)"
+        default "ponderosa"
+
+    config LACTIA_POLL_INTERVALO_MS
+        int "Cada cuanto pedir el dato (ms)"
+        default 15000
+        help
+            15 segundos por defecto. No hace falta que sea mas seguido: el
+            gateway IoT tampoco actualiza mas rapido que eso.
+
+endmenu

@@ -1,0 +1,20 @@
+## IDF Component Manager Manifest File
+dependencies:
+  waveshare/esp32_p4_wifi6_touch_lcd_7b:
+    version: "==3.0.1"
+  lvgl/lvgl:
+    version: "==9.5.0"
+    public: true
+  # El ESP32-P4 no tiene radio propia: el WiFi lo da el ESP32-C6 de la
+  # placa, hablado por SDIO via estos dos componentes (mismas versiones que
+  # usa el ejemplo 05_wifistation de Waveshare, ya probado funcionando).
+  espressif/esp_wifi_remote:
+    version: "==1.2.5"
+  espressif/esp_hosted:
+    version: "1.4.*"
+  # Deteccion de la palabra "Jarvis" (WakeNet9) corriendo LOCAL en la placa,
+  # sin red ni costo: "Jarvis" es uno de los modelos gratuitos que ya trae
+  # ESP-SR. El modelo NO va dentro del binario -- vive en la particion
+  # "model" (ver partitions.csv).
+  espressif/esp-sr:
+    version: "*"
