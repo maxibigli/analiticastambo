@@ -98,6 +98,12 @@ class Estado(vigilante_estado.Estado):
         ids = [f["id"] for f in self._filas("SELECT id FROM vt_aviso WHERE estado = 'pendiente' ORDER BY id")]
         return [self.aviso(i) for i in ids]
 
+    def esperando_a_alguien(self, desde: datetime.datetime) -> list:
+        """Los avisos que piden confirmación y todavía no la tienen, creados desde `desde`, del más nuevo al más viejo."""
+        return self._filas("SELECT id, creado, regla_nombre, tipo, prioridad, texto, estado FROM vt_aviso WHERE "
+                           "requiere_conf = 1 AND estado IN ('pendiente','sin_confirmar') AND creado >= ? "
+                           "ORDER BY id DESC", (_iso(desde),))
+
     def avisos_abiertos_de_regla(self, regla_id: str) -> list:
         return self._filas("SELECT id FROM vt_aviso WHERE regla_id = ? AND estado IN ('pendiente','sin_confirmar') "
                            "ORDER BY id", (regla_id,))
@@ -126,13 +132,14 @@ class Estado(vigilante_estado.Estado):
 
     # ----------------------------------------------------------------- envíos
     def agregar_envio(self, aviso_id: int, persona_id: str, persona: str, canal: str, nivel: int, exento: bool,
-                      ahora: datetime.datetime, estado: str = "pendiente", error: str | None = None) -> int:
+                      ahora: datetime.datetime, estado: str = "pendiente", error: str | None = None,
+                      proximo: datetime.datetime | None = None) -> int:
         with self._con() as c:
             return c.execute(
-                "INSERT INTO vt_envio (aviso_id, persona_id, persona, canal, nivel, token, creado, estado, exento, error)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO vt_envio (aviso_id, persona_id, persona, canal, nivel, token, creado, estado, exento, error,"
+                " proximo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (aviso_id, persona_id, persona, canal, nivel, secrets.token_urlsafe(16), _iso(ahora), estado,
-                 int(exento), error)).lastrowid
+                 int(exento), error, _iso(proximo) if proximo else None)).lastrowid
 
     def envios_pendientes(self, ahora: datetime.datetime) -> list:
         """Lo que toca mandar ahora, con los datos de su aviso, en orden de prioridad."""

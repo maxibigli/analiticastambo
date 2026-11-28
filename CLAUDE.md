@@ -172,6 +172,15 @@ MixerOne y solo mira `tambos.DEFAULT_TAMBO`.
     es el pulso configurado de esa salida, hasta 10 s). **Audio** = voz de Windows en la PC que corre LactIA.
   * **Al actualizar** (sin `vigilat_config.json`): toma el encendido, silencio, máximo y horas del Vigilante anterior; las
     cuatro condiciones de antes avisan por los canales generales; fallas y baja producción vienen EN PAUSA.
+  * **La luz** (`vigilat_motor.situacion`): `alarma` = hay avisos con confirmación pedida y sin confirmar (últimos 7
+    días; manda sobre lo demás), `apagado`, `detenido` (encendido sin ninguna vuelta hace 15 min: no se muestra verde)
+    u `ok`. Va en la barra de arriba de la web (`templates/_vigilat_luz.html`, admin y operario) y en la pantalla táctil
+    (`/api/iot/pantalla/vigilat` y `/confirmar`: **solo desde la red del tambo**, 403 por el túnel, porque los textos
+    pueden nombrar vacas; el repo de la pantalla es `esp32-pantalla-lactia`, `main/vigilat.c`). Confirmar desde la
+    pantalla queda como «Pantalla del tambo»: no se sabe quién tocó. **Las reglas sin «requiere confirmación» no
+    prenden la luz.**
+  * **Probar confirmación** (por persona, con la lista guardada): manda ya un aviso `tipo="prueba"` con enlace y «OK n»,
+    aunque Vigilat esté apagado o sea de noche; no escala ni se reintenta, y a los 30 minutos deja de contar.
   * **Sin probar todavía**: envíos reales a personas, la alarma en el relé, el audio en la sala, y las reglas de ordeño en
     SERVER-DELPRO (en la PC de desarrollo la consulta por vaca se corta por memoria). Medido en la copia local: fallas
     0,9 s y baja producción 0,7 s; con 15 % de caída salieron 69 vacas el 18/11/2026 (sobre todo enfermería y baja).

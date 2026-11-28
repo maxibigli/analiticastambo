@@ -40,6 +40,10 @@ VIDA_ENVIO = datetime.timedelta(hours=12)     # un mensaje que no se pudo mandar
 REINTENTO_REGLA = datetime.timedelta(minutes=15)   # alguna consulta es pesada: reintentar seguido la empeora
 INTENTOS_REINTENTABLE = 15
 INTENTOS_RECHAZO = 3                          # el canal dijo que no (credenciales, número mal): pocas vueltas
+DETENIDO = datetime.timedelta(minutes=15)     # encendido pero sin ninguna vuelta hace esto: no se puede decir «OK»
+ALARMA_DIAS = 7                               # un aviso sin confirmar tiene la luz en rojo hasta estos días
+PRUEBA = "prueba"                             # el tipo del aviso de «Probar confirmación»
+PRUEBA_MIN = 30                               # una prueba que nadie confirma deja de contar a los 30 minutos
 NOMBRE_CANAL = {"whatsapp": "WhatsApp", "telegram": "Telegram", "correo": "Correo",
                 vigilat_config.GENERALES: "canales generales", "-": "ninguna"}
 _candado = threading.Lock()
@@ -282,6 +286,10 @@ def _escalar(cfg, estado, bitac, ahora, silencio) -> None:
     for aviso in estado.esperando_confirmacion():
         if not aviso["vence"] or ahora < _de_iso(aviso["vence"]) or (silencio and not aviso["urgente"]):
             continue
+        if aviso["tipo"] == PRUEBA:
+            estado.editar_aviso(aviso["id"], estado="avisado", vence=None)
+            _anotar(estado, bitac, aviso, f"Prueba sin confirmar a los {PRUEBA_MIN} minutos: se cierra.", ahora)
+            continue
         # Si Vigilat estuvo apagado (o la PC) mucho más de lo que dura la escalera, no se despierta a nadie por algo
         # viejo: queda como «sin confirmar».
         vida = datetime.timedelta(minutes=aviso["espera_min"] * len(aviso["escalera"])) + VIDA_ENVIO
@@ -496,6 +504,84 @@ def confirmar_por_respuesta(cfg: dict, estado: Estado, telefono: str, texto: str
     if not confirmar(estado, numero, persona["nombre"], "respuesta por WhatsApp", ahora, bitac):
         return f"El aviso #{numero} ya no esperaba confirmación."
     return f"✅ Confirmado el aviso #{numero}. Gracias, {persona['nombre']}."
+
+
+# --------------------------------------------------------------------------- la luz verde / roja
+def situacion(cfg: dict, estado: Estado | None, ahora: datetime.datetime | None = None) -> dict:
+    """Cómo está Vigilat, para la luz de la web y de la pantalla táctil: `alarma` (hay avisos que esperan que alguien
+    confirme; manda sobre lo demás), `apagado`, `detenido` (encendido pero sin revisar) u `ok`. Solo lee."""
+    ahora = (ahora or datetime.datetime.now()).replace(microsecond=0)
+    avisos = []
+    if estado:
+        prueba_vieja = _iso(ahora - datetime.timedelta(minutes=PRUEBA_MIN))
+        for a in estado.esperando_a_alguien(ahora - datetime.timedelta(days=ALARMA_DIAS)):
+            if a["tipo"] == PRUEBA and a["creado"] < prueba_vieja:
+                continue
+            avisos.append({"id": a["id"], "regla": a["regla_nombre"], "creado": a["creado"],
+                           "cuando": _cuando_fue(_de_iso(a["creado"])), "texto": a["texto"],
+                           "sin_confirmar": a["estado"] == "sin_confirmar"})
+    if avisos:
+        clave, texto = "alarma", f"{len(avisos)} aviso{'s' if len(avisos) != 1 else ''} sin confirmar"
+    elif not cfg["general"]["activo"]:
+        clave, texto = "apagado", "Vigilat apagado"
+    else:
+        ultima = estado.ultima_pasada() if estado else None
+        if not ultima or ahora - ultima[0] > DETENIDO:
+            clave, texto = "detenido", "Vigilat no está revisando"
+        else:
+            clave, texto = "ok", "Vigilat OK"
+    return {"estado": clave, "texto": texto, "avisos": avisos}
+
+
+# --------------------------------------------------------------------------- probar la confirmación
+def probar_confirmacion(cfg: dict, tambo: str, persona_id: str, estado: Estado, ahora: datetime.datetime | None = None,
+                        acciones=vigilat_acciones, bitac=None) -> dict:
+    """Manda YA a una persona un aviso de prueba que pide confirmación, para probar el circuito entero (enlace,
+    respuesta «OK n», luz roja y botones). No escala, no depende de que Vigilat esté encendido ni del silencio, y si
+    nadie lo confirma se cierra solo. Levanta `ValueError` si a esa persona no se le puede mandar nada."""
+    ahora = (ahora or datetime.datetime.now()).replace(microsecond=0)
+    bitac = bitac or _bitacora()
+    persona = vigilat_config.persona(cfg, persona_id)
+    if not persona:
+        raise ValueError("Esa persona no está en la lista guardada.")
+    if not persona["activa"] or not persona["canales"]:
+        raise ValueError(f"{persona['nombre']} está inactiva o no tiene ninguna forma de contacto tildada.")
+    texto = ("🧪 Prueba de confirmación de Vigilat: no pasa nada en el tambo. Confirmá que lo viste para probar "
+             "que el circuito funciona.")
+    aviso_id = estado.crear_aviso({
+        "creado": _iso(ahora), "regla_id": PRUEBA, "regla_nombre": "Prueba de confirmación", "tipo": PRUEBA,
+        "prioridad": 0, "texto": texto, "audio": "", "urgente": 1, "requiere_conf": 1, "espera_min": PRUEBA_MIN,
+        "escalera": [[f"p:{persona_id}"]], "nivel": 1, "vence": _iso(ahora + datetime.timedelta(minutes=PRUEBA_MIN)),
+        "estado": "pendiente",
+    })
+    try:
+        estado.editar_aviso(aviso_id, bitacora_id=bitac.registrar_aviso(
+            tambo, f"Aviso #{aviso_id} · Prueba de confirmación para {persona['nombre']}", ahora))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("vigilat: no se pudo anotar la prueba en la bitácora (%s)", exc)
+    disponibles = acciones.disponibles()
+    resultados = []
+    for canal in persona["canales"]:
+        # con la hora de reintento en el futuro, la vuelta del motor no lo manda por su cuenta mientras se manda acá
+        envio_id = estado.agregar_envio(aviso_id, persona_id, persona["nombre"], canal, 1, True, ahora,
+                                        proximo=ahora + datetime.timedelta(days=1))
+        envio = next(e for e in estado.envios_de(aviso_id) if e["id"] == envio_id)
+        try:
+            if not disponibles.get(canal):
+                raise RuntimeError("no está configurado en este servidor")
+            acciones.enviar(canal, persona[canal], componer(cfg, estado, [envio], canal, ahora))
+        except Exception as exc:  # noqa: BLE001 - el motivo va a la pantalla
+            detalle = str(exc)[:300] or type(exc).__name__
+            estado.marcar_envio(envio_id, "fallido", error=detalle)
+            _anotar(estado, bitac, estado.aviso(aviso_id),
+                    f"No se pudo mandar a {persona['nombre']} por {NOMBRE_CANAL[canal]}: {detalle}", ahora)
+            resultados.append({"canal": canal, "ok": False, "detalle": detalle})
+            continue
+        estado.marcar_envio(envio_id, "enviado", ahora=ahora, lote=_iso(ahora))
+        _anotar(estado, bitac, estado.aviso(aviso_id),
+                f"Enviado a {persona['nombre']} por {NOMBRE_CANAL[canal]}.", ahora)
+        resultados.append({"canal": canal, "ok": True, "detalle": "enviado"})
+    return {"aviso": aviso_id, "persona": persona["nombre"], "resultados": resultados}
 
 
 # --------------------------------------------------------------------------- probar sin mandar

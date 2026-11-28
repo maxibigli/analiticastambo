@@ -94,6 +94,29 @@ def _salidas() -> list:
             for c in iot_canales.SALIDAS if c in elegidas]
 
 
+# --- Vigilat en la pantalla ----------------------------------------------------
+MAX_AVISOS_PANTALLA = 5
+_PARA_PANTALLA = str.maketrans({"−": "-", "–": "-", "—": "-", "→": "->", "…": "...", "•": "-", "’": "'", "‘": "'",
+                                "“": '"', "”": '"', "≥": ">=", "≤": "<="})
+
+
+def texto_pantalla(texto: str, largo: int = 220) -> str:
+    """El texto como lo puede dibujar la placa: letras latinas (con acentos y eñes) y saltos de línea; sin emojis."""
+    limpio = "".join(c for c in str(texto).translate(_PARA_PANTALLA)
+                     if c == "\n" or 32 <= ord(c) <= 126 or 160 <= ord(c) <= 255)
+    limpio = "\n".join(renglon.strip() for renglon in limpio.split("\n") if renglon.strip())
+    return limpio if len(limpio) <= largo else limpio[:largo - 3].rstrip() + "..."
+
+
+def vigilat(situacion: dict) -> dict:
+    """La luz de Vigilat y los avisos para confirmar, en un JSON chico (ver `vigilat_motor.situacion`)."""
+    return {"estado": situacion["estado"], "texto": texto_pantalla(situacion["texto"], 60),
+            "total": len(situacion["avisos"]),
+            "avisos": [{"id": a["id"], "titulo": texto_pantalla(a["regla"], 60),
+                        "cuando": texto_pantalla(a["cuando"], 40), "texto": texto_pantalla(a["texto"])}
+                       for a in situacion["avisos"][:MAX_AVISOS_PANTALLA]]}
+
+
 def tarjetas(ahora: datetime.datetime = None) -> dict:
     """{"sensores": [...], "salidas": [...]} para la pantalla, con las lecturas de `ahora`."""
     return {"sensores": [_tarjeta(s) for s in iot_monitoreo.lecturas_actuales(ahora)], "salidas": _salidas()}

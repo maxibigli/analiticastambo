@@ -26,7 +26,11 @@
     #config-vigilat-card button.vg-chico { padding: 5px 10px; font-size: 13px; }
     #config-vigilat-card .vg-hora { display: inline-flex; gap: 4px; align-items: center; }
     #config-vigilat-card .vg-tabla { overflow-x: auto; }
-    #config-vigilat-card .vg-tabla input[type=text] { width: 100%; min-width: 130px; padding: 6px; }
+    #config-vigilat-card .vg-tabla input[type=text] { width: 100%; min-width: 105px; padding: 6px; }
+    #config-vigilat-card .vg-apilado { display: flex; flex-direction: column; gap: 5px; align-items: stretch; white-space: nowrap; }
+    #vg-personas th, #vg-personas td { padding: 6px 5px; }
+    #config-vigilat-card #vg-personas input[data-p="whatsapp"] { min-width: 145px; }
+    #config-vigilat-card #vg-personas input[data-p="telegram"] { min-width: 95px; }
     #config-vigilat-card .vg-tabla td { vertical-align: top; }
     #vg-historial details { min-width: 220px; }
     #config-vigilat-card .vg-mal { color: var(--critical); }
@@ -387,10 +391,12 @@
         <td><input type="text" data-p="whatsapp" value="${esc(p.whatsapp)}" placeholder="+5492392123456" aria-label="WhatsApp"></td>
         <td><input type="text" data-p="telegram" value="${esc(p.telegram)}" aria-label="Telegram"></td>
         <td><input type="text" data-p="correo" value="${esc(p.correo)}" aria-label="Correo"></td>
-        <td style="white-space:nowrap">${['whatsapp', 'telegram', 'correo'].map(c => `<label class="vg-tilde" style="margin-right:8px"><input type="checkbox" data-canal="${c}" ${p.canales.includes(c) ? 'checked' : ''}> ${CANAL[c]}</label>`).join('')}</td>
+        <td><div class="vg-apilado">${['whatsapp', 'telegram', 'correo'].map(c => `<label class="vg-tilde"><input type="checkbox" data-canal="${c}" ${p.canales.includes(c) ? 'checked' : ''}> ${CANAL[c]}</label>`).join('')}</div></td>
         <td><input type="checkbox" data-p="activa" ${p.activa ? 'checked' : ''} aria-label="Activa"></td>
-        <td style="white-space:nowrap"><button class="secundario vg-chico" data-probar-persona>Probar</button>
-          <button class="secundario vg-chico" data-quitar-persona aria-label="Quitar">✕</button></td>
+        <td><div class="vg-apilado">
+          <button class="secundario vg-chico" data-probar-persona title="Le manda un mensaje simple">Probar mensaje</button>
+          <button class="secundario vg-chico" data-probar-confirmacion title="Le manda un aviso de prueba que tiene que confirmar">Probar confirmación</button>
+          <button class="secundario vg-chico" data-quitar-persona>✕ Quitar</button></div></td>
       </tr>`).join('') || '<tr><td colspan="8" class="aviso">Todavía no hay personas cargadas.</td></tr>'}</tbody>`;
   }
 
@@ -430,6 +436,7 @@
       pintarPersonas(); pintarReglas(); marcarCambios();
       return;
     }
+    if (b.dataset.probarConfirmacion !== undefined) { probarConfirmacion(p); return; }
     if (!confirm(`Se va a mandar un mensaje de prueba a ${p.nombre || 'esta persona'} (${p.canales.map(c => CANAL[c]).join(', ') || 'ninguna forma tildada'}). ¿Seguir?`)) return;
     $('vg-personas-estado').textContent = 'Mandando la prueba…';
     try {
@@ -439,6 +446,25 @@
       $('vg-personas-estado').textContent = 'Error: ' + e.message;
     }
   });
+
+  async function probarConfirmacion(p) {
+    const estado = $('vg-personas-estado');
+    if (JSON.stringify(cfg) !== original) { estado.textContent = 'Guardá los cambios antes de probar la confirmación.'; return; }
+    if (!confirm(`Se le va a mandar a ${p.nombre} un aviso de PRUEBA que tiene que confirmar (${p.canales.map(c => CANAL[c]).join(', ') || 'ninguna forma tildada'}). La luz de Vigilat queda en rojo hasta que se confirme. ¿Seguir?`)) return;
+    estado.textContent = 'Mandando el aviso de prueba…';
+    try {
+      const r = await post('/api/vigilat/probar_confirmacion', { persona: p.id });
+      estado.textContent = `Aviso de prueba #${r.aviso} para ${r.persona}: `
+        + r.resultados.map(x => `${CANAL[x.canal]} ${x.ok ? '✔ enviado' : '✘ ' + x.detalle}`).join(' · ')
+        + (r.resultados.some(x => x.ok)
+          ? '. Se confirma con el enlace, respondiendo «OK ' + r.aviso + '» por WhatsApp, con la luz roja de arriba o en la pantalla táctil.'
+          : '. No salió por ningún canal. La luz quedó en rojo igual: confirmalo arriba o en la pantalla táctil para probar esa parte.');
+      if (window.vigilatLuz) window.vigilatLuz();
+      historial();
+    } catch (e) {
+      estado.textContent = 'Error: ' + e.message;
+    }
+  }
 
   $('vg-agregar-persona').addEventListener('click', () => {
     if (!cfg) return;
@@ -554,6 +580,7 @@
     try {
       await post('/api/vigilat/config', cfg);
       await cargar();
+      if (window.vigilatLuz) window.vigilatLuz();
       $('vg-guardar-estado').textContent = 'Guardado. Se aplica en la próxima vuelta, sin reiniciar.';
     } catch (e) {
       $('vg-guardar-estado').textContent = 'No se guardó: ' + e.message;
@@ -621,6 +648,7 @@
     } catch (e) {
       $('vg-historial-estado').textContent = 'Error: ' + e.message;
     }
+    if (window.vigilatLuz) window.vigilatLuz();
     historial();
   });
 

@@ -1104,6 +1104,7 @@
       </label>
       <span class="sub" id="ia-estado">{% if ia_disponible %}IA activa{% else %}IA no configurada — solo consultas predefinidas{% endif %}</span>
       <span class="sub" style="margin-left:auto;display:flex;align-items:center;gap:10px">
+        {% include '_vigilat_luz.html' %}
         <button id="btn-tema" type="button"
                 title="Cambiar entre tema claro y oscuro"
                 aria-label="Cambiar tema"

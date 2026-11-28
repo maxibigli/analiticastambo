@@ -146,6 +146,8 @@ _RUTAS_PUBLICAS = {"/login", "/webhook/whatsapp", "/api/iot/pantalla", "/api/iot
                     "/api/iot/pantalla/io", "/api/iot/pantalla/actuador", "/api/iot/pantalla/lavado",
                     "/api/iot/pantalla/lavado/iniciar", "/api/iot/pantalla/lavado/cancelar",
                     "/api/iot/pantalla/voz", "/api/iot/pantalla/tarjetas",
+                    # La luz de Vigilat y su botón en la pantalla táctil: solo desde la red del tambo (ver las rutas).
+                    "/api/iot/pantalla/vigilat", "/api/iot/pantalla/vigilat/confirmar",
                     # La UPS del tambo: el agente de la PC del tambo EMPUJA las lecturas. Sin sesión, pero NO abierta:
                     # exige el token de UPS_INGESTA_TOKEN (ver `api_ups_ingesta`).
                     "/api/ups/ingesta",
@@ -3145,6 +3147,38 @@ def api_iot_pantalla_lavado_cancelar():
         return jsonify({"error": "No se puede cancelar un lavado desde fuera de la red del tambo"}), 403
     lavado_programa.solicitar_cancelacion()
     return jsonify({"ok": True}), 202
+
+
+def _vigilat_situacion() -> dict:
+    """La luz de Vigilat (verde, roja, apagado, detenido). Solo lee: si Vigilat nunca corrió no crea su base."""
+    cfg, _problema = vigilat_config.leer()
+    estado = vigilat_estado.Estado() if os.path.exists(vigilante_estado.RUTA_DB) else None
+    return vigilat_motor.situacion(cfg, estado)
+
+
+@app.get("/api/iot/pantalla/vigilat")
+def api_iot_pantalla_vigilat():
+    """La luz de Vigilat y los avisos que esperan confirmación, para la pantalla táctil. A diferencia del resto de la
+    lectura de la pantalla, los textos de los avisos pueden nombrar vacas: **solo desde la red del tambo**."""
+    if _pedido_via_tunel():
+        return jsonify({"error": "Los avisos solo se ven desde la red del tambo"}), 403
+    return jsonify(iot_pantalla.vigilat(_vigilat_situacion()))
+
+
+@app.post("/api/iot/pantalla/vigilat/confirmar")
+def api_iot_pantalla_vigilat_confirmar():
+    """«Confirmo que lo vi», tocado en la pantalla táctil. Mismo criterio que los actuadores: solo desde la red del
+    tambo. Queda anotado como confirmado desde la pantalla (la pantalla no sabe quién la tocó)."""
+    if _pedido_via_tunel():
+        return jsonify({"error": "No se puede confirmar desde fuera de la red del tambo"}), 403
+    numero = (request.get_json(silent=True) or {}).get("id")
+    if isinstance(numero, bool) or not isinstance(numero, int) or not 0 < numero < 2 ** 53:
+        return jsonify({"error": "Falta el número del aviso"}), 400
+    if not os.path.exists(vigilante_estado.RUTA_DB):
+        return jsonify({"error": "Ese aviso no existe"}), 404
+    if not vigilat_motor.confirmar(vigilat_estado.Estado(), numero, "Pantalla del tambo", "pantalla táctil"):
+        return jsonify({"error": "Ese aviso ya no espera confirmación"}), 409
+    return jsonify({"ok": True})
 
 
 def _ejecutar_comando_voz(interpretado: dict) -> str:
@@ -7886,6 +7920,26 @@ def api_vigilat_probar_contacto():
         except Exception as exc:  # noqa: BLE001 - el motivo va a la pantalla (los canales no incluyen credenciales)
             resultados.append({"canal": canal, "ok": False, "detalle": str(exc)[:300]})
     return jsonify({"resultados": resultados})
+
+
+@app.get("/api/vigilat/situacion")
+@auth.requiere_rol("admin", "operario")
+def api_vigilat_situacion():
+    """La luz de Vigilat de la barra de arriba y lo que hay para confirmar."""
+    return jsonify(_vigilat_situacion())
+
+
+@app.post("/api/vigilat/probar_confirmacion")
+@auth.requiere_rol("admin")
+def api_vigilat_probar_confirmacion():
+    """Manda a UNA persona (de la lista guardada) un aviso de prueba que pide confirmación."""
+    persona = (request.get_json(silent=True) or {}).get("persona")
+    cfg, _problema = vigilat_config.leer()
+    try:
+        return jsonify(vigilat_motor.probar_confirmacion(cfg, tambos.DEFAULT_TAMBO, str(persona or ""),
+                                                         vigilat_estado.Estado()))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
 
 @app.post("/api/vigilat/probar_alarma")

@@ -1,0 +1,103 @@
+{# La luz de Vigilat en la barra de arriba: verde si está todo bien, roja si hay avisos esperando que alguien confirme.
+   Se toca para ver qué pasa y confirmar. Usa `fetch` directo (no `pedirJSON`): se consulta cada 30 s y no tiene que
+   aparecer en «Calculando…». #}
+{% raw %}
+<span id="vg-luz-caja">
+  <style>
+    #vg-luz-caja { position: relative; display: inline-flex; }
+    #vg-luz { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: transparent; color: var(--text-primary); font-size: 13px; font-weight: 700; white-space: nowrap; }
+    #vg-luz i { width: 11px; height: 11px; border-radius: 50%; background: var(--muted); flex: none; }
+    #vg-luz[data-estado="ok"] { border-color: var(--good); }
+    #vg-luz[data-estado="ok"] i { background: var(--good); }
+    #vg-luz[data-estado="alarma"] { background: #c62828; border-color: #c62828; color: #fff; animation: vg-latido 1.6s ease-in-out infinite; }
+    #vg-luz[data-estado="alarma"] i { background: #fff; }
+    @keyframes vg-latido { 50% { box-shadow: 0 0 0 5px rgba(198, 40, 40, .35); } }
+    @media (prefers-reduced-motion: reduce) { #vg-luz[data-estado="alarma"] { animation: none; } }
+    #vg-luz-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: min(380px, 90vw); max-height: 70vh;
+      overflow: auto; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--baseline);
+      border-radius: 12px; padding: 12px; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); text-align: left; font-size: 13px; }
+    #vg-luz-panel .vg-uno { border-top: 1px solid var(--border); padding: 10px 0; }
+    #vg-luz-panel .vg-uno:first-of-type { border-top: 0; }
+    #vg-luz-panel .vg-cuerpo { white-space: pre-wrap; overflow-wrap: anywhere; margin: 5px 0 8px; }
+    #vg-luz-panel .vg-pie { color: var(--text-secondary); font-size: 12px; }
+    @media (max-width: 600px) { #vg-luz span { display: none; } #vg-luz[data-estado="alarma"] span { display: inline; }
+      #vg-luz-panel { position: fixed; left: 8px; right: 8px; top: 70px; width: auto; } }
+    @media print { #vg-luz-caja { display: none; } }
+  </style>
+  <button type="button" id="vg-luz" data-estado="" aria-expanded="false" aria-controls="vg-luz-panel" hidden><i></i><span></span></button>
+  <div id="vg-luz-panel" role="dialog" aria-label="Avisos de Vigilat" hidden></div>
+</span>
+<script>
+(function () {
+  const boton = document.getElementById('vg-luz');
+  const panel = document.getElementById('vg-luz-panel');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let ultima = null;      // lo último que contestó el servidor (null = no se pudo preguntar)
+  let aviso = '';         // un error al confirmar, para mostrarlo en el panel
+  let pedido = 0;
+
+  const DETALLE = {
+    ok: 'Está revisando y no hay avisos esperando confirmación.',
+    apagado: 'Está apagado: no revisa ni avisa. Se enciende en ⚙ Configuración › 👁 Vigilat.',
+    detenido: 'Está encendido pero hace rato que no revisa. Verificá que LactIA esté corriendo en el servidor.',
+  };
+
+  function pintarPanel() {
+    if (panel.hidden) return;
+    if (!ultima) { panel.innerHTML = '<div>No se pudo consultar el estado de Vigilat.</div>'; return; }
+    const lista = ultima.avisos.map(a => `<div class="vg-uno">
+      <b>#${a.id} · ${esc(a.regla)}</b><div class="vg-pie">${esc(a.cuando)}${a.sin_confirmar ? ' · ya se avisó a todos y nadie confirmó' : ''}</div>
+      <div class="vg-cuerpo">${esc(a.texto)}</div>
+      <button type="button" data-confirmar="${a.id}">Confirmo que lo vi</button></div>`).join('');
+    panel.innerHTML = (aviso ? `<div style="color:var(--critical);margin-bottom:6px">${esc(aviso)}</div>` : '')
+      + (lista || `<div><b>${esc(ultima.texto)}</b></div><div class="vg-pie" style="margin-top:6px">${DETALLE[ultima.estado] || ''}</div>`);
+  }
+
+  async function consultar() {
+    const mio = ++pedido;
+    let datos = null;
+    try {
+      const r = await fetch('/api/vigilat/situacion', { cache: 'no-store' });
+      if (r.ok) datos = await r.json();
+    } catch (e) { /* sin conexión */ }
+    if (mio !== pedido) return;       // llegó tarde: ya hay una consulta más nueva
+    ultima = datos;
+    boton.hidden = false;
+    boton.dataset.estado = datos ? datos.estado : '';
+    boton.querySelector('span').textContent = datos ? (datos.estado === 'alarma' ? `ALARMA · ${datos.avisos.length}` : datos.texto) : 'Vigilat sin conexión';
+    boton.title = datos ? datos.texto : 'No se pudo consultar el estado de Vigilat';
+    pintarPanel();
+  }
+
+  function abrir(si) {
+    panel.hidden = !si;
+    boton.setAttribute('aria-expanded', String(si));
+    if (si) { aviso = ''; pintarPanel(); consultar(); }
+  }
+
+  boton.addEventListener('click', () => abrir(panel.hidden));
+  panel.addEventListener('click', async ev => {
+    ev.stopPropagation();           // al repintar, el botón tocado deja de estar en el panel: que no cuente como «afuera»
+    const b = ev.target.closest('[data-confirmar]');
+    if (!b) return;
+    b.disabled = true;
+    aviso = '';
+    try {
+      const r = await fetch('/api/vigilat/avisos/' + b.dataset.confirmar + '/confirmar', { method: 'POST' });
+      if (!r.ok) aviso = (await r.json().catch(() => ({}))).error || 'No se pudo confirmar (' + r.status + ').';
+    } catch (e) {
+      aviso = 'No se pudo confirmar: sin conexión.';
+    }
+    await consultar();
+  });
+  document.addEventListener('click', ev => { if (!panel.hidden && !ev.target.closest('#vg-luz-caja')) abrir(false); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !panel.hidden) { abrir(false); boton.focus(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) consultar(); });
+
+  window.vigilatLuz = consultar;
+  consultar();
+  setInterval(() => { if (!document.hidden) consultar(); }, 30000);
+})();
+</script>
+{% endraw %}
