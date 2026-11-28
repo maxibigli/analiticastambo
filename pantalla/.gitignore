@@ -1,0 +1,19 @@
+# La configuración de compilación lleva el nombre y la CLAVE DEL WIFI: no se sube nunca.
+# Lo que hace falta para compilar está en sdkconfig.defaults.
+sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
+
+# Compilados: también llevan la clave adentro.
+build/
+build_*/
+*.bin
+*.elf
+
+# Dependencias que baja el gestor de componentes (versiones fijas en dependencies.lock).
+managed_components/
+
+# Copias locales (incluyen sdkconfig y firmwares viejos) y capturas de las pruebas.
+porlasdudas/
+pruebas/capturas/
+__pycache__/
