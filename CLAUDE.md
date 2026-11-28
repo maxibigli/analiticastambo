@@ -17,6 +17,18 @@ Repositorio privado `github.com/maxibigli/pantalla-lactia`, rama `master`. Commi
   * En una PC nueva: clonar, `idf.py build` (baja las dependencias de `dependencies.lock`) y grabar; la red se carga desde la pantalla
     (Config → «Configurar WiFi») y la dirección del servidor, en Config (la de fábrica es vieja).
 
+## Luz de Vigilat (28/11/2026) — grabada en la placa y vista en verde
+
+Un botón arriba a la derecha, en `lv_layer_top()` (se ve en cualquier solapa): verde «Vigilat OK», rojo «ALARMA (n)», gris
+apagado / detenido / sin datos. Al tocarlo se abre la lista de avisos con un «Confirmo que lo vi» por aviso (hasta 5).
+Código en `main/vigilat.c`; en `main.c`, una tarea (`pantalla_vigilat`) pregunta cada 8 s a `/api/iot/pantalla/vigilat` y
+manda los «Confirmo» a `/api/iot/pantalla/vigilat/confirmar`. Qué se muestra lo decide el servidor
+(`delpro-analitica/iot_pantalla.py::vigilat`; allá hay una prueba que cuida que la respuesta entre en los 16 KB y cada texto
+en su buffer). Sin conexión o con el servidor sin actualizar queda gris: nunca verde sin saber. **Grabada el sábado
+28/11/2026** con `porlasdudas/antes-de-ota-20261128/firmware-vigilat` (sin actualización por WiFi): arrancó sin errores y
+el usuario la vio en verde. Falta: ver un aviso real en rojo y confirmarlo desde la pantalla (el recorrido de `pruebas/`
+todavía no la incluye).
+
 ## WiFi configurable desde la pantalla (26/11/2026)
 
 **Config → «Configurar WiFi»** (`main/pantalla_wifi.c`): buscar redes o escribir el nombre, poner la clave («Ver clave») y «Conectar».

@@ -11,6 +11,9 @@
  *   Lavado Automatico y Configuracion -- esta ultima cambia la direccion del
  *                  servidor y la red WiFi (pantalla_wifi.c).
  *
+ * Arriba a la derecha, sobre cualquier solapa, va la luz de Vigilat (vigilat.c): verde, o roja si hay avisos del
+ * tambo esperando que alguien confirme; al tocarla se confirman.
+ *
  * Que tarjetas hay, sus textos y sus colores los decide el servidor
  * (/api/iot/pantalla/tarjetas, ver iot_pantalla.py): aca solo se dibujan
  * (tarjetas.c). Ademas /historico, /lavado y /actuador. Todos publicos (un
@@ -42,6 +45,7 @@
 #include "esp_afe_sr_models.h"
 #include "model_path.h"
 #include "tarjetas.h"
+#include "vigilat.h"
 #include "ui_comun.h"
 #include "red.h"
 #include "pantalla_wifi.h"
@@ -232,6 +236,11 @@ typedef struct {
     char canal[16];
 } pedido_actuador_t;
 static QueueHandle_t cola_actuador;
+
+// --- Luz de Vigilat: pregunta periodica y «Confirmo» -------------------------
+#define VIGILAT_INTERVALO_MS 8000
+#define VIGILAT_RESP_MAX     (16 * 1024)  // el servidor tiene una prueba que cuida que entre (va en PSRAM)
+static QueueHandle_t cola_vigilat;        // ids de aviso a confirmar
 
 static void cb_rango_click(lv_event_t *e);
 static void cb_volver_click(lv_event_t *e);
@@ -847,6 +856,105 @@ static void solicitar_pulso_actuador(const char *canal)
     xQueueSend(cola_actuador, &pedido, 0);
 }
 
+// El cuerpo de /api/iot/pantalla/vigilat: lo junta la tarea de Vigilat (un solo pedido a la vez).
+typedef struct {
+    char *datos;
+    int largo;
+    bool no_entra;
+} respuesta_t;
+
+static esp_err_t http_vigilat_event_handler(esp_http_client_event_t *evt)
+{
+    respuesta_t *r = (respuesta_t *)evt->user_data;
+    if (evt->event_id == HTTP_EVENT_ON_DATA && r && r->datos) {
+        if (r->largo + evt->data_len < VIGILAT_RESP_MAX) {
+            memcpy(r->datos + r->largo, evt->data, evt->data_len);
+            r->largo += evt->data_len;
+        } else {
+            r->no_entra = true;
+        }
+    }
+    return ESP_OK;
+}
+
+// Lo llama vigilat.c al tocar «Confirmo que lo vi».
+static void solicitar_confirmacion(int id)
+{
+    if (xQueueSend(cola_vigilat, &id, 0) != pdTRUE) {
+        vigilat_resultado(id, 0);
+    }
+}
+
+static void confirmar_aviso(int id)
+{
+    char url[192];
+    char body[32];
+    snprintf(url, sizeof(url), "%s/api/iot/pantalla/vigilat/confirmar", base_url);
+    snprintf(body, sizeof(body), "{\"id\":%d}", id);
+    esp_http_client_config_t config = {
+        .url = url,
+        .method = HTTP_METHOD_POST,
+        .event_handler = http_actuador_event_handler,   // solo importa el status
+        .timeout_ms = 8000,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    esp_http_client_set_header(client, "Content-Type", "application/json");
+    esp_http_client_set_post_field(client, body, strlen(body));
+    esp_err_t err = esp_http_client_perform(client);
+    int status = err == ESP_OK ? esp_http_client_get_status_code(client) : 0;
+    if (status != 200) {
+        ESP_LOGW(TAG, "Aviso %d no confirmado: %s, status %d", id, esp_err_to_name(err), status);
+    }
+    esp_http_client_cleanup(client);
+
+    bsp_display_lock(-1);
+    vigilat_resultado(id, status);
+    bsp_display_unlock();
+}
+
+static void consultar_vigilat(respuesta_t *r)
+{
+    char url[192];
+    snprintf(url, sizeof(url), "%s/api/iot/pantalla/vigilat?tambo=%s", base_url, CONFIG_LACTIA_TAMBO);
+    r->largo = 0;
+    r->no_entra = false;
+    esp_http_client_config_t config = {
+        .url = url,
+        .event_handler = http_vigilat_event_handler,
+        .user_data = r,
+        .timeout_ms = 10000,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    esp_err_t err = esp_http_client_perform(client);
+    int status = err == ESP_OK ? esp_http_client_get_status_code(client) : 0;
+    esp_http_client_cleanup(client);
+
+    cJSON *raiz = (status == 200 && !r->no_entra) ? cJSON_ParseWithLength(r->datos, r->largo) : NULL;
+    bsp_display_lock(-1);
+    if (raiz) {
+        vigilat_actualizar(raiz);
+    } else if (status == 404 || status == 401 || status == 302) {
+        vigilat_sin_datos("Falta actualizar LactIA en el servidor");
+    } else {
+        vigilat_sin_datos(status ? "LactIA respondió con un error" : "Sin conexión con LactIA");
+    }
+    bsp_display_unlock();
+    cJSON_Delete(raiz);
+}
+
+static void tarea_vigilat(void *arg)
+{
+    respuesta_t r = {.datos = en_psram(VIGILAT_RESP_MAX)};
+    int id;
+    while (1) {
+        consultar_vigilat(&r);
+        // espera el proximo turno, o un «Confirmo» (que se manda enseguida y se vuelve a preguntar)
+        if (xQueueReceive(cola_vigilat, &id, pdMS_TO_TICKS(VIGILAT_INTERVALO_MS)) == pdTRUE) {
+            confirmar_aviso(id);
+        }
+    }
+}
+
 static void construir_barra_tabs(lv_obj_t *parent, tab_id_t activa)
 {
     lv_obj_t *barra = lv_obj_create(parent);
@@ -1339,6 +1447,9 @@ static void cb_registrar_toque(lv_event_t *e)
 static void cb_verificar_inactividad(lv_timer_t *t)
 {
     (void)t;
+    if (lv_tick_elaps(ultimo_toque_ms) >= INACTIVIDAD_LIMITE_MS) {
+        vigilat_cerrar();   // la lista de avisos tampoco queda abierta sola (la luz sigue a la vista)
+    }
     if (lv_scr_act() == scr_principal) {
         return;   // ya esta en la pantalla de inicio, nada que hacer
     }
@@ -1883,7 +1994,8 @@ void app_main(void)
     ultimo_toque_ms = lv_tick_get();
     lv_indev_add_event_cb(bsp_display_get_input_dev(), cb_registrar_toque, LV_EVENT_PRESSED, NULL);
     lv_timer_create(cb_verificar_inactividad, 5000, NULL);
-    crear_aviso_voz();   // cartel de "Escuchando..." sobre cualquier solapa
+    vigilat_iniciar(solicitar_confirmacion);   // la luz de Vigilat, sobre cualquier solapa
+    crear_aviso_voz();   // cartel de "Escuchando..." sobre cualquier solapa (se crea despues: queda encima)
 
     bsp_display_unlock();
 
@@ -1891,6 +2003,7 @@ void app_main(void)
     cola_historico = xQueueCreate(3, sizeof(pedido_historico_t));
     cola_actuador = xQueueCreate(3, sizeof(pedido_actuador_t));
     cola_lavado_control = xQueueCreate(3, sizeof(lavado_cmd_t));
+    cola_vigilat = xQueueCreate(1, sizeof(int));
     red_iniciar(&AVISOS_RED);
     // Como antes, se le da a la conexion la oportunidad de entrar antes de
     // seguir; si no entra, la pantalla arranca igual y red.c sigue probando.
@@ -1900,6 +2013,7 @@ void app_main(void)
     xTaskCreate(tarea_actuador, "pantalla_actuador", 8192, NULL, 5, NULL);
     xTaskCreate(tarea_polling_lavado, "pantalla_polling_lavado", 8192, NULL, 5, NULL);
     xTaskCreate(tarea_lavado_control, "pantalla_lavado_control", 8192, NULL, 5, NULL);
+    xTaskCreate(tarea_vigilat, "pantalla_vigilat", 8192, NULL, 5, NULL);
 
     // Hardware de audio ya validado con prueba_audio_loopback() (queda
     // definida arriba por si hay que volver a diagnosticar): el ES7210
