@@ -20,6 +20,20 @@ CONFIG_COMPILER_OPTIMIZATION_PERF=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
+# Actualizacion por WiFi (ver main/actualizar.c). Si el programa nuevo no se
+# confirma, el arranque vuelve al anterior. Y solo se instalan programas
+# FIRMADOS con la clave del proyecto (claves/firma_pantalla.pem, fuera de git:
+# guardar una copia; sin ella hay que volver a grabar por cable con otra).
+# Sin "secure boot" de hardware: no se quema nada en el chip, se puede seguir
+# grabando por cable. La descarga es por http dentro de la red del tambo.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y
+CONFIG_SECURE_BOOT_SIGNING_KEY="claves/firma_pantalla.pem"
+CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y
+
 # Palabra de activacion: "Jarvis" (WakeNet9, modelo gratuito de Espressif).
 # MultiNet queda APAGADO a proposito: solo reconoce ingles y chino, y el
 # comando en español lo transcribe el servidor (ver voz_stt.py en

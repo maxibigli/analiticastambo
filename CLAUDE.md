@@ -6,16 +6,38 @@ LactIA (ver `C:\Users\MAXI\CLAUDE\delpro-analitica\`, endpoints
 revisión v1.3 (`CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y` en `sdkconfig.defaults`
 -- ver esa nota ahí, no tocar).
 
-## Git (desde el 26/11/2026)
+## Git (dentro de LactIA desde el 28/11/2026)
 
-Repositorio privado `github.com/maxibigli/pantalla-lactia`, rama `master`. Commit y push cuando el usuario lo pida.
+Se sube **dentro del repositorio de LactIA** (`maxibigli/analiticastambo`), carpeta `pantalla/`, con su historial. No hay un repositorio aparte para la pantalla. Commit y push cuando el usuario lo pida.
 
+  * **Se trabaja en la carpeta suelta `C:\Users\MAXI\CLAUDE\esp32-pantalla-lactia`** (un git local, sin remoto): ahí están la clave de firma, el `sdkconfig` y lo compilado, que no van a git. No editar `pantalla/` desde LactIA.
+  * **Para subir**: commitear en esa carpeta y, en la de LactIA, `git subtree pull --prefix=pantalla C:/Users/MAXI/CLAUDE/esp32-pantalla-lactia master` y `git push`.
   * **La clave del WiFi nunca se sube.** `.gitignore` deja afuera `sdkconfig*` (salvo `sdkconfig.defaults`), las carpetas `build*`, los
-    `.bin`, `porlasdudas/` y `pruebas/capturas/`. Los firmwares compilados también la llevan adentro.
+    `.bin`, `claves/`, `porlasdudas/` y `pruebas/capturas/`. Los firmwares compilados también la llevan adentro.
   * **Todo ajuste de compilación que haga falta va en `sdkconfig.defaults`**, no solo en `sdkconfig`. El 26/11/2026 la configuración
     generada desde cero con lo subido salió igual a la que se usa, salvo la red y la clave.
-  * En una PC nueva: clonar, `idf.py build` (baja las dependencias de `dependencies.lock`) y grabar; la red se carga desde la pantalla
-    (Config → «Configurar WiFi») y la dirección del servidor, en Config (la de fábrica es vieja).
+  * En una PC nueva: clonar LactIA, copiar la clave de firma a `pantalla/claves/`, `idf.py build` dentro de `pantalla/` (baja las
+    dependencias de `dependencies.lock`) y grabar; la red se carga desde la pantalla (Config → «Configurar WiFi») y la dirección del
+    servidor, en Config (la de fábrica es vieja).
+
+## Actualización por WiFi (28/11/2026) — grabada y probada de punta a punta
+
+**Para sacar una versión nueva, una vez grabada la primera por cable:**
+
+1. Compilar (comandos más abajo): `build/pantalla_lactia.bin` sale **firmado** con `claves/firma_pantalla.pem`.
+2. En LactIA, ⚙ Configuración › 📲 Pantalla táctil: elegir ese archivo y «Publicar e instalar».
+3. La placa lo instala sola cuando nadie la toca por un minuto (muestra «Actualizando la pantalla») y se reinicia.
+
+  * **La primera vez va por cable** porque cambió la tabla de particiones: `idf.py -p COM3 flash` completo (no `app-flash`). No borra `nvs`: el WiFi y la dirección de LactIA guardados en la placa se conservan.
+  * **La clave de firma no está en git** (`claves/`, en `.gitignore`). **Guardar una copia**: sin ella no se puede armar un programa que la placa acepte y hay que volver a grabar por cable con otra. Quien la tenga puede firmar programas. En otra PC: copiarla antes de compilar.
+  * Es firma de aplicación **sin secure boot de hardware** (RSA-3072, no se quema nada en el chip): protege de lo que llega por la red; por cable se puede grabar cualquier cosa. La placa confía en la clave del programa que está corriendo.
+  * **Vuelta atrás**: el programa recién instalado queda «en prueba» y se confirma solo si, a los 3 minutos o más de encendido, terminó de arrancar, la pantalla responde y LactIA contestó. Si a los 10 minutos no se confirmó, o si se reinicia o se desenchufa antes, vuelve el anterior y esa publicación no se reintenta (hay que volver a publicarla). El plazo lo cuida una tarea aparte («guardia», creada al principio de `app_main`), que también reinicia si una instalación no termina en 10 minutos. Un corte de luz **durante la descarga** no descarta nada: se vuelve a intentar.
+  * Particiones: `nvs` 0x9000, `phy_init` 0xf000, `otadata` 0x10000, `ota_0` 0x20000, `ota_1` 0x620000, `model` 0xC20000 de **3M** (antes 8M en 0x610000). **Los firmwares guardados en `porlasdudas` son de la tabla anterior**: grabados completos (con su `partition-table.bin`) vuelven a ella y **sin** actualización por WiFi.
+  * **TRAMPA (la encontró la revisión antes de grabar): ninguna partición puede pasar de los 16 MB** (0x1000000). Con `model` de 8M terminaba en 0x1420000 y ESP-SR, que mapea la partición entera (`esp_partition_mmap` con direcciones de 24 bits), habría dejado la placa reiniciándose sin fin al grabarla. `probar_actualizar.ps1` lo comprueba ahora.
+  * Código: `main/actualizar_logica.c` (las decisiones, sin ESP-IDF: `.\pruebas\probar_actualizar.ps1`) y `main/actualizar.c`. La descarga es `http` dentro de la red del tambo (`CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP`); LactIA la bloquea desde internet.
+  * Antes de esto: `porlasdudas/antes-de-ota-20261128/` (los archivos con la luz de Vigilat, el `sdkconfig` y ese firmware compilado, sin actualización por WiFi).
+  * **Probado en la placa (sábado 28/11/2026)**: grabada por cable a las 18:45. Justo después, al reiniciarla por USB, se cortó dos veces a los ~3,4 s y desapareció el puerto; al desenchufarla quedó bien y no se repitió en 6 reinicios por USB ni en el de la actualización (causa sin determinar). De punta a punta, con la PC de desarrollo de servidor: instaló sola tras un minuto sin toques (4 MB en 28 s), se reinició sin colgarse, conservó la dirección del servidor, volvió a escuchar a Jarvis (modelo en su lugar nuevo) y se confirmó sola a los ~3 minutos.
+  * **Falta**: probar en la placa una versión que no ande (vuelta atrás), publicar con alguien tocando la pantalla, desenchufar durante una descarga y cortar el WiFi justo después de instalar.
 
 ## Luz de Vigilat (28/11/2026) — grabada en la placa y vista en verde
 
@@ -70,7 +92,7 @@ dial los decide el servidor** (`delpro-analitica/iot_pantalla.py`; ver su `CLAUD
     (90 s) no tuvo errores. **En la placa quedó después el de WiFi** (`porlasdudas/firmware-wifi-20261126`), que incluye esto.
   * Firmware guardado para volver atrás: `porlasdudas/firmware-anterior-20260830` (tarjetas fijas), `porlasdudas/firmware-tarjetas-20261126`
     y `porlasdudas/firmware-wifi-20261126`. Los `.bin` están sueltos en la carpeta (sin las subcarpetas que nombra `flash_args`); desde esa
-    carpeta, con el Python de ESP-IDF:
+    carpeta, con el Python de ESP-IDF (son de la tabla de particiones anterior a la actualización por WiFi, por eso `model` en 0x610000):
     `python -m esptool --chip esp32p4 -p COM3 -b 460800 write_flash --flash_mode dio --flash_size 32MB --flash_freq 80m 0x2000 bootloader.bin
     0x8000 partition-table.bin 0x10000 pantalla_lactia.bin 0x610000 srmodels.bin` (no toca la configuración guardada en la placa).
   * **LVGL y cJSON usan PSRAM** (`CONFIG_LV_USE_CUSTOM_MALLOC`, funciones en `main.c`): con tarjetas a demanda, dejarlos en la RAM

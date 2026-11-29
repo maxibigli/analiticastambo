@@ -13,6 +13,10 @@ build_*/
 # Dependencias que baja el gestor de componentes (versiones fijas en dependencies.lock).
 managed_components/
 
+# La clave con la que se firman los programas de la pantalla: no se sube nunca.
+claves/
+*.pem
+
 # Copias locales (incluyen sdkconfig y firmwares viejos) y capturas de las pruebas.
 porlasdudas/
 pruebas/capturas/
