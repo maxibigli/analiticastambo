@@ -85,6 +85,7 @@ import preneces
 import parametros
 import proveedores
 import proyeccion
+import pantalla_firmware
 import pantalla_tv
 import rebano
 import rentabilidad
@@ -148,6 +149,8 @@ _RUTAS_PUBLICAS = {"/login", "/webhook/whatsapp", "/api/iot/pantalla", "/api/iot
                     "/api/iot/pantalla/voz", "/api/iot/pantalla/tarjetas",
                     # La luz de Vigilat y su botón en la pantalla táctil: solo desde la red del tambo (ver las rutas).
                     "/api/iot/pantalla/vigilat", "/api/iot/pantalla/vigilat/confirmar",
+                    # La actualización por WiFi de la pantalla táctil: solo desde la red del tambo (ver las rutas).
+                    "/api/iot/pantalla/firmware", "/api/iot/pantalla/firmware/archivo",
                     # La UPS del tambo: el agente de la PC del tambo EMPUJA las lecturas. Sin sesión, pero NO abierta:
                     # exige el token de UPS_INGESTA_TOKEN (ver `api_ups_ingesta`).
                     "/api/ups/ingesta",
@@ -3179,6 +3182,64 @@ def api_iot_pantalla_vigilat_confirmar():
     if not vigilat_motor.confirmar(vigilat_estado.Estado(), numero, "Pantalla del tambo", "pantalla táctil"):
         return jsonify({"error": "Ese aviso ya no espera confirmación"}), 409
     return jsonify({"ok": True})
+
+
+@app.get("/api/iot/pantalla/firmware")
+def api_iot_pantalla_firmware():
+    """La pantalla táctil pregunta si hay un programa nuevo y de paso cuenta cuál tiene (ver `pantalla_firmware`).
+    **Solo desde la red del tambo**: lo que se ofrece lleva adentro la clave del WiFi."""
+    if _pedido_via_tunel():
+        return jsonify({"error": "La pantalla se actualiza solo desde la red del tambo"}), 403
+    try:
+        pantalla_firmware.anotar_consulta(request.remote_addr, request.args)
+    except OSError:
+        app.logger.exception("No se pudo anotar la consulta de la pantalla")
+    return jsonify(pantalla_firmware.oferta())
+
+
+@app.get("/api/iot/pantalla/firmware/archivo")
+def api_iot_pantalla_firmware_archivo():
+    """El programa publicado, para que la pantalla lo baje. Mismo criterio: solo desde la red del tambo."""
+    if _pedido_via_tunel():
+        return jsonify({"error": "La pantalla se actualiza solo desde la red del tambo"}), 403
+    ruta = pantalla_firmware.archivo_publicado(request.args.get("publicacion", ""))
+    if not ruta:
+        return jsonify({"error": "Esa publicación ya no está"}), 404
+    return send_file(ruta, mimetype="application/octet-stream", conditional=False)
+
+
+def _pantalla_firmware_estado() -> dict:
+    publicado, consulta = pantalla_firmware.publicado(), pantalla_firmware.ultima_consulta()
+    return {"publicado": publicado, "pantalla": consulta,
+            "estado": pantalla_firmware.estado_instalacion(publicado, consulta),
+            "ahora": datetime.datetime.now().replace(microsecond=0).isoformat()}
+
+
+@app.get("/api/pantalla/firmware")
+@auth.requiere_rol("admin")
+def api_pantalla_firmware():
+    return jsonify(_pantalla_firmware_estado())
+
+
+@app.post("/api/pantalla/firmware")
+@auth.requiere_rol("admin")
+def api_pantalla_firmware_publicar():
+    """Publicar un programa = mandar a la pantalla a instalarlo."""
+    archivo = request.files.get("archivo")
+    if archivo is None:
+        return jsonify({"error": "Elegí el archivo del programa de la pantalla"}), 400
+    try:
+        pantalla_firmware.publicar(archivo.read(pantalla_firmware.MAXIMO + 1), session.get("usuario", ""))
+    except pantalla_firmware.FirmwareError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(_pantalla_firmware_estado())
+
+
+@app.post("/api/pantalla/firmware/retirar")
+@auth.requiere_rol("admin")
+def api_pantalla_firmware_retirar():
+    pantalla_firmware.retirar(session.get("usuario", ""))
+    return jsonify(_pantalla_firmware_estado())
 
 
 def _ejecutar_comando_voz(interpretado: dict) -> str:

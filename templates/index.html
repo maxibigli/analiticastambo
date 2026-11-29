@@ -260,6 +260,9 @@
   .explica-det > summary::before { content: '+ '; font-weight: 700; color: var(--accent); }
   .explica-det[open] > summary::before { content: '– '; }
   .explica-det > summary:hover { color: var(--text-primary); }
+  /* Las solapas de Configuración son muchas: pasan a otro renglón en vez de salirse de la pantalla. */
+  #config-tabs { flex-wrap: wrap; }
+  #config-tabs .lac-segment__item { white-space: nowrap; }
   /* Meses proyectados: se distinguen de los reales sin gritar. */
   .proy-futuro td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
   /* Encabezados de sección y subsección dentro de la tabla de indicadores,
@@ -4005,6 +4008,7 @@
     <button class="lac-segment__item" data-tab="ia_whatsapp" aria-pressed="false">🤖 IA por WhatsApp</button>
     <button class="lac-segment__item" data-tab="vigilante" aria-pressed="false">👁 Vigilat</button>
     <button class="lac-segment__item" data-tab="iot_canales" aria-pressed="false">🔌 Entradas/Salidas</button>
+    <button class="lac-segment__item" data-tab="pantalla" aria-pressed="false">📲 Pantalla táctil</button>
     <button class="lac-segment__item" data-tab="lavado_auto" aria-pressed="false">🧼 Lavado Automático</button>
     <button class="lac-segment__item" data-tab="tv" aria-pressed="false">📺 Modo televisor</button>
     <button class="lac-segment__item" data-tab="camaras" aria-pressed="false">🎥 Cámaras</button>
@@ -4412,6 +4416,8 @@
   </section>
 
   {% include '_vigilat.html' %}
+
+  {% include '_pantalla.html' %}
 
   <section class="card" id="config-iot-canales-card" hidden>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -4942,6 +4948,7 @@ const NOMBRE_PROCESO = [
   [/\/api\/dashboard|\/api\/resumen/, 'Dashboard'],
   [/\/api\/tareas/, 'Tareas'],
   [/\/api\/iot/, 'Monitoreo IoT'],
+  [/\/api\/pantalla/, 'Pantalla táctil'],
 ];
 
 function nombreProceso(url) {
@@ -16276,6 +16283,7 @@ async function cargarConfiguracion() {
     cargarHorarioAlertas();
     cargarWhatsappIa();
     cargarVigilat();
+    cargarPantallaTactil();
     cargarConexionIot();
     cargarCanalesGateway();
     cargarMapaModbus();
@@ -16309,6 +16317,7 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
   document.getElementById('config-metas-card').hidden = tab !== 'metas';
   document.getElementById('config-ia-whatsapp-card').hidden = tab !== 'ia_whatsapp';
   document.getElementById('config-vigilat-card').hidden = tab !== 'vigilante';
+  document.getElementById('config-pantalla-card').hidden = tab !== 'pantalla';
   document.getElementById('config-iot-canales-card').hidden = tab !== 'iot_canales';
   document.getElementById('config-lavado-auto-card').hidden = tab !== 'lavado_auto';
   document.getElementById('config-tv-card').hidden = tab !== 'tv';

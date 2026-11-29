@@ -176,7 +176,7 @@ MixerOne y solo mira `tambos.DEFAULT_TAMBO`.
     días; manda sobre lo demás), `apagado`, `detenido` (encendido sin ninguna vuelta hace 15 min: no se muestra verde)
     u `ok`. Va en la barra de arriba de la web (`templates/_vigilat_luz.html`, admin y operario) y en la pantalla táctil
     (`/api/iot/pantalla/vigilat` y `/confirmar`: **solo desde la red del tambo**, 403 por el túnel, porque los textos
-    pueden nombrar vacas; el repo de la pantalla es `esp32-pantalla-lactia`, `main/vigilat.c`). Confirmar desde la
+    pueden nombrar vacas; el código de la pantalla está en `pantalla/`, `main/vigilat.c`). Confirmar desde la
     pantalla queda como «Pantalla del tambo»: no se sabe quién tocó. **Las reglas sin «requiere confirmación» no
     prenden la luz.**
   * **Probar confirmación** (por persona, con la lista guardada): manda ya un aviso `tipo="prueba"` con enlace y «OK n»,
@@ -2670,6 +2670,18 @@ cambia algo" (`JSON.stringify(actual) !== original`) y mismo endpoint
 admin-gateado (`@auth.requiere_rol("admin")`) que el resto de
 Configuración. `cargarCanalesGateway()` se agregó a la lista de loaders de
 `cargarConfiguracion()`, junto a `cargarWhatsappIa()` y el resto.
+
+## La pantalla ESP32 se actualiza por WiFi (28/11/2026)
+
+Pedido del usuario: «se podria grabar por web el esp32?» → «si, hacelo». ⚙ Configuración › 📲 Pantalla táctil (`templates/_pantalla.html`, `pantalla_firmware.py`, `tests/test_pantalla_firmware.py`). El lado de la placa está en `pantalla/CLAUDE.md` (se trabaja en la carpeta `esp32-pantalla-lactia` y se trae con `git subtree pull`; está explicado ahí).
+
+  * **Publicar es instalar**: el administrador sube `build/pantalla_lactia.bin`. Al subirlo se mira que sea para ESP32-P4, del proyecto `pantalla_lactia`, con el sector de firma entero (CRC y huella del contenido) y que entre en 6 MB. Queda en `pantalla_firmware/` (fuera de git; **no se borra ninguno**). La «publicación» es la fecha y hora: volver a publicar el mismo archivo le pide otro intento a una pantalla que no pudo.
+  * La placa pregunta cada minuto `GET /api/iot/pantalla/firmware` (de paso cuenta qué programa tiene) y baja `/api/iot/pantalla/firmware/archivo?publicacion=`. Las dos van sin sesión y **solo desde la red del tambo** (403 por Cloudflare): el programa lleva adentro la clave del WiFi. Administrar es de `admin` (también desde internet).
+  * **La seguridad la pone la placa**: solo instala lo firmado con la clave del proyecto de la pantalla. El servidor NO comprueba la firma (no tiene la clave pública); por eso ni con la cuenta de un administrador se le puede meter otro programa.
+  * La solapa dice en qué anda (esperando que nadie la toque, probando, instalado, no pudo) y avisa si la pantalla no pregunta hace más de 3 minutos.
+  * De paso: las solapas de Configuración ahora pasan a otro renglón en vez de salirse de la pantalla.
+  * **Probado de punta a punta el sábado 28/11/2026** con la PC de desarrollo de servidor: la placa (grabada antes por cable) instaló sola lo publicado, se reinició, confirmó la versión y LactIA la marcó «instalada».
+  * **Pendiente**: actualizar SERVER-DELPRO (hasta entonces la pregunta de la pantalla recibe 401 y sigue con su programa) y probar en la placa la vuelta atrás y los cortes (detalle en el `CLAUDE.md` de la pantalla).
 
 ## La pantalla ESP32 muestra las mismas tarjetas que «Monitoreo IoT» (26/11/2026)
 

@@ -97,6 +97,8 @@ checklist.db
 checklist.db-wal
 checklist.db-shm
 checklist_fotos/
+# Programas publicados para la pantalla táctil: llevan adentro la clave del WiFi.
+pantalla_firmware/
 
 # Informes personalizables guardados con nombre (ver informes_guardados.py).
 informes.db

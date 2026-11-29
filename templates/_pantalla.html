@@ -1,0 +1,128 @@
+{# ⚙ Configuración › 📲 Pantalla táctil: el programa de la pantalla de la sala, que se actualiza por WiFi
+   (ver `pantalla_firmware.py`). Va incluida en index.html; el script va dentro de una función y se carga al abrir
+   Configuración. Las consultas de refresco usan `fetch` a secas para no encender el cartel de «Calculando…». #}
+{% raw %}
+<section class="card" id="config-pantalla-card" hidden>
+  <style>
+    #config-pantalla-card .pt-estado { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+    #config-pantalla-card .pt-estado.pt-bien { border-color: var(--good); }
+    #config-pantalla-card .pt-estado.pt-mal { border-color: var(--critical); }
+    #config-pantalla-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 16px; }
+    #config-pantalla-card dt { color: var(--text-secondary); font-size: 13px; }
+    #config-pantalla-card dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+    #config-pantalla-card .pt-subir { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 8px; }
+    #config-pantalla-card .pt-subir label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+    @media (max-width: 560px) { #config-pantalla-card dl { grid-template-columns: 1fr; gap: 2px; } #config-pantalla-card dd { margin-bottom: 8px; } }
+  </style>
+  <h2 style="margin:0">📲 Pantalla táctil</h2>
+  <span class="aviso">El programa de la pantalla de la sala, que se actualiza por WiFi.</span>
+  <div class="pt-estado" id="pt-estado" role="status">Cargando…</div>
+  <dl>
+    <dt>La pantalla tiene</dt><dd id="pt-tiene">—</dd>
+    <dt>Publicado para instalar</dt><dd id="pt-publicado">—</dd>
+  </dl>
+  <div class="pt-subir">
+    <label>Programa nuevo (pantalla_lactia.bin)
+      <input type="file" id="pt-archivo" accept=".bin"></label>
+    <button id="pt-publicar" disabled>Publicar e instalar</button>
+    <button class="secundario" id="pt-retirar" hidden>Dejar de ofrecer</button>
+  </div>
+  <div class="aviso" id="pt-mensaje" role="status"></div>
+  <p class="explica" style="margin-top:12px">
+    El archivo es <b>build\pantalla_lactia.bin</b> del proyecto de la pantalla, compilado con la clave de firma. La pantalla lo
+    baja por la red del tambo (no por internet), comprueba la firma y lo instala sola cuando nadie la toca; mientras tanto
+    muestra «Actualizando la pantalla» y no hay que desenchufarla. El programa nuevo queda unos minutos a prueba: si no
+    anda o no logra hablar con LactIA (o la pantalla se reinicia en ese rato), vuelve solo al anterior, a más tardar en
+    10 minutos.
+  </p>
+</section>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const SIN_CONSULTAR_MS = 3 * 60 * 1000;    // la pantalla pregunta cada minuto
+  const ESTADOS = {
+    sin_publicar: ['', 'No hay ningún programa publicado.'],
+    sin_consultas: ['', 'Publicado. La pantalla todavía no preguntó: la primera vez hay que grabarla por cable con el programa que sabe actualizarse.'],
+    pendiente: ['', '⏳ Se instala sola cuando nadie toque la pantalla durante un minuto. Tarda unos minutos.'],
+    probando: ['', '⏳ Instalado. La pantalla lo prueba unos 3 minutos antes de darlo por bueno.'],
+    instalada: ['pt-bien', '✔ La pantalla ya tiene el programa publicado.'],
+    rechazada: ['pt-mal', '✖ La pantalla no pudo instalarlo (la firma no es la del proyecto, o no anduvo y volvió al anterior). Sigue con el que tenía. Para que lo intente de nuevo, volvé a publicarlo.'],
+  };
+  let reloj = null;
+
+  function cuando(iso, conAnio) {
+    const d = new Date(iso);
+    if (!/^\d{4}-\d\d-\d\dT/.test(String(iso)) || isNaN(d)) return String(iso || '');
+    const dos = n => String(n).padStart(2, '0');
+    return `${DIAS[d.getDay()]} ${dos(d.getDate())}/${dos(d.getMonth() + 1)}${conAnio ? '/' + d.getFullYear() : ''} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+  }
+  const programa = p => `compilado el ${cuando(p.compilado, true)}` + (p.version ? ` (versión ${p.version})` : '');
+
+  function pintar(d) {
+    const [clase, texto] = ESTADOS[d.estado] || ['', d.estado];
+    const c = d.pantalla, p = d.publicado;
+    const callada = !!c && new Date(d.ahora) - new Date(c.cuando) > SIN_CONSULTAR_MS;
+    $('pt-estado').className = 'pt-estado ' + (callada ? 'pt-mal' : clase);
+    $('pt-estado').textContent = (callada ? '⚠ La pantalla no pregunta desde el ' + cuando(c.cuando) + ': revisá que esté encendida y con WiFi. ' : '') + texto;
+    $('pt-tiene').textContent = c && c.id ? `${programa(c)}. Preguntó por última vez el ${cuando(c.cuando)} desde ${c.ip}.` : 'Todavía no preguntó.';
+    $('pt-publicado').textContent = p ? `${programa(p)}. Lo publicó ${p.quien} el ${cuando(p.cuando)}.` : 'Nada.';
+    $('pt-retirar').hidden = !p;
+  }
+
+  async function pedir(url, opts) {
+    const r = await fetch(url, opts);
+    const j = await r.json().catch(() => ({ error: 'Respuesta inválida del servidor' }));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  }
+
+  // Mientras la solapa está a la vista se actualiza sola: así se ve avanzar la instalación.
+  async function cargar() {
+    clearTimeout(reloj);
+    try {
+      pintar(await pedir('/api/pantalla/firmware'));
+    } catch (e) {
+      $('pt-estado').className = 'pt-estado pt-mal';
+      $('pt-estado').textContent = 'Error: ' + e.message;
+    }
+    reloj = setTimeout(refrescar, 10000);
+  }
+  function refrescar() {
+    if ($('config-pantalla-card').offsetParent !== null) cargar();
+    else reloj = setTimeout(refrescar, 3000);
+  }
+
+  $('pt-archivo').addEventListener('change', () => {
+    $('pt-publicar').disabled = !$('pt-archivo').files.length;
+    $('pt-mensaje').textContent = '';
+  });
+  $('pt-publicar').addEventListener('click', async () => {
+    const archivo = $('pt-archivo').files[0];
+    if (!archivo) return;
+    $('pt-publicar').disabled = true;
+    $('pt-mensaje').textContent = 'Subiendo…';
+    const cuerpo = new FormData();
+    cuerpo.append('archivo', archivo);
+    try {
+      pintar(await pedir('/api/pantalla/firmware', { method: 'POST', body: cuerpo }));
+      $('pt-archivo').value = '';
+      $('pt-mensaje').textContent = 'Publicado.';
+    } catch (e) {
+      $('pt-mensaje').textContent = 'No se publicó. ' + e.message;
+      $('pt-publicar').disabled = false;
+    }
+  });
+  $('pt-retirar').addEventListener('click', async () => {
+    try {
+      pintar(await pedir('/api/pantalla/firmware/retirar', { method: 'POST' }));
+      $('pt-mensaje').textContent = 'Ya no se ofrece. La pantalla se queda con el programa que tiene.';
+    } catch (e) {
+      $('pt-mensaje').textContent = 'Error: ' + e.message;
+    }
+  });
+
+  window.cargarPantallaTactil = cargar;
+})();
+</script>
+{% endraw %}
