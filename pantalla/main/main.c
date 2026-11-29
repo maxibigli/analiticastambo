@@ -49,6 +49,7 @@
 #include "ui_comun.h"
 #include "red.h"
 #include "pantalla_wifi.h"
+#include "actualizar.h"
 
 static const char *TAG = "pantalla_lactia";
 
@@ -1426,6 +1427,8 @@ static void construir_pantalla_config(void)
     lv_obj_set_style_text_font(lbl_btn_red, fuente_16, LV_PART_MAIN);
     lv_obj_center(lbl_btn_red);
 
+    actualizar_en_config(scr_config, 424);   // qué programa tiene y si hay uno nuevo
+
     construir_barra_tabs(scr_config, TAB_CONFIG);
 
     // El teclado se crea AL FINAL (queda arriba en el orden de dibujo) y
@@ -1942,6 +1945,7 @@ void app_main(void)
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
+    actualizar_vigilar_arranque();   // antes que nada: si el programa recién instalado falla, que pueda volver atrás
     cargar_base_url();
     ESP_LOGI(TAG, "Servidor LactIA: %s", base_url);   // por USB se ve a que direccion apunta
 
@@ -2005,6 +2009,8 @@ void app_main(void)
     cola_lavado_control = xQueueCreate(3, sizeof(lavado_cmd_t));
     cola_vigilat = xQueueCreate(1, sizeof(int));
     red_iniciar(&AVISOS_RED);
+    // Actualización por WiFi: aquí, con la red ya inicializada (busca programas nuevos y confirma el recién instalado).
+    actualizar_iniciar(base_url);
     // Como antes, se le da a la conexion la oportunidad de entrar antes de
     // seguir; si no entra, la pantalla arranca igual y red.c sigue probando.
     red_esperar_conexion(20000);
@@ -2020,4 +2026,5 @@ void app_main(void)
     // entrega voz clara (pico 369 en silencio contra 32767 hablando).
     vTaskDelay(pdMS_TO_TICKS(2000));   // que termine de armarse la pantalla
     iniciar_wake_word();
+    actualizar_arranque_completo();
 }

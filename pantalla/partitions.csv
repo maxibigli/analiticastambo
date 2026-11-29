@@ -5,12 +5,25 @@
 # agregar el codec de audio el binario ya quedaba al 99% de esa particion,
 # y todavia falta ESP-SR (WakeNet) para la palabra "Jarvis".
 #
+# Desde la actualizacion por WiFi (28/11/2026) hay DOS lugares para el
+# programa (ota_0 y ota_1): corre uno y el nuevo se baja en el otro; "otadata"
+# dice cual arranca. nvs queda donde estaba: no se pierden el WiFi ni la
+# direccion de LactIA guardados en la placa. Cambiar esta tabla obliga a
+# grabar por cable con "idf.py flash" completo: por WiFi no se puede.
+#
 # "model" es la particion donde ESP-SR guarda los modelos de wake word --
 # esp_srmodel_init("model") los busca ahi por nombre, no van dentro del
 # binario de la app.
 #
+# TODO TIENE QUE QUEDAR DEBAJO DE LOS 16 MB (0x1000000): ESP-SR mapea la
+# particion model entera y mas arriba falla (direcciones de 24 bits), con lo que
+# la placa se reinicia sin fin. Por eso model bajo de 8M a 3M (el modelo de
+# Jarvis pesa 291 KB). pruebas/probar_actualizar.ps1 lo comprueba.
+#
 # Nombre,   Tipo, Subtipo,  Offset,   Tamano
 nvs,        data, nvs,      0x9000,   0x6000
 phy_init,   data, phy,      0xf000,   0x1000
-factory,    app,  factory,  0x10000,  6M
-model,      data, spiffs,   ,         8M
+otadata,    data, ota,      0x10000,  0x2000
+ota_0,      app,  ota_0,    0x20000,  6M
+ota_1,      app,  ota_1,    ,         6M
+model,      data, spiffs,   ,         3M
