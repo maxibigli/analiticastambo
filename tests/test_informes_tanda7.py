@@ -211,6 +211,14 @@ class TestOrdeno(unittest.TestCase):
         for id_ in CON_RELOJ:
             self.assertIn("GETDATE()", compilar(["Number", id_]), id_)
 
+    def test_la_alarma_desde_el_ultimo_ordeno_se_puede_contar_y_agrupar(self):
+        """La «alarma de leche baja en el último ordeño» compara contra la última alarma del animal, calculada aparte: con una subconsulta adentro del campo SQL Server no la deja contar ni agrupar."""
+        sql = compilar(["Number", "LowYieldLastMilkingLast24h"], agrupar_por=["LowYieldLastMilkingLast24h"])
+        self.assertIn("ulb.fin >= u1.EndTime", sql)
+        self.assertIn("y.LowYieldAlarm = 1", sql)
+        self.assertNotIn("SELECT", cat.CATALOGO["LowYieldLastMilkingLast24h"].expr)
+        db.validate_sql(compilar(["LowYieldLastMilkingLast24h"], detalle=False, agrupar_por=["LowYieldLastMilkingLast24h"]))
+
 
 class TestHistoria(unittest.TestCase):
     def test_estan_todos_sin_darse_por_comparados(self):

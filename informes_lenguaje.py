@@ -465,8 +465,9 @@ def _se_lee(defn: dict, catalogo) -> list:
     por_id = {k: f.etiqueta for k, f in catalogo.items()}
     cols = []
     for c in defn["columnas"]:
-        r = c.get("resumen")
-        cols.append(por_id.get(c["campo"], c["campo"]) + (f" ({informes_motor.NOMBRE_RESUMEN[r].lower()})" if r else ""))
+        r, f = c.get("resumen"), catalogo.get(c["campo"])
+        ficha = {"si_no": f is not None and informes_motor.es_si_no(f)}
+        cols.append(por_id.get(c["campo"], c["campo"]) + (f" ({informes_motor.nombre_resumen(ficha, r, en_medio=True)})" if r else ""))
     lineas = ["Columnas: " + ", ".join(cols)]
     lineas += informes_motor.describir_condiciones(defn, catalogo, con_dia=True)
     if defn.get("orden"):

@@ -11,7 +11,7 @@ import unittest
 import db
 import informes_motor as im
 import rebano
-from informes_catalogo import Bloque, Campo
+from informes_catalogo import SI_NO, Bloque, Campo
 
 CAT = {
     "Number": Campo("Number", "Número del animal", "General", "txt", "b.Number"),
@@ -342,6 +342,40 @@ class TestResumenesPorColumna(unittest.TestCase):
         for malo in ("mediana", "", "AVG", None, 3, "avg; DROP"):
             with self.assertRaises(im.InformeError):
                 self.c([{"campo": "P24", "resumen": malo}])
+
+    def si_no(self, columnas, **kw):
+        campos = dict(CAT, Prenada=Campo("Prenada", "Preñada", "Reproducción", "txt", "CASE WHEN rep.n > 0 THEN 'Sí' ELSE 'No' END", bloque="rep", valores=SI_NO, agrupable=True),
+                      Estado=Campo("Estado", "Estado", "Reproducción", "txt", "rep.estado", bloque="rep", valores=("Abierta", "Preñada")))
+        return im.compilar(dict({"columnas": columnas}, **kw), campos, BLOQUES, herd=1)
+
+    def test_en_un_si_no_la_suma_cuenta_los_si(self):
+        """DelPro guarda estos campos como verdadero o falso, y su «suma» es cuántos animales dicen «Sí»."""
+        r = self.si_no([{"campo": "Prenada", "resumen": "sum"}])
+        self.assertIn("SUM(CASE WHEN (CASE WHEN rep.n > 0 THEN 'Sí' ELSE 'No' END) = 'Sí' THEN 1 ELSE 0 END) AS s0", r["sql_resumen"])
+        self.assertEqual((r["columnas"][0]["resumen"], r["columnas"][0]["si_no"]), ("sum", True))
+        db.validate_sql(r["sql_resumen"])
+
+    def test_un_si_no_tambien_se_cuenta_pero_no_admite_promedio_minimo_ni_maximo(self):
+        self.assertIn("COUNT(CASE WHEN rep.n > 0", self.si_no([{"campo": "Prenada", "resumen": "count"}])["sql_resumen"])
+        for malo in ("avg", "min", "max"):
+            with self.assertRaises(im.InformeError):
+                self.si_no([{"campo": "Prenada", "resumen": malo}])
+
+    def test_otro_texto_cerrado_no_se_suma(self):
+        with self.assertRaises(im.InformeError):
+            self.si_no([{"campo": "Estado", "resumen": "sum"}])
+
+    def test_solo_la_columna_si_no_lleva_la_marca(self):
+        r = self.si_no([{"campo": "Prenada"}, {"campo": "Estado", "resumen": "count"}, {"campo": "P24", "resumen": "sum"}])
+        self.assertEqual([c.get("si_no", False) for c in r["columnas"]], [True, False, False])
+
+    def test_como_se_llama_cada_resumen(self):
+        si_no, numero = {"si_no": True}, {}
+        self.assertEqual(im.nombre_resumen(si_no, "sum"), "Cantidad de «Sí»")
+        self.assertEqual(im.nombre_resumen(numero, "sum"), "Suma")
+        self.assertEqual(im.nombre_resumen(si_no, "count"), "Conteo")
+        self.assertEqual(im.resumenes_de(Campo("X", "X", "General", "txt", "x", valores=SI_NO)), ("sum", "count"))
+        self.assertEqual(im.resumenes_de(CAT["Number"]), ("count",))
 
     def test_la_consulta_de_resumen_comparte_filtros_y_une_solo_lo_que_necesita(self):
         r = self.c([{"campo": "Number"}, {"campo": "Parto"}, {"campo": "P24", "resumen": "avg"}],

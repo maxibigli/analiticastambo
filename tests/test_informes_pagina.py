@@ -12,6 +12,8 @@ from unittest import mock
 
 import app
 import auth
+import informes_catalogo
+import informes_motor
 
 
 def cliente(rol=None):
@@ -275,6 +277,20 @@ class TestFase4aRevisionEnLaPantalla(unittest.TestCase):
         self.assertEqual(s["a"]["limite"], 10)
         for k in ("b", "c", "d"):
             self.assertNotIn("limite", s[k], k)                                   # sin límite (0, vacío o ausente) no se manda nada
+
+    @unittest.skipUnless(shutil.which("node"), "hace falta node para correr el JavaScript de la pantalla")
+    def test_la_pantalla_y_el_servidor_coinciden_en_que_reglas_son_un_si_no(self):
+        """Unas reglas cuyos resultados son todos «Sí» o «No» se pueden sumar (cuántos dicen «Sí»). Si la pantalla no lo reconoce, borra esa suma de un informe traído de DelPro."""
+        formulas = ["Iif([CurrentDIM] > 5, 'Sí', 'No')", "Iif([CurrentDIM] > 5, True, False)", "iif([CurrentDIM] > 5, 'Sí', null)", "Iif([CurrentDIM] > 5, 'Alta', 'Baja')",
+                    "Iif([CurrentDIM] > 5, 'Sí', Iif([CurrentDIM] < 2, 'No', 'Sí'))", "Iif([CurrentDIM] > 5, 'Sí', Iif([CurrentDIM] < 2, 'No', 'Quizás'))",
+                    "Iif([Name] = 'a, b)', 'Sí', 'No')", " Iif ( [CurrentDIM] In (1, 2), 'No', 'Sí' ) ", "Iif([CurrentDIM] > 5, 1, 0)", "Iif([CurrentDIM] > 5, 'sí', 'no')",
+                    "Iif([Name] = 'O''Brien, (x', 'No', [CurrentDIM] < 3, 'Sí', 'No')"]
+        servidor = [informes_motor.es_si_no(informes_motor._de_reglas("calc_1", "Reglas", {"formula": f}, informes_catalogo.CATALOGO)) for f in formulas]
+        codigo = self.bloque("function partesDeIif(", "/* Lo que se le manda al servidor") + f"\nconsole.log(JSON.stringify({json.dumps(formulas)}.map(reglasSiNo)));"
+        r = subprocess.run(["node", "-e", codigo], capture_output=True, text=True, timeout=60, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), servidor)
+        self.assertEqual(servidor, [True, True, True, False, True, False, True, True, False, False, True])
 
     def test_el_limite_se_ve_y_se_puede_cambiar(self):
         f = self.fuente()

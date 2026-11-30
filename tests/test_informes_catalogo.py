@@ -150,10 +150,15 @@ class TestInformesAgrupadosSobreElCatalogoReal(unittest.TestCase):
 
     def test_cada_resumen_de_cada_campo(self):
         for c in cat.CATALOGO.values():
-            for kind in im.RESUMENES[c.tipo]:
+            for kind in im.resumenes_de(c):
                 r = self.validar({"columnas": [{"campo": c.id, "resumen": kind}], "detalle": False})
                 self.assertIsNone(r["sql"], c.id)
                 self.assertIn("COUNT(*) AS n", r["sql_resumen"], f"{c.id} {kind}")
+
+    def test_ningun_campo_lleva_una_subconsulta_en_su_expresion(self):
+        """SQL Server no deja contar, sumar ni agrupar una expresión con una subconsulta adentro (errores 130 y 144): lo que haga falta se calcula en un bloque."""
+        for c in cat.CATALOGO.values():
+            self.assertNotRegex(c.expr, r"(?i)\b(SELECT|EXISTS)\b", c.id)
 
     def test_agrupar_por_cada_campo_agrupable_con_un_resumen_en_cada_columna(self):
         for g in (c.id for c in cat.CATALOGO.values() if c.agrupable):

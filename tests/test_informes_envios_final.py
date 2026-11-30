@@ -699,6 +699,15 @@ class TestComoSeEscribeCadaCosa(unittest.TestCase):
         self.assertNotIn("380,0", t)
         self.assertNotIn("788,0", t)
 
+    def test_la_suma_de_un_si_no_dice_que_cuenta_los_si(self):
+        r = res_agrupado("txt", ["Rodeo 1"], resumen="sum", valor_grupo=4)
+        r["columnas"][1] = dict(meta("IsPregnant", "Preñada", "txt", resumen="sum"), alias="c1", si_no=True)
+        r["totales"] = {"n": 788, "resumenes": {"c1": 312}}
+        t = self.texto(r)
+        self.assertIn("Preñada (cantidad de «Sí»): 4", t)
+        self.assertIn("Total: Preñada (cantidad de «Sí»): 312", t)
+        self.assertNotIn("suma", t)
+
     def test_el_promedio_sigue_con_un_decimal_y_la_suma_con_los_de_la_columna(self):
         t = self.texto(res_agrupado("txt", ["Rodeo 1"], resumen="avg", valor_grupo=30.55))
         self.assertIn("Producción (promedio): 30,6", t)                                    # 30.55 -> 30,6 (mitad hacia arriba, como la pantalla)

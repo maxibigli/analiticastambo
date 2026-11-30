@@ -838,6 +838,10 @@ BLOQUES["ult_24h"] = Bloque("ult_24h", "LEFT JOIN (SELECT s.BasicAnimal AS anima
                                        "LEFT JOIN SessionMilkYield u2 ON u2.OID = u24.k2 % 2147483648 "
                                        "LEFT JOIN (SELECT v.Animal AS animal, 1 AS hay FROM MilkingDeviceVisit v WHERE v.GCRecord IS NULL AND v.CreationTime >= DATEADD(hour, -24, GETDATE()) "
                                        "AND v.CreationTime <= GETDATE() GROUP BY v.Animal) uvs ON uvs.animal = b.OID")
+# La última alarma de leche baja de cada animal. Va aparte porque «¿hubo una desde el fin de su último ordeño?», escrito como subconsulta dentro del campo, no se puede contar ni agrupar (errores 130 y 144 de
+# SQL Server). Un ordeño que termina después de otro de las últimas 24 horas empezó hace menos de 3 días.
+BLOQUES["alarma_baja"] = Bloque("alarma_baja", "LEFT JOIN (SELECT x.BasicAnimal AS animal, MAX(x.EndTime) AS fin FROM SessionMilkYield x INNER JOIN CMSMilkYield y ON y.OID = x.OID "
+                                               "WHERE y.LowYieldAlarm = 1 AND x.BeginTime > DATEADD(day, -3, GETDATE()) GROUP BY x.BasicAnimal) ulb ON ulb.animal = b.OID")
 _ULT_CONTROL = "CASE WHEN ea.DateAndTime IS NULL OR ep.DateAndTime > ea.DateAndTime THEN ep.DateAndTime END"        # la «Fecha del último diagnóstico de gestación» de la tanda 2
 _VIGENTE_TXT = "sr.ini IS NOT NULL AND (sr.fin IS NULL OR sr.fin >= @HOY)"
 _PEND7 = "(ps.n * ps.sxy - ps.sx * ps.sy) / NULLIF(ps.n * ps.sxx - ps.sx * ps.sx, 0)"                                   # la pendiente de DelPro (dbo.GetMilkSlopeLastSevenDays)
@@ -1172,8 +1176,7 @@ CATALOGO.update({c.id: c for c in (
     Campo("RelativeConductivityLastMilking", "Conductividad relativa del último ordeño", _ORD, "num", "u1.RelativeConductivity", bloque="ult_24h", unidad="%", decimales=0, verificado=False,
           nota="la del último ordeño con leche de las últimas 24 horas " + _AHORA + "; " + _SIN_COMPARAR),
     Campo("LowYieldLastMilkingLast24h", "Alarma de leche baja en el último ordeño", _ORD, "txt",
-          _si_no("EXISTS (SELECT 1 FROM SessionMilkYield x INNER JOIN CMSMilkYield y ON y.OID = x.OID WHERE x.BasicAnimal = b.OID AND x.EndTime >= u1.EndTime AND y.LowYieldAlarm = 1)"),
-          bloque="ult_24h", agrupable=True, valores=SI_NO, verificado=False,
+          _si_no("ulb.fin >= u1.EndTime"), bloque="ult_24h", bloques=("alarma_baja",), agrupable=True, valores=SI_NO, verificado=False,
           nota="la fórmula de DelPro: «Sí» si desde el fin de su último ordeño con leche de las últimas 24 horas (reloj de la PC) hubo una alarma de leche baja; " + _SIN_COMPARAR),
     Campo("AvgDailyYieldLast48h", "Leche por día de las últimas 48 horas", _ORD, "num", "o24.leche48 / 2", bloque="ord_24h", unidad="kg", decimales=1, verificado=False,
           nota="la leche de los ordeños de las últimas 48 horas " + _AHORA + ", dividida 2 (la fórmula de DelPro); " + _SIN_COMPARAR),

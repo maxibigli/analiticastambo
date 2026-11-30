@@ -71,10 +71,27 @@ OPERADORES_LISTA = ("en", "no_en")
 # «sin_dato» y «con_dato» no llevan valor: preguntan si el campo está vacío.
 OPERADORES_SIN_VALOR = ("sin_dato", "con_dato")
 NOMBRE_OPERADOR = {"en": "es uno de", "no_en": "no es ninguno de", "sin_dato": "sin dato", "con_dato": "con dato"}
-# Resúmenes que admite una columna según su tipo (los de DelPro: suma, promedio, mínimo, máximo, conteo).
+# Resúmenes que admite una columna según su tipo (los de DelPro: suma, promedio, mínimo, máximo, conteo). Un «sí/no» además admite la suma: ver `resumenes_de`.
 RESUMENES = {"num": ("sum", "avg", "min", "max", "count"), "fecha": ("min", "max", "count"), "txt": ("count",)}
 NOMBRE_RESUMEN = {"sum": "Suma", "avg": "Promedio", "min": "Mínimo", "max": "Máximo", "count": "Conteo"}
+NOMBRE_SUMA_SI_NO = "Cantidad de «Sí»"
 _AUTO = object()
+
+
+def es_si_no(campo) -> bool:
+    """Un «sí/no» (`En ordeño`, `Preñada`…): de texto con la lista cerrada («No», «Sí»)."""
+    return campo.tipo == "txt" and tuple(campo.valores) == cat.SI_NO
+
+
+def resumenes_de(campo) -> tuple:
+    """Los resúmenes que admite un campo. DelPro guarda un sí/no como verdadero o falso y su «suma» es cuántos animales dicen «Sí» (el conteo cuenta a todos)."""
+    return ("sum", "count") if es_si_no(campo) else RESUMENES[campo.tipo]
+
+
+def nombre_resumen(columna: dict, kind: str, en_medio: bool = False) -> str:
+    """Cómo se llama el resumen de una columna del resultado (`columna` es su ficha, con `si_no` si es un sí/no). `en_medio`: dentro de una frase, con la primera letra en minúscula."""
+    nombre = NOMBRE_SUMA_SI_NO if kind == "sum" and columna.get("si_no") else NOMBRE_RESUMEN[kind]
+    return nombre[0].lower() + nombre[1:] if en_medio else nombre
 
 
 class InformeError(ValueError):
@@ -270,6 +287,8 @@ def _sql_resumen(f, kind, H) -> str:
     e = H(f.expr)
     if kind == "count":
         return f"COUNT({e})"
+    if kind == "sum" and es_si_no(f):
+        return f"SUM(CASE WHEN ({e}) = 'Sí' THEN 1 ELSE 0 END)"
     if f.tipo == "fecha":
         return f"{kind.upper()}({e})"
     return f"{kind.upper()}(CAST(({e}) AS float))"
@@ -433,14 +452,14 @@ def compilar(defn, campos=None, bloques=None, herd=_AUTO, hoy=None) -> dict:
         kind = "none"
         if "resumen" in c:
             kind = c["resumen"]
-            if not isinstance(kind, str) or (kind != "none" and kind not in RESUMENES[f.tipo]):
+            if not isinstance(kind, str) or (kind != "none" and kind not in resumenes_de(f)):
                 raise InformeError(f"«{f.etiqueta}» no admite el resumen «{str(kind)[:20]}».")
         if kind != "none":
             con_resumen.append((i, f, kind))
         exprs.append(f"{H(f.expr)} AS c{i}")
         metas.append({"id": f.id, "alias": f"c{i}", "etiqueta": f.etiqueta, "tipo": f.tipo, "unidad": f.unidad,
                       "decimales": f.decimales, "categoria": f.categoria, "verificado": f.verificado,
-                      "calculado": f.id not in base, "resumen": kind})
+                      "calculado": f.id not in base, "resumen": kind, **({"si_no": True} if es_si_no(f) else {})})
 
     grupos = []
     for k, g in enumerate(_como_lista(defn.get("agrupar_por", []), "agrupar_por", AGRUPAR_MAX)):

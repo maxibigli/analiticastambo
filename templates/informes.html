@@ -180,7 +180,7 @@ td.nul{color:var(--subtle)}
 .groupbar{display:flex;gap:8px 10px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .groupbar .lbl{font-size:12px;color:var(--muted)}
 .groupbar select.in{height:30px;max-width:240px}
-.chip select{height:22px;border:1px solid var(--line-2);border-radius:5px;background:var(--sunken);font-size:11.5px;padding:0 2px;color:var(--muted);max-width:108px;cursor:pointer}
+.chip select{height:22px;border:1px solid var(--line-2);border-radius:5px;background:var(--sunken);font-size:11.5px;padding:0 2px;color:var(--muted);max-width:140px;cursor:pointer}
 .chip select.on{color:var(--accent-hi);border-color:var(--accent)}
 .chip.calc{border-style:dashed}
 .fld .ty.fx{color:var(--accent-hi)}
@@ -600,6 +600,11 @@ const TIPO_LETRA = {num: '#', txt: 'A', fecha: 'F'};
 const RES_TIPO = {num: ['sum', 'avg', 'min', 'max', 'count'], fecha: ['min', 'max', 'count'], txt: ['count']};
 const RES_NOMBRE = {sum: 'Suma', avg: 'Promedio', min: 'Mínimo', max: 'Máximo', count: 'Conteo'};
 const RES_CORTO = {sum: 'Suma', avg: 'Prom.', min: 'Mín.', max: 'Máx.', count: 'Conteo'};
+/* Los de un campo y cómo se llaman: un sí/no admite la suma, que cuenta los «Sí». La marca `si_no` la traen las columnas del resultado y las reglas «si… entonces…» que solo dan «Sí» o «No». */
+const resumenesDe = f => !f ? [] : f.si_no || esSiNo(f) ? ['sum', 'count'] : (RES_TIPO[f.tipo] || []);
+const sumaDeSi = (c, k) => k === 'sum' && !!c && (!!c.si_no || esSiNo(c));
+const nombreResumen = (c, k) => sumaDeSi(c, k) ? 'Cantidad de «Sí»' : RES_NOMBRE[k];
+const cortoResumen = (c, k) => sumaDeSi(c, k) ? 'Sí' : RES_CORTO[k];
 const CALC_MAX = 10;
 const SIN_DATO = '(sin dato)';
 
@@ -607,7 +612,7 @@ const SIN_DATO = '(sin dato)';
    puede agrupar) y el promedio de leche entre dos fechas (kg). */
 function calcCampo(c) {
   const f = {id: c.id, etiqueta: c.etiqueta, calculado: true, unidad: '', decimales: 0, verificado: true, agrupable: false};
-  if (c.tipo === 'reglas') return Object.assign(f, {tipo: 'txt', agrupable: true, verificado: reglasVerificadas(c.formula)});
+  if (c.tipo === 'reglas') return Object.assign(f, {tipo: 'txt', agrupable: true, verificado: reglasVerificadas(c.formula), si_no: reglasSiNo(c.formula)});
   if (c.tipo === 'promedio_leche') return Object.assign(f, {tipo: 'num', unidad: 'kg', decimales: c.decimales == null ? 1 : c.decimales, verificado: false});
   return Object.assign(f, {tipo: 'num', unidad: c.unidad || '', decimales: c.decimales == null ? 2 : c.decimales});
 }
@@ -615,6 +620,30 @@ function calcCampo(c) {
 function reglasVerificadas(formula) {
   const ids = Array.from(String(formula || '').matchAll(/\[(?:<[A-Za-z]+>)?(?:ReproductionInfo\.)?([A-Za-z0-9_]+)\]/g), m => m[1]);
   return ids.length > 0 && ids.every(id => CAMPOS[id] && CAMPOS[id].verificado);
+}
+/* Los argumentos de un «Iif(...)», separados por sus comas (no las de un texto entre comillas ni las de un paréntesis o corchete de adentro), o null si no es un «Iif». */
+function partesDeIif(texto) {
+  const m = /^\s*iif\s*\(([\s\S]*)\)\s*$/i.exec(String(texto || ''));
+  if (!m) return null;
+  const s = m[1], partes = [];
+  let nivel = 0, comillas = false, desde = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (comillas) comillas = c !== "'";                       // una comilla repetida («''») cierra y vuelve a abrir: da lo mismo
+    else if (c === "'") comillas = true;
+    else if (c === '(' || c === '[') nivel++;
+    else if (c === ')' || c === ']') nivel--;
+    else if (c === ',' && !nivel) { partes.push(s.slice(desde, i)); desde = i + 1; }
+  }
+  partes.push(s.slice(desde));
+  return partes;
+}
+/* ¿Unas reglas dan solo «Sí», «No», verdadero o falso (además de vacío)? Entonces son un sí/no y se pueden sumar: la misma cuenta que hace el servidor (`informes_motor._de_reglas`). */
+function reglasSiNo(formula) {
+  const resultados = t => { const p = partesDeIif(t); return p ? [].concat(...p.filter((x, i) => i % 2 === 1 || i === p.length - 1).map(resultados)) : [String(t).trim()]; };
+  if (!partesDeIif(formula)) return false;
+  const r = resultados(formula).filter(v => !/^null$/i.test(v));
+  return r.length > 0 && r.every(v => v === "'Sí'" || v === "'No'" || /^(true|false)$/i.test(v));
 }
 /* Lo que se le manda al servidor de cada campo calculado: solo los datos de su tipo. */
 function calcLimpio(c) {
@@ -641,8 +670,9 @@ function listaDe(v, tipo, entero) {
 const tipoDe = id => (CAMPOS[id] || {}).tipo;
 const deLista = op => op === 'en' || op === 'no_en';                              // «es uno de» y «no es ninguno de»: llevan una lista de valores
 const sinValor = op => op === 'sin_dato' || op === 'con_dato';                    // preguntan si el campo está vacío: no llevan valor
-/* Un sí/no nunca queda vacío, así que «sin dato» y «con dato» no se le ofrecen (salvo que una condición guardada ya lo pida). */
-const opsDe = (f, op) => (f.tipo === 'txt' && (f.valores || []).join() === 'No,Sí') ? OPS[f.tipo].filter(o => !sinValor(o[0]) || o[0] === op) : OPS[f.tipo];
+/* Un sí/no es un texto con la lista cerrada «No», «Sí». Nunca queda vacío, así que «sin dato» y «con dato» no se le ofrecen (salvo que una condición guardada ya lo pida). */
+const esSiNo = f => !!f && f.tipo === 'txt' && (f.valores || []).join() === 'No,Sí';
+const opsDe = (f, op) => esSiNo(f) ? OPS[f.tipo].filter(o => !sinValor(o[0]) || o[0] === op) : OPS[f.tipo];
 /* Cómo se separa la lista de un campo. Los calculados (calc_N) no están en el catálogo: unas reglas son un texto; los demás, números cuyos decimales son solo de cómo se ven (el valor puede traer
    fracciones), así que nunca cuentan como enteros. Un campo que no se conoce se trata como texto. */
 function formaDe(id, df) {
@@ -685,7 +715,7 @@ function normalizar(d) {
   df.columnas.forEach(c => {
     if (!c.resumen) return;
     const f = campoDe(d, c.campo);
-    if (!f || (RES_TIPO[f.tipo] || []).indexOf(c.resumen) < 0) delete c.resumen;
+    if (resumenesDe(f).indexOf(c.resumen) < 0) delete c.resumen;
   });
   df.agrupar_por = (df.agrupar_por || []).filter((id, i, a) => { const f = campoDe(d, id); return f && f.agrupable && a.indexOf(id) === i; }).slice(0, 2);
   if (!df.agrupar_por.length && !df.columnas.some(c => c.resumen)) df.detalle = true;
@@ -869,7 +899,7 @@ function renderChips() {
   $('#chips').innerHTML = d.def.columnas.map((c, i) => {
     const f = campoDe(d, c.campo);
     const et = f ? f.etiqueta : c.campo;
-    const opciones = opt('none', 'Sin resumen', !c.resumen) + (f ? RES_TIPO[f.tipo] || [] : []).map(k => opt(k, RES_NOMBRE[k], c.resumen === k)).join('');
+    const opciones = opt('none', 'Sin resumen', !c.resumen) + resumenesDe(f).map(k => opt(k, nombreResumen(f, k), c.resumen === k)).join('');
     return '<li class="chip' + (f && f.calculado ? ' calc' : '') + '" draggable="true" data-i="' + i + '">' + esc(et.length > 30 ? et.slice(0, 29) + '…' : et) +
       '<select class="' + (c.resumen ? 'on' : '') + '" data-chg="rs" data-i="' + i + '" aria-label="Resumen de ' + esc(et) + '" title="Resumen de esta columna: se calcula sobre todos los animales del informe">' + opciones + '</select>' +
       '<button data-act="quitarcol" data-i="' + i + '" aria-label="Quitar ' + esc(et) + '">×</button></li>';
@@ -908,7 +938,7 @@ function celdaResumen(c, v, rotulo) {
   if (!k || k === 'none') return '<td></td>';
   const fecha = c.tipo === 'fecha' && k !== 'count';
   const txt = v == null ? '—' : (fecha ? fmtFecha(v) : fmtNum(v, decResumen(c, k)));
-  return '<td class="' + (fecha ? '' : 'num') + '">' + (rotulo ? '<span class="k">' + RES_CORTO[k] + '</span>' : '') + txt + '</td>';
+  return '<td class="' + (fecha ? '' : 'num') + '">' + (rotulo ? '<span class="k">' + cortoResumen(c, k) + '</span>' : '') + txt + '</td>';
 }
 function thColumna(d, c) {
   const on = d.def.orden && d.def.orden.campo === c.id;
@@ -951,7 +981,7 @@ function tablaResumen(d, r) {
   const agr = r.agrupar || [], k = agr.length, tot = r.totales || {n: 0, resumenes: {}};
   const con = r.columnas.filter(c => c.resumen && c.resumen !== 'none');
   const th = agr.map(g => '<th class="' + (g.tipo === 'num' ? 'num' : '') + '">' + esc(g.etiqueta) + '</th>').join('') + '<th class="num">Animales</th>' +
-    con.map(c => '<th class="num">' + esc(c.etiqueta) + (c.unidad ? ' (' + esc(c.unidad) + ')' : '') + ' · ' + RES_NOMBRE[c.resumen] + (c.verificado ? '' : ' <span class="sv" title="Todavía no se comparó con un informe de DelPro: los valores pueden diferir.">⚠</span>') + '</th>').join('');
+    con.map(c => '<th class="num">' + esc(c.etiqueta) + (c.unidad ? ' (' + esc(c.unidad) + ')' : '') + ' · ' + nombreResumen(c, c.resumen) + (c.verificado ? '' : ' <span class="sv" title="Todavía no se comparó con un informe de DelPro: los valores pueden diferir.">⚠</span>') + '</th>').join('');
   const cifras = (n, res) => '<td class="num">' + fmtNum(n) + '</td>' + con.map(c => celdaResumen(c, res[c.alias], false)).join('');
   let cuerpo = '';
   r.grupos.forEach(g => {

@@ -765,6 +765,53 @@ caso('lista cerrada: un campo de texto común sigue siendo un campo de texto', a
   assert.ok(!P.$('#filters select[data-chg="cv"]'));
 });
 
+const resumenDe = i => '#chips select[data-chg="rs"][data-i="' + i + '"]';
+
+caso('resumen de un sí/no: se ofrece «Cantidad de «Sí»» además del conteo, y elegirlo viaja como suma sin borrarse', async () => {
+  const P = await cargar();
+  const d = P.t.nuevoDoc({nombre: 'Resúmenes', def: Object.assign(P.t.defVacia(), {columnas: [{campo: 'Number'}, {campo: 'InMilk'}, {campo: 'CurrentDIM'}]})});
+  P.t.activar(d.id);
+  assert.deepStrictEqual(opcionesDe(P, resumenDe(0)), ['Sin resumen', 'Conteo']);                                  // un texto cualquiera
+  assert.deepStrictEqual(opcionesDe(P, resumenDe(1)), ['Sin resumen', 'Cantidad de «Sí»', 'Conteo']);
+  assert.deepStrictEqual(opcionesDe(P, resumenDe(2)), ['Sin resumen', 'Suma', 'Promedio', 'Mínimo', 'Máximo', 'Conteo']);
+  P.cambiar(resumenDe(1), 'sum');
+  assert.strictEqual(d.def.columnas[1].resumen, 'sum');
+  assert.strictEqual(P.$(resumenDe(1)).value, 'sum');
+  assert.deepStrictEqual(plano(P.t.limpiaDef(d.def).columnas[1]), {campo: 'InMilk', resumen: 'sum'});
+  P.cambiar(resumenDe(2), 'avg');                                                                                  // otro cambio no se lo lleva puesto
+  assert.strictEqual(d.def.columnas[1].resumen, 'sum');
+});
+
+caso('resumen de un sí/no: unas reglas que dan «Sí» o «No» conservan su suma; las que dan otros textos solo se cuentan', async () => {
+  const P = await cargar();
+  const siNo = {id: 'calc_1', etiqueta: 'Para revisar', tipo: 'reglas', formula: "Iif([CurrentDIM] > 5, 'Sí', 'No')"};
+  const otra = {id: 'calc_2', etiqueta: 'Categoría', tipo: 'reglas', formula: "Iif([CurrentDIM] > 5, 'Alta', 'Baja')"};
+  const d = P.t.nuevoDoc({nombre: 'Reglas', def: Object.assign(P.t.defVacia(), {calculados: [siNo, otra], columnas: [{campo: 'Number'}, {campo: 'calc_1', resumen: 'sum'}, {campo: 'calc_2'}]})});
+  P.t.activar(d.id);
+  assert.deepStrictEqual(opcionesDe(P, resumenDe(1)), ['Sin resumen', 'Cantidad de «Sí»', 'Conteo']);
+  assert.deepStrictEqual(opcionesDe(P, resumenDe(2)), ['Sin resumen', 'Conteo']);
+  P.cambiar(resumenDe(2), 'count');                                                                                // un cambio normaliza la definición
+  assert.strictEqual(d.def.columnas[1].resumen, 'sum');
+  assert.strictEqual(P.$(resumenDe(1)).value, 'sum');
+});
+
+caso('resumen de un sí/no: la cifra dice «Sí», y en «solo el resumen» el encabezado dice «Cantidad de «Sí»»', async () => {
+  const P = await cargar();
+  const numero = {id: 'Number', alias: 'c0', etiqueta: 'Número del animal', tipo: 'txt', unidad: '', decimales: 0, resumen: 'count', verificado: true, calculado: false};
+  const enOrdeno = {id: 'InMilk', alias: 'c1', etiqueta: 'En ordeño', tipo: 'txt', unidad: '', decimales: 0, resumen: 'sum', si_no: true, verificado: false, calculado: false};
+  let conLista = true;
+  P.api.cuando('POST', /^\/api\/informes\/ejecutar$/, () => Object.assign({}, P.RESULTADO_VACIO, {columnas: [numero, enOrdeno], filas: conLista ? [['1', 'Sí']] : [], claves_filas: null,
+    detalle: conLista, totales: {n: 1214, resumenes: {c0: 1214, c1: 1012}}}));
+  const d = P.t.nuevoDoc({nombre: 'En ordeño', def: Object.assign(P.t.defVacia(), {columnas: [{campo: 'Number', resumen: 'count'}, {campo: 'InMilk', resumen: 'sum'}]})});
+  P.t.activar(d.id);
+  P.click('#btn-run'); await P.flush();
+  assert.deepStrictEqual(Array.from(P.$$('tfoot td'), td => td.textContent).slice(1), ['Conteo1.214', 'Sí1.012']);
+  conLista = false;
+  P.click('#btn-run'); await P.flush();
+  const encabezados = Array.from(P.$$('thead th'), th => th.textContent);
+  assert.ok(encabezados.some(t => t.indexOf('En ordeño · Cantidad de «Sí»') === 0), encabezados.join(' | '));
+});
+
 /* ---------------------------------------------------------------------------------------------------------------------------------------- */
 /* El aviso de un informe traído de DelPro sobrevive al guardado (completitud #1)                                                           */
 /* ---------------------------------------------------------------------------------------------------------------------------------------- */

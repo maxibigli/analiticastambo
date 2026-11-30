@@ -505,6 +505,19 @@ class TestTraducirInforme(unittest.TestCase):
         self.assertEqual(d[0]["gravedad"], "columnas")                  # un total que DelPro mostraba y acá no aparece falta de verdad: el informe queda parcial
         self.assertEqual(r["estado"], "parcial")
 
+    def test_la_suma_de_un_si_no_se_trae_como_cantidad_de_si(self):
+        """DelPro sumaba columnas verdadero/falso («Preñada», «No ordeñar»): es cuántos animales dicen «Sí»."""
+        r = self.tr([informe(1)], [columna(10, 1, 1, "Number"), columna(11, 1, 2, "IsPregnant", SummaryType=0, SummaryTypes="0")])
+        self.assertEqual(r["definicion"]["columnas"][1], {"campo": "IsPregnant", "resumen": "sum"})
+        self.assertEqual([x for x in r["diferencias"] if x["tipo"] == "resumen"], [])
+        self.assertEqual(r["estado"], "completo")
+        im.compilar(r["definicion"], cat.CATALOGO, herd=1)
+
+    def test_el_promedio_de_un_si_no_sigue_sin_traerse(self):
+        r = self.tr([informe(1)], [columna(11, 1, 1, "IsPregnant", SummaryType=4, SummaryTypes="4")])
+        self.assertNotIn("resumen", r["definicion"]["columnas"][0])
+        self.assertEqual(r["estado"], "parcial")
+
     def test_varios_resumenes_en_una_columna_se_trae_el_primero_y_se_avisa(self):
         r = self.tr([informe(1)], [columna(11, 1, 1, "SevenDayAverage", SummaryType=4, SummaryTypes="4,0")])
         self.assertEqual(r["definicion"]["columnas"][0]["resumen"], "avg")

@@ -165,6 +165,30 @@ class TestFilaDeTotales(unittest.TestCase):
         self.assertEqual(libro(res)["Informe"]["A4"].value, "Total · 1.664 animales")
 
 
+class TestLaSumaDeUnSiNo(unittest.TestCase):
+    """La «suma» de un campo sí/no es la cantidad de animales con «Sí»: una cifra entera, aunque la columna sea de texto."""
+
+    COLS = [_col("Number", "Número del animal", "txt", alias="c0"), dict(_col("IsPregnant", "Preñada", "txt", resumen="sum", alias="c1"), si_no=True)]
+
+    def res(self, **kw):
+        base = {"columnas": self.COLS, "truncado": False, "detalle": True, "claves_filas": None, "agrupar": [], "grupos": [],
+                "filas": [["3250", "Sí"], ["4300", "No"]], "totales": {"n": 2, "resumenes": {"c1": 1}}}
+        base.update(kw)
+        return base
+
+    def test_la_cifra_es_un_numero_y_dice_que_son_los_si(self):
+        ws = libro(self.res())["Informe"]
+        self.assertEqual(ws["C4"].value, 1)
+        self.assertEqual(ws["C4"].number_format, '"Sí "#,##0')
+        self.assertEqual(ws["C2"].value, "Sí")                                          # la lista sigue diciendo «Sí» y «No»
+
+    def test_en_la_hoja_de_solo_resumen_el_encabezado_lo_dice(self):
+        ws = libro(self.res(detalle=False, filas=[]))["Informe"]
+        self.assertEqual([c.value for c in ws[1]], ["Animales", "Preñada · Cantidad de «Sí»"])
+        self.assertEqual([c.value for c in ws[2]], [2, 1])
+        self.assertEqual(ws["B2"].number_format, "#,##0")
+
+
 class TestAgrupado(unittest.TestCase):
     COLS = [_col("Number", "Número del animal", "txt", alias="c0"), _col("P24", "Producción 24 h", unidad="kg", dec=1, resumen="avg", alias="c1")]
     G1 = _grupo("AnimalGroupName", "Nombre del grupo", "g0")

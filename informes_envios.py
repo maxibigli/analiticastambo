@@ -495,7 +495,7 @@ def texto_resumen(nombre: str, ahora: datetime.datetime, r: dict, con_adjunto: b
         return _n(v, 0 if c["resumen"] == "count" else (1 if c["resumen"] == "avg" else (c.get("decimales") or 0)))        # un conteo es siempre un entero
 
     def con_resumenes(valores: dict) -> str:
-        partes = [f"{c['etiqueta']} ({informes_motor.NOMBRE_RESUMEN[c['resumen']].lower()}): {valor(c, valores.get('c' + str(i)))}"
+        partes = [f"{c['etiqueta']} ({informes_motor.nombre_resumen(c, c['resumen'], en_medio=True)}): {valor(c, valores.get('c' + str(i)))}"
                   for i, c in res if valores.get("c" + str(i)) is not None]
         return " · ".join(partes)
 

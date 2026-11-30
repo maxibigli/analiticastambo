@@ -105,6 +105,12 @@ class TestArmarBien(Base):
         self.assertIs(r["definicion"]["detalle"], False)
         self.assertIn("Agrupado por Nombre del grupo", r["se_lee"])
 
+    def test_la_suma_de_un_si_no_se_lee_como_cantidad_de_si(self):
+        r, _ = self.armar(respuesta(con(columnas=[{"campo": "Number", "resumen": "ninguno"}, {"campo": "ManualRationControl", "resumen": "sum"}], condiciones=[], orden_campo="", orden_dir="asc")),
+                          frase="cuántos animales tienen la ración manejada a mano")
+        self.assertEqual(r["definicion"]["columnas"][1], {"campo": "ManualRationControl", "resumen": "sum"})
+        self.assertEqual(r["se_lee"][0], "Columnas: Número del animal, Ración manejada a mano (cantidad de «Sí»)")
+
     def test_es_uno_de_con_lista(self):
         r, _ = self.armar(respuesta(con(condiciones=[{"campo": "AnimalGroupName", "op": "en", "valor": "", "valores": ["Rodeo 1", "Rodeo 2"]}])),
                           frase="animales de los rodeos Rodeo 1 y Rodeo 2")

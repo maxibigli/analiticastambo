@@ -25,6 +25,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import Outline, PageSetupProperties
 
+import informes_motor
+
 _PELIGROSO = ("=", "+", "-", "@", "\t", "\r")
 # Excel no admite estos caracteres en un texto (el tabulador y el salto de línea sí): los de control, U+FFFE y U+FFFF, y los sustitutos sueltos (U+D800 a U+DFFF). `openpyxl` levanta
 # o deja un XML que no se puede abrir si se los escribe, y el envío programado mandaba ese archivo roto como si nada.
@@ -35,9 +37,13 @@ SIN_DATO = "(sin dato)"
 SIN_GRUPO = "Sin grupo identificado"
 _SIN_CLAVE = ("\x00",)                   # la clave de una fila de la que no se sabe el grupo: no iguala a ningún grupo real
 
-# Cómo se nombra cada resumen: corto, dentro del número («Prom. 27,5»), y largo, en el encabezado de la hoja de solo resumen.
+# Cómo se nombra cada resumen dentro del número («Prom. 27,5»). El nombre largo, para el encabezado de la hoja de solo resumen, es `informes_motor.nombre_resumen`.
 _CORTO = {"sum": "Suma", "avg": "Prom.", "min": "Mín.", "max": "Máx.", "count": "Conteo"}
-_LARGO = {"sum": "Suma", "avg": "Promedio", "min": "Mínimo", "max": "Máximo", "count": "Conteo"}
+
+
+def _corto(c: dict, kind: str) -> str:
+    return "Sí" if kind == "sum" and c.get("si_no") else _CORTO[kind]          # «Sí 12»: la suma de un sí/no cuenta los «Sí»
+
 
 _AZUL = "16232E"
 _CABECERA = PatternFill("solid", fgColor=_AZUL)
@@ -84,10 +90,10 @@ def _etiqueta(c: dict) -> str:
 
 
 def _meta_resumen(c: dict, kind: str) -> tuple:
-    """(tipo, decimales) de la cifra de un resumen: un conteo es siempre un entero, un promedio lleva al menos un decimal (el
+    """(tipo, decimales) de la cifra de un resumen: un conteo (y la suma de un sí/no) es siempre un entero, un promedio lleva al menos un decimal (el
     promedio de días enteros casi nunca es entero) y lo demás conserva el tipo y los decimales de su columna."""
     dec = c.get("decimales", 0)
-    if kind == "count":
+    if kind == "count" or (kind == "sum" and c.get("si_no")):
         return "num", 0
     if kind == "avg":
         return "num", max(dec, 1)
@@ -192,7 +198,7 @@ def _cifras(ws, fila: int, desde: int, cols: list, valores: dict, anchos: list) 
         if kind == "none":
             continue
         tipo, dec = _meta_resumen(c, kind)
-        largo = _celda(ws, fila, desde + j + 1, tipo, dec, valores.get(c.get("alias")), _CORTO[kind])
+        largo = _celda(ws, fila, desde + j + 1, tipo, dec, valores.get(c.get("alias")), _corto(c, kind))
         anchos[desde + j] = max(anchos[desde + j], largo)
 
 
@@ -274,7 +280,7 @@ def _hoja_resumen(ws, r: dict) -> None:
     tot = r.get("totales") or {"n": 0, "resumenes": {}}
     con = [c for c in cols if c.get("resumen", "none") != "none"]
     nk = len(agr)
-    textos = [g["etiqueta"] for g in agr] + ["Animales"] + [f"{_etiqueta(c)} · {_LARGO[c['resumen']]}" for c in con]
+    textos = [g["etiqueta"] for g in agr] + ["Animales"] + [f"{_etiqueta(c)} · {informes_motor.nombre_resumen(c, c['resumen'])}" for c in con]
     derechas = ([g["tipo"] == "num" for g in agr] + [True] +
                 [_meta_resumen(c, c["resumen"])[0] == "num" for c in con])
     anchos = _cabecera(ws, textos, derechas)

@@ -10,7 +10,8 @@ DelPro guarda su propio diseñador de informes dentro de DDM, así que los infor
 
 `DDMReport.CustomFilter` es el filtro de la grilla: llama a cada columna `C` + su OID (`[C2511]`), comprobado contra la base. Los
 códigos de resumen son los `SummaryItemType` de DevExpress: 0 suma, 1 mínimo, 2 máximo, 3 conteo, 4 promedio, 5/6 ninguno; sobre los campos reales
-tienen sentido (el conteo cae en `Number`, el promedio en los días en ordeño y las producciones).
+tienen sentido (el conteo cae en `Number`, el promedio en los días en ordeño y las producciones). La «suma» de un campo sí/no (en DelPro, verdadero o falso)
+es cuántos animales dicen «Sí».
 
 LO QUE NO SE ADIVINA: de cada informe se trae lo que el catálogo de LactIA (`informes_catalogo`) sabe calcular y lo demás se DICE, con el motivo.
 Un campo que no existe acá no se inventa, y un filtro que no se puede traer cambia QUÉ animales aparecen, así que se avisa distinto
@@ -675,8 +676,8 @@ def _de_la_lista(campo, texto, parcial=False):
 
 
 def _es_si_no(campo) -> bool:
-    """Un campo «sí/no» (`En ordeño`, `Preñada`…): de texto con la lista cerrada («No», «Sí»). DelPro lo compara con `True` o `False`."""
-    return campo.tipo == "txt" and tuple(campo.valores) == informes_catalogo.SI_NO
+    """Un campo «sí/no» (`En ordeño`, `Preñada`…): ver `informes_motor.es_si_no`. DelPro lo compara con `True` o `False`."""
+    return informes_motor.es_si_no(campo)
 
 
 _OPUESTO = {"Sí": "No", "No": "Sí"}
@@ -1244,7 +1245,7 @@ def _resumen_de_campo(dups: list, campo, hay_grupos: bool = True) -> tuple:
         totales += [x for x in t if x not in totales]
         if hay_grupos and g is not None and g not in grupos:
             grupos.append(g)
-    posibles = [c for c in totales + grupos if c in RESUMEN_DE_CODIGO and RESUMEN_DE_CODIGO[c] in informes_motor.RESUMENES[campo.tipo]]
+    posibles = [c for c in totales + grupos if c in RESUMEN_DE_CODIGO and RESUMEN_DE_CODIGO[c] in informes_motor.resumenes_de(campo)]
     elegido = posibles[0] if posibles else None
     todos = totales + [g for g in grupos if g not in totales]
     if any(c != elegido for c in todos):
