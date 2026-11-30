@@ -83,7 +83,15 @@ BLOQUES: dict = {
     # Y los de «atención» (códigos 13 y 14: aviso previo al control de gestación y atención antes del secado, con su casilla de activo), que DelPro lee como `Farm.PregCheckBeforeAttention` y `Farm.DryOffBeforeAttention`.
     "ajustes": Bloque("ajustes", "LEFT JOIN (SELECT MAX(CASE WHEN Parameter = 10 THEN ValueInDays END) AS gest, MAX(CASE WHEN Parameter = 7 THEN ValueInDays END) AS secado, "
                                  "MAX(CASE WHEN Parameter = 13 THEN ValueInDays END) AS aviso_diag, MAX(CASE WHEN Parameter = 13 THEN CAST(Active AS int) END) AS aviso_diag_act, "
-                                 "MAX(CASE WHEN Parameter = 14 THEN ValueInDays END) AS aviso_secado, MAX(CASE WHEN Parameter = 14 THEN CAST(Active AS int) END) AS aviso_secado_act "
+                                 "MAX(CASE WHEN Parameter = 14 THEN ValueInDays END) AS aviso_secado, MAX(CASE WHEN Parameter = 14 THEN CAST(Active AS int) END) AS aviso_secado_act, "
+                                 # los plazos del celo, la espera voluntaria, la ración preparto y el parto (30/11/2026; códigos del mapa de `parametros.py`)
+                                 "MAX(CASE WHEN Parameter = 9 THEN ValueInDays END) AS ciclo, MAX(CASE WHEN Parameter = 0 THEN ValueInDays END) AS pev_novillas, "
+                                 "MAX(CASE WHEN Parameter = 2 THEN ValueInDays END) AS pev_vacas, "
+                                 "MAX(CASE WHEN Parameter = 11 THEN ValueInDays END) AS celo_antes, MAX(CASE WHEN Parameter = 11 THEN CAST(Active AS int) END) AS celo_antes_act, "
+                                 "MAX(CASE WHEN Parameter = 12 THEN ValueInDays END) AS celo_despues, "
+                                 "MAX(CASE WHEN Parameter = 8 THEN ValueInDays END) AS preparto, MAX(CASE WHEN Parameter = 8 THEN CAST(Active AS int) END) AS preparto_act, "
+                                 "MAX(CASE WHEN Parameter = 15 THEN ValueInDays END) AS aviso_preparto, MAX(CASE WHEN Parameter = 15 THEN CAST(Active AS int) END) AS aviso_preparto_act, "
+                                 "MAX(CASE WHEN Parameter = 16 THEN ValueInDays END) AS aviso_parto, MAX(CASE WHEN Parameter = 16 THEN CAST(Active AS int) END) AS aviso_parto_act "
                                  "FROM ReproductionSetting WHERE GCRecord IS NULL) rs ON 1 = 1"),
     # El historial del animal (`HistoryAnimal`: una fila por animal, `ReferenceId` = el OID del animal, sin repetidos). Las tablas del historial (`HistoryAnimalLactationInfo`...) cuelgan de ESTE OID, que
     # NO es el del animal en 2.344 de los 11.548 históricos de la base del 20/11/2026 (71 de las 3.708 vacas con lactancia): unir con `b.OID` leía la lactancia de OTRO animal (medido en esas 71 vacas: el
@@ -127,6 +135,16 @@ _PARTO_ESPERADO = f"CASE WHEN b.ExitDate IS NULL AND {_PRENEZ_VIGENTE} THEN DATE
 _SECADO_ESPERADO = f"CASE WHEN r.LactationNumber >= 1 AND ix.DryOff IS NULL THEN DATEADD(day, -ISNULL(rs.secado, 50), {_PARTO_ESPERADO}) END"
 _ADEMAS_PARTO = ("insem_efectiva", "ajustes")                 # además del bloque `repro`, que es el principal de estos campos
 _ADEMAS_SECADO = _ADEMAS_PARTO + ("indice",)
+# Los días desde el último celo de DelPro: de una preñada, desde la inseminación efectiva; vacío si salió del tambo.
+_DIAS_DESDE_CELO = ("CASE WHEN b.ExitDate IS NULL THEN CASE WHEN r.IsPregnant = 1 THEN DATEDIFF(day, ee.DateAndTime, @HOY) WHEN eh.DateAndTime IS NOT NULL "
+                    "THEN DATEDIFF(day, CAST(eh.DateAndTime AS date), @HOY) END END")
+# Los campos de DelPro que leen los plazos de la finca (`Animal.Group.Herd.Farm.…`) no se cumplen en un animal sin rodeo (en DelPro la finca queda vacía): `b.[Group] IS NOT NULL`.
+# La ventana de celo: los días desde «último celo menos la atención previa», módulo el ciclo, dentro de la atención previa más la posterior. El módulo se toma dos veces por los negativos.
+_VENTANA_DE_CELO = ("b.[Group] IS NOT NULL AND r.BreedingState <> 6 AND r.IsHeatReported = 1 AND eh.DateAndTime IS NOT NULL AND "
+                    "((DATEDIFF(day, DATEADD(day, -rs.celo_antes, CAST(eh.DateAndTime AS date)), @HOY) % NULLIF(rs.ciclo, 0)) + rs.ciclo) % NULLIF(rs.ciclo, 0) <= rs.celo_antes + rs.celo_despues")
+# La ración extra preparto: tantos días antes del parto esperado como diga el tambo, si ese plazo está activo y todavía no empezó (el índice de DelPro no tiene un evento de preparto).
+_FECHA_PREPARTO = f"CASE WHEN b.[Group] IS NOT NULL AND rs.preparto_act = 1 AND ebu.DateAndTime IS NULL THEN DATEADD(day, -rs.preparto, {_PARTO_ESPERADO}) END"
+_ADEMAS_PREPARTO = _ADEMAS_PARTO + ("ult_preparto",)
 
 
 def _bloque_promedio(n: int) -> Bloque:
@@ -502,8 +520,9 @@ CATALOGO = {c.id: c for c in (
     Campo("LatestSCC", "Último recuento de células somáticas", _ORD, "num", "sc.valor", bloque="ult_scc", unidad="mil/ml", verificado=False,
           nota="el SCC del último control lechero que trae recuento (MilkTest, en miles de células por ml, como lo guarda DelPro); falta compararlo con un informe de DelPro"),
     # «De ayer» y «de hoy» como los llama DelPro (decisión del usuario, 24/11/2026): ayer es el día anterior a «Calcular al» y hoy, ese día. Quien mira una copia de la base lo sabe.
-    Campo("YieldYesterday", "Producción de leche de ayer", _ORD, "num", "ly.TotalYield", bloque="leche_ayer", unidad="kg", decimales=1, verificado=False,
-          nota="el total del día anterior a «Calcular al» en AnimalDaily (una fila por animal y día); falta compararlo con un informe de DelPro. Relativo a esa fecha: en una copia de la base es «ayer» de los datos"),
+    Campo("YieldYesterday", "Producción de leche de ayer", _ORD, "num", "CASE WHEN ly.TotalYield > 0 THEN ly.TotalYield END", bloque="leche_ayer", unidad="kg", decimales=1, verificado=False,
+          nota="el total del día anterior a «Calcular al» en AnimalDaily (una fila por animal y día); como en DelPro, un día sin leche queda vacío y no en 0. Falta compararlo con un informe de DelPro. "
+               "Relativo a esa fecha: en una copia de la base es «ayer» de los datos"),
     Campo("YieldToday", "Producción de leche de hoy", _ORD, "num", "lh.TotalYield", bloque="leche_hoy", unidad="kg", decimales=1, verificado=False,
           nota="el total del día de «Calcular al» en AnimalDaily; el día en curso suele estar a medio cargar (DelPro consolida al cierre); falta compararlo con un informe de DelPro"),
     Campo("CMSFourteenDayAverage", "Promedio producción diaria de leche 14 d.", _ORD, "num", "p14.prom14", bloque="prom14", unidad="kg", decimales=1, verificado=False,
@@ -869,8 +888,7 @@ CATALOGO.update({c.id: c for c in (
     Campo("LastHeatDate", "Fecha del último celo", _REP, "fecha", "CAST(CAST(eh.DateAndTime AS date) AS datetime)", bloque="ult_celo", verificado=False,
           nota="el evento al que apunta el índice de DelPro (LatestHistoryIndex.Heat), solo la fecha. Ese índice se REINICIA con cada parto (como el de la inseminación): una vaca cuyo último celo es anterior a su "
                "último parto queda sin fecha (30 de 31 sin índice en una muestra de 201 animales); " + _SIN_COMPARAR),
-    Campo("DaysSinceLastHeat", "Días desde el último celo", _REP, "num",
-          "CASE WHEN b.ExitDate IS NULL THEN CASE WHEN r.IsPregnant = 1 THEN DATEDIFF(day, ee.DateAndTime, @HOY) WHEN eh.DateAndTime IS NOT NULL THEN DATEDIFF(day, CAST(eh.DateAndTime AS date), @HOY) END END",
+    Campo("DaysSinceLastHeat", "Días desde el último celo", _REP, "num", _DIAS_DESDE_CELO,
           bloque="ult_celo", bloques=("repro", "insem_efectiva"), unidad="días", verificado=False,
           nota="la fórmula de DelPro: de un animal que no salió, si está preñado son los días desde la inseminación efectiva y si no los días desde su último celo (sin celo, vacío). No distingue la salida temporal "
                "(DelPro la trata como si no hubiera salido): esta base no tiene ninguna; " + _SIN_COMPARAR),
@@ -1256,4 +1274,51 @@ CATALOGO.update({c.id: c for c in (
           unidad="días", verificado=False, nota="la fórmula de DelPro: de una preñada, los días entre su último parto y la inseminación efectiva; " + _SIN_COMPARAR),
     Campo("DaysSinceLastEffectiveInsemination", "Días desde la inseminación efectiva", _REP, "num", "DATEDIFF(day, ee.DateAndTime, @HOY)", bloque="insem_efectiva", unidad="días", verificado=False,
           nota="días entre la inseminación efectiva (el índice de DelPro) y «Calcular al»; " + _SIN_COMPARAR),
+)})
+
+
+# ==================================================================================================================================================================
+# La reproducción con los plazos del tambo (30/11/2026): las fórmulas de DelPro (`DDMReportItem.Expression`) con los plazos de `ReproductionSetting` (bloque `ajustes`)
+# ==================================================================================================================================================================
+
+BLOQUES.update({
+    # El último evento de ración preparto que apunta el índice de DelPro (`LatestHistoryIndex.BuildUp`)
+    "ult_preparto": Bloque("ult_preparto", "LEFT JOIN AbstractAnimalEvent ebu ON ebu.OID = ix.BuildUp AND ebu.GCRecord IS NULL", requiere=("indice",)),
+})
+
+CATALOGO.update({c.id: c for c in (
+    Campo("DaysToPregnCheck", "Días para el control de gestación", _REP, "num", "DATEDIFF(day, @HOY, CAST(r.ExpectedPregnancyCheckDate AS date))", bloque="repro", unidad="días", verificado=False,
+          nota="días entre «Calcular al» y la fecha prevista de control de gestación que guarda DelPro (negativo = ya pasó); " + _SIN_COMPARAR),
+    Campo("CalvingDue", "Parto por atender", _REP, "txt",
+          _si_no(f"b.[Group] IS NOT NULL AND {_PARTO_ESPERADO} IS NOT NULL AND rs.aviso_parto_act = 1 AND @HOY >= DATEADD(day, -rs.aviso_parto, CAST({_PARTO_ESPERADO} AS date))"),
+          bloque="repro", bloques=_ADEMAS_PARTO, agrupable=True, valores=SI_NO, verificado=False,
+          nota="la fórmula de DelPro: «Calcular al» llegó a la fecha esperada de parto menos los días de atención antes del parto que el tambo tiene en DelPro (ajuste 16, si está activo); " + _SIN_COMPARAR),
+    Campo("IsInHeatWindow", "En ventana de celo", _REP, "txt", _si_no(_VENTANA_DE_CELO), bloque="ult_celo", bloques=("repro", "ajustes"), agrupable=True, valores=SI_NO, verificado=False,
+          nota="la fórmula de DelPro: no preñada, con el celo informado, y «Calcular al» cae en la ventana alrededor de un celo esperado (cada ciclo a partir del último, desde la atención antes hasta "
+               "la atención después: ajustes 9, 11 y 12 de DelPro); " + _SIN_COMPARAR),
+    Campo("InseminationCheckDue", "Control de retorno al celo por hacer", _REP, "txt",
+          _si_no(f"b.ToBeCulled = 0 AND ein.IsAddedByBullGroupChangeEvent = 0 AND r.BreedingState = 4 AND {_VENTANA_DE_CELO} AND {_DIAS_DESDE_CELO} >= rs.ciclo - rs.celo_antes "
+                 "AND rs.celo_antes_act = 1"),
+          bloque="ult_celo", bloques=("repro", "insem_efectiva", "ult_insem_det", "ajustes"), agrupable=True, valores=SI_NO, verificado=False,
+          nota="la fórmula de DelPro: una inseminada (no por entrar a un rodeo con toro) que no es para descarte, en ventana de celo, con por lo menos un ciclo menos la atención previa desde el "
+               "último celo y con esa atención activa (DelPro: InseminationCheckDue); " + _SIN_COMPARAR),
+    Campo("ExpectedBuildUpDate", "Fecha esperada de la ración preparto", _REP, "fecha", _FECHA_PREPARTO, bloque="repro", bloques=_ADEMAS_PREPARTO, verificado=False,
+          nota="la fórmula de DelPro: la fecha esperada de parto menos los días de ración extra preparto (ajuste 8), solo si ese plazo está activo en DelPro y el animal todavía no la empezó; "
+               "vacía si el tambo no la usa; " + _SIN_COMPARAR),
+    Campo("DaysToBuildUp", "Días para la ración preparto", _REP, "num", f"DATEDIFF(day, @HOY, CAST({_FECHA_PREPARTO} AS date))", bloque="repro", bloques=_ADEMAS_PREPARTO, unidad="días",
+          verificado=False, nota="días entre «Calcular al» y la fecha esperada de la ración preparto (DelPro: DaysToBuildUp); " + _SIN_COMPARAR),
+    Campo("BuildUpDue", "Ración preparto por empezar", _REP, "txt",
+          _si_no(f"{_FECHA_PREPARTO} IS NOT NULL AND rs.aviso_preparto_act = 1 AND @HOY >= DATEADD(day, -rs.aviso_preparto, CAST({_FECHA_PREPARTO} AS date))"),
+          bloque="repro", bloques=_ADEMAS_PREPARTO, agrupable=True, valores=SI_NO, verificado=False,
+          nota="la fórmula de DelPro: «Calcular al» llegó a la fecha esperada de la ración preparto menos los días de atención previa (ajuste 15, si está activo); " + _SIN_COMPARAR),
+    Campo("IsOpen", "Abierta, pasada la espera voluntaria", _REP, "txt",
+          _si_no("b.[Group] IS NOT NULL AND r.IsInseminated = 0 AND r.IsPregnant = 0 AND ((r.LastLactationChangeDate IS NOT NULL AND @HOY >= DATEADD(day, rs.pev_vacas, CAST(r.LastLactationChangeDate AS date))) "
+                 "OR (r.LastLactationChangeDate IS NULL AND @HOY >= DATEADD(day, rs.pev_novillas, CAST(b.BirthDate AS date))))"),
+          bloque="repro", bloques=("ajustes",), agrupable=True, valores=SI_NO, verificado=False,
+          nota="la fórmula de DelPro (IsOpen): ni inseminada ni preñada, y ya pasó la espera: desde el último cambio de lactancia, los días de primera inseminación de las vacas (ajuste 2); "
+               "sin lactancia, desde que nació, los de las vaquillonas (ajuste 0); " + _SIN_COMPARAR),
+    Campo("IsFresh", "Fresca, en la espera voluntaria", _REP, "txt",
+          _si_no("b.[Group] IS NOT NULL AND r.IsInseminated = 0 AND r.LastLactationChangeDate IS NOT NULL AND @HOY < DATEADD(day, rs.pev_vacas, CAST(r.LastLactationChangeDate AS date))"),
+          bloque="repro", bloques=("ajustes",), agrupable=True, valores=SI_NO, verificado=False,
+          nota="la fórmula de DelPro (IsFresh): sin inseminar y todavía dentro de los días de primera inseminación de las vacas (ajuste 2) desde el último cambio de lactancia; " + _SIN_COMPARAR),
 )})

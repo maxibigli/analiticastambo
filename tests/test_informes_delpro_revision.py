@@ -69,10 +69,11 @@ class TestUnFiltroRaroNoTumbaNada(unittest.TestCase):
 
 class TestFiltroDeLaGrillaYLosNulos(unittest.TestCase):
     """DelPro evalúa el filtro de la grilla EN MEMORIA, donde un animal sin dato pasa un «menor que» o un «distinto de»; SQL lo deja afuera. Traducirlo solo
-    mostraría MENOS animales. Si el mismo campo exige «con dato», los dos coinciden y se trae."""
+    mostraría MENOS animales. Si el mismo campo exige «con dato», los dos coinciden y se trae. En los campos cuyo vacío ya se comparó con DelPro se trae igual, con un «o sin dato»
+    (tests/test_informes_filtros.py): acá se usan campos sin comparar."""
 
     def cols(self):
-        return [columna(12, 1, 1, "CurrentLactationNumber"), columna(13, 1, 2, "SevenDayAverage"), columna(14, 1, 3, "AnimalGroupName")]
+        return [columna(12, 1, 1, "CurrentLactationNumber"), columna(13, 1, 2, "LatestSCC"), columna(14, 1, 3, "AnimalGroupName")]
 
     def grilla(self, texto):
         return tr([informe(1, CustomFilter=texto)], self.cols())
@@ -87,7 +88,7 @@ class TestFiltroDeLaGrillaYLosNulos(unittest.TestCase):
 
     def test_menor_que_con_con_dato_se_trae(self):
         r = self.grilla("[C13] < 18 And [C13] Is Not Null")
-        self.assertEqual(r["definicion"]["condiciones"], [{"campo": "SevenDayAverage", "op": "<", "valor": 18}])
+        self.assertEqual(r["definicion"]["condiciones"], [{"campo": "LatestSCC", "op": "<", "valor": 18}])
         self.assertEqual(r["estado"], "completo")
         r = self.grilla("[C12] <> 1 And [C12] Is Not Null")
         self.assertEqual(r["definicion"]["condiciones"], [{"campo": "CurrentLactationNumber", "op": "<>", "valor": 1}])
@@ -560,17 +561,17 @@ class TestUnRangoEscritoConDosComparaciones(unittest.TestCase):
 
     def test_otro_menor_que_o_distinto_de_no_cubre(self):
         """Dos «menor que» (o un «menor que» y un «distinto de») dejan pasar al animal sin dato igual que uno solo."""
-        for texto in ("[SevenDayAverage] < 18 And [SevenDayAverage] < 20", "[CurrentLactationNumber] < 5 And [CurrentLactationNumber] <> 3"):
+        for texto in ("[LatestSCC] < 18 And [LatestSCC] < 20", "[CurrentLactationNumber] < 5 And [CurrentLactationNumber] <> 3"):
             cs, pend = self.c(texto)
             self.assertEqual((cs, len(pend)), ([], 2), texto)
 
     def test_una_condicion_de_otro_campo_no_cubre(self):
-        cs, pend = self.c("[SevenDayAverage] < 18 And [CurrentLactationNumber] > 1")
+        cs, pend = self.c("[LatestSCC] < 18 And [CurrentLactationNumber] > 1")
         self.assertEqual(cs, [{"campo": "CurrentLactationNumber", "op": ">", "valor": 1}])
         self.assertEqual(len(pend), 1)
 
     def test_un_menor_que_solo_sigue_sin_traerse(self):
-        cs, pend = self.c("[SevenDayAverage] < 18")
+        cs, pend = self.c("[LatestSCC] < 18")
         self.assertEqual((cs, len(pend)), ([], 1))
 
     def test_una_condicion_previa_del_mismo_campo_cubre(self):
@@ -602,14 +603,14 @@ class TestUnRangoEscritoConDosComparaciones(unittest.TestCase):
 class TestLosMensajesNoEngañan(unittest.TestCase):
     """[importador #7] «El campo LastCalvingDate todavía no existe acá» cuando sí existe (es otra definición), y columnas mostradas como «UN-C2971»."""
 
-    def test_un_campo_de_la_reproduccion_que_existe_pero_es_otra_definicion(self):
-        cs, pend = cond_nombre("ReproductionInfo.LastCalvingDate > #2026-01-01#")
+    def test_un_campo_de_la_reproduccion_que_existe_pero_no_se_comprobo(self):
+        cs, pend = cond_nombre("ReproductionInfo.SevenDayAverage > 5")
         self.assertEqual(cs, [])
         self.assertEqual(len(pend), 1)
         self.assertNotIn("todavía no existe", pend[0]["motivo"])
         self.assertIn("reproducción", pend[0]["motivo"])
-        self.assertIn("Fecha del último parto", pend[0]["motivo"])
-        self.assertIn("ReproductionInfo.LastCalvingDate", pend[0]["texto"])             # se muestra con el nombre que tiene en DelPro
+        self.assertIn("Promedio producción", pend[0]["motivo"])
+        self.assertIn("ReproductionInfo.SevenDayAverage", pend[0]["texto"])             # se muestra con el nombre que tiene en DelPro
         self.assertEqual(pend[0]["campos"], [])                                         # existe en el catálogo: no es un campo que «falte»
 
     def test_un_campo_de_la_reproduccion_que_no_existe_sigue_diciendo_que_falta(self):
@@ -627,7 +628,7 @@ class TestLosMensajesNoEngañan(unittest.TestCase):
         self.assertEqual(pend, [])
 
     def test_el_informe_con_ese_filtro_no_lista_el_campo_como_faltante(self):
-        r = tr([informe(1, ServerFilter=7)], columnas_de(1, ["Number"]), [filtro(7, "F", "ReproductionInfo.LastCalvingDate > #2026-01-01#")])
+        r = tr([informe(1, ServerFilter=7)], columnas_de(1, ["Number"]), [filtro(7, "F", "ReproductionInfo.SevenDayAverage > 5")])
         self.assertEqual(r["faltan"], [])
         self.assertEqual(r["estado"], "parcial")
 

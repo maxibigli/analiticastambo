@@ -173,7 +173,7 @@ class TestElImportador(unittest.TestCase):
         cs, pend = cond("([LastCalvingDate] Is Not Null And [LastCalvingDate] >= #2026-01-01#) Or [IsPregnant] = True")
         self.assertEqual(pend, [])
         self.assertEqual(len(cs[0]["o"][0]), 1)                           # «con dato» sobra junto a una comparación del mismo campo
-        cs, pend = cond("[LastCalvingDate] Is Not Null Or [IsPregnant] = True")
+        cs, pend = cond("[CurrentDIM] Is Not Null Or [IsPregnant] = True")        # en un campo sin comprobar; en los comprobados, tests/test_informes_filtros.py
         self.assertEqual((cs, len(pend)), ([], 1))
 
     def test_demasiadas_alternativas_o_comparaciones(self):

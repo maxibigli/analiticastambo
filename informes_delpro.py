@@ -54,7 +54,7 @@ NOMBRE_EN_DELPRO = {"InMilk": "En ordeño", "ToBeCulled": "Para descarte", "IsPr
 # Una ruta de DelPro que es EXACTAMENTE un campo del catálogo (misma columna de la base): se traduce sin dudar.
 ALIAS_DE_RUTAS = {"ReproductionInfo.LactationNumber": "CurrentLactationNumber"}
 # Las propiedades de la reproducción que DelPro usa en sus filtros (`ReproductionInfo.IsPregnant = True`) y que el catálogo tiene con el MISMO nombre y el mismo dato: columnas de la
-# reproducción o cuentas sobre ella. `ReproductionInfo.LastCalvingDate`, en cambio, NO es la «Fecha del último parto» de acá (ver `_campo_de`).
+# reproducción o cuentas sobre ella (comparadas con su fórmula en `DDMReportItem`). Una que no está acá no se traduce, aunque el nombre exista en el catálogo (ver `_campo_de`).
 ALIAS_DE_RUTAS.update({"ReproductionInfo." + n: n for n in ("IsPregnant", "IsDryingOff", "DaysToCalving", "DaysToDryOff", "NumberOfInseminations", "DaysSinceLastInsemination",
                                                               "ExpectedCalvingDate", "ExpectedDryOffDate", "LastInseminationDate", "LastAbortionDate",
                                                               "DaysPregnant", "EffectiveInseminationDate", "LastPregnancyCheckDate", "IsBred",
@@ -63,7 +63,26 @@ ALIAS_DE_RUTAS.update({"ReproductionInfo." + n: n for n in ("IsPregnant", "IsDry
                                                               "LastInseminationNumber", "LastInseminationSemen", "InseminatedByUser",
                                                               # tanda 7: las columnas de la reproducción que piden los informes de fábrica
                                                               "IsInseminated", "ExpectedPregnancyCheckDate", "LastInseminationSire", "LastCalvingEase", "DaysSinceLastDryOff", "DaysOpen",
-                                                              "DaysSinceLastEffectiveInsemination")})
+                                                              "DaysSinceLastEffectiveInsemination",
+                                                              # 30/11/2026: «por hacer» (la misma fórmula que el campo de acá) y las fechas del índice de últimos eventos (DelPro: `Animal.LatestHistoryIndex.…`;
+                                                              # `AnimalReproductionInfo` no tiene una columna aparte con la fecha del último parto)
+                                                              "PregCheckDue", "DryOffDue", "LastCalvingDate", "LastDryOffDate",
+                                                              # los campos con los plazos del tambo (tests/test_informes_repro_plazos.py)
+                                                              "DaysToPregnCheck", "CalvingDue", "IsInHeatWindow", "InseminationCheckDue", "ExpectedBuildUpDate", "DaysToBuildUp", "BuildUpDue",
+                                                              "IsOpen", "IsFresh")})
+# Los campos cuyo VACÍO acá es el MISMO que en DelPro: se comparó la fórmula de DelPro (`DDMReportItem.Expression`) con la de acá, y para el secado esperado además contra los datos (copia local del
+# 20/11/2026: 1.608 animales con secado esperado en las dos y 9.342 en ninguna, sin diferencias). Solo en estos se traduce un «sin dato» (y un «con dato» que no sobre): en otros el vacío no coincide
+# (los «Días en ordeño» de una vaca sin lactancia: DelPro da 0 y acá quedan vacíos).
+VACIOS_COMO_DELPRO = frozenset(
+    ["ExitDate", "BirthDate", "TransponderID",                                                                                                     # columnas del animal
+     "LastCalvingDate", "LastPregnancyCheckDate", "LastInseminationDate", "LastInseminationNumber", "LastHeatDate", "LastDryOffDate",            # el índice de últimos eventos
+     "ExpectedCalvingDate", "ExpectedDryOffDate", "DaysToDryOff",
+     "SevenDayAverage", "CMSFourteenDayAverage", "YieldYesterday", "MilkYieldLast24Hrs",                                                           # leche
+     "LastBcsValueDate", "DaysSinceLatestTreatmentFromTimedAITreatmentEvent",
+     "AnimalGroupName", "AnimalGroupNumber", "CurrentReproductionStatus"]                                                                          # el rodeo y el estado de la reproducción
+    + [id_ for id_, f in informes_catalogo.CATALOGO.items() if f.item in ("IdTimeTodayMilkingNumber", "YieldTodayForAllMilkingInSession", "YieldYesterdayForAllMilkingInSession")])
+# Un campo que acá queda vacío justo cuando DelPro tiene este otro valor: los «Días en ordeño» de un animal sin lactancia valen 0 en DelPro (la nota del campo).
+VALOR_DE_DELPRO_SI_VACIO = {"CurrentDIM": 0}
 # El «rodeo de ordeñe» de DelPro, como lo escriben sus filtros (el rodeo del animal)
 ALIAS_DE_RUTAS["Group.CMSIsMilkingGroup"] = "CMSIsMilkingGroup"
 # Dos nombres de DelPro para el MISMO campo (la misma fórmula): los ordeños con leche de hoy, y la conductividad relativa de un ordeño (`...TodayMilking2` es `...Today` con el ordeño 2)
@@ -451,7 +470,7 @@ def mostrar(nodo, nombre_de=None) -> str:
     def m(n, ant=0) -> str:
         t = n["t"]
         if t == "prop":
-            return nombre_de(n["path"])
+            return f"no ({nombre_de(n['path'])})" if n.get("falso") else nombre_de(n["path"])
         if t == "lit":
             return _mostrar_literal(n)
         if t == "cmp":
@@ -475,6 +494,8 @@ def mostrar(nodo, nombre_de=None) -> str:
             return f"({s})" if ant else s
         if t == "not":
             return f"no ({m(n['x'])})"
+        if t == "notin":
+            return f"{m(n['x'])} no es ninguno de ({', '.join(m(x) for x in n['valores'])})"
         if t == "arit":
             return _mostrar_cuenta(n, m)
         return "?"
@@ -535,6 +556,42 @@ def resolver_por_columnas(columnas, catalogo):
     return res
 
 
+_NEGADO = {"=": "<>", "<>": "=", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}
+
+
+def _normalizar(n, negado=False) -> dict:
+    """El mismo árbol sin «no» (la lógica de siempre: «no (a y b)» es «no a» o «no b»; «no entre a y b», «menor que a» o «mayor que b»; «no es uno de», un nodo «notin») y con `IsNull(x)` como
+    «x sin dato». Un campo suelto negado lleva `falso`. Lo que no se sabe negar queda con su «no» (y se avisa). Cada nodo conserva el lugar del texto de donde salió."""
+    t = n["t"]
+    if t == "not":
+        return _normalizar(n["x"], not negado)
+    if t == "func" and n["nombre"].lower() == "isnull" and len(n["args"]) == 1:
+        return _normalizar(_n("isnull", n["ini"], n["fin"], x=n["args"][0], negado=False), negado)
+    if t in ("and", "or"):
+        return dict(n, t={"and": "or", "or": "and"}[t] if negado else t, items=[_normalizar(x, negado) for x in n["items"]])
+    if not negado:
+        return n
+    if t == "cmp":
+        return dict(n, op=_NEGADO[n["op"]])
+    if t == "isnull":
+        return dict(n, negado=not n["negado"])
+    if t == "in":
+        return dict(n, t="notin")
+    if t == "prop":
+        return dict(n, falso=True)
+    nombre = n.get("nombre", "").lower()
+    if t == "between" or (t == "func" and nombre == "between" and len(n["args"]) == 3):
+        x, a, b = (n["x"], n["a"], n["b"]) if t == "between" else tuple(n["args"])
+        despues = ">"
+    elif t == "func" and nombre == "indaterange" and len(n["args"]) == 3:
+        x, a, b = n["args"]
+        despues = ">="                                                        # InDateRange es [desde, hasta): fuera del rango, desde `hasta` inclusive
+    else:
+        return _n("not", n["ini"], n["fin"], x=n)
+    ini, fin = n["ini"], n["fin"]
+    return _n("or", ini, fin, items=[_n("cmp", ini, fin, op="<", izq=x, der=a), _n("cmp", ini, fin, op=despues, izq=x, der=b)])
+
+
 def _aplanar_y(n) -> list:
     if n["t"] == "and":
         out = []
@@ -582,10 +639,8 @@ def _campo_de(n, resolver, catalogo):
     nombre, id_ = resolver(n["path"])
     if id_ is None:
         suelto = nombre.split(".", 1)[1] if nombre.startswith("ReproductionInfo.") else None
-        if suelto in catalogo:                                                       # existe, pero NO es el mismo dato: decir «no existe» sería mentira
-            e = catalogo[suelto].etiqueta
-            raise _NoTraducible(f"Es la fecha guardada en la reproducción, distinta de la «{e}» de acá." if catalogo[suelto].tipo == "fecha"
-                                else f"Es el dato guardado en la reproducción, distinto de «{e}» de acá.")
+        if suelto in catalogo:                                          # el nombre existe, pero no se comprobó que sea el mismo dato: decir «no existe» sería mentira
+            raise _NoTraducible(f"Es un dato de la reproducción de DelPro y no se comprobó que sea el mismo que «{catalogo[suelto].etiqueta}» de acá.")
         if _ID_COLUMNA.match(nombre):                                                # una columna que no es de este informe: no hay nombre que mostrar
             raise _NoTraducible(f"No se pudo identificar a qué campo de DelPro corresponde «{nombre}».")
         raise _NoTraducible(f"El campo «{nombre}» todavía no existe acá.")
@@ -678,12 +733,10 @@ def _traducir_termino(n, resolver, catalogo):
         if campo.tipo == "txt":
             if _es_si_no(campo) and op in ("=", "<>"):                               # `X <> True` es «No»; un sí/no nunca queda vacío (sin reproducción es «No»), así que no hay animales sin dato
                 return [_cond(campo.id, "es", valor if op == "=" else _OPUESTO[valor])], None, False
-            if op == "<>" and campo.valores:                                         # de una lista cerrada, «distinto de uno» es «es uno de los demás» (sin dato: como en un «distinto de»)
-                otros = [v for v in campo.valores if v != valor]
-                if otros and len(otros) <= informes_motor.LISTA_MAX:
-                    return [_cond(campo.id, "en", otros)], None, True
+            if op == "<>":                                                          # «distinto de uno»; sin dato: como en un «distinto de»
+                return [_no_es_ninguno(campo, [valor])], None, True
             if op != "=":
-                raise _NoTraducible("De un texto solo se puede traer «es igual a».")
+                raise _NoTraducible("De un texto solo se puede traer «es igual a» o «distinto de».")
             return [_cond(campo.id, "es", valor)], None, False
         if campo.tipo == "fecha" and op == "<>":
             raise _NoTraducible("De una fecha no se puede traer «distinto de».")
@@ -695,6 +748,18 @@ def _traducir_termino(n, resolver, catalogo):
         if len(n["valores"]) > informes_motor.LISTA_MAX:
             raise _NoTraducible(f"«Es uno de» admite hasta {informes_motor.LISTA_MAX} valores.")
         return [_cond(campo.id, "en", [_valor_de(campo, v) for v in n["valores"]])], None, False
+    if t == "notin":                                                                 # un «no es uno de» (de un «no» de DelPro): en memoria, un animal sin dato pasa
+        campo = _campo_de(n["x"], resolver, catalogo)
+        if campo.tipo not in ("num", "txt"):
+            raise _NoTraducible(f"«{campo.etiqueta}» no admite «es uno de».")
+        if len(n["valores"]) > informes_motor.LISTA_MAX:
+            raise _NoTraducible(f"«No es ninguno de» admite hasta {informes_motor.LISTA_MAX} valores.")
+        return [_no_es_ninguno(campo, [_valor_de(campo, v) for v in n["valores"]])], None, True
+    if t == "prop":                                                                  # un sí/no escrito solo («[InMilk]»), o negado («no [InMilk]»)
+        campo = _campo_de(n, resolver, catalogo)
+        if _es_si_no(campo):
+            return [_cond(campo.id, "es", "No" if n.get("falso") else "Sí")], None, False
+        raise _NoTraducible("No es una condición.")
     if t == "between" or (t == "func" and n["nombre"].lower() == "between" and len(n["args"]) == 3):
         x, a, b = (n["x"], n["a"], n["b"]) if t == "between" else tuple(n["args"])
         campo = _campo_de(x, resolver, catalogo)
@@ -719,11 +784,23 @@ def _traducir_termino(n, resolver, catalogo):
         campo = _campo_de(n["x"], resolver, catalogo)
         if n["negado"]:
             return [], campo.id, False
-        raise _NoTraducible("Pide los animales SIN dato en ese campo: acá no se puede.")
-    motivos = {"or": "Combina condiciones con «o»: acá todas se cumplen a la vez.", "not": "Usa «no», que acá no existe.",
+        if campo.id in VACIOS_COMO_DELPRO:
+            return [{"campo": campo.id, "op": "sin_dato"}], None, False
+        raise _NoTraducible("Pide los animales SIN dato en ese campo: acá no se puede (no se comprobó que quede vacío en los mismos animales que en DelPro).")
+    motivos = {"or": "Combina condiciones con «o»: acá todas se cumplen a la vez.", "not": "Tiene un «no» que acá no se puede traer.",
                "like": "Usa «parecido a», que acá no existe.", "arit": "Hace cuentas adentro del filtro.",
-               "prop": "No es una condición.", "lit": "No es una condición.", "param": "Pide un valor que se elige al abrir el informe."}
+               "lit": "No es una condición.", "param": "Pide un valor que se elige al abrir el informe."}
     raise _NoTraducible(motivos.get(t, "No se entiende."))
+
+
+def _no_es_ninguno(campo, valores) -> dict:
+    """«Distinto de» o «no es uno de»: en una lista cerrada (el estado de la reproducción, un sí/no) es «es uno de los demás»; en el resto, «no es ninguno de»."""
+    if not campo.valores:
+        return _cond(campo.id, "no_en", valores)
+    otros = [v for v in campo.valores if v not in valores]
+    if not otros or len(otros) > informes_motor.LISTA_MAX:
+        raise _NoTraducible(f"Deja afuera todos los valores de «{campo.etiqueta}».")
+    return _cond(campo.id, "en", otros)
 
 
 def _invalida(condicion, catalogo, bloques=None):
@@ -866,9 +943,15 @@ def _traducir_grupo(nodo, resolver, catalogo, bloques) -> list:
         raise _NoTraducible(f"Una alternativa del «o» no se puede traer: {e}") from None
 
 
+def _pide_dato(condicion) -> bool:
+    """Una comparación en SQL deja afuera a los animales sin dato en su campo; un «sin dato» pide justo a esos."""
+    return condicion["op"] != "sin_dato"
+
+
 def _cubiertos_por(comparaciones) -> set:
     """Los campos que estas comparaciones (que se cumplen todas) exigen con dato: «con dato», o una comparación que DelPro tampoco deja pasar sin dato."""
-    return {exige for _, exige, _ in comparaciones if exige} | {c["campo"] for nuevas, exige, nulos in comparaciones if not exige and not nulos for c in nuevas}
+    return ({exige for _, exige, _ in comparaciones if exige}
+            | {c["campo"] for nuevas, exige, nulos in comparaciones if not exige and not nulos for c in nuevas if _pide_dato(c)})
 
 
 def _campos_obligados(condiciones) -> set:
@@ -876,9 +959,9 @@ def _campos_obligados(condiciones) -> set:
     out = set()
     for c in condiciones:
         if "o" in c:
-            alternativas = [{h["campo"] for h in a} for a in c["o"]]
+            alternativas = [{h["campo"] for h in a if _pide_dato(h)} for a in c["o"]]
             out |= set.intersection(*alternativas) if alternativas else set()
-        else:
+        elif _pide_dato(c):
             out.add(c["campo"])
     return out
 
@@ -892,9 +975,13 @@ def _grupo_a_condiciones(alternativas, cubiertos, afuera, en_memoria):
         if en_memoria and any(nulos and not exige and not all(c["campo"] in propios for c in nuevas) for nuevas, exige, nulos in comparaciones):
             return None, "En DelPro los animales sin dato también pasan una alternativa de este «o»: traerla solo mostraría menos animales."
         propias = _sin_repetir([c for nuevas, exige, _ in comparaciones if not exige for c in nuevas])
-        con_dato = {c["campo"] for c in propias} | afuera
-        if any(exige and exige not in con_dato for _, exige, _ in comparaciones):       # «con dato» sobra si otra comparación del campo ya deja afuera a los que no lo tienen
-            return None, "Una alternativa del «o» pide que un campo tenga dato: acá no se puede pedir solo eso."
+        con_dato = {c["campo"] for c in propias if _pide_dato(c)} | afuera
+        for _, exige, _ in comparaciones:                                                  # «con dato» sobra si otra comparación del campo ya deja afuera a los que no lo tienen
+            if exige and exige not in con_dato:
+                if exige not in VACIOS_COMO_DELPRO:
+                    return None, "Una alternativa del «o» pide que un campo tenga dato: acá no se puede pedir solo eso."
+                propias.append({"campo": exige, "op": "con_dato"})
+                con_dato.add(exige)
         if not propias:                                                                    # una alternativa que se cumple siempre: el grupo entero se cumple siempre
             return [], None
         clave = tuple(sorted(json.dumps(c, sort_keys=True, ensure_ascii=False) for c in propias))
@@ -906,6 +993,25 @@ def _grupo_a_condiciones(alternativas, cubiertos, afuera, en_memoria):
     if len(listas) > informes_motor.ALTERNATIVAS_MAX:
         return None, f"Un grupo «o» admite hasta {informes_motor.ALTERNATIVAS_MAX} alternativas y este tiene {len(listas)}."
     return [{"o": listas}], None
+
+
+_CUMPLE = {"=": lambda v, x: v == x, "<>": lambda v, x: v != x, "<": lambda v, x: v < x, "<=": lambda v, x: v <= x, ">": lambda v, x: v > x, ">=": lambda v, x: v >= x,
+           "en": lambda v, x: v in x, "no_en": lambda v, x: v not in x}
+
+
+def _con_los_vacios(condiciones):
+    """Un término del filtro de la lista que en DelPro (en memoria) también cumple un animal SIN dato, como condiciones de acá: «sin dato» o el término, si el vacío es el mismo que el de DelPro; el
+    término solo, si el valor que DelPro tiene en esos casos no lo cumple; None si no se puede saber."""
+    if len(condiciones) != 1:
+        return None
+    c = condiciones[0]
+    campo = c["campo"]
+    if campo in VALOR_DE_DELPRO_SI_VACIO:
+        if not _CUMPLE[c["op"]](VALOR_DE_DELPRO_SI_VACIO[campo], c["valor"]):
+            return [c]
+    elif campo not in VACIOS_COMO_DELPRO:
+        return None
+    return [{"o": [[{"campo": campo, "op": "sin_dato"}], [c]]}]
 
 
 def _sin_repetir(condiciones) -> list:
@@ -931,14 +1037,14 @@ def condiciones_de(texto, resolver, catalogo, maximo, previas=(), en_memoria=Fal
     nombre_de = lambda p: _para_mostrar(resolver(p)[0])
     nodos = []                                                                      # (nodo, texto de donde salió); nodo None = un término ilegible
     try:
-        nodos = [(n, texto) for n in _aplanar_y(analizar(texto))]
+        nodos = [(n, texto) for n in _aplanar_y(_normalizar(analizar(texto)))]
     except CriterioError:
         partes = _partir_en_y(texto)
         if len(partes) < 2:
             return [], [_pendiente(_corto(texto), "No se pudo leer este filtro de DelPro.")]
         for parte in partes:
             try:
-                nodos += [(n, parte) for n in _aplanar_y(analizar(parte))]
+                nodos += [(n, parte) for n in _aplanar_y(_normalizar(analizar(parte)))]
             except CriterioError:
                 nodos.append((None, parte))
     pend, items, grupos = [], [], []
@@ -981,12 +1087,14 @@ def condiciones_de(texto, resolver, catalogo, maximo, previas=(), en_memoria=Fal
         if exige:
             continue
         if en_memoria and nulos and not all(c["campo"] in cubiertos for c in nuevas):
-            pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de),
-                                   "En DelPro los animales sin dato también pasan este filtro: traerlo solo mostraría menos animales."))
-            continue
+            nuevas = _con_los_vacios(nuevas)
+            if nuevas is None:
+                pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de),
+                                       "En DelPro los animales sin dato también pasan este filtro: traerlo solo mostraría menos animales."))
+                continue
         agregar(nodo, fuente, nuevas)
     for nodo, fuente, alternativas in grupos:
-        afuera = {c["campo"] for c in previos + conds if "o" not in c}
+        afuera = {c["campo"] for c in previos + conds if "o" not in c and _pide_dato(c)}
         nuevas, motivo = _grupo_a_condiciones(alternativas, cubiertos, afuera, en_memoria)
         if motivo:
             pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de), motivo))
@@ -994,7 +1102,10 @@ def condiciones_de(texto, resolver, catalogo, maximo, previas=(), en_memoria=Fal
             agregar(nodo, fuente, nuevas)
     for nodo, fuente, nuevas, exige, nulos in items:
         if exige and exige not in _campos_obligados(previos + conds):              # «con dato» sobra si ya hay una comparación del mismo campo: SQL deja afuera a los nulos
-            pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de), "Pide que el campo tenga dato: acá no se puede pedir solo eso."))
+            if exige in VACIOS_COMO_DELPRO:
+                agregar(nodo, fuente, [{"campo": exige, "op": "con_dato"}])
+            else:
+                pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de), "Pide que el campo tenga dato: acá no se puede pedir solo eso."))
     return conds, pend
 
 

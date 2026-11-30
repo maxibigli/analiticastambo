@@ -14,6 +14,7 @@ from tests.test_informes_tanda4 import SI_NO as SI_NO_TANDA_4, TODOS as TANDA_4
 from tests.test_informes_tanda5 import FINCA as FINCA_TANDA_5, SI_NO as SI_NO_TANDA_5, TODOS as TANDA_5
 from tests.test_informes_tanda6 import PRIMEROS_2MIN as TANDA_6
 from tests.test_informes_tanda7 import AGRUPABLES as AGRUPABLES_TANDA_7, TODOS as TANDA_7
+from tests.test_informes_repro_plazos import NUEVOS as PLAZOS, SI_NO as SI_NO_PLAZOS
 
 TIPOS = {"num", "txt", "fecha"}
 
@@ -55,7 +56,7 @@ class TestCatalogo(unittest.TestCase):
         fechas = [c for c in cat.CATALOGO.values() if c.tipo == "fecha"]
         self.assertTrue(fechas)
         for c in fechas:
-            for op in im.OPERADORES["fecha"]:
+            for op in (o for o in im.OPERADORES["fecha"] if o not in im.OPERADORES_SIN_VALOR):   # «sin dato» y «con dato» no comparan: tests/test_informes_filtros.py
                 r = im.compilar({"columnas": [{"campo": c.id}], "condiciones": [{"campo": c.id, "op": op, "valor": "2026-08-15"}]}, herd=1, hoy="2026-08-27")
                 self.assertIn(f"CAST({c.expr} AS date) {op} CONVERT(date, '2026-08-15', 23)", r["sql"], f"{c.id} {op}")
                 db.validate_sql(r["sql"])
@@ -80,7 +81,8 @@ class TestCatalogo(unittest.TestCase):
                               # tanda 7: `raza` (un texto de la lista de DelPro, por su OID) y la producción relativa de los últimos ordeños (un agregado sin grupo: siempre una fila)
                               "raza", "rel_ult1", "rel_ult2", "rel_ult3",
                               # y los datos de un evento ya elegido, unidos por su OID: el toro de la última inseminación, la facilidad del último parto y la última decisión de descarte
-                              "ult_insem_toro", "parto_facil", "descarte_det"))
+                              "ult_insem_toro", "parto_facil", "descarte_det",
+                              "ult_preparto"))                       # el evento de ración preparto que apunta el índice, por su OID
             self.assertTrue(ok, b.id)
 
     def test_lo_que_no_se_comparo_contra_delpro_queda_marcado(self):
@@ -93,7 +95,8 @@ class TestCatalogo(unittest.TestCase):
                                # tanda 3a
                                "LatestSCCTestDate", "LatestFat", "LatestFatDate", "LatestProtein", "LatestMilkTestYield", "LatestMilkTestYieldDate", "AgeInDays", "Sex",
                                "DaysSinceLastGroupChange", "PreviousGroupNumber", "PrevCalvingDate", "LastBcsValue", "LastBcsDryOffValue", "LastBcsCalvingValue", "LastBcsValue190DaysPregnant", "LastPregnancyCheckDate"}
-                         | set(TANDA_3B) | set(TANDA_4) | set(TANDA_5) | set(TANDA_6) | set(TANDA_7))   # tanda 3b: los 28 campos de `test_informes_tanda3b`; tanda 4: los 87; tanda 5: los 93; tanda 6: los 12 de los primeros 2 minutos; tanda 7: los de los informes de fábrica
+                         | set(TANDA_3B) | set(TANDA_4) | set(TANDA_5) | set(TANDA_6) | set(TANDA_7)   # tanda 3b: los 28 campos de `test_informes_tanda3b`; tanda 4: los 87; tanda 5: los 93; tanda 6: los 12 de los primeros 2 minutos; tanda 7: los de los informes de fábrica
+                         | set(PLAZOS))                                                                      # los 9 de la reproducción con los plazos del tambo
         for c in cat.CATALOGO.values():
             if not c.verificado:
                 self.assertTrue(c.nota, f"{c.id} sin verificar y sin nota que diga por qué")
@@ -142,7 +145,8 @@ class TestInformesAgrupadosSobreElCatalogoReal(unittest.TestCase):
                           "IsBred", "LatestPregCheckResult", "LatestDiagnosisCategory"}                   # inseminada sin preñez (sí/no), negativo/positivo/dudoso y la categoría del diagnóstico
                          | set(SI_NO_TANDA_4)                                                            # tanda 4: ya salió, rodeo equivocado, controles por hacer, retirada forzada, separar...
                          | set(SI_NO_TANDA_5) | set(FINCA_TANDA_5) | {"InseminatedByUser", "PregnancyCheckNumber", "LatestHealthCheckEventResult"}    # tanda 5: los sí/no, la finca y el rebaño, quién inseminó...
-                         | set(AGRUPABLES_TANDA_7))
+                         | set(AGRUPABLES_TANDA_7)
+                         | set(SI_NO_PLAZOS))
 
     def test_cada_resumen_de_cada_campo(self):
         for c in cat.CATALOGO.values():

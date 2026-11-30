@@ -220,7 +220,8 @@ class TestLaLlamada(Base):
         revisar(e)
         self.assertEqual(set(e["properties"]["columnas"]["items"]["properties"]["campo"]["enum"]), set(cat.CATALOGO))
         self.assertEqual(set(e["properties"]["agrupar_por"]["items"]["enum"]), {k for k, f in cat.CATALOGO.items() if f.agrupable})
-        self.assertEqual(set(e["properties"]["condiciones"]["items"]["properties"]["op"]["enum"]), {o for ops in im.OPERADORES.values() for o in ops})
+        self.assertEqual(set(e["properties"]["condiciones"]["items"]["properties"]["op"]["enum"]),          # la IA arma los de siempre (los nuevos, tests/test_informes_filtros.py)
+                         {o for ops in im.OPERADORES.values() for o in ops} - {"sin_dato", "con_dato", "no_en"})
 
     def test_el_prompt_lleva_el_catalogo_las_reglas_y_el_dia_de_hoy(self):
         s = il.sistema(HOY)

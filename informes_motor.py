@@ -17,6 +17,7 @@ Definición:
                      {"o": [[{"campo": "CurrentDIM", "op": "<=", "valor": 30}],         # un grupo «o»: se cumple si se cumple alguna de sus alternativas,
                             [{"campo": "IsPregnant", "op": "es", "valor": "Sí"},        # y cada alternativa es una lista de condiciones que se cumplen todas
                              {"campo": "CurrentLactationNumber", "op": ">=", "valor": 3}]]}],
+                                                                 # operadores: ver `OPERADORES`; «en» y «no_en» llevan una lista, «sin_dato» y «con_dato», ningún valor
      "orden":      {"campo": "Number", "dir": 1},                # 1 ascendente, -1 descendente; opcional
      "incluir_descartados": false,                              # como el tilde de DelPro
      "limite": 2000}                                            # filas de detalle; opcional, hasta LIMITE_MAX
@@ -59,12 +60,17 @@ _UNIDAD = re.compile(r"^[A-Za-z0-9%/·. ºª-]{0,12}$")
 _NUMERO = re.compile(rf"^-?[0-9]{{1,{CIFRAS_MAX}}}(\.[0-9]{{1,{CIFRAS_MAX}}})?\Z")      # solo cifras ASCII: un «٢٠٢٦» no es un número de la consulta
 _FECHA = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 OPERADORES = {
-    "num": ("=", "<>", "<", "<=", ">", ">=", "en"),
-    "fecha": ("=", "<", "<=", ">", ">="),
-    "txt": ("es", "contiene", "en"),
+    "num": ("=", "<>", "<", "<=", ">", ">=", "en", "no_en", "sin_dato", "con_dato"),
+    "fecha": ("=", "<", "<=", ">", ">=", "sin_dato", "con_dato"),
+    "txt": ("es", "contiene", "en", "no_en", "sin_dato", "con_dato"),
 }
-# «en» (es uno de) lleva una LISTA de valores: cada uno se valida como si fuera el valor de un «=» o un «es».
+# «en» (es uno de) y «no_en» (no es ninguno de) llevan una LISTA de valores: cada uno se valida como si fuera el valor de un «=» o un «es». Como todo operador de SQL, «no_en» deja afuera
+# a los animales sin dato.
 OPERADOR_LISTA = "en"
+OPERADORES_LISTA = ("en", "no_en")
+# «sin_dato» y «con_dato» no llevan valor: preguntan si el campo está vacío.
+OPERADORES_SIN_VALOR = ("sin_dato", "con_dato")
+NOMBRE_OPERADOR = {"en": "es uno de", "no_en": "no es ninguno de", "sin_dato": "sin dato", "con_dato": "con dato"}
 # Resúmenes que admite una columna según su tipo (los de DelPro: suma, promedio, mínimo, máximo, conteo).
 RESUMENES = {"num": ("sum", "avg", "min", "max", "count"), "fecha": ("min", "max", "count"), "txt": ("count",)}
 NOMBRE_RESUMEN = {"sum": "Suma", "avg": "Promedio", "min": "Mínimo", "max": "Máximo", "count": "Conteo"}
@@ -93,15 +99,15 @@ def _bloques_de(f) -> list:
     return ([f.bloque] if f.bloque else []) + list(f.bloques)
 
 
-def _literal_lista(campo, valor) -> str:
-    """`(1, 2, 3)` o `(N'a', N'b')`: la lista de una condición «es uno de». Se pide una lista de 1 a `LISTA_MAX` valores, y cada uno
+def _literal_lista(campo, valor, op=OPERADOR_LISTA) -> str:
+    """`(1, 2, 3)` o `(N'a', N'b')`: la lista de una condición «es uno de» o «no es ninguno de». Se pide una lista de 1 a `LISTA_MAX` valores, y cada uno
     pasa por `_literal` (el mismo control que un valor suelto); los repetidos se sacan y el orden se conserva."""
-    if OPERADOR_LISTA not in OPERADORES.get(campo.tipo, ()):
-        raise InformeError(f"El operador «{OPERADOR_LISTA}» no se puede usar con «{campo.etiqueta}».")
+    if op not in OPERADORES.get(campo.tipo, ()):
+        raise InformeError(f"El operador «{op}» no se puede usar con «{campo.etiqueta}».")
     if not isinstance(valor, (list, tuple)) or not valor:
-        raise InformeError(f"«{campo.etiqueta}»: «es uno de» necesita una lista con al menos un valor.")
+        raise InformeError(f"«{campo.etiqueta}»: «{NOMBRE_OPERADOR[op]}» necesita una lista con al menos un valor.")
     if len(valor) > LISTA_MAX:
-        raise InformeError(f"«{campo.etiqueta}»: «es uno de» admite hasta {LISTA_MAX} valores.")
+        raise InformeError(f"«{campo.etiqueta}»: «{NOMBRE_OPERADOR[op]}» admite hasta {LISTA_MAX} valores.")
     op_suelto = "=" if campo.tipo == "num" else "es"
     lits = []
     for v in valor:
@@ -115,8 +121,10 @@ def _literal(campo, op, valor):
     t = campo.tipo
     if op not in OPERADORES.get(t, ()):
         raise InformeError(f"El operador «{op}» no se puede usar con «{campo.etiqueta}».")
-    if op == OPERADOR_LISTA:
-        raise InformeError(f"«{campo.etiqueta}»: «es uno de» necesita una lista de valores.")
+    if op in OPERADORES_LISTA:
+        raise InformeError(f"«{campo.etiqueta}»: «{NOMBRE_OPERADOR[op]}» necesita una lista de valores.")
+    if op in OPERADORES_SIN_VALOR:
+        raise InformeError(f"«{campo.etiqueta}»: «{NOMBRE_OPERADOR[op]}» no lleva valor.")
     if t == "num":
         if isinstance(valor, bool):
             raise InformeError(f"El valor de «{campo.etiqueta}» tiene que ser un número.")
@@ -307,8 +315,12 @@ def _comparacion(cd, campos, H) -> tuple:
         raise InformeError("Un grupo «o» no puede llevar otro grupo adentro.")
     f = _campo(campos, cd.get("campo"))
     op = cd.get("op")
-    if op == OPERADOR_LISTA:
-        return f"{H(f.expr)} IN {_literal_lista(f, cd.get('valor'))}", _bloques_de(f)
+    if op in OPERADORES_SIN_VALOR and op in OPERADORES.get(f.tipo, ()):
+        if cd.get("valor") not in (None, ""):
+            raise InformeError(f"«{f.etiqueta}»: «{NOMBRE_OPERADOR[op]}» no lleva valor.")
+        return f"({H(f.expr)}) IS {'NULL' if op == 'sin_dato' else 'NOT NULL'}", _bloques_de(f)
+    if op in OPERADORES_LISTA:
+        return f"{H(f.expr)} {'IN' if op == OPERADOR_LISTA else 'NOT IN'} {_literal_lista(f, cd.get('valor'), op)}", _bloques_de(f)
     lit = _literal(f, op, cd.get("valor"))
     if f.tipo == "txt":
         return f"{H(f.expr)} {'LIKE' if op == 'contiene' else '='} {lit}", _bloques_de(f)
@@ -525,9 +537,11 @@ def describir_condiciones(defn, campos=None, con_dia=False, con_limite=False) ->
             return None
         et, tipo = etiquetas[cd["campo"]]
         op, v = cd.get("op"), cd.get("valor")
-        if op == OPERADOR_LISTA:
+        if op in OPERADORES_SIN_VALOR:
+            return f"{et} {NOMBRE_OPERADOR[op]}"
+        if op in OPERADORES_LISTA:
             if isinstance(v, (list, tuple)) and v:
-                return f"{et} es uno de " + ", ".join(f"«{x}»" if tipo == "txt" else str(x) for x in v)
+                return f"{et} {NOMBRE_OPERADOR[op]} " + ", ".join(f"«{x}»" if tipo == "txt" else str(x) for x in v)
             return None
         if tipo == "fecha" and isinstance(v, str) and _FECHA.match(v):
             v = _fecha_texto(v, con_dia)

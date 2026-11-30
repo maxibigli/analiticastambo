@@ -289,13 +289,19 @@ class TestFiltrosDeFabrica(unittest.TestCase):
         self.assertEqual(r["estado"], "completo")
 
     def test_distinto_de_en_el_filtro_de_la_lista_no_deja_afuera_a_los_sin_dato(self):
-        # DelPro evalúa el filtro de la lista en memoria: un animal sin estado también pasa el «distinto de»; «es uno de» lo dejaría afuera
+        # DelPro evalúa el filtro de la lista en memoria: un animal sin estado también pasa el «distinto de»; «es uno de» solo lo dejaría afuera (desde el 30/11/2026 va con «o sin dato»)
         r = con_filtro("[C101] <> 'Heifer'", columnas=("Number", "CurrentReproductionStatus"), en_grilla=True)
-        self.assertEqual((condiciones(r), r["estado"]), ([], "parcial"))
+        alternativas = condiciones(r)[0]["o"]
+        self.assertEqual(alternativas[0], [{"campo": "CurrentReproductionStatus", "op": "sin_dato"}])
+        self.assertEqual((alternativas[1][0]["op"], r["estado"]), ("en", "completo"))
 
-    def test_distinto_de_en_un_texto_libre_sigue_sin_traerse(self):
+    def test_distinto_de_en_un_texto_libre_es_no_es_ninguno_de(self):                # desde el 30/11/2026 hay «no es ninguno de» (tests/test_informes_filtros.py)
         r = con_filtro("[AnimalGroupName] <> 'Rodeo 9'")
-        self.assertEqual(r["estado"], "parcial")
+        self.assertEqual((condiciones(r), r["estado"]), ([{"campo": "AnimalGroupName", "op": "no_en", "valor": ["Rodeo 9"]}], "completo"))
+        r = con_filtro("[C101] <> 'Rodeo 9'", columnas=("Number", "AnimalGroupName"), en_grilla=True)          # en memoria, un animal sin rodeo también pasa
+        self.assertEqual([[h["op"] for h in a] for a in condiciones(r)[0]["o"]], [["sin_dato"], ["no_en"]])
+        r = con_filtro("[C101] <> 'x'", columnas=("Number", "LastInseminationSemen"), en_grilla=True)           # en un campo sin comparar no se puede
+        self.assertEqual((condiciones(r), r["estado"]), ([], "parcial"))
 
 
 if __name__ == "__main__":

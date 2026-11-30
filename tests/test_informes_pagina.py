@@ -183,7 +183,7 @@ class TestFase4EnLaPantalla(unittest.TestCase):
         fuente = self.fuente()
         self.assertIn("['en', 'es uno de']", fuente)
         self.assertIn("function listaDe(", fuente)
-        self.assertIn("{campo: c.campo, op: 'en', valor: l}", fuente)
+        self.assertIn("{campo: c.campo, op: c.op, valor: l}", fuente)                    # «es uno de» y «no es ninguno de»: la lista con su operador
 
 
 class TestFase4cEnLaPantalla(unittest.TestCase):
@@ -299,7 +299,7 @@ class TestFase4aRevisionEnLaPantalla(unittest.TestCase):
 
     def test_cambiar_el_operador_solo_redibuja_al_entrar_o_salir_de_es_uno_de_y_no_pierde_el_foco(self):
         b = self.bloque("else if (a === 'co') {", "else if (a === 'cv')")
-        self.assertIn("(antes === 'en') !== (c.op === 'en')", b)
+        self.assertIn("deLista(antes) !== deLista(c.op) || sinValor(antes) !== sinValor(c.op)", b)       # también al entrar o salir de «sin dato»
         self.assertIn("enfocar('#filters [data-chg=\"co\"]", b)                    # enfocar() = querySelector + focus()
         self.assertIn("l.length ? l[0] : ''", b)                                  # el primero de la lista, aunque sea el 0 (`l[0] || ''` lo perdía)
         self.assertNotIn("[0] || ''", b)

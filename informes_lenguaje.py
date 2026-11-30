@@ -149,10 +149,17 @@ def _catalogo(catalogo):
     return informes_catalogo.CATALOGO if catalogo is None else catalogo
 
 
+def _operadores_de_la_ia() -> dict:
+    """Los operadores que arma la IA: los de siempre. «sin dato», «con dato» y «no es ninguno de» (30/11/2026) son para traer informes de DelPro y para armarlos a mano en la pantalla."""
+    de_afuera = set(informes_motor.OPERADORES_SIN_VALOR) | {"no_en"}
+    return {tipo: tuple(o for o in ops if o not in de_afuera) for tipo, ops in informes_motor.OPERADORES.items()}
+
+
 def _operadores() -> list:
     ops: list = []
+    por_tipo = _operadores_de_la_ia()
     for tipo in ("num", "fecha", "txt"):
-        for o in informes_motor.OPERADORES[tipo]:
+        for o in por_tipo[tipo]:
             if o not in ops:
                 ops.append(o)
     return ops
@@ -219,7 +226,7 @@ def sistema(hoy: datetime.date, catalogo=None) -> str:
     catalogo = _catalogo(catalogo)
     campos = "\n".join(_linea_de_campo(f) for f in catalogo.values())
     res = informes_motor.RESUMENES
-    ops = informes_motor.OPERADORES
+    ops = _operadores_de_la_ia()
     return (
         "Sos el asistente que arma informes de LactIA, una aplicación de gestión de un tambo lechero argentino. Un administrador te escribe en español qué "
         "informe quiere; tu único trabajo es traducir ese pedido a la definición de un informe usando SOLO los campos de la lista de abajo. No escribís "

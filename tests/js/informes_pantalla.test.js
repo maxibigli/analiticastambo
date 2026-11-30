@@ -1064,6 +1064,71 @@ caso('eliminar: si el servidor dice que no, lo muestra y el informe sigue archiv
 });
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------- */
+/* «Sin dato», «con dato» y «no es ninguno de» (30/11/2026)                                                                                */
+/* ---------------------------------------------------------------------------------------------------------------------------------------- */
+const conDeFiltro = (P, cond) => { const d = P.t.nuevoDoc({nombre: 'Vacíos', def: Object.assign(P.t.defVacia(), {condiciones: [cond]})}); P.t.activar(d.id); return d; };
+const opciones = (P, sel) => P.$$(sel + ' option').map(o => o.attrs.value);
+
+caso('sin dato: no pide valor, no muestra el campo del valor y viaja solo el campo y el operador', async () => {
+  const P = await cargar();
+  const d = conDeFiltro(P, {campo: 'CurrentDIM', op: '>=', valor: '100'});
+  P.cambiar('#filters [data-chg="co"][data-i="0"]', 'sin_dato');
+  assert.ok(!P.$('#filters [data-chg="cv"]'), 'no hay dónde escribir un valor');
+  assert.strictEqual(P.foco(), 'select[data-chg="co"][data-i="0"]');
+  assert.deepStrictEqual(plano(P.t.limpiaDef(d.def).condiciones), [{campo: 'CurrentDIM', op: 'sin_dato'}]);
+  P.click('#btn-run'); await P.flush();
+  assert.deepStrictEqual(P.api.de('POST', /\/ejecutar$/).pop().cuerpo.condiciones, [{campo: 'CurrentDIM', op: 'sin_dato'}]);
+});
+
+caso('con dato: volver a un operador con valor muestra el campo vacío y no viaja hasta completarlo', async () => {
+  const P = await cargar();
+  const d = conDeFiltro(P, {campo: 'LastCalvingDate', op: 'con_dato'});
+  assert.ok(!P.$('#filters [data-chg="cv"]'));
+  P.cambiar('#filters [data-chg="co"][data-i="0"]', '<=');
+  assert.ok(P.$('#filters input[data-chg="cv"][data-i="0"]'));
+  assert.strictEqual(d.def.condiciones[0].valor, '');
+  assert.deepStrictEqual(plano(P.t.limpiaDef(d.def).condiciones), []);
+});
+
+caso('no es ninguno de: es una lista, como «es uno de», y al pasar de una a otra se conserva', async () => {
+  const P = await cargar();
+  const d = conDeFiltro(P, {campo: 'AnimalGroupNumber', op: 'en', valor: '3, 4'});
+  P.cambiar('#filters [data-chg="co"][data-i="0"]', 'no_en');
+  assert.strictEqual(P.$('#filters input[data-chg="cv"][data-i="0"]').value, '3, 4');
+  assert.deepStrictEqual(plano(P.t.limpiaDef(d.def).condiciones), [{campo: 'AnimalGroupNumber', op: 'no_en', valor: ['3', '4']}]);
+  P.cambiar('#filters [data-chg="co"][data-i="0"]', '=');
+  assert.strictEqual(d.def.condiciones[0].valor, '3', 'queda el primero de la lista');
+});
+
+caso('sí/no: no ofrece «sin dato» (nunca queda vacío); los demás campos sí', async () => {
+  const P = await cargar();
+  conDeFiltro(P, {campo: 'InMilk', op: 'es', valor: 'Sí'});
+  const deSiNo = opciones(P, '#filters [data-chg="co"]');
+  assert.ok(deSiNo.indexOf('sin_dato') < 0 && deSiNo.indexOf('con_dato') < 0 && deSiNo.indexOf('no_en') >= 0, deSiNo.join());
+  P.cambiar('#filters [data-chg="ck"][data-i="0"]', 'CurrentReproductionStatus');
+  assert.ok(opciones(P, '#filters [data-chg="co"]').indexOf('sin_dato') >= 0);
+  P.cambiar('#filters [data-chg="ck"][data-i="0"]', 'LastCalvingDate');
+  const deFecha = opciones(P, '#filters [data-chg="co"]');
+  assert.ok(deFecha.indexOf('sin_dato') >= 0 && deFecha.indexOf('no_en') < 0, deFecha.join());
+});
+
+caso('sí/no: una condición guardada de «sin dato» se sigue viendo como está', async () => {
+  const P = await cargar();
+  conDeFiltro(P, {campo: 'InMilk', op: 'sin_dato'});
+  assert.strictEqual(P.$('#filters [data-chg="co"][data-i="0"]').value, 'sin_dato');
+});
+
+caso('vacíos y «no es ninguno de» en palabras, para el papel y el gráfico', async () => {
+  const P = await cargar();
+  const d = conDeFiltro(P, {campo: 'LastCalvingDate', op: 'sin_dato'});
+  assert.strictEqual(P.t.textoCondicion(d, d.def.condiciones[0]), 'Fecha del último parto sin dato');
+  assert.strictEqual(P.t.textoCondicion(d, {campo: 'CurrentDIM', op: 'con_dato'}), 'Días en ordeño con dato');
+  assert.strictEqual(P.t.textoCondicion(d, {campo: 'AnimalGroupNumber', op: 'no_en', valor: [14, 15]}), 'Número del grupo no es ninguno de 14, 15');
+  P.t.prepararImpresion();
+  assert.ok(P.texto('#phead').indexOf('Fecha del último parto sin dato') >= 0);
+});
+
+/* ---------------------------------------------------------------------------------------------------------------------------------------- */
 (async () => {
   const resultados = [];
   for (const [nombre, fn] of casos) {

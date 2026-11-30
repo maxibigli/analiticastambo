@@ -219,14 +219,14 @@ class TestCondiciones(unittest.TestCase):
         self.assertEqual(cs, [{"campo": "SevenDayAverage", "op": "<", "valor": 18}])
         self.assertEqual(pend, [])
 
-    def test_con_dato_solo_no_se_trae(self):
-        cs, pend = cond("[SevenDayAverage] Is Not Null")
+    def test_con_dato_solo_no_se_trae_en_un_campo_sin_comprobar(self):         # en los comprobados sí, desde el 30/11/2026: tests/test_informes_filtros.py
+        cs, pend = cond("[CurrentDIM] Is Not Null")
         self.assertEqual(cs, [])
         self.assertEqual(len(pend), 1)
         self.assertIn("con dato", pend[0]["texto"])
 
-    def test_sin_dato_no_se_trae(self):
-        cs, pend = cond("[LastCalvingDate] Is Null")
+    def test_sin_dato_no_se_trae_en_un_campo_sin_comprobar(self):
+        cs, pend = cond("[CurrentDIM] Is Null")                                # DelPro da 0 a una vaca sin lactancia; acá queda vacío
         self.assertEqual(cs, [])
         self.assertEqual(len(pend), 1)
 
@@ -241,13 +241,13 @@ class TestCondiciones(unittest.TestCase):
         self.assertEqual(len(pend), 1)
         self.assertIn(" o ", pend[0]["texto"])
 
-    def test_no_se_trae(self):
-        cs, pend = cond("Not [AnimalGroupNumber] In (14)")
+    def test_un_no_que_no_se_puede_negar_no_se_trae(self):                     # los demás «no» sí, desde el 30/11/2026: tests/test_informes_filtros.py
+        cs, pend = cond("Not Contains([AnimalGroupName], 'Baja')")
         self.assertEqual(cs, [])
         self.assertEqual(len(pend), 1)
 
-    def test_distinto_de_un_texto_no_se_trae(self):
-        cs, pend = cond("[AnimalGroupName] <> 'Rodeo 9'")
+    def test_menor_que_con_un_texto_no_se_trae(self):
+        cs, pend = cond("[AnimalGroupName] < 'Rodeo 9'")
         self.assertEqual(cs, [])
         self.assertEqual(len(pend), 1)
 

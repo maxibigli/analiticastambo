@@ -133,9 +133,10 @@ class TestElImportadorEntiendeLosSiNo(unittest.TestCase):
                           ("<AnimalExtended>ToBeCulled", "ToBeCulled")):
             self.assertEqual(res(ruta), (id_, id_), ruta)
 
-    def test_lo_que_sigue_distinto_sigue_distinto(self):
+    def test_lo_que_no_se_comprobo_no_se_traduce(self):
         res = dl.resolver_por_nombre(cat.CATALOGO)
-        self.assertEqual(res("ReproductionInfo.LastCalvingDate")[1], None)                # es la fecha guardada en la reproducción, no la del último parto
+        self.assertEqual(res("ReproductionInfo.SevenDayAverage")[1], None)                # una ruta de la reproducción que no se comparó con su fórmula
+        self.assertEqual(res("ReproductionInfo.LastCalvingDate")[1], "LastCalvingDate")   # desde el 30/11/2026: DelPro la define con el índice de últimos eventos, como acá
 
 
 class TestLaFechaDelUltimoPartoNoAgrupaLosEventos(unittest.TestCase):
