@@ -411,9 +411,10 @@ class TestElImportadorLeeLaClaseDelItem(unittest.TestCase):
         self.assertEqual(r["faltan"], [])
 
     def test_el_nombre_de_la_finca_es_el_name_de_la_clase_finca_y_ningun_otro_name(self):
-        r = traducir([columna(10, 1, 1, "Number"), columna(11, 1, 2, "Name", ClaseItem=54), columna(12, 1, 3, "Name", ClaseItem=10)])
-        self.assertEqual([c["campo"] for c in r["definicion"]["columnas"]], ["Number", "FarmName"])
-        self.assertEqual(r["faltan"], ["Name"])
+        # desde la tanda 7 el `Name` del animal (clase 10) es el nombre del animal; el de cualquier otra clase (el rebaño, 55) no es ninguno de los dos
+        r = traducir([columna(10, 1, 1, "Number"), columna(11, 1, 2, "Name", ClaseItem=54), columna(12, 1, 3, "Name", ClaseItem=10), columna(13, 1, 4, "Name", ClaseItem=55)])
+        self.assertEqual([c["campo"] for c in r["definicion"]["columnas"]], ["Number", "FarmName", "Name"])
+        self.assertEqual(r["faltan"], ["Name (Herd)"])
 
     def test_cada_alias_apunta_a_un_campo_que_existe_y_a_su_clase_de_delpro(self):
         for (item, clase), id_ in dl.ALIAS_DE_ITEMS.items():

@@ -13,6 +13,7 @@ from tests.test_informes_tanda3b import TODOS as TANDA_3B
 from tests.test_informes_tanda4 import SI_NO as SI_NO_TANDA_4, TODOS as TANDA_4
 from tests.test_informes_tanda5 import FINCA as FINCA_TANDA_5, SI_NO as SI_NO_TANDA_5, TODOS as TANDA_5
 from tests.test_informes_tanda6 import PRIMEROS_2MIN as TANDA_6
+from tests.test_informes_tanda7 import AGRUPABLES as AGRUPABLES_TANDA_7, TODOS as TANDA_7
 
 TIPOS = {"num", "txt", "fecha"}
 
@@ -75,7 +76,11 @@ class TestCatalogo(unittest.TestCase):
                               "ult_visita", "ult_secado", "sesion_actual",       # tanda 4: se unen por el OID de un puntero del índice o son un `SELECT TOP 1` sin animal
                               # tanda 5: `historia` (HistoryAnimal.ReferenceId, sin repetidos), `finca` (rodeo -> rebaño -> finca por clave), `ult_celo` y `ult_insem_det` (por el OID de un evento y sus datos),
                               # `lact_actual` (una fila por animal y lactancia) y `no_ordenar` (AnimalTreat: una fila por animal)
-                              "historia", "finca", "ult_celo", "ult_insem_det", "lact_actual", "no_ordenar"))
+                              "historia", "finca", "ult_celo", "ult_insem_det", "lact_actual", "no_ordenar",
+                              # tanda 7: `raza` (un texto de la lista de DelPro, por su OID) y la producción relativa de los últimos ordeños (un agregado sin grupo: siempre una fila)
+                              "raza", "rel_ult1", "rel_ult2", "rel_ult3",
+                              # y los datos de un evento ya elegido, unidos por su OID: el toro de la última inseminación, la facilidad del último parto y la última decisión de descarte
+                              "ult_insem_toro", "parto_facil", "descarte_det"))
             self.assertTrue(ok, b.id)
 
     def test_lo_que_no_se_comparo_contra_delpro_queda_marcado(self):
@@ -88,7 +93,7 @@ class TestCatalogo(unittest.TestCase):
                                # tanda 3a
                                "LatestSCCTestDate", "LatestFat", "LatestFatDate", "LatestProtein", "LatestMilkTestYield", "LatestMilkTestYieldDate", "AgeInDays", "Sex",
                                "DaysSinceLastGroupChange", "PreviousGroupNumber", "PrevCalvingDate", "LastBcsValue", "LastBcsDryOffValue", "LastBcsCalvingValue", "LastBcsValue190DaysPregnant", "LastPregnancyCheckDate"}
-                         | set(TANDA_3B) | set(TANDA_4) | set(TANDA_5) | set(TANDA_6))   # tanda 3b: los 28 campos de `test_informes_tanda3b`; tanda 4: los 87; tanda 5: los 93; tanda 6: los 12 de los primeros 2 minutos
+                         | set(TANDA_3B) | set(TANDA_4) | set(TANDA_5) | set(TANDA_6) | set(TANDA_7))   # tanda 3b: los 28 campos de `test_informes_tanda3b`; tanda 4: los 87; tanda 5: los 93; tanda 6: los 12 de los primeros 2 minutos; tanda 7: los de los informes de fábrica
         for c in cat.CATALOGO.values():
             if not c.verificado:
                 self.assertTrue(c.nota, f"{c.id} sin verificar y sin nota que diga por qué")
@@ -103,7 +108,7 @@ class TestCatalogo(unittest.TestCase):
 
     def test_el_orden_numerico_del_numero_del_animal(self):
         self.assertEqual(cat.CATALOGO["Number"].orden_expr, "b.Number")
-        self.assertEqual([c.id for c in cat.CATALOGO.values() if c.orden_expr], ["Number"])
+        self.assertEqual([c.id for c in cat.CATALOGO.values() if c.orden_expr], ["Number", "AgeInYearsAndMonths"])      # la edad «4 a 3 m» se ordena por los días
 
     def test_los_ids_siguen_el_nombre_de_delpro(self):
         # No es un capricho: sirve para importar después los informes que el tambo ya tiene en DelPro.
@@ -136,7 +141,8 @@ class TestInformesAgrupadosSobreElCatalogoReal(unittest.TestCase):
                           "Sex",                                                                         # hembra o macho
                           "IsBred", "LatestPregCheckResult", "LatestDiagnosisCategory"}                   # inseminada sin preñez (sí/no), negativo/positivo/dudoso y la categoría del diagnóstico
                          | set(SI_NO_TANDA_4)                                                            # tanda 4: ya salió, rodeo equivocado, controles por hacer, retirada forzada, separar...
-                         | set(SI_NO_TANDA_5) | set(FINCA_TANDA_5) | {"InseminatedByUser", "PregnancyCheckNumber", "LatestHealthCheckEventResult"})    # tanda 5: los sí/no, la finca y el rebaño, quién inseminó...
+                         | set(SI_NO_TANDA_5) | set(FINCA_TANDA_5) | {"InseminatedByUser", "PregnancyCheckNumber", "LatestHealthCheckEventResult"}    # tanda 5: los sí/no, la finca y el rebaño, quién inseminó...
+                         | set(AGRUPABLES_TANDA_7))
 
     def test_cada_resumen_de_cada_campo(self):
         for c in cat.CATALOGO.values():
@@ -153,13 +159,15 @@ class TestInformesAgrupadosSobreElCatalogoReal(unittest.TestCase):
                 self.assertIn("GROUPING(", r["sql_resumen"], g)
 
     def test_dos_niveles_en_cualquier_orden(self):
+        # Cada par, en los dos órdenes, con una columna: cruzar además cada par con todas las tandas de columnas crecía con el cuadrado de los campos (más de 8 minutos desde la tanda 7). Cada campo
+        # agrupable ya se prueba con TODAS las tandas en la prueba de arriba.
         ags = [c.id for c in cat.CATALOGO.values() if c.agrupable]
+        columnas = [{"campo": "Number", "resumen": "count"}]
         for a in ags:
             for b in ags:
                 if a != b:
-                    for columnas in self.tandas_con_un_resumen_por_campo():
-                        self.validar({"columnas": columnas, "agrupar_por": [a, b]})
-                        self.validar({"columnas": columnas, "agrupar_por": [a, b], "detalle": False})
+                    self.validar({"columnas": columnas, "agrupar_por": [a, b]})
+                    self.validar({"columnas": columnas, "agrupar_por": [a, b], "detalle": False})
 
     def test_un_campo_calculado_sobre_campos_reales_trae_solo_los_bloques_que_usa(self):
         defn = {"columnas": [{"campo": "Number"}, {"campo": "calc_1", "resumen": "avg"}],

@@ -35,6 +35,9 @@ class Campo:
     item: str = ""            # el `Name` de DelPro cuando este campo es UNA VARIANTE de un campo con parámetro (id `CMSTakeOffFlowYesterday_2`, item `CMSTakeOffFlowYesterday`); vacío = el id es el `Name`
     parametros: tuple = ()    # lo que fija esa variante, como lo guarda DelPro en `AbstractSetting` (un `ReportItemParameter` por columna): (("MilkingNumber", "2"),). El importador elige la variante
                               # cuyo (item, parámetros) coincide con la columna de DelPro
+    clases: tuple = ()        # las clases de DelPro en las que ese nombre es ESTE dato (`Name` también es el de un medicamento o una mesa de alimento): una columna de otra clase no es este campo.
+                              # Vacío = cualquiera
+    valores_comunes: bool = False     # sus `valores` son palabras de todos los días («Vaca», «Vaquillona»): que aparezcan en un pedido a la IA no quiere decir que falte una condición
 
 
 @dataclass(frozen=True)
@@ -230,13 +233,14 @@ _PRIMEROS_2MIN = ("CASE WHEN c.Flow0To15 IS NULL AND c.Flow15To30 IS NULL AND c.
                   "ELSE ISNULL(c.Flow0To15, 0) * 0.25 + ISNULL(c.Flow15To30, 0) * 0.25 + ISNULL(c.Flow30To60, 0) * 0.5 + ISNULL(c.Flow60To120, 0) END")
 
 
-def _bloque_ordenos(id_: str, alias: str, dia: str) -> Bloque:
+def _bloque_ordenos(id_: str, alias: str, dia: str, numeros=_NUMEROS, del_dia=True) -> Bloque:
     """Los ordeños del día `dia` (una expresión de fecha sobre @HOY) agregados por animal. `MilkingNumber` es el ordeño de ESA vaca ese día (1.º, 2.º...) y `SessionNo` la sesión de la sala
     (1 a 3): son cosas distintas (una vaca que faltó a la sesión 2 tiene su 2.º ordeño en la sesión 3), y DelPro tiene un grupo de campos para cada una. «Ayer» y «hoy» son el día del registro
     diario del animal (`AnimalDaily.Date`), igual que «Producción de leche de ayer». Cada medida lleva el filtro de DelPro: con leche (`TotalYield > 0`) salvo el retiro forzado y la hora de
-    identificación, que cuentan también un ordeño sin leche."""
+    identificación, que cuentan también un ordeño sin leche. `numeros`: qué ordeños se miden (el 4.º va en un bloque aparte, tanda 7: así los de siempre no piden más memoria); `del_dia`: si
+    lleva además las sesiones de la sala y las medidas de todo el día."""
     medidas = []
-    for n in _NUMEROS:
+    for n in numeros:
         en, con_leche = f"s.MilkingNumber = {n}", f"s.MilkingNumber = {n} AND s.TotalYield > 0"
         medidas += [f"MAX(CASE WHEN {con_leche} THEN c.PeakFlow END) AS pico{n}", f"AVG(CASE WHEN {con_leche} THEN c.TakeOffFlow END) AS retiro{n}",
                     f"AVG(CASE WHEN {con_leche} THEN c.AverageFlow END) AS flujo{n}", f"MAX(CASE WHEN {con_leche} THEN DATEDIFF(second, s.BeginTime, s.EndTime) END) AS dur{n}",
@@ -248,11 +252,12 @@ def _bloque_ordenos(id_: str, alias: str, dia: str) -> Bloque:
                     f"MAX(CASE WHEN {con_leche} THEN c.LowFlowDurationInSec END) AS bajo{n}", f"MAX(CASE WHEN {en} THEN mp.MpcNumber END) AS mpc{n}",
                     # tanda 6: la leche de los primeros 2 minutos (DelPro no pide que el ordeño tenga leche) y su porcentaje del ordeño (ítem 285: solo con leche)
                     f"MAX(CASE WHEN {en} THEN {_PRIMEROS_2MIN} END) AS p2{n}", f"MAX(CASE WHEN {con_leche} THEN ({_PRIMEROS_2MIN}) * 100.0 / s.TotalYield END) AS pp2{n}"]
-    medidas += [f"SUM(CASE WHEN s.SessionNo = {k} AND s.TotalYield > 0 THEN s.TotalYield END) AS sesion{k}" for k in _NUMEROS]
-    medidas += ["SUM(s.TotalYield) AS total", "SUM(CASE WHEN s.TotalYield > 0 THEN 1 ELSE 0 END) AS n",
-                # tanda 5: lo que mira de TODOS los ordeños con leche del día (el flujo promedio, y si alguno tuvo retirada forzada o `BlockOverride`)
-                "AVG(CASE WHEN s.TotalYield > 0 THEN c.AverageFlow END) AS flujo_todos", "MAX(CASE WHEN s.TotalYield > 0 AND c.ForcedRetract = 1 THEN 1 ELSE 0 END) AS forz_todos",
-                "MAX(CASE WHEN s.TotalYield > 0 AND c.BlockOverride = 1 THEN 1 ELSE 0 END) AS ovr_todos"]
+    if del_dia:
+        medidas += [f"SUM(CASE WHEN s.SessionNo = {k} AND s.TotalYield > 0 THEN s.TotalYield END) AS sesion{k}" for k in _NUMEROS]
+        medidas += ["SUM(s.TotalYield) AS total", "SUM(CASE WHEN s.TotalYield > 0 THEN 1 ELSE 0 END) AS n",
+                    # tanda 5: lo que mira de TODOS los ordeños con leche del día (el flujo promedio, y si alguno tuvo retirada forzada o `BlockOverride`)
+                    "AVG(CASE WHEN s.TotalYield > 0 THEN c.AverageFlow END) AS flujo_todos", "MAX(CASE WHEN s.TotalYield > 0 AND c.ForcedRetract = 1 THEN 1 ELSE 0 END) AS forz_todos",
+                    "MAX(CASE WHEN s.TotalYield > 0 AND c.BlockOverride = 1 THEN 1 ELSE 0 END) AS ovr_todos"]
     return Bloque(id_, "LEFT JOIN (SELECT s.BasicAnimal AS animal, " + ", ".join(medidas) + " FROM SessionMilkYield s "
                        f"INNER JOIN AnimalDaily d ON d.OID = s.AnimalDaily AND d.GCRecord IS NULL AND d.Date = {dia} INNER JOIN CMSMilkYield c ON c.OID = s.OID "
                        f"LEFT JOIN MilkingDeviceVisit v ON v.OID = c.MilkingDeviceVisit LEFT JOIN CMSMpcDevice mp ON mp.OID = s.MilkingDevice GROUP BY s.BasicAnimal) {alias} ON {alias}.animal = b.OID")
@@ -366,7 +371,8 @@ BLOQUES.update({
                                        "WHERE hh.TotalYield > 0 GROUP BY h2.ReferenceId) lvd ON lvd.animal = b.OID"),
     # El último valor de condición corporal CARGADO A MANO (`EventBCS`, no la cámara): el evento más nuevo, con el mismo método que el último diagnóstico (un agregado numérico y el dato por clave).
     # Si dos eventos caen en el mismo segundo DelPro promedia los dos; acá se toma el de mayor número.
-    "bcs_manual": Bloque("bcs_manual", "LEFT JOIN (SELECT m.animal, e.BCSValue AS valor FROM (SELECT a.BasicAnimal AS animal, MAX(DATEDIFF(second, '2000-01-01', a.DateAndTime) * CAST(2147483648 AS bigint) + a.OID) AS clave "
+    "bcs_manual": Bloque("bcs_manual", "LEFT JOIN (SELECT m.animal, e.BCSValue AS valor, DATEADD(second, CAST(m.clave / 2147483648 AS int), CAST('2000-01-01' AS datetime)) AS fecha "
+                                       "FROM (SELECT a.BasicAnimal AS animal, MAX(DATEDIFF(second, '2000-01-01', a.DateAndTime) * CAST(2147483648 AS bigint) + a.OID) AS clave "
                                        "FROM EventBCS eb INNER LOOP JOIN AbstractAnimalEvent a ON a.OID = eb.OID AND a.GCRecord IS NULL GROUP BY a.BasicAnimal) m "
                                        "INNER LOOP JOIN EventBCS e ON e.OID = m.clave % 2147483648) bs ON bs.animal = b.OID"),
     # La fecha del último evento de CUALQUIER tipo de salud que DelPro cuenta (diagnóstico o tratamiento, muestra de bacterias, condición corporal, temperatura rectal, visita del veterinario).
@@ -388,8 +394,9 @@ BLOQUES.update({
     # Los ordeños de las últimas 24 horas y de las 24 anteriores, y la leche de las últimas 24 (con el reloj de la PC, como el `Now()` de DelPro). `BeginTime` es el `DateAndTime` de un ordeño.
     "ord_24h": Bloque("ord_24h", "LEFT JOIN (SELECT s.BasicAnimal AS animal, SUM(CASE WHEN s.TotalYield > 0 AND s.BeginTime > DATEADD(day, -1, GETDATE()) THEN 1 ELSE 0 END) AS ult24, "
                                  "SUM(CASE WHEN s.TotalYield > 0 AND s.BeginTime > DATEADD(day, -2, GETDATE()) AND s.BeginTime < DATEADD(day, -1, GETDATE()) THEN 1 ELSE 0 END) AS prev24, "
-                                 "SUM(CASE WHEN s.BeginTime >= DATEADD(hour, -24, GETDATE()) AND s.BeginTime <= GETDATE() THEN s.TotalYield END) AS leche24 FROM SessionMilkYield s "
-                                 "WHERE s.BeginTime > DATEADD(day, -2, GETDATE()) AND s.BeginTime <= GETDATE() GROUP BY s.BasicAnimal) o24 ON o24.animal = b.OID"),
+                                 "SUM(CASE WHEN s.BeginTime >= DATEADD(hour, -24, GETDATE()) AND s.BeginTime <= GETDATE() THEN s.TotalYield END) AS leche24, "
+                                 "SUM(CASE WHEN s.TotalYield > 0 AND s.BeginTime >= DATEADD(day, -2, GETDATE()) AND s.BeginTime < GETDATE() THEN s.TotalYield END) AS leche48 FROM SessionMilkYield s "
+                                 "WHERE s.BeginTime >= DATEADD(day, -2, GETDATE()) AND s.BeginTime <= GETDATE() GROUP BY s.BasicAnimal) o24 ON o24.animal = b.OID"),
     # Los días con leche de la lactancia en curso (DelPro: los registros diarios desde el inicio de la lactancia con más de 0 kg).
     # (un lazo por fila de `AnimalDaily` hacia la reproducción: con un `hash` de las 330.000 filas el SQL de la PC de desarrollo esperaba la memoria para siempre)
     "dias_lact": Bloque("dias_lact", "LEFT JOIN (SELECT d.BasicAnimal AS animal, COUNT(*) AS dias FROM AnimalDaily d INNER LOOP JOIN AnimalReproductionInfo q ON q.Animal = d.BasicAnimal AND q.GCRecord IS NULL "
@@ -661,15 +668,18 @@ _MEDIDAS_ORDENO = (
 )
 
 
-def _campos_por_ordeno() -> list:
+def _campos_por_ordeno(numeros=_NUMEROS, bloques=(("ord_ayer", "oy"), ("ord_hoy", "oh"))) -> list:
     """Cada medida de ordeño, de ayer y de hoy, para el 1.º, el 2.º y el 3.º ordeño de la vaca: 7 × 2 × 3 = 42 campos que salen de dos bloques (uno por día). Tanda 5: 4 flujos por tramo × 2 × 3, más
-    el flujo bajo (solo de ayer) y el puesto (solo de hoy): 24 + 3 + 3 campos más. Tanda 6: la leche de los primeros 2 minutos y su porcentaje, × 2 × 3: 12 campos más."""
+    el flujo bajo (solo de ayer) y el puesto (solo de hoy): 24 + 3 + 3 campos más. Tanda 6: la leche de los primeros 2 minutos y su porcentaje, × 2 × 3: 12 campos más. Tanda 7: las mismas medidas
+    del 4.º ordeño (`numeros`), con sus bloques de ayer y de hoy (`bloques`: (id, alias))."""
     campos = []
+    (bloque_ayer, alias_ayer), (bloque_hoy, alias_hoy) = bloques
     for col, item_ayer, item_hoy, nombre, tipo, unidad, dec, que in _MEDIDAS_ORDENO:
-        for ayer, item, bloque, alias, cat, dia in ((True, item_ayer, "ord_ayer", "oy", _ORD_AYER, "el día anterior a «Calcular al»"), (False, item_hoy, "ord_hoy", "oh", _ORD_HOY, "el día de «Calcular al»")):
+        for ayer, item, bloque, alias, cat, dia in ((True, item_ayer, bloque_ayer, alias_ayer, _ORD_AYER, "el día anterior a «Calcular al»"),
+                                                    (False, item_hoy, bloque_hoy, alias_hoy, _ORD_HOY, "el día de «Calcular al»")):
             if item is None:
                 continue
-            for n in _NUMEROS:
+            for n in numeros:
                 expr = (_si_no(f"ISNULL({alias}.{col}{n}, 0) = 1") if col == "forz" else f"CONVERT(varchar(8), {alias}.{col}{n}, 108)" if col == "idt"
                         else f"100.0 * {alias}.bajo{n} / NULLIF({alias}.dur{n}, 0)" if col == "bajo" else f"{alias}.{col}{n}")
                 extra = dict(valores=SI_NO, agrupable=True) if col == "forz" else {}
@@ -963,4 +973,287 @@ CATALOGO.update({c.id: c for c in (
     *(_variante("StartTimeForSort", "RuleIndex", k, f"Hora de inicio de la separación, regla {k}", _TRA, "num", f"sr.hora{k}", bloque="reglas_sep", unidad="h",
                 nota=f"la función de DelPro dbo.StartTimeCowsToBeSortedToday con la regla {k}: la hora del día (StartTime de CMSManualSortingRule) en que empieza a separarse, si esa regla está vigente; " + _SIN_COMPARAR)
       for k in (1, 2)),
+)})
+
+
+# ====================================================================================================================================================================================
+# Tanda 7 (30/11/2026): los campos que piden los informes DE FÁBRICA de DeLaval (el usuario: «pongamos foco en los campos que faltan de DeLaval»). Como en las tandas anteriores, cada fórmula sale de
+# `DDMReportItem.Expression` y todos van con ⚠ (ninguno se comparó con un informe de DelPro). Ver `tests/test_informes_tanda7.py`.
+# ====================================================================================================================================================================================
+_DEL_ANIMAL = ("BasicAnimal", "AnimalExtended", "Animal")       # las clases de DelPro del propio animal
+# `BasicAnimal.Type`: (código, nombre acá, nombre que usa DelPro en sus filtros). Los códigos se nombran por los datos de La Ponderosa y San José (20/11/2026): 203 son las hembras con lactancia (todas
+# la tienen), 202 las hembras sin parir de más de 60 días, 201 las más chicas, 200 las nacidas muertas (número -1); 101 y 100, lo mismo en machos. 102, 104 y 401 no tienen un nombre seguro.
+_TIPOS_ANIMAL = ((203, "Vaca", "Cow"), (202, "Vaquillona", "Heifer"), (201, "Ternera", "FemaleCalf"), (200, "Hembra nacida muerta", "FemaleStillborn"),
+                 (101, "Ternero", "MaleCalf"), (100, "Macho nacido muerto", "MaleStillborn"))
+_TIPOS_SIN_NOMBRE = tuple((c, f"Código {c}") for c in (102, 104, 401))
+_TODOS_LOS_TIPOS = tuple((c, n) for c, n, _ in _TIPOS_ANIMAL) + _TIPOS_SIN_NOMBRE
+_TIPO_ANIMAL = "CASE b.Type " + " ".join(f"WHEN {c} THEN '{n}'" for c, n in _TODOS_LOS_TIPOS) + " END"
+_VALORES_TIPO = tuple(n for _, n in _TODOS_LOS_TIPOS)
+_EQUIVALE_TIPO = tuple((str(c), n) for c, n in _TODOS_LOS_TIPOS) + tuple((d, n) for _, n, d in _TIPOS_ANIMAL)
+# La edad: hasta la salida si el animal salió (como «Edad en días») o hasta «Calcular al»
+_FIN_DE_EDAD = "ISNULL(b.ExitDate, @HOY)"
+_EDAD_EN_DIAS = f"DATEDIFF(day, b.BirthDate, {_FIN_DE_EDAD})"
+_EDAD_EN_MESES = f"(DATEDIFF(month, b.BirthDate, {_FIN_DE_EDAD}) - CASE WHEN DAY(b.BirthDate) > DAY({_FIN_DE_EDAD}) THEN 1 ELSE 0 END)"
+
+BLOQUES.update({
+    # El nombre de la raza: un texto de la lista de textos de DelPro.
+    "raza": Bloque("raza", "LEFT JOIN TextLookupItem rz ON rz.OID = b.Breed"),
+    # Si el rodeo del animal es un rodeo de ordeñe: el ajuste de ordeño del rodeo habilitado (la única forma correcta de saberlo: ver CLAUDE.md, «Trampas del esquema»).
+    "grupo_ordene": Bloque("grupo_ordene", "LEFT JOIN (SELECT x.[Group] AS grupo, MAX(CASE WHEN x.EnableMilking = 1 THEN 1 ELSE 0 END) AS ordene FROM CMSGroupMilkSetting x WHERE x.GCRecord IS NULL "
+                                           "GROUP BY x.[Group]) gm ON gm.grupo = b.[Group]"),
+})
+
+CATALOGO.update({c.id: c for c in (
+    # ---- La ficha del animal
+    Campo("Name", "Nombre del animal", _GEN, "txt", "b.Name", clases=_DEL_ANIMAL, verificado=False,
+          nota="la columna BasicAnimal.Name; en La Ponderosa la tienen 3.102 de las 8.002 que siguen en el tambo; " + _SIN_COMPARAR),
+    Campo("Breed", "Raza", _GEN, "txt", "rz.ItemValue", bloque="raza", agrupable=True, clases=_DEL_ANIMAL, verificado=False,
+          nota="el nombre de la raza (BasicAnimal.Breed en la lista de textos de DelPro); " + _SIN_COMPARAR),
+    Campo("Type", "Tipo de animal", _GEN, "txt", _TIPO_ANIMAL, agrupable=True, valores=_VALORES_TIPO, equivale=_EQUIVALE_TIPO, valores_comunes=True, clases=_DEL_ANIMAL, verificado=False,
+          nota="BasicAnimal.Type. Los nombres se deducen de los datos (203 = vaca: todas tienen lactancia; 202 vaquillona; 201 ternera; 101 ternero; 200 y 100 nacidos muertos). Los códigos 102, 104 "
+               "y 401 no tienen un nombre seguro y se muestran como «Código N»: falta confirmarlos en DelPro"),
+    Campo("OfficialRegNo", "Número de registro oficial", _GEN, "txt", "b.OfficialRegNo", clases=_DEL_ANIMAL, verificado=False, nota="la columna BasicAnimal.OfficialRegNo; " + _SIN_COMPARAR),
+    Campo("AgeInYears", "Edad en años", _GEN, "num", f"{_EDAD_EN_DIAS} / 365", unidad="años", verificado=False,
+          nota="la fórmula de DelPro: la edad en días dividida 365, sin decimales; deja de contar cuando el animal salió; " + _SIN_COMPARAR),
+    Campo("AgeInYearsAndMonths", "Edad en años y meses", _GEN, "txt", f"CAST({_EDAD_EN_MESES} / 12 AS varchar(4)) + ' a ' + CAST({_EDAD_EN_MESES} % 12 AS varchar(2)) + ' m'",
+          orden_expr=_EDAD_EN_DIAS, verificado=False,
+          nota="los años y meses cumplidos entre el nacimiento y «Calcular al» (o la salida), como texto «4 a 3 m»; DelPro lo muestra como años y meses; " + _SIN_COMPARAR),
+    Campo("IsCulled", "Descartada", _GEN, "txt", _si_no("b.ExitType = 6"), agrupable=True, valores=SI_NO, verificado=False,
+          nota="la fórmula de DelPro: la salida del animal es un descarte (ExitType = 6 en esta base). Solo aparece con «Incluir animales descartados»; " + _SIN_COMPARAR),
+    Campo("ToBeCulledInternal", "Para descarte (1 o 0)", _GEN, "num", "CASE WHEN b.ToBeCulled = 1 THEN 1 ELSE 0 END", verificado=False,
+          nota="la fórmula de DelPro: 1 si el animal está marcado para descarte (BasicAnimal.ToBeCulled) y 0 si no; sirve para sumar; " + _SIN_COMPARAR),
+    Campo("ManualRationControl", "Ración manejada a mano", _GEN, "txt", _si_no("b.ManualRationControl = 1"), agrupable=True, valores=SI_NO, verificado=False,
+          nota="la columna BasicAnimal.ManualRationControl; en La Ponderosa ninguno la tiene; " + _SIN_COMPARAR),
+    Campo("IsInseminated", "Inseminada", _REP, "txt", _si_no("r.IsInseminated = 1"), bloque="repro", agrupable=True, valores=SI_NO, verificado=False,
+          nota="la columna AnimalReproductionInfo.IsInseminated; " + _SIN_COMPARAR),
+    Campo("ExpectedPregnancyCheckDate", "Fecha prevista del diagnóstico de gestación", _REP, "fecha", "r.ExpectedPregnancyCheckDate", bloque="repro", verificado=False,
+          nota="la columna AnimalReproductionInfo.ExpectedPregnancyCheckDate; " + _SIN_COMPARAR),
+    Campo("CMSIsMilkingGroup", "En un rodeo de ordeñe", _GEN, "txt", _si_no("gm.ordene = 1"), bloque="grupo_ordene", agrupable=True, valores=SI_NO, verificado=False,
+          nota="la fórmula de DelPro: el rodeo del animal (el de hoy) tiene el ordeño habilitado (CMSGroupMilkSetting.EnableMilking); solo en las salas con esa tabla; " + _SIN_COMPARAR),
+)})
+
+# ---- Tanda 7, ordeño: el 4.º ordeño, las alarmas de cada ordeño, la producción relativa (la leche sobre la esperada) y la conductividad. Cada fórmula es la de DelPro (`DDMReportItem.Expression`).
+_NUMEROS_7 = (1, 2, 3, 4)
+# La producción relativa de UN ordeño, como la calcula DelPro (`SessionMilkYield.RelativeYield`): la leche sobre la esperada, en %; sin leche esperada, 0.
+_RELATIVA = "CASE WHEN s.ExpectedYield > 0 THEN s.TotalYield / s.ExpectedYield * 100 ELSE 0 END"
+
+
+def _bloque_alarmas(id_: str, alias: str, dia: str) -> Bloque:
+    """Las alarmas, la conductividad y la producción relativa de los ordeños del día `dia`, por número de ordeño y de todo el día. Aparte de los bloques de `_bloque_ordenos` para no agrandarlos (la
+    memoria de este SQL es chica): se lee solo si el informe lo pide. Cada medida lleva el filtro de DelPro (las alarmas y la conductividad, de cualquier ordeño; la producción relativa y la hora,
+    de uno con leche)."""
+    medidas = []
+    for n in _NUMEROS_7:
+        en = f"s.MilkingNumber = {n}"
+        medidas += [f"MAX(CASE WHEN {en} AND c.BloodAlarm = 1 THEN 1 ELSE 0 END) AS sangre{n}", f"MAX(CASE WHEN {en} AND c.ConductivityAlarm = 1 THEN 1 ELSE 0 END) AS condal{n}",
+                    f"MAX(CASE WHEN {en} AND c.LowYieldAlarm = 1 THEN 1 ELSE 0 END) AS baja{n}", f"MAX(CASE WHEN {en} THEN s.AvgConductivity END) AS cond{n}",
+                    f"MAX(CASE WHEN {en} THEN s.RelativeConductivity END) AS condrel{n}", f"AVG(CASE WHEN {en} THEN CAST(s.AverageConductivity7Days AS float) END) AS cond7{n}",
+                    f"AVG(CASE WHEN {en} AND s.TotalYield > 0 THEN {_RELATIVA} END) AS rel{n}", f"MAX(CASE WHEN {en} AND s.TotalYield > 0 THEN s.BeginTime END) AS hora{n}"]
+    medidas += ["MAX(CASE WHEN c.BloodAlarm = 1 THEN 1 ELSE 0 END) AS sangre", "MAX(CASE WHEN c.ConductivityAlarm = 1 THEN 1 ELSE 0 END) AS condal",
+                "MAX(CASE WHEN c.LowYieldAlarm = 1 THEN 1 ELSE 0 END) AS baja", "AVG(CASE WHEN s.TotalYield > 0 AND s.ExpectedYield > 0 THEN s.TotalYield / s.ExpectedYield * 100 END) AS rel",
+                # la conductividad relativa sin lectura es 0: DelPro no la promedia
+                "AVG(CASE WHEN s.RelativeConductivity >= 1 THEN CAST(s.RelativeConductivity AS float) END) AS condrel",
+                "MIN(CASE WHEN s.MilkingNumber BETWEEN 1 AND 4 AND s.TotalYield > 0 AND s.ExpectedYield > 0 THEN s.TotalYield / s.ExpectedYield * 100 END) AS relmin"]
+    return Bloque(id_, "LEFT JOIN (SELECT s.BasicAnimal AS animal, " + ", ".join(medidas) + " FROM SessionMilkYield s "
+                       f"INNER JOIN AnimalDaily d ON d.OID = s.AnimalDaily AND d.GCRecord IS NULL AND d.Date = {dia} INNER JOIN CMSMilkYield c ON c.OID = s.OID "
+                       f"GROUP BY s.BasicAnimal) {alias} ON {alias}.animal = b.OID")
+
+
+def _bloque_relativa_ultimos(n: int) -> Bloque:
+    """La producción relativa promedio de los últimos `n` ordeños de las 48 horas anteriores a AHORA, como la función de DelPro `dbo.GetRelativeYieldLastMilkings` (hasta 3 ordeños: con más, la
+    función pide además que no haya huecos de más de 25 horas, y ningún informe lo usa). Se busca por animal por su índice (animal, comienzo)."""
+    return Bloque(f"rel_ult{n}", "OUTER APPLY (SELECT AVG(CASE WHEN t.ExpectedYield <> 0 THEN t.TotalYield / t.ExpectedYield END) * 100 AS rel FROM "
+                                 f"(SELECT TOP {n} s.TotalYield, s.ExpectedYield FROM SessionMilkYield s WHERE s.BasicAnimal = b.OID AND s.BeginTime >= DATEADD(day, -2, GETDATE()) "
+                                 f"ORDER BY s.BeginTime DESC) t) ry{n}")
+
+
+BLOQUES.update({
+    "ord_ayer4": _bloque_ordenos("ord_ayer4", "oy4", "DATEADD(day, -1, @HOY)", numeros=(4,), del_dia=False),
+    "ord_hoy4": _bloque_ordenos("ord_hoy4", "oh4", "@HOY", numeros=(4,), del_dia=False),
+    "alarmas_ayer": _bloque_alarmas("alarmas_ayer", "ay", "DATEADD(day, -1, @HOY)"),
+    "alarmas_hoy": _bloque_alarmas("alarmas_hoy", "ah", "@HOY"),
+    # La duración y el flujo promedio de cada número de ordeño en los 7 días anteriores a «Calcular al» (los ordeños con leche)
+    "ord_7d_num": Bloque("ord_7d_num", "LEFT JOIN (SELECT s.BasicAnimal AS animal, " + ", ".join(
+        f"AVG(CASE WHEN s.MilkingNumber = {n} THEN CAST(DATEDIFF(second, s.BeginTime, s.EndTime) AS float) END) AS dur{n}, AVG(CASE WHEN s.MilkingNumber = {n} THEN c.AverageFlow END) AS flujo{n}"
+        for n in _NUMEROS_7) + " FROM SessionMilkYield s INNER JOIN AnimalDaily d ON d.OID = s.AnimalDaily AND d.GCRecord IS NULL AND d.Date >= DATEADD(day, -7, @HOY) AND d.Date < @HOY "
+        "INNER JOIN CMSMilkYield c ON c.OID = s.OID WHERE s.TotalYield > 0 GROUP BY s.BasicAnimal) o7n ON o7n.animal = b.OID"),
+    **{f"rel_ult{n}": _bloque_relativa_ultimos(n) for n in (1, 2, 3)},
+})
+
+# (columna del bloque, campo de DelPro «de ayer», campo de DelPro «de hoy», nombre, tipo, unidad, decimales, qué mide)
+_MEDIDAS_ALARMA = (
+    ("sangre", "CMSBloodAlarmYesterday", "CMSBloodAlarmToday", "Alarma de sangre", "txt", "", 0, "«Sí» si ese ordeño tuvo la alarma de sangre (CMSMilkYield.BloodAlarm); sin ordeño es «No»"),
+    ("condal", "CMSConductivityAlarmYesterday", None, "Alarma de conductividad", "txt", "", 0, "«Sí» si ese ordeño tuvo la alarma de conductividad (CMSMilkYield.ConductivityAlarm); sin ordeño es «No»"),
+    ("baja", "MilkYesterdayMilkingNumberLYA", "MilkTodayMilkingNumberLYA", "Alarma de leche baja", "txt", "", 0, "«Sí» si ese ordeño tuvo la alarma de leche baja (CMSMilkYield.LowYieldAlarm)"),
+    ("cond", "CMSAverageConductivityYesterday", None, "Conductividad", "num", "", 0, "la conductividad promedio del ordeño (SessionMilkYield.AvgConductivity; el mayor, si hubo más de uno)"),
+    ("condrel", "CMSRelativeConductivityYesterday", "CMSRelativeConductivityToday", "Conductividad relativa", "num", "%", 0,
+     "la conductividad relativa del ordeño (SessionMilkYield.RelativeConductivity; el mayor, si hubo más de uno; 0 = sin lectura)"),
+    ("cond7", None, "CMSSevenDayAvgConductivityMilkingNumber", "Conductividad promedio de 7 días", "num", "", 0,
+     "el promedio de 7 días de conductividad que el equipo guarda en ese ordeño (SessionMilkYield.AverageConductivity7Days)"),
+    ("rel", "RelativeYieldPercentageYesterdayMilkingNumber", "RelativeYieldPercentageTodayMilkingNumber", "Producción relativa", "num", "%", 1,
+     "la leche del ordeño sobre la que el equipo esperaba (SessionMilkYield.ExpectedYield), en %, de un ordeño con leche (sin leche esperada cuenta 0)"),
+    ("hora", None, "CMSMilkTodayTime", "Hora del ordeño", "txt", "", 0, "la hora (hh:mm:ss) en que empezó ese ordeño, de un ordeño con leche"),
+)
+
+
+def _campos_de_alarmas() -> list:
+    """Cada medida de `_MEDIDAS_ALARMA`, de ayer y de hoy, para los ordeños 1 a 4 de la vaca; y la duración y el flujo promedio de 7 días de cada número de ordeño."""
+    campos = []
+    for col, item_ayer, item_hoy, nombre, tipo, unidad, dec, que in _MEDIDAS_ALARMA:
+        si_no = col in ("sangre", "condal", "baja")
+        for ayer, item, bloque, alias, categoria, dia in ((True, item_ayer, "alarmas_ayer", "ay", _ORD_AYER, "el día anterior a «Calcular al»"),
+                                                          (False, item_hoy, "alarmas_hoy", "ah", _ORD_HOY, "el día de «Calcular al»")):
+            if item is None:
+                continue
+            for n in _NUMEROS_7:
+                expr = (_si_no(f"ISNULL({alias}.{col}{n}, 0) = 1") if si_no else f"CONVERT(varchar(8), {alias}.{col}{n}, 108)" if col == "hora" else f"{alias}.{col}{n}")
+                extra = dict(valores=SI_NO, agrupable=True) if si_no else {}
+                campos.append(_variante(item, "MilkingNumber", n, f"{nombre} · ordeño {n} de {'ayer' if ayer else 'hoy'}", categoria, tipo, expr, bloque=bloque, unidad=unidad, decimales=dec, **extra,
+                                        nota=f"{que}. Es el ordeño nº {n} de la vaca en {dia} (DelPro: MilkingNumber = {n}). " + _SIN_COMPARAR[0].upper() + _SIN_COMPARAR[1:]))
+    for col, item, nombre, unidad, dec, que in (("dur", "SevenDayAvgDurationMilkingNumber", "Duración promedio 7 d.", "s", 0, "los segundos promedio de sus ordeños con leche de ese número"),
+                                                ("flujo", "SevenDayAvgFlowMilkingNumber", "Flujo promedio 7 d.", "kg/min", 2, "el flujo promedio (CMSMilkYield.AverageFlow) de sus ordeños con leche de ese número")):
+        campos += [_variante(item, "MilkingNumber", n, f"{nombre} · ordeño {n}", _ORD, "num", f"o7n.{col}{n}", bloque="ord_7d_num", unidad=unidad, decimales=dec,
+                             nota=f"{que}, de los 7 días anteriores a «Calcular al»; " + _SIN_COMPARAR) for n in _NUMEROS_7]
+    return campos
+
+
+_AHORA = "contadas desde AHORA (el reloj de la PC, como el Now() de DelPro): en una copia de la base casi siempre está vacío"
+CATALOGO.update({c.id: c for c in (
+    *_campos_por_ordeno(numeros=(4,), bloques=(("ord_ayer4", "oy4"), ("ord_hoy4", "oh4"))),
+    *_campos_de_alarmas(),
+
+    # ---- De todo el día
+    Campo("CMSMilkYieldTotalToday", "Leche de hoy, suma de los ordeños", _ORD, "num", "oh.total", bloque="ord_hoy", unidad="kg", decimales=2, verificado=False,
+          nota="la suma de los kg de TODOS sus ordeños del día de «Calcular al» (SessionMilkYield), como la de ayer; el día en curso suele estar a medio cargar; " + _SIN_COMPARAR),
+    Campo("TotalMilkYieldYesterdayAndToday", "Leche de ayer y de hoy", _ORD, "num", "CASE WHEN oy.total IS NOT NULL OR oh.total IS NOT NULL THEN ISNULL(oy.total, 0) + ISNULL(oh.total, 0) END",
+          bloque="ord_ayer", bloques=("ord_hoy",), unidad="kg", decimales=2, verificado=False, nota="la suma de los kg de los ordeños desde el día anterior a «Calcular al»; " + _SIN_COMPARAR),
+    Campo("CMSAvgRelativeYieldYesterday", "Producción relativa de ayer", _ORD_AYER, "num", "ay.rel", bloque="alarmas_ayer", unidad="%", decimales=1, verificado=False,
+          nota="el promedio de la producción relativa de sus ordeños con leche y con leche esperada del día anterior a «Calcular al»; " + _SIN_COMPARAR),
+    Campo("CMSAvgRelativeYieldToday", "Producción relativa de hoy", _ORD_HOY, "num", "ah.rel", bloque="alarmas_hoy", unidad="%", decimales=1, verificado=False,
+          nota="el promedio de la producción relativa de sus ordeños con leche y con leche esperada del día de «Calcular al»; " + _SIN_COMPARAR),
+    Campo("CMSAverageRelativeConductivityYesterday", "Conductividad relativa de ayer, promedio", _ORD_AYER, "num", "ay.condrel", bloque="alarmas_ayer", unidad="%", decimales=0, verificado=False,
+          nota="el promedio de la conductividad relativa de sus ordeños del día anterior a «Calcular al», sin los que no tienen lectura (0); " + _SIN_COMPARAR),
+    Campo("BloodAlarmYesterdayAnyMilking", "Alarma de sangre en algún ordeño de ayer", _ORD_AYER, "txt", _si_no("ISNULL(ay.sangre, 0) = 1"), bloque="alarmas_ayer", agrupable=True, valores=SI_NO,
+          verificado=False, nota="«Sí» si algún ordeño del día anterior a «Calcular al» tuvo la alarma de sangre; " + _SIN_COMPARAR),
+    Campo("BloodAlarmTodayAnyMilking", "Alarma de sangre en algún ordeño de hoy", _ORD_HOY, "txt", _si_no("ISNULL(ah.sangre, 0) = 1"), bloque="alarmas_hoy", agrupable=True, valores=SI_NO,
+          verificado=False, nota="«Sí» si algún ordeño del día de «Calcular al» tuvo la alarma de sangre; " + _SIN_COMPARAR),
+    Campo("CMSConductivityAlarmYesterdayAnyMilkingNumber", "Alarma de conductividad en algún ordeño de ayer", _ORD_AYER, "txt", _si_no("ISNULL(ay.condal, 0) = 1"), bloque="alarmas_ayer",
+          agrupable=True, valores=SI_NO, verificado=False, nota="«Sí» si algún ordeño del día anterior a «Calcular al» tuvo la alarma de conductividad; " + _SIN_COMPARAR),
+    Campo("CMSMilkYesterdayAndTodayLYA", "Alarma de leche baja ayer u hoy", _ORD, "txt", _si_no("ISNULL(ay.baja, 0) = 1 OR ISNULL(ah.baja, 0) = 1"), bloque="alarmas_ayer", bloques=("alarmas_hoy",),
+          agrupable=True, valores=SI_NO, verificado=False, nota="«Sí» si algún ordeño desde el día anterior a «Calcular al» tuvo la alarma de leche baja; " + _SIN_COMPARAR),
+    Campo("RelativeYieldTodayAndYesterdayForMilkingNumber1To4", "Producción relativa más baja de ayer y hoy", _ORD, "num",
+          "CASE WHEN ay.relmin IS NULL OR ah.relmin < ay.relmin THEN ah.relmin ELSE ay.relmin END", bloque="alarmas_ayer", bloques=("alarmas_hoy",), unidad="%", decimales=1, verificado=False,
+          nota="la menor producción relativa de sus ordeños 1 a 4 con leche y leche esperada, de ayer y de hoy (el Min() de DelPro); " + _SIN_COMPARAR),
+
+    # ---- Lo que mira el reloj
+    Campo("LatestRelativeYieldPercentage", "Producción relativa del último ordeño", _ORD, "num",
+          "CASE WHEN u1.OID IS NULL THEN NULL WHEN u1.ExpectedYield > 0 THEN u1.TotalYield / u1.ExpectedYield * 100 ELSE 0 END", bloque="ult_24h", unidad="%", decimales=1, verificado=False,
+          nota="la del último ordeño con leche de las últimas 24 horas " + _AHORA + "; " + _SIN_COMPARAR),
+    Campo("LatestYieldLast24h", "Leche del último ordeño", _ORD, "num", "u1.TotalYield", bloque="ult_24h", unidad="kg", decimales=2, verificado=False,
+          nota="los kg del último ordeño con leche de las últimas 24 horas " + _AHORA + "; " + _SIN_COMPARAR),
+    Campo("RelativeConductivityLastMilking", "Conductividad relativa del último ordeño", _ORD, "num", "u1.RelativeConductivity", bloque="ult_24h", unidad="%", decimales=0, verificado=False,
+          nota="la del último ordeño con leche de las últimas 24 horas " + _AHORA + "; " + _SIN_COMPARAR),
+    Campo("LowYieldLastMilkingLast24h", "Alarma de leche baja en el último ordeño", _ORD, "txt",
+          _si_no("EXISTS (SELECT 1 FROM SessionMilkYield x INNER JOIN CMSMilkYield y ON y.OID = x.OID WHERE x.BasicAnimal = b.OID AND x.EndTime >= u1.EndTime AND y.LowYieldAlarm = 1)"),
+          bloque="ult_24h", agrupable=True, valores=SI_NO, verificado=False,
+          nota="la fórmula de DelPro: «Sí» si desde el fin de su último ordeño con leche de las últimas 24 horas (reloj de la PC) hubo una alarma de leche baja; " + _SIN_COMPARAR),
+    Campo("AvgDailyYieldLast48h", "Leche por día de las últimas 48 horas", _ORD, "num", "o24.leche48 / 2", bloque="ord_24h", unidad="kg", decimales=1, verificado=False,
+          nota="la leche de los ordeños de las últimas 48 horas " + _AHORA + ", dividida 2 (la fórmula de DelPro); " + _SIN_COMPARAR),
+    Campo("RelativeYieldLast1Milking", "Producción relativa del último ordeño (48 h)", _ORD, "num", "ry1.rel", bloque="rel_ult1", unidad="%", decimales=1, verificado=False,
+          nota="la función de DelPro dbo.GetRelativeYieldLastMilkings con 1 ordeño: los de las últimas 48 horas " + _AHORA + "; " + _SIN_COMPARAR),
+    Campo("RelativeYieldLast3Milkings", "Producción relativa de los últimos 3 ordeños", _ORD, "num", "ry3.rel", bloque="rel_ult3", unidad="%", decimales=1, verificado=False,
+          nota="la función de DelPro dbo.GetRelativeYieldLastMilkings con 3 ordeños: los de las últimas 48 horas " + _AHORA + "; " + _SIN_COMPARAR),
+    *(_variante("RelativeYieldLastMilkings", "NumberOfMilkings", n, f"Producción relativa de los últimos {n} ordeños (elegido en DelPro)", _ORD, "num", f"ry{n}.rel", bloque=f"rel_ult{n}", unidad="%",
+                decimales=1, nota=f"la función de DelPro dbo.GetRelativeYieldLastMilkings con {n} ordeño(s): los de las últimas 48 horas " + _AHORA + "; " + _SIN_COMPARAR) for n in (1, 2, 3)),
+)})
+
+# ---- Tanda 7, historia: la producción por mes, el pico de cada lactancia, los descartes, la condición corporal anterior y algunos datos de la reproducción. Cada fórmula es la de DelPro.
+_MES = "Leche por mes"
+_NOMBRE_MES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def _bloque_mes(mes: int, atras: int) -> Bloque:
+    """La leche de un mes de un año (el de «Calcular al» menos `atras`): la suma y el promedio de los días con leche, como `AnimalDailys[Month = ... AND YearOffset = ...]` de DelPro. Un bloque por mes:
+    leer los dos años juntos pide demasiada memoria."""
+    primero = f"DATEFROMPARTS(YEAR(@HOY) - {atras}, {mes}, 1)"
+    id_ = f"mes_{mes}_{atras}"
+    return Bloque(id_, "LEFT JOIN (SELECT d.BasicAnimal AS animal, SUM(d.TotalYield) AS total, AVG(d.TotalYield) AS prom FROM AnimalDaily d WHERE d.GCRecord IS NULL AND d.TotalYield > 0 "
+                       f"AND d.Date >= {primero} AND d.Date < DATEADD(month, 1, {primero}) GROUP BY d.BasicAnimal) {id_} ON {id_}.animal = b.OID")
+
+
+_LACT_PICOS = 5
+BLOQUES.update({
+    **{f"mes_{m}_{a}": _bloque_mes(m, a) for m in range(1, 13) for a in (0, 1)},
+    # El pico y los días al pico de cada lactancia (1 a 5), del resumen de lactancias
+    "lact_picos": Bloque("lact_picos", "LEFT JOIN (SELECT s.Animal AS animal, " + ", ".join(
+        f"MAX(CASE WHEN s.LactationNumber = {n} THEN s.PeakYield END) AS pico{n}, MAX(CASE WHEN s.LactationNumber = {n} THEN s.DaysToPeak END) AS dias{n}" for n in range(1, _LACT_PICOS + 1))
+        + f" FROM AnimalLactationSummary s WHERE s.GCRecord IS NULL AND s.LactationNumber BETWEEN 1 AND {_LACT_PICOS} GROUP BY s.Animal) lpi ON lpi.animal = b.OID"),
+    # El toro de la última inseminación: el del semen o, sin semen, el toro (DelPro: `SireBullID`)
+    "ult_insem_toro": Bloque("ult_insem_toro", "LEFT JOIN BasicAnimal tb ON tb.OID = ein.Bull", requiere=("ult_insem_det",)),
+    # La facilidad del último parto (un texto de la lista de DelPro: Normal, Hard…)
+    "parto_facil": Bloque("parto_facil", "LEFT JOIN EventCalving ecv ON ecv.OID = pa.OID LEFT JOIN TextLookupItem fac ON fac.OID = ecv.CalvingEase", requiere=("parto",)),
+    # La salida por descarte del día en que salió (el evento de salida de tipo descarte, como DelPro)
+    "salida_descarte": Bloque("salida_descarte", "LEFT JOIN (SELECT a.BasicAnimal AS animal, MAX(a.DateAndTime) AS fecha FROM EventExit x INNER LOOP JOIN AbstractAnimalEvent a ON a.OID = x.OID "
+                                                 "AND a.GCRecord IS NULL INNER LOOP JOIN BasicAnimal q ON q.OID = a.BasicAnimal AND q.ExitDate = a.DateAndTime WHERE x.ExitType = 6 "
+                                                 "GROUP BY a.BasicAnimal) sad ON sad.animal = b.OID"),
+    # Los motivos y la fecha prevista de la última decisión de descarte (la del índice de DelPro)
+    "descarte_det": Bloque("descarte_det", "LEFT JOIN EventCullDecision ecd ON ecd.OID = ed.OID LEFT JOIN TextLookupItem mo1 ON mo1.OID = ecd.CullReason1 "
+                                           "LEFT JOIN TextLookupItem mo2 ON mo2.OID = ecd.CullReason2", requiere=("ult_descarte",)),
+    # Hasta cuándo no se puede faenar por un tratamiento (DelPro lo llama MeatWaitEndDate: se asume que es NotSlaughterEndDate), solo lo que sigue en el futuro (reloj de la PC)
+    "carne": Bloque("carne", "LEFT JOIN (SELECT a.BasicAnimal AS animal, MAX(d.NotSlaughterEndDate) AS fin FROM DiagnosisTreatmentEvent d INNER LOOP JOIN AbstractAnimalEvent a ON a.OID = d.OID "
+                             "AND a.GCRecord IS NULL WHERE d.NotSlaughterEndDate > GETDATE() GROUP BY a.BasicAnimal) crn ON crn.animal = b.OID"),
+    # La última lectura de la cámara de condición corporal ANTERIOR al inicio de la lactancia en curso (DelPro: `dbo.GetLastBcsValuePrevLactation`), buscada por animal en su índice
+    "bcs_lact_ant": Bloque("bcs_lact_ant", "OUTER APPLY (SELECT TOP 1 x.BcsValue AS valor, x.DateAndTime AS fecha FROM BcsDailyData x WHERE x.Animal = b.OID "
+                                           "AND x.DateAndTime < CAST(CAST(r.LastLactationChangeDate AS date) AS datetime) ORDER BY x.DateAndTime DESC) bpa", requiere=("repro",)),
+})
+
+CATALOGO.update({c.id: c for c in (
+    *(Campo(f"{item}_{m}_{a}", f"{nombre} de {_NOMBRE_MES[m - 1]} · {'año de «Calcular al»' if a == 0 else 'año anterior'}", _MES, "num", f"mes_{m}_{a}.{col}", bloque=f"mes_{m}_{a}", unidad="kg",
+            decimales=1, item=item, parametros=(("Month", str(m)), ("YearOffset", str(a))), verificado=False,
+            nota=f"{que} de {_NOMBRE_MES[m - 1]} {'del año de «Calcular al»' if a == 0 else 'del año anterior'}, de los días con leche (DelPro: Month = {m}, YearOffset = {a}; se asume que YearOffset "
+                 "cuenta años para atrás); " + _SIN_COMPARAR)
+      for item, col, nombre, que in (("YieldInMonth", "total", "Leche", "la suma de la leche"), ("AvgDailyYieldInMonth", "prom", "Leche por día", "el promedio diario de leche"))
+      for m in range(1, 13) for a in (0, 1)),
+    *(_variante("PeakYieldLactation", "LactationNumber", n, f"Pico de la lactancia {n}", _ORD, "num", f"lpi.pico{n}", bloque="lact_picos", unidad="kg", decimales=1,
+                nota=f"el pico (AnimalLactationSummary.PeakYield) de la lactancia {n}; " + _SIN_COMPARAR) for n in range(1, _LACT_PICOS + 1)),
+    *(_variante("DaysToPeakLactation", "LactationNumber", n, f"Días al pico de la lactancia {n}", _ORD, "num", f"NULLIF(lpi.dias{n}, 0)", bloque="lact_picos", unidad="días",
+                nota=f"los días al pico (AnimalLactationSummary.DaysToPeak) de la lactancia {n}; 0 se muestra vacío, como en DelPro; " + _SIN_COMPARAR) for n in range(1, _LACT_PICOS + 1)),
+    Campo("YesterdayDeviationSevenDayAverageYield", "Leche de ayer contra el promedio de 7 días", _ORD, "num", "ly.TotalYield - p7.prom7", bloque="leche_ayer", bloques=("prom7",), unidad="kg",
+          decimales=1, verificado=False, nota="la leche de ayer menos el promedio de los 7 días anteriores; vacío sin alguno de los dos; " + _SIN_COMPARAR),
+    Campo("YesterdayDeviationSevenDayAveragePercentage", "Leche de ayer contra el promedio de 7 días, en %", _ORD, "num",
+          "CASE WHEN p7.prom7 > 0 THEN (ly.TotalYield - p7.prom7) / p7.prom7 * 100 ELSE 0 END", bloque="leche_ayer", bloques=("prom7",), unidad="%", decimales=1, verificado=False,
+          nota="la fórmula de DelPro: la diferencia entre la leche de ayer y el promedio de 7 días, sobre ese promedio; sin promedio es 0; " + _SIN_COMPARAR),
+    Campo("TotalMilkYieldLastLactation", "Leche total de la lactancia anterior", _ORD, "num", "NULLIF(hp.TotalYield, 0)", bloque="lact_ant", unidad="kg", decimales=2, verificado=False,
+          nota="la función de DelPro dbo.GetTotalYieldInLactation de la lactancia anterior (HistoryAnimalLactationInfo); 0 es vacío; " + _SIN_COMPARAR),
+    Campo("LastBcsValueDate", "Fecha de la última condición corporal (cámara)", _BCS, "fecha", "bu.fecha", bloque="bcs_ultimo", tabla="BcsDailyData", verificado=False,
+          nota="la fecha de la última lectura de la cámara; " + _SIN_COMPARAR),
+    Campo("LastBcsValuePrevLactation", "Condición corporal de la lactancia anterior (cámara)", _BCS, "num", "bpa.valor", bloque="bcs_lact_ant", decimales=1, tabla="BcsDailyData", verificado=False,
+          nota="la última lectura de la cámara anterior al inicio de la lactancia en curso (dbo.GetLastBcsValuePrevLactation); " + _SIN_COMPARAR),
+    Campo("LastBcsValuePrevLactationDate", "Fecha de la condición corporal de la lactancia anterior", _BCS, "fecha", "bpa.fecha", bloque="bcs_lact_ant", tabla="BcsDailyData", verificado=False,
+          nota="la fecha de esa lectura (dbo.GetLastBcsDatePrevLactation); " + _SIN_COMPARAR),
+    Campo("BodyScoreLatestEventDate", "Fecha de la última condición corporal (a mano)", _SAL, "fecha", "bs.fecha", bloque="bcs_manual", verificado=False,
+          nota="la fecha del último evento de condición corporal cargado a mano (EventBCS); " + _SIN_COMPARAR),
+    Campo("LatestGroupChangeEventDate", "Fecha del último cambio de rodeo", _GEN, "fecha", "eg.DateAndTime", bloque="cambio_grupo", verificado=False,
+          nota="el último cambio de rodeo (el índice de DelPro); " + _SIN_COMPARAR),
+    Campo("CullDate", "Fecha de descarte", _GEN, "fecha", "sad.fecha", bloque="salida_descarte", verificado=False,
+          nota="la fecha del evento de salida por descarte del día en que salió (la fórmula de DelPro). Solo aparece con «Incluir animales descartados»; " + _SIN_COMPARAR),
+    Campo("CullDecisionReason1", "Motivo de descarte", _GEN, "txt", "mo1.ItemValue", bloque="descarte_det", agrupable=True, verificado=False,
+          nota="el primer motivo de la última decisión de descarte (la lista de textos de DelPro); " + _SIN_COMPARAR),
+    Campo("CullDecisionReason2", "Segundo motivo de descarte", _GEN, "txt", "mo2.ItemValue", bloque="descarte_det", agrupable=True, verificado=False,
+          nota="el segundo motivo de la última decisión de descarte; " + _SIN_COMPARAR),
+    Campo("ExpectedCullDate", "Fecha prevista de descarte", _GEN, "fecha", "ecd.ExpectedCullDate", bloque="descarte_det", verificado=False,
+          nota="la fecha prevista de la última decisión de descarte; casi ninguna la tiene en La Ponderosa; " + _SIN_COMPARAR),
+    Campo("MeatWaitDaysRemaining", "Días que faltan para poder faenar", _SAL, "num", "DATEDIFF(minute, GETDATE(), crn.fin) / 1440.0", bloque="carne", unidad="días", decimales=1, verificado=False,
+          nota="el tiempo hasta el fin de la espera de carne más lejana de sus tratamientos, contado desde AHORA (el reloj de la PC); DelPro lo llama MeatWaitEndDate y se asume que es la columna "
+               "NotSlaughterEndDate (no faenar); " + _SIN_COMPARAR),
+    Campo("LastInseminationSire", "Toro de la última inseminación", _REP, "txt", "CASE WHEN ein.Semen IS NULL THEN tb.BullID ELSE smn.BullID END", bloque="ult_insem_toro", verificado=False,
+          nota="el identificador del toro del semen de la última inseminación (o del toro, sin semen), como la fórmula de DelPro; " + _SIN_COMPARAR),
+    Campo("LastCalvingEase", "Facilidad del último parto", _REP, "txt", "fac.ItemValue", bloque="parto_facil", agrupable=True, verificado=False,
+          nota="la facilidad del último parto (la lista de textos de DelPro: Normal, Hard, Dislocation, Caesarean); " + _SIN_COMPARAR),
+    Campo("DaysSinceLastDryOff", "Días desde el último secado", _REP, "num", "DATEDIFF(day, es.DateAndTime, @HOY)", bloque="ult_secado", unidad="días", verificado=False,
+          nota="días entre el último secado (el índice de DelPro, que se reinicia con cada parto) y «Calcular al»; " + _SIN_COMPARAR),
+    Campo("DaysOpen", "Días abiertos", _REP, "num", "CASE WHEN r.IsPregnant = 1 THEN DATEDIFF(day, pa.DateAndTime, ee.DateAndTime) END", bloque="repro", bloques=("parto", "insem_efectiva"),
+          unidad="días", verificado=False, nota="la fórmula de DelPro: de una preñada, los días entre su último parto y la inseminación efectiva; " + _SIN_COMPARAR),
+    Campo("DaysSinceLastEffectiveInsemination", "Días desde la inseminación efectiva", _REP, "num", "DATEDIFF(day, ee.DateAndTime, @HOY)", bloque="insem_efectiva", unidad="días", verificado=False,
+          nota="días entre la inseminación efectiva (el índice de DelPro) y «Calcular al»; " + _SIN_COMPARAR),
 )})

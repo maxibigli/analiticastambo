@@ -58,7 +58,16 @@ ALIAS_DE_RUTAS.update({"ReproductionInfo." + n: n for n in ("IsPregnant", "IsDry
                                                               "DaysPregnant", "EffectiveInseminationDate", "LastPregnancyCheckDate", "IsBred",
                                                               # tanda 5: las propiedades de la reproducción que ahora tienen su campo, con la fórmula de DelPro
                                                               "DaysSinceLastHeat", "PregnancyCheckNumber", "LastHeatDate", "DaysSinceLastAbortion", "DaysSinceLastPregnCheck",
-                                                              "LastInseminationNumber", "LastInseminationSemen", "InseminatedByUser")})
+                                                              "LastInseminationNumber", "LastInseminationSemen", "InseminatedByUser",
+                                                              # tanda 7: las columnas de la reproducción que piden los informes de fábrica
+                                                              "IsInseminated", "ExpectedPregnancyCheckDate", "LastInseminationSire", "LastCalvingEase", "DaysSinceLastDryOff", "DaysOpen",
+                                                              "DaysSinceLastEffectiveInsemination")})
+# El «rodeo de ordeñe» de DelPro, como lo escriben sus filtros (el rodeo del animal)
+ALIAS_DE_RUTAS["Group.CMSIsMilkingGroup"] = "CMSIsMilkingGroup"
+# Dos nombres de DelPro para el MISMO campo (la misma fórmula): los ordeños con leche de hoy, y la conductividad relativa de un ordeño (`...TodayMilking2` es `...Today` con el ordeño 2)
+_MISMO_CAMPO = {"CMSNumberOfMilkingsToday": "CMSMilkingsTodayCount",
+                **{f"RelativeConductivity{dia}Milking{n}": f"CMSRelativeConductivity{dia}_{n}" for dia in ("Today", "Yesterday") for n in (1, 2, 3, 4)}}
+ALIAS_DE_RUTAS.update(_MISMO_CAMPO)
 # `CurrentDIM` y `CurrentDSLC` de DelPro SON `ReproductionInfo.DIM` y `ReproductionInfo.DSLC` (sus fórmulas dicen eso): el mismo dato con otro nombre.
 ALIAS_DE_RUTAS.update({"ReproductionInfo.DIM": "CurrentDIM", "ReproductionInfo.DSLC": "CurrentDSLC"})
 # La fórmula de DelPro del campo `CurrentReproductionStatus` ES `ReproductionInfo.BreedingState`: sus filtros lo escriben de las dos maneras
@@ -69,8 +78,14 @@ ALIAS_DE_RUTAS["ReproductionInfo.BreedingState"] = "CurrentReproductionStatus"
 #   LactationNumber de la reproducción -> `ReproductionInfo.LactationNumber`, el `CurrentLactationNumber`
 #   GroupNumber del rodeo          -> `Number` del rodeo del animal, el `AnimalGroupNumber` (`Group.GroupNumber`)
 #   Name de la finca               -> el nombre de la finca (`FarmName`)
+#   BreedingState de la reproducción -> la misma columna que `CurrentReproductionStatus` (su fórmula es `ReproductionInfo.BreedingState`)
+#   DSLC de la reproducción         -> la misma fórmula que `CurrentDSLC` (el `DSLC` de un registro diario es otro dato)
+#   GroupName del rodeo             -> `Name` del rodeo del animal, el `AnimalGroupName`
 ALIAS_DE_ITEMS = {("DIM", "AnimalReproductionInfo"): "CurrentDIM", ("LactationNumber", "AnimalReproductionInfo"): "CurrentLactationNumber",
-                  ("GroupNumber", "AnimalGroup"): "AnimalGroupNumber", ("Name", "Farm"): "FarmName"}
+                  ("GroupNumber", "AnimalGroup"): "AnimalGroupNumber", ("Name", "Farm"): "FarmName",
+                  ("BreedingState", "AnimalReproductionInfo"): "CurrentReproductionStatus", ("DSLC", "AnimalReproductionInfo"): "CurrentDSLC",
+                  ("GroupName", "AnimalGroup"): "AnimalGroupName"}
+ALIAS_DE_ITEMS.update({(nombre, "AnimalExtended"): id_ for nombre, id_ in _MISMO_CAMPO.items()})
 NOMBRES_DE_NIVEL = {"SessionMilkYield": "Ordeño por sesión", "AnimalGroup": "Rodeos", "DiagnosisTreatmentEvent": "Diagnósticos y tratamientos",
                     "BcsDailyData": "Condición corporal diaria", "RationCalculationLog": "Cálculo de ración",
                     "AnimalFeedDailyConsumption": "Consumo diario de alimento", "AnimalFeedConsumed": "Alimento consumido",
@@ -638,6 +653,14 @@ def _valor_de(campo, lit, parcial=False):
     raise _NoTraducible(f"El valor no es del tipo de «{campo.etiqueta}».")
 
 
+def _siempre_se_cumple_el_numero(op, lit) -> bool:
+    """«Número ≥ 1», «> 0» o «<> 0»: acá los informes ya traen solo animales con número (`b.Number > 0` en `informes_motor._donde`), así que el término se cumple siempre."""
+    if lit.get("t") != "lit" or lit.get("k") != "num":
+        return False
+    v = lit["v"]
+    return (op == ">=" and v <= 1) or (op == ">" and v < 1) or (op == "<>" and v <= 0)
+
+
 def _traducir_termino(n, resolver, catalogo):
     """Un término del filtro -> (condiciones de LactIA, id del campo que tiene que tener dato o None, ¿un animal SIN dato pasa este término en DelPro?).
     `_NoTraducible` si no se puede. Un «menor que» o un «distinto de» evaluado EN MEMORIA (el filtro de la lista) deja pasar a los nulos; en SQL no."""
@@ -647,10 +670,16 @@ def _traducir_termino(n, resolver, catalogo):
         if izq["t"] == "lit" and der["t"] == "prop":
             izq, der, op = der, izq, _VUELTA[op]
         campo = _campo_de(izq, resolver, catalogo)
+        if campo.id == "Number" and _siempre_se_cumple_el_numero(op, der):
+            return [], None, False
         valor = _valor_de(campo, der)
         if campo.tipo == "txt":
             if _es_si_no(campo) and op in ("=", "<>"):                               # `X <> True` es «No»; un sí/no nunca queda vacío (sin reproducción es «No»), así que no hay animales sin dato
                 return [_cond(campo.id, "es", valor if op == "=" else _OPUESTO[valor])], None, False
+            if op == "<>" and campo.valores:                                         # de una lista cerrada, «distinto de uno» es «es uno de los demás» (sin dato: como en un «distinto de»)
+                otros = [v for v in campo.valores if v != valor]
+                if otros and len(otros) <= informes_motor.LISTA_MAX:
+                    return [_cond(campo.id, "en", otros)], None, True
             if op != "=":
                 raise _NoTraducible("De un texto solo se puede traer «es igual a».")
             return [_cond(campo.id, "es", valor)], None, False
@@ -1088,7 +1117,8 @@ def _columnas_con_su_campo(datos, oid, catalogo) -> list:
             salida.append(c)
             continue
         # Un campo de DelPro que es otro campo del catálogo con otro nombre (la clase del ítem lo distingue de un homónimo): `ALIAS_DE_ITEMS`.
-        alias = ALIAS_DE_ITEMS.get((c["item"], clases.get(c.get("ClaseItem"))))
+        clase = clases.get(c.get("ClaseItem"))
+        alias = ALIAS_DE_ITEMS.get((c["item"], clase))
         if alias in catalogo:
             c = dict(c, item=alias)
         elif variantes:
@@ -1096,6 +1126,10 @@ def _columnas_con_su_campo(datos, oid, catalogo) -> list:
             id_ = variantes.get((c["item"], tuple(sorted(params.items())))) if params else None
             if id_:
                 c = dict(c, item=id_)
+        # Un homónimo de OTRA clase no es ese campo (`Campo.clases`: el `Name` de un medicamento no es el nombre del animal): queda entre los que faltan, con su clase.
+        campo = catalogo.get(c["item"])
+        if campo is not None and campo.clases and clase and clase not in campo.clases:
+            c = dict(c, item=f"{c['item']} ({clase})")
         salida.append(c)
     return salida
 

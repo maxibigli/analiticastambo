@@ -100,9 +100,10 @@ class TestElImportadorTraduceElEstado(unittest.TestCase):
     def test_un_codigo_desconocido_dice_por_que(self):
         self.assertEqual(condiciones("[CurrentReproductionStatus] = '9'")[1][0]["motivo"], MOTIVO)
 
-    def test_distinto_de_sigue_sin_traerse(self):
-        cs, pend = condiciones("[CurrentReproductionStatus] <> '1'")                                  # de un texto solo se trae «es igual a»
-        self.assertEqual((cs, len(pend)), ([], 1))
+    def test_distinto_de_uno_son_los_demas_estados(self):
+        cs, pend = condiciones("[CurrentReproductionStatus] <> '1'")                                  # tanda 7: la lista es cerrada, así que «distinto de» es «es uno de los demás»
+        self.assertEqual(pend, [])
+        self.assertEqual(cs, [{"campo": "CurrentReproductionStatus", "op": "en", "valor": [v for v in cat.CATALOGO["CurrentReproductionStatus"].valores if v != "Ternera"]}])
 
     def test_una_enumeracion_en_un_campo_sin_equivalencias_sigue_sin_traerse(self):
         for texto in ("[AnimalGroupName] = ##Enum#DeLaval.X.Otra,Open#", "[Sex] = ##Enum#DeLaval.X.Sex,Female#", "[CurrentDIM] = ##Enum#DeLaval.X.Otra,Open#"):

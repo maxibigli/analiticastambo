@@ -894,7 +894,7 @@ def _avisos_de_valores_cerrados(t: str, defn: dict, catalogo) -> list:
     etiquetas = [_sin_tildes(catalogo[u].etiqueta).lower() for u in usados if u in catalogo]
     avisos = []
     for campo in catalogo.values():
-        if not campo.valores or campo.id in usados:
+        if not campo.valores or campo.valores_comunes or campo.id in usados:     # «vaca» está en casi cualquier pedido: no es una condición olvidada del tipo de animal
             continue
         for v in campo.valores:
             raiz = _sin_tildes(v).lower()
