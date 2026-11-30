@@ -21,6 +21,7 @@ de comparaciones simples sobre campos del catálogo, y cada condición que sale 
 validación (un valor con `;`, `--`, `/*`) se descarta y se avisa. La definición que devuelve `traducir_informe` SIEMPRE se puede correr.
 """
 import datetime
+import json
 import logging
 import math
 import re
@@ -41,6 +42,7 @@ PROFUNDIDAD_MAX = 40
 MUESTRA_MAX = 8                                  # cuántos nombres se listan en un aviso antes de decir «y N más»
 
 MAX_OPERACIONES = 200                            # cuentas (+ - * /) seguidas que acepta el lector: más es un filtro roto, no una cuenta
+ALTERNATIVAS_DE_LECTURA = 64                     # al repartir un filtro con «o» en alternativas (se multiplican con los «o» anidados) no se pasa de acá
 CLASES_DE_ANIMAL = {"BasicAnimal": "Animal", "AnimalExtended": "Animal extendido"}
 # Cómo se llaman en castellano los campos de DelPro que más faltan: se muestran como «En ordeño (InMilk)», para que se reconozcan. Solo los que no tienen duda.
 NOMBRE_EN_DELPRO = {"InMilk": "En ordeño", "ToBeCulled": "Para descarte", "IsPregnant": "Preñada", "IsDryingOff": "En secado", "IsExited": "Ya salió del tambo", "GroupNumber": "Número del rodeo",
@@ -823,15 +825,106 @@ def _texto_de_termino(nodo: dict, fuente: str, nombre_de) -> str:
         return _corto(fuente[nodo["ini"]:nodo["fin"]], 200)
 
 
+def _alternativas(n, tope=ALTERNATIVAS_DE_LECTURA) -> list:
+    """Un árbol de «o» e «y» como lista de alternativas, cada una una lista de comparaciones que se cumplen todas (`a y (b o c)` = `a y b` o `a y c`). Con muchos «o» anidados las alternativas se
+    multiplican: pasado `tope` no se sigue."""
+    if n["t"] == "or":
+        out = []
+        for h in n["items"]:
+            out += _alternativas(h, tope)
+            if len(out) > tope:
+                raise _NoTraducible("Combina demasiadas alternativas con «o».")
+        return out
+    if n["t"] == "and":
+        out = [[]]
+        for h in n["items"]:
+            nuevas = _alternativas(h, tope)
+            out = [a + b for a in out for b in nuevas]
+            if len(out) > tope:
+                raise _NoTraducible("Combina demasiadas alternativas con «o».")
+        return out
+    return [[n]]
+
+
+def _comparaciones_de(n, resolver, catalogo, bloques) -> tuple:
+    """`_traducir_termino` de una comparación, con cada condición probada contra el compilador (`_invalida`)."""
+    nuevas, exige, nulos = _traducir_termino(n, resolver, catalogo)
+    for c in nuevas:
+        motivo = _invalida(c, catalogo, bloques)
+        if motivo:
+            raise _NoTraducible(motivo)
+    return nuevas, exige, nulos
+
+
+def _traducir_grupo(nodo, resolver, catalogo, bloques) -> list:
+    """Las alternativas de un término con «o»: cada una, la lista de (condiciones, campo que pide dato, pasa sin dato) de sus comparaciones. Si una comparación no se puede, se deja afuera el término
+    ENTERO: media «o» mostraría MENOS animales que DelPro."""
+    alternativas = _alternativas(nodo)
+    try:
+        return [[_comparaciones_de(h, resolver, catalogo, bloques) for h in alternativa] for alternativa in alternativas]
+    except _NoTraducible as e:
+        raise _NoTraducible(f"Una alternativa del «o» no se puede traer: {e}") from None
+
+
+def _cubiertos_por(comparaciones) -> set:
+    """Los campos que estas comparaciones (que se cumplen todas) exigen con dato: «con dato», o una comparación que DelPro tampoco deja pasar sin dato."""
+    return {exige for _, exige, _ in comparaciones if exige} | {c["campo"] for nuevas, exige, nulos in comparaciones if not exige and not nulos for c in nuevas}
+
+
+def _campos_obligados(condiciones) -> set:
+    """Los campos que las condiciones ya aceptadas (que corren en SQL: ningún dato vacío pasa) dejan afuera sin dato: los de cada comparación suelta y los que están en TODAS las alternativas de un grupo «o»."""
+    out = set()
+    for c in condiciones:
+        if "o" in c:
+            alternativas = [{h["campo"] for h in a} for a in c["o"]]
+            out |= set.intersection(*alternativas) if alternativas else set()
+        else:
+            out.add(c["campo"])
+    return out
+
+
+def _grupo_a_condiciones(alternativas, cubiertos, afuera, en_memoria):
+    """Un grupo «o» ya traducido como condiciones de LactIA: (lista de condiciones, None) o (None, motivo). La lista vacía: se cumple siempre. Una sola alternativa distinta: sus condiciones sueltas;
+    varias: un grupo `{"o": [...]}`. `cubiertos`: los campos que el resto del filtro ya exige con dato; `afuera`: los de las condiciones sueltas aceptadas."""
+    listas, vistas = [], set()
+    for comparaciones in alternativas:
+        propios = cubiertos | _cubiertos_por(comparaciones)
+        if en_memoria and any(nulos and not exige and not all(c["campo"] in propios for c in nuevas) for nuevas, exige, nulos in comparaciones):
+            return None, "En DelPro los animales sin dato también pasan una alternativa de este «o»: traerla solo mostraría menos animales."
+        propias = _sin_repetir([c for nuevas, exige, _ in comparaciones if not exige for c in nuevas])
+        con_dato = {c["campo"] for c in propias} | afuera
+        if any(exige and exige not in con_dato for _, exige, _ in comparaciones):       # «con dato» sobra si otra comparación del campo ya deja afuera a los que no lo tienen
+            return None, "Una alternativa del «o» pide que un campo tenga dato: acá no se puede pedir solo eso."
+        if not propias:                                                                    # una alternativa que se cumple siempre: el grupo entero se cumple siempre
+            return [], None
+        clave = tuple(sorted(json.dumps(c, sort_keys=True, ensure_ascii=False) for c in propias))
+        if clave not in vistas:
+            vistas.add(clave)
+            listas.append(propias)
+    if len(listas) == 1:
+        return listas[0], None
+    if len(listas) > informes_motor.ALTERNATIVAS_MAX:
+        return None, f"Un grupo «o» admite hasta {informes_motor.ALTERNATIVAS_MAX} alternativas y este tiene {len(listas)}."
+    return [{"o": listas}], None
+
+
+def _sin_repetir(condiciones) -> list:
+    out = []
+    for c in condiciones:
+        if c not in out:
+            out.append(c)
+    return out
+
+
 def condiciones_de(texto, resolver, catalogo, maximo, previas=(), en_memoria=False, bloques=None):
     """El texto de un filtro de DelPro -> (condiciones de LactIA, lo que NO se pudo traer).
 
-    Se trae una conjunción («y») de comparaciones simples sobre campos del catálogo, un «es uno de», un «entre» (dos condiciones) o un rango de
-    fechas. Cada término que no se puede traer queda en la segunda lista como {"texto", "motivo", "campos"} (campos = los de DelPro que acá no
-    existen). Si faltan términos, el informe va a mostrar MÁS animales que en DelPro, nunca menos. Un término que ni se puede leer no se lleva puestos a los
-    otros: el texto se parte en sus «y» de primer nivel. `maximo` = cuántas condiciones caben EN TOTAL, y `previas` las que ya se aceptaron de otra fuente (lo
-    repetido no ocupa lugar). `en_memoria`: el filtro lo evalúa DelPro en memoria (el de la lista), donde un animal SIN dato pasa un «menor que» o un
-    «distinto de»; SQL lo deja afuera, así que esos términos solo se traen si el mismo campo pide «con dato» o ya tiene otra condición que deja afuera a los nulos."""
+    Se traen los términos unidos por «y»: comparaciones simples sobre campos del catálogo, un «es uno de», un «entre» (dos condiciones), un rango de fechas, y un término con «o» como un grupo
+    `{"o": [alternativa, ...]}` (o sus condiciones sueltas, si queda una sola alternativa). Cada término que no se puede traer queda en la segunda lista como {"texto", "motivo", "campos"} (campos =
+    los de DelPro que acá no existen); un término con «o» se trae entero o no se trae. Si faltan términos, el informe va a mostrar MÁS animales que en DelPro, nunca menos. Un término que ni se puede
+    leer no se lleva puestos a los otros: el texto se parte en sus «y» de primer nivel. `maximo` = cuántas condiciones caben EN TOTAL (un grupo cuenta una; las de adentro, hasta `HOJAS_MAX` en total),
+    y `previas` las que ya se aceptaron de otra fuente (lo repetido no ocupa lugar). `en_memoria`: el filtro lo evalúa DelPro en memoria (el de la lista), donde un animal SIN dato pasa un «menor que»
+    o un «distinto de»; SQL lo deja afuera, así que esos términos solo se traen si el mismo campo pide «con dato» o ya tiene otra condición que deja afuera a los nulos."""
     if texto is None or not str(texto).strip():
         return [], []
     texto = str(texto)
@@ -848,17 +941,16 @@ def condiciones_de(texto, resolver, catalogo, maximo, previas=(), en_memoria=Fal
                 nodos += [(n, parte) for n in _aplanar_y(analizar(parte))]
             except CriterioError:
                 nodos.append((None, parte))
-    pend, items = [], []
+    pend, items, grupos = [], [], []
     for nodo, fuente in nodos:
         if nodo is None:
             pend.append(_pendiente(_corto(fuente), "No se pudo leer esta condición de DelPro."))
             continue
         try:
-            nuevas, exige, nulos = _traducir_termino(nodo, resolver, catalogo)
-            for c in nuevas:
-                motivo = _invalida(c, catalogo, bloques)
-                if motivo:
-                    raise _NoTraducible(motivo)
+            if nodo["t"] == "or":
+                grupos.append((nodo, fuente, _traducir_grupo(nodo, resolver, catalogo, bloques)))
+                continue
+            nuevas, exige, nulos = _comparaciones_de(nodo, resolver, catalogo, bloques)
         except _NoTraducible as e:
             pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de), str(e), _faltantes_de(nodo, resolver)))
             continue
@@ -867,12 +959,24 @@ def condiciones_de(texto, resolver, catalogo, maximo, previas=(), en_memoria=Fal
             continue
         items.append((nodo, fuente, nuevas, exige, nulos))
     # Un campo está «cubierto» si DelPro ya deja afuera a sus animales sin dato por otro lado: un «con dato» de la misma lista, una comparación de otro tipo sobre el
-    # mismo campo (un «mayor que», un «igual», un «entre», «es uno de»: un rango escrito con dos comparaciones) o una condición que ya se aceptó antes (`previas`,
-    # que en DelPro también dejó afuera a los nulos). Un «menor que» o un «distinto de» no cubre a otro: los dos dejan pasar al animal sin dato.
-    cubiertos = {exige for _, _, _, exige, _ in items if exige}
-    cubiertos |= {c["campo"] for _, _, nuevas, exige, nulos in items if not exige and not nulos for c in nuevas}
-    cubiertos |= {c["campo"] for c in previas}
+    # mismo campo (un «mayor que», un «igual», un «entre», «es uno de»: un rango escrito con dos comparaciones), un grupo «o» que lo exige en todas sus alternativas, o una condición que ya se aceptó
+    # antes (`previas`, que en DelPro también dejó afuera a los nulos). Un «menor que» o un «distinto de» no cubre a otro: los dos dejan pasar al animal sin dato.
+    cubiertos = _cubiertos_por([(nuevas, exige, nulos) for _, _, nuevas, exige, nulos in items]) | _campos_obligados(previas)
+    for _, _, alternativas in grupos:
+        por_alternativa = [_cubiertos_por(a) for a in alternativas]
+        cubiertos |= set.intersection(*por_alternativa) if por_alternativa else set()
     conds, previos = [], list(previas)
+
+    def agregar(nodo, fuente, nuevas):
+        nuevas = [c for c in nuevas if c not in previos and c not in conds]
+        if len(previos) + len(conds) + len(nuevas) > maximo:
+            pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de), f"Un informe admite hasta {maximo} condiciones y ya tiene {len(previos) + len(conds)}."))
+        elif len(informes_motor.hojas_de_condiciones({"condiciones": previos + conds + nuevas})) > informes_motor.HOJAS_MAX:
+            pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de),
+                                   f"Un informe admite hasta {informes_motor.HOJAS_MAX} condiciones en total, contando las de adentro de los grupos «o»."))
+        else:
+            conds.extend(nuevas)
+
     for nodo, fuente, nuevas, exige, nulos in items:
         if exige:
             continue
@@ -880,13 +984,16 @@ def condiciones_de(texto, resolver, catalogo, maximo, previas=(), en_memoria=Fal
             pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de),
                                    "En DelPro los animales sin dato también pasan este filtro: traerlo solo mostraría menos animales."))
             continue
-        nuevas = [c for c in nuevas if c not in previos and c not in conds]
-        if len(previos) + len(conds) + len(nuevas) > maximo:
-            pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de), f"Un informe admite hasta {maximo} condiciones y ya tiene {len(previos) + len(conds)}."))
-            continue
-        conds += nuevas
+        agregar(nodo, fuente, nuevas)
+    for nodo, fuente, alternativas in grupos:
+        afuera = {c["campo"] for c in previos + conds if "o" not in c}
+        nuevas, motivo = _grupo_a_condiciones(alternativas, cubiertos, afuera, en_memoria)
+        if motivo:
+            pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de), motivo))
+        elif nuevas:
+            agregar(nodo, fuente, nuevas)
     for nodo, fuente, nuevas, exige, nulos in items:
-        if exige and not any(c["campo"] == exige for c in previos + conds):        # «con dato» sobra si ya hay una comparación del mismo campo: SQL deja afuera a los nulos
+        if exige and exige not in _campos_obligados(previos + conds):              # «con dato» sobra si ya hay una comparación del mismo campo: SQL deja afuera a los nulos
             pend.append(_pendiente(_texto_de_termino(nodo, fuente, nombre_de), "Pide que el campo tenga dato: acá no se puede pedir solo eso."))
     return conds, pend
 
@@ -1406,7 +1513,8 @@ def traducir_informe(datos, oid, catalogo=None, rebanos=None) -> dict:
         definicion["condiciones"] = condiciones
     if orden:
         definicion["orden"] = orden
-    en_uso = {c["campo"] for c in columnas_def} | set(agrupar) | {c["campo"] for c in condiciones}
+    comparadas = [c["campo"] for c in informes_motor.hojas_de_condiciones({"condiciones": condiciones})]       # también las de adentro de los grupos «o»
+    en_uso = {c["campo"] for c in columnas_def} | set(agrupar) | set(comparadas)
     if any(c["id"] in en_uso for c in calculados):
         definicion["calculados"] = [c for c in calculados if c["id"] in en_uso]
         difs += _avisos_de_calculados(calculados, en_uso)
@@ -1415,7 +1523,7 @@ def traducir_informe(datos, oid, catalogo=None, rebanos=None) -> dict:
     except informes_motor.InformeError as e:            # no debería pasar: cada pieza se validó. Si pasa, no se ofrece un informe que no corre.
         salida.update(estado="no_disponible", diferencias=difs, motivo=f"No se pudo armar el informe: {e}")
         return salida
-    sin_verificar = [catalogo[c].etiqueta for c in dict.fromkeys([c["campo"] for c in columnas_def] + agrupar + [c["campo"] for c in condiciones]) if not catalogo[c].verificado]
+    sin_verificar = [catalogo[c].etiqueta for c in dict.fromkeys([c["campo"] for c in columnas_def] + agrupar + comparadas) if not catalogo[c].verificado]
     if sin_verificar:
         difs.append(_dif("verificacion", "info", "Incluye campos que todavía no se compararon con DelPro (⚠): " + ", ".join(sin_verificar) + ". Sus valores pueden diferir."))
     salida.update(definicion=definicion, diferencias=difs, faltan=faltan,

@@ -230,16 +230,16 @@ class TestCondiciones(unittest.TestCase):
         self.assertEqual(cs, [])
         self.assertEqual(len(pend), 1)
 
-    def test_o_no_se_trae_entero(self):
+    def test_o_se_trae_como_un_grupo(self):                             # desde el 30/11/2026 (antes no se traía: tests/test_informes_o.py)
         cs, pend = cond("[CurrentDIM] > 5 Or [CurrentLactationNumber] = 2")
-        self.assertEqual(cs, [])
-        self.assertEqual(len(pend), 1)
-        self.assertIn(" o ", pend[0]["texto"])
+        self.assertEqual(pend, [])
+        self.assertEqual(cs, [{"o": [[{"campo": "CurrentDIM", "op": ">", "valor": 5}], [{"campo": "CurrentLactationNumber", "op": "=", "valor": 2}]]}])
 
-    def test_un_o_adentro_de_un_y_no_arrastra_a_los_demas_terminos(self):
-        cs, pend = cond("[CurrentLactationNumber] = 2 And ([CurrentDIM] > 5 Or [CurrentDIM] < 2)")
+    def test_un_o_que_no_se_puede_traer_no_arrastra_a_los_demas_terminos(self):
+        cs, pend = cond("[CurrentLactationNumber] = 2 And ([CurrentDIM] > 5 Or [IsFirstHeat] = True)")
         self.assertEqual(cs, [{"campo": "CurrentLactationNumber", "op": "=", "valor": 2}])
         self.assertEqual(len(pend), 1)
+        self.assertIn(" o ", pend[0]["texto"])
 
     def test_no_se_trae(self):
         cs, pend = cond("Not [AnimalGroupNumber] In (14)")

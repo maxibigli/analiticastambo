@@ -297,8 +297,9 @@ class TestFiltrosEscritosSinCorchetes(unittest.TestCase):
 
     def test_la_y_dentro_de_un_texto_o_un_parentesis_no_parte(self):
         cs, pend = self.cond("[AnimalGroupName] = 'Rodeo A And B' And ([CurrentDIM] > 5 Or [CurrentDIM] < 2)")
-        self.assertEqual(cs, [{"campo": "AnimalGroupName", "op": "es", "valor": "Rodeo A And B"}])
-        self.assertEqual(len(pend), 1)
+        self.assertEqual(cs[0], {"campo": "AnimalGroupName", "op": "es", "valor": "Rodeo A And B"})
+        self.assertEqual([len(a) for a in cs[1]["o"]], [1, 1])                                      # el «o» entre paréntesis, como un grupo
+        self.assertEqual(pend, [])
 
     def test_un_valor_con_una_palabra_prohibida_no_pasa(self):
         """`db.validate_sql` rechaza hasta «Backup» o «Delete» DENTRO de un texto: el informe «completo» no correría."""

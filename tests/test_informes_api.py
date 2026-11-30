@@ -8,6 +8,7 @@ import io
 import os
 import re
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -17,6 +18,16 @@ import app
 import db
 import informes_guardados as ig
 import informes_motor as im
+
+
+def solo_del_pedido(run):
+    """La base de mentira atiende solo al hilo de la prueba. Al importar `app` arranca en otro hilo el calentamiento del tambo por defecto, que sigue consultando mientras una prueba tiene la base
+    simulada: le sumaba consultas y la hacía fallar de vez en cuando."""
+    def falso(*args, **kwargs):
+        if threading.current_thread() is not threading.main_thread():
+            raise RuntimeError("consulta de fondo: no es de esta prueba")
+        return run(*args, **kwargs)
+    return falso
 
 
 class Base(unittest.TestCase):
@@ -335,7 +346,7 @@ class TestSerie(BaseGuardados):
             return {"columns": [], "rows": self.FILAS if filas is None else filas, "truncated": False}
         cuerpo = dict(self.CUERPO)
         cuerpo.update(kw)
-        with mock.patch.object(db, "run_query", run):
+        with mock.patch.object(db, "run_query", solo_del_pedido(run)):
             r = (cliente or self.admin).post("/api/informes/serie", json=cuerpo)
         return r, vistas
 
@@ -413,7 +424,7 @@ class TestExportarAgrupado(BaseGuardados):
             return {"columns": [], "rows": filas_detalle if " AS c0" in sql else filas_resumen, "truncated": False}
         cuerpo = dict(self.DEF2, nombre="Producción por rodeo")
         cuerpo.update(kw)
-        with mock.patch.object(db, "run_query", run):
+        with mock.patch.object(db, "run_query", solo_del_pedido(run)):
             r = self.admin.post("/api/informes/exportar", json=cuerpo)
         return r, vistas
 

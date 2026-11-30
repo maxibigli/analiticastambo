@@ -629,7 +629,7 @@ def _esta(x: float, conjunto) -> bool:
 
 def _campos_usados(defn: dict) -> list:
     """Los ids de los campos que el informe usa: columnas, agrupación, condiciones y orden."""
-    return ([c["campo"] for c in defn["columnas"]] + list(defn.get("agrupar_por") or []) + [c["campo"] for c in defn.get("condiciones") or []]
+    return ([c["campo"] for c in defn["columnas"]] + list(defn.get("agrupar_por") or []) + [c["campo"] for c in informes_motor.hojas_de_condiciones(defn)]
             + ([defn["orden"]["campo"]] if defn.get("orden") else []))
 
 
@@ -637,7 +637,7 @@ def _numeros_del_informe(defn: dict, catalogo) -> list:
     """Todo número que el informe dice: los valores de las condiciones numéricas, los dígitos de los valores de texto («Rodeo 3»), el año, el mes y el día de cada fecha
     de una condición, los números de la etiqueta de cada campo que usa (el 7 de «Promedio producción diaria de leche 7 d.») y el límite."""
     out = []
-    for c in defn.get("condiciones") or []:
+    for c in informes_motor.hojas_de_condiciones(defn):
         campo = catalogo.get(c["campo"])
         valores = c["valor"] if isinstance(c["valor"], list) else [c["valor"]]
         for v in valores:
@@ -906,7 +906,7 @@ def _avisos_de_valores_cerrados(t: str, defn: dict, catalogo) -> list:
 
 def _contra_la_frase(defn: dict, frase: str, catalogo, hoy: datetime.date) -> list:
     """Lo que la frase dice contra lo que el informe tiene, en las dos direcciones: fechas, números y valores cerrados."""
-    condiciones = defn.get("condiciones") or []
+    condiciones = informes_motor.hojas_de_condiciones(defn)
     t = _normal(frase)
     tokens, de_la_frase, grupos = _numeros_de_la_frase(t)
     fechas_cond = []
@@ -951,7 +951,7 @@ def _contra_la_frase(defn: dict, frase: str, catalogo, hoy: datetime.date) -> li
 def _advertencias(defn: dict, frase: str, catalogo, hoy: datetime.date = None) -> tuple:
     """(advertencias, campos sin verificar). Avisan, no rechazan."""
     hoy = hoy or datetime.date.today()
-    condiciones = defn.get("condiciones") or []
+    condiciones = informes_motor.hojas_de_condiciones(defn)
     usados = [c["campo"] for c in defn["columnas"]] + list(defn.get("agrupar_por") or []) + [c["campo"] for c in condiciones]
     sin_verificar = []
     for u in usados:

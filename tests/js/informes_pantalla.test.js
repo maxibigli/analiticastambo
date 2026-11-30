@@ -448,6 +448,114 @@ caso('traer: con el cuadro abierto el informe se abre y el foco queda en su avis
 });
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------- */
+/* Grupos «o» (30/11/2026): «se cumple alguna de estas alternativas», cada una con condiciones que se cumplen todas                          */
+/* ---------------------------------------------------------------------------------------------------------------------------------------- */
+const GRUPO = () => ({o: [[{campo: 'CurrentDIM', op: '<=', valor: '30'}], [{campo: 'InMilk', op: 'es', valor: 'Sí'}, {campo: 'CurrentLactationNumber', op: '>=', valor: '3'}]]});
+const conGrupo = (P, extra) => {
+  const d = P.t.nuevoDoc({nombre: 'Con grupo', def: Object.assign(P.t.defVacia(), {condiciones: [GRUPO()]}, extra || {})});
+  P.t.activar(d.id);
+  return d;
+};
+const HOJA = (i, a, j) => '[data-i="' + i + '"][data-a="' + a + '"][data-j="' + j + '"]';
+
+caso('o: se muestran las alternativas, con «o» entre ellas y «y» adentro de cada una', async () => {
+  const P = await cargar();
+  conGrupo(P);
+  assert.strictEqual(P.$$('#filters .grupo-o .alt').length, 2);
+  assert.strictEqual(P.$$('#filters .grupo-o .cond').length, 3);
+  assert.deepStrictEqual(P.$$('#filters .grupo-o .nexo').map(e => e.textContent).filter(Boolean), ['o', 'y']);
+  assert.ok(P.$('#filters select' + '[data-chg="ck"]' + HOJA(0, 1, 1)));
+});
+
+caso('o: editar una condición de adentro cambia esa y viaja el grupo entero al servidor', async () => {
+  const P = await cargar();
+  const d = conGrupo(P);
+  P.cambiar('#filters [data-chg="cv"]' + HOJA(0, 1, 1), '4');
+  assert.strictEqual(d.def.condiciones[0].o[1][1].valor, '4');
+  P.cambiar('#filters [data-chg="ck"]' + HOJA(0, 0, 0), 'SevenDayAverage');
+  assert.strictEqual(d.def.condiciones[0].o[0][0].campo, 'SevenDayAverage');
+  assert.strictEqual(P.foco(), 'select[data-chg="ck"]' + HOJA(0, 0, 0));
+  d.def.condiciones[0].o[0][0].valor = '';                                                  // una alternativa sin completar no viaja (si viajara vacía, se cumpliría siempre)
+  P.click('#btn-run'); await P.flush();
+  assert.deepStrictEqual(P.api.de('POST', /\/ejecutar$/).pop().cuerpo.condiciones, [{o: [[{campo: 'InMilk', op: 'es', valor: 'Sí'}, {campo: 'CurrentLactationNumber', op: '>=', valor: '4'}]]}]);
+});
+
+caso('o: un grupo sin nada completo no viaja', async () => {
+  const P = await cargar();
+  const d = conGrupo(P);
+  d.def.condiciones = [{o: [[{campo: 'CurrentDIM', op: '>=', valor: ''}], [{campo: 'CurrentDIM', op: '<', valor: ''}]]}, {campo: 'CurrentDIM', op: '>=', valor: '1'}];
+  assert.deepStrictEqual(plano(P.t.limpiaDef(d.def).condiciones), [{campo: 'CurrentDIM', op: '>=', valor: '1'}]);
+});
+
+caso('o: «+ Grupo «o»» agrega un grupo de dos alternativas y deja el foco en la primera', async () => {
+  const P = await cargar();
+  const d = P.t.nuevoDoc({nombre: 'Sin condiciones'});
+  P.t.activar(d.id);
+  P.click('[data-act="agregargrupo"]');
+  assert.deepStrictEqual(plano(d.def.condiciones[0].o.map(a => a.length)), [1, 1]);
+  assert.strictEqual(P.foco(), 'select[data-chg="ck"]' + HOJA(0, 0, 0));
+});
+
+caso('o: sumar una «y» a una alternativa y sumar otra alternativa', async () => {
+  const P = await cargar();
+  const d = conGrupo(P);
+  P.click('[data-act="agregary"][data-i="0"][data-a="0"]');
+  assert.deepStrictEqual(plano(d.def.condiciones[0].o.map(a => a.length)), [2, 2]);
+  assert.strictEqual(P.foco(), 'select[data-chg="ck"]' + HOJA(0, 0, 1));
+  P.click('[data-act="agregaralt"][data-i="0"]');
+  assert.deepStrictEqual(plano(d.def.condiciones[0].o.map(a => a.length)), [2, 2, 1]);
+  assert.strictEqual(P.foco(), 'select[data-chg="ck"]' + HOJA(0, 2, 0));
+});
+
+caso('o: quitar la última condición de una alternativa saca la alternativa, y la última alternativa saca el grupo', async () => {
+  const P = await cargar();
+  const d = conGrupo(P);
+  P.click('[data-act="quitarcond"]' + HOJA(0, 0, 0));
+  assert.deepStrictEqual(plano(d.def.condiciones[0].o.map(a => a.map(c => c.campo))), [['InMilk', 'CurrentLactationNumber']]);
+  P.click('[data-act="quitarcond"]' + HOJA(0, 0, 1));
+  P.click('[data-act="quitarcond"]' + HOJA(0, 0, 0));
+  assert.deepStrictEqual(plano(d.def.condiciones), []);
+  const d2 = conGrupo(P);
+  P.click('[data-act="quitargrupo"][data-i="0"]');
+  assert.deepStrictEqual(plano(d2.def.condiciones), []);
+});
+
+caso('o: con el máximo de alternativas no se puede sumar otra', async () => {
+  const P = await cargar();
+  assert.strictEqual(P.t.ALT_MAX, 12);
+  const d = conGrupo(P, {condiciones: [{o: Array.from({length: 12}, () => [{campo: 'CurrentDIM', op: '>=', valor: '1'}])}]});
+  assert.ok(P.$('[data-act="agregaralt"][data-i="0"]').disabled);
+});
+
+caso('o: en palabras, para el papel y el gráfico', async () => {
+  const P = await cargar();
+  const d = conGrupo(P);
+  assert.strictEqual(P.t.textoCondicion(d, d.def.condiciones[0]), 'Alguna de estas: Días en ordeño ≤ 30 — o — En ordeño es Sí y Nº Lactación ≥ 3');
+  P.t.prepararImpresion();
+  assert.ok(P.texto('#phead').indexOf('Alguna de estas: Días en ordeño') >= 0);
+});
+
+caso('o: borrar un campo calculado lo saca también de adentro de los grupos', async () => {
+  const P = await cargar();
+  const calc = {id: 'calc_1', etiqueta: 'Kg por día', formula: '[SevenDayAverage] / [CurrentDIM]', decimales: 2, unidad: ''};
+  const d = conGrupo(P, {calculados: [calc], columnas: [{campo: 'Number'}, {campo: 'calc_1'}],
+    condiciones: [{o: [[{campo: 'calc_1', op: '>', valor: '1'}], [{campo: 'CurrentDIM', op: '>', valor: '2'}]]}]});
+  P.t.abrirCalc('calc_1');
+  P.t.borrarCalc();
+  assert.deepStrictEqual(plano(d.def.condiciones), [{o: [[{campo: 'CurrentDIM', op: '>', valor: '2'}]]}]);
+});
+
+caso('o: editar un informe abierto desde una definición no cambia la original', async () => {
+  const P = await cargar();
+  const original = {columnas: [{campo: 'Number'}], condiciones: [GRUPO()]};
+  const d = P.t.abrirComoNuevo('Copia', original, {titulo: 'Traído de DelPro', grupos: []});
+  d.def.condiciones[0].o[0][0].valor = '99';
+  d.def.condiciones[0].o[1].push({campo: 'CurrentDIM', op: '>', valor: '1'});
+  assert.strictEqual(original.condiciones[0].o[0][0].valor, '30');
+  assert.strictEqual(original.condiciones[0].o[1].length, 2);
+});
+
+/* ---------------------------------------------------------------------------------------------------------------------------------------- */
 /* El foco del teclado (pantalla #8)                                                                                                        */
 /* ---------------------------------------------------------------------------------------------------------------------------------------- */
 caso('foco: al cambiar el campo de una condición el foco sigue en el mismo selector', async () => {

@@ -13,7 +13,10 @@ Definición:
                      "decimales": 2, "unidad": "kg"}],           # cuentas por animal con los campos del catálogo
      "agrupar_por": ["AnimalGroupName", "CurrentLactationNumber"],  # hasta dos niveles; solo campos agrupables
      "detalle":    true,                                         # false = solo grupos y totales, sin la lista de animales
-     "condiciones": [{"campo": "AnimalGroupNumber", "op": "=", "valor": 2}],
+     "condiciones": [{"campo": "AnimalGroupNumber", "op": "=", "valor": 2},            # se cumplen todas («y»)
+                     {"o": [[{"campo": "CurrentDIM", "op": "<=", "valor": 30}],         # un grupo «o»: se cumple si se cumple alguna de sus alternativas,
+                            [{"campo": "IsPregnant", "op": "es", "valor": "Sí"},        # y cada alternativa es una lista de condiciones que se cumplen todas
+                             {"campo": "CurrentLactationNumber", "op": ">=", "valor": 3}]]}],
      "orden":      {"campo": "Number", "dir": 1},                # 1 ascendente, -1 descendente; opcional
      "incluir_descartados": false,                              # como el tilde de DelPro
      "limite": 2000}                                            # filas de detalle; opcional, hasta LIMITE_MAX
@@ -39,7 +42,9 @@ PROMEDIO_DIAS_MAX = 1100     # unos 3 años: más es leer la historia entera por
 LIMITE_DEFECTO = 2000
 LIMITE_MAX = 5000            # el mismo tope que `db.MAX_ROWS`
 COLUMNAS_MAX = 40
-CONDICIONES_MAX = 10         # alcanza para traer el filtro de un informe de DelPro (cada «entre» son dos condiciones)
+CONDICIONES_MAX = 10         # alcanza para traer el filtro de un informe de DelPro (cada «entre» son dos condiciones); un grupo «o» cuenta como una
+ALTERNATIVAS_MAX = 12        # alternativas de un grupo «o» (los filtros de DelPro de animales llegan a 8)
+HOJAS_MAX = 60               # comparaciones en total, contando las de adentro de los grupos «o»: más es una consulta que ya no se puede leer
 LISTA_MAX = 20               # valores de una condición «es uno de»
 CALCULADOS_MAX = 10
 AGRUPAR_MAX = 2
@@ -280,31 +285,77 @@ def _contexto(defn, campos, bloques, hoy) -> tuple:
     return H, todos, base, todos_los_campos
 
 
+def hojas_de_condiciones(defn) -> list:
+    """Las comparaciones de las condiciones, también las de adentro de los grupos «o» (para saber qué campos y valores usa un informe). No valida: lo que no es una comparación se saltea."""
+    out = []
+    for cd in (defn.get("condiciones") if isinstance(defn, dict) else None) or []:
+        if not isinstance(cd, dict):
+            continue
+        if "o" not in cd:
+            out.append(cd)
+            continue
+        alternativas = cd["o"] if isinstance(cd["o"], list) else []
+        out += [h for a in alternativas if isinstance(a, list) for h in a if isinstance(h, dict) and "o" not in h]
+    return out
+
+
+def _comparacion(cd, campos, H) -> tuple:
+    """Una comparación («campo, operador, valor») como (condición SQL, bloques de datos que necesita)."""
+    if not isinstance(cd, dict):
+        raise InformeError("Cada condición tiene que indicar campo, operador y valor.")
+    if "o" in cd:
+        raise InformeError("Un grupo «o» no puede llevar otro grupo adentro.")
+    f = _campo(campos, cd.get("campo"))
+    op = cd.get("op")
+    if op == OPERADOR_LISTA:
+        return f"{H(f.expr)} IN {_literal_lista(f, cd.get('valor'))}", _bloques_de(f)
+    lit = _literal(f, op, cd.get("valor"))
+    if f.tipo == "txt":
+        return f"{H(f.expr)} {'LIKE' if op == 'contiene' else '='} {lit}", _bloques_de(f)
+    if f.tipo == "fecha":
+        # Se compara el DÍA: un campo de fecha puede traer hora (el último parto es `MAX(DateAndTime)`), y contra `CONVERT(date, ...)` un datetime se mide contra las 00:00 de ese
+        # día: «=» solo calzaba con la medianoche exacta y «<=» dejaba afuera los partos de ese mismo día. Solo se toca la condición, no lo que se muestra ni se ordena.
+        return f"CAST({H(f.expr)} AS date) {op} {lit}", _bloques_de(f)
+    return f"{H(f.expr)} {op} {lit}", _bloques_de(f)
+
+
+def _grupo_o(cd, campos, H) -> tuple:
+    """Un grupo «o» como (condición SQL entre paréntesis, bloques, cuántas comparaciones lleva): se cumple si se cumple alguna alternativa, y cada alternativa pide todas las suyas."""
+    if set(cd) != {"o"}:
+        raise InformeError("Un grupo «o» solo lleva sus alternativas.")
+    alternativas = _como_lista(cd["o"], "alternativas del grupo «o»", ALTERNATIVAS_MAX)
+    if not alternativas:
+        raise InformeError("Un grupo «o» necesita al menos una alternativa.")
+    partes, bloques, hojas = [], [], 0
+    for alt in alternativas:
+        if not isinstance(alt, list) or not alt:
+            raise InformeError("Cada alternativa de un grupo «o» es una lista con al menos una condición.")
+        sqls = []
+        for h in alt:
+            sql, bl = _comparacion(h, campos, H)
+            sqls.append(sql)
+            bloques += bl
+        partes.append("(" + " AND ".join(sqls) + ")")
+        hojas += len(alt)
+    return "(" + " OR ".join(partes) + ")", bloques, hojas
+
+
 def _donde(defn, campos, H, herd) -> tuple:
     """La POBLACIÓN del informe, o sea qué animales entran: (cláusulas del WHERE, bloques que sus condiciones necesitan).
 
     Las mismas reglas para la lista, los resúmenes y el gráfico: no puede haber dos criterios de «los animales de este informe»."""
     where = ["b.GCRecord IS NULL", "b.Number > 0"]
-    bloques_cond = []
+    bloques_cond, hojas = [], 0
     for cd in _como_lista(defn.get("condiciones", []), "condiciones", CONDICIONES_MAX):
-        if not isinstance(cd, dict):
-            raise InformeError("Cada condición tiene que indicar campo, operador y valor.")
-        f = _campo(campos, cd.get("campo"))
-        op = cd.get("op")
-        if op == OPERADOR_LISTA:
-            where.append(f"{H(f.expr)} IN {_literal_lista(f, cd.get('valor'))}")
-            bloques_cond += _bloques_de(f)
-            continue
-        lit = _literal(f, op, cd.get("valor"))
-        bloques_cond += _bloques_de(f)
-        if f.tipo == "txt":
-            where.append(f"{H(f.expr)} {'LIKE' if op == 'contiene' else '='} {lit}")
-        elif f.tipo == "fecha":
-            # Se compara el DÍA: un campo de fecha puede traer hora (el último parto es `MAX(DateAndTime)`), y contra `CONVERT(date, ...)` un datetime se mide contra las 00:00 de ese
-            # día: «=» solo calzaba con la medianoche exacta y «<=» dejaba afuera los partos de ese mismo día. Solo se toca la condición, no lo que se muestra ni se ordena.
-            where.append(f"CAST({H(f.expr)} AS date) {op} {lit}")
+        if isinstance(cd, dict) and "o" in cd:
+            sql, bl, n = _grupo_o(cd, campos, H)
         else:
-            where.append(f"{H(f.expr)} {op} {lit}")
+            (sql, bl), n = _comparacion(cd, campos, H), 1
+        hojas += n
+        if hojas > HOJAS_MAX:
+            raise InformeError(f"Un informe admite hasta {HOJAS_MAX} condiciones en total, contando las de adentro de los grupos «o».")
+        where.append(sql)
+        bloques_cond += bl
     import rebano
     incluir = defn.get("incluir_descartados", False)
     if not isinstance(incluir, bool):
@@ -469,20 +520,30 @@ def describir_condiciones(defn, campos=None, con_dia=False, con_limite=False) ->
     for cd in defn.get("calculados") or []:
         if isinstance(cd, dict) and isinstance(cd.get("id"), str) and isinstance(cd.get("etiqueta"), str):
             etiquetas[cd["id"]] = (cd["etiqueta"][:ETIQUETA_MAX], "txt" if cd.get("tipo") == "reglas" else "num")
-    out = []
-    for cd in defn.get("condiciones") or []:
+    def en_palabras(cd):
         if not isinstance(cd, dict) or cd.get("campo") not in etiquetas:
-            continue
+            return None
         et, tipo = etiquetas[cd["campo"]]
         op, v = cd.get("op"), cd.get("valor")
         if op == OPERADOR_LISTA:
             if isinstance(v, (list, tuple)) and v:
-                out.append(f"{et} es uno de " + ", ".join(f"«{x}»" if tipo == "txt" else str(x) for x in v))
-            continue
+                return f"{et} es uno de " + ", ".join(f"«{x}»" if tipo == "txt" else str(x) for x in v)
+            return None
         if tipo == "fecha" and isinstance(v, str) and _FECHA.match(v):
             v = _fecha_texto(v, con_dia)
         v = f"«{v}»" if tipo == "txt" else v
-        out.append(f"{et} {_SIMBOLO.get(op, op)} {v}")
+        return f"{et} {_SIMBOLO.get(op, op)} {v}"
+
+    out = []
+    for cd in defn.get("condiciones") or []:
+        if isinstance(cd, dict) and isinstance(cd.get("o"), list):                      # un grupo «o»: sus alternativas en una sola línea
+            alternativas = [" y ".join(t for t in map(en_palabras, alt) if t) for alt in cd["o"] if isinstance(alt, list)]
+            if any(alternativas):
+                out.append("Alguna de estas: " + " — o — ".join(a for a in alternativas if a))
+            continue
+        texto = en_palabras(cd)
+        if texto:
+            out.append(texto)
     if defn.get("incluir_descartados") is True:
         out.append("Incluye animales descartados")
     agrupar = [etiquetas[g][0] for g in (defn.get("agrupar_por") or []) if isinstance(g, str) and g in etiquetas]

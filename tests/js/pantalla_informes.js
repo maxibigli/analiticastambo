@@ -22,7 +22,7 @@ const HOY = Date.UTC(2026, 10, 24, 12, 0, 0);                    // mar 24/11/20
 const EXPORTAR = ['PG', 'DP', 'IA', 'CAMPOS', 'ENVIOS', 'LISTA', 'nuevoDoc', 'activar', 'docAct', 'abrirProg', 'guardarProg', 'probarProg', 'cargarRegistroProg',
   'traerDeDelpro', 'abrirDelpro', 'renderHead', 'renderFilters', 'renderImportado', 'renderProg', 'renderEnvio', 'limpiaDef', 'listaDe', 'condLimpia', 'tipoDe',
   'defVacia', 'foto', 'sucio', 'toast', 'ejecutar', 'abrirInforme', 'guardar', 'avisoAlGuardar', 'renderList', 'abrirComoNuevo', 'origenParaGuardar', 'refrescarLista', 'refrescarEnvios', 'cargarDelpro', 'renderDelpro', 'cerrar', 'aplicarTema', 'temaActual', 'temaDeLaApp', 'imprimir', 'prepararImpresion',
-  'normalizar', 'calcCampo'];
+  'normalizar', 'calcCampo', 'textoCondicion', 'abrirCalc', 'borrarCalc', 'ALT_MAX'];
 
 const CAMPOS_DE_EJEMPLO = {
   categorias: [

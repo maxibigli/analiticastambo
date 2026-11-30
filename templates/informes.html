@@ -120,10 +120,21 @@ h1,h2,h3{font-family:var(--display);margin:0;font-weight:600}
 .cond{display:inline-flex;flex-wrap:wrap;max-width:100%;gap:4px;align-items:center;background:var(--sunken);border:1px solid var(--line-2);border-radius:8px;padding:2px}
 .cond .in{height:28px;border:0;background:transparent}
 .cond select.in{max-width:min(260px,100%)}
+.cond select[data-chg="ck"]{width:260px}                /* sin un ancho propio, el bloque se estiraba hasta la etiqueta más larga de todo el catálogo */
 .cond .in.v{width:96px}
 .cond .in.v.wide{flex:1 1 180px;width:min(340px,100%);min-width:0}
 .cond button{border:0;background:none;color:var(--subtle);width:24px;height:24px;border-radius:6px}
 .cond button:hover{background:var(--bad-soft);color:var(--bad)}
+/* Un grupo «o»: ocupa su renglón entero; adentro, una alternativa por renglón, con «y» entre sus condiciones y «o» delante de las que siguen a la primera */
+.grupo-o{display:flex;flex-direction:column;gap:6px;flex:1 0 100%;min-width:0;border:1px dashed var(--line-2);border-radius:10px;padding:8px 10px}
+.grupo-o .ghead,.grupo-o .altc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.grupo-o .ghead .btn:last-child{margin-left:auto}
+.grupo-o .alt{display:grid;grid-template-columns:1.6em minmax(0,1fr);gap:6px;align-items:start}     /* la «o» en su columna: lo que baja de renglón queda alineado con la alternativa */
+.grupo-o .nexo{font-size:12px;font-weight:600;color:var(--muted);text-align:center}
+.grupo-o .alt>.nexo{padding-top:9px}
+.grupo-o .junto{display:inline-flex;gap:6px;align-items:center;max-width:100%;min-width:0}       /* la «y» baja de renglón junto con su condición */
+.grupo-o .junto>.cond{min-width:0}
+.grupo-o .gpie{padding-left:calc(1.6em + 6px)}
 .opt{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
 .opt input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 
@@ -641,9 +652,20 @@ function condLimpia(c, df) {
   if (c.op === 'en') { const f = formaDe(c.campo, df), l = listaDe(c.valor, f.tipo, f.entero); return l.length ? {campo: c.campo, op: 'en', valor: l} : null; }
   return c.valor === '' || c.valor == null ? null : {campo: c.campo, op: c.op, valor: c.valor};
 }
+/* Un grupo «o» (`{o: [alternativa, ...]}`, cada alternativa una lista de condiciones que se cumplen todas): «se cumple alguna de estas». El máximo de alternativas es el del servidor. */
+const ALT_MAX = 12;
+const esGrupo = c => !!c && Array.isArray(c.o);
+const hojasDe = conds => (conds || []).reduce((l, c) => l.concat(esGrupo(c) ? c.o.reduce((m, a) => m.concat(a), []) : [c]), []);      // todas las comparaciones, también las de los grupos
+const copiaConds = conds => (conds || []).map(c => esGrupo(c) ? {o: c.o.map(a => a.map(x => Object.assign({}, x)))} : Object.assign({}, c));
+/* Lo que viaja de una condición o de un grupo: una alternativa sin nada completo no viaja (vacía se cumpliría siempre) y un grupo sin alternativas tampoco. */
+function condOGrupoLimpio(c, df) {
+  if (!esGrupo(c)) return condLimpia(c, df);
+  const alternativas = c.o.map(a => a.map(x => condLimpia(x, df)).filter(Boolean)).filter(a => a.length);
+  return alternativas.length ? {o: alternativas} : null;
+}
 function limpiaDef(d) {
   const out = {columnas: d.columnas.map(c => c.resumen ? {campo: c.campo, resumen: c.resumen} : {campo: c.campo}), incluir_descartados: !!d.incluir_descartados};
-  out.condiciones = d.condiciones.map(c => condLimpia(c, d)).filter(Boolean);       // `d` lleva los calculados: sin ellos «3; 4» sobre un calculado viajaba como UN valor
+  out.condiciones = d.condiciones.map(c => condOGrupoLimpio(c, d)).filter(Boolean);       // `d` lleva los calculados: sin ellos «3; 4» sobre un calculado viajaba como UN valor
   if (d.orden && d.columnas.some(c => c.campo === d.orden.campo)) out.orden = {campo: d.orden.campo, dir: d.orden.dir};
   if (d.calculados && d.calculados.length) out.calculados = d.calculados.map(calcLimpio);
   if (d.agrupar_por && d.agrupar_por.length) out.agrupar_por = d.agrupar_por.slice();
@@ -683,7 +705,7 @@ async function abrirInforme(id) {
   try {
     const j = await api('/api/informes/' + id);
     const def = Object.assign(defVacia(), j.definicion);
-    def.condiciones = (def.condiciones || []).map(c => Object.assign({}, c));
+    def.condiciones = copiaConds(def.condiciones);
     def.columnas = (def.columnas || []).map(c => Object.assign({}, c));
     def.calculados = (def.calculados || []).map(c => Object.assign({}, c));
     def.agrupar_por = (def.agrupar_por || []).slice();
@@ -803,23 +825,35 @@ function opt(v, l, sel) { return '<option value="' + esc(v) + '"' + (sel ? ' sel
 const valoresDe = f => (f && f.tipo === 'txt' && f.valores) || [];
 const valorInicial = f => { const v = valoresDe(f); return v.indexOf('Sí') >= 0 ? 'Sí' : (v[0] || ''); };
 const esDeLista = (f, op) => valoresDe(f).length > 0 && op === 'es';
+/* Una condición: campo, operador, valor y quitar. `ref` son sus señas (`data-i` y, dentro de un grupo «o», `data-a` = alternativa y `data-j` = condición). */
+function condHtml(d, c, campos, ref) {
+  const f = campoDe(d, c.campo) || campos[0], ops = OPS[f.tipo];
+  const lista = c.op === 'en';
+  const num = f.tipo === 'num', forma = formaDe(f.id, d.def), coma = !num || forma.entero;        // en un campo entero la lista también se escribe con comas
+  if (esDeLista(f, c.op) && valoresDe(f).indexOf(c.valor) < 0) c.valor = valorInicial(f);          // lo que se ve elegido es lo que se manda: una condición vacía se ignoraría
+  const entrada = esDeLista(f, c.op) ? '<select class="in v" data-chg="cv"' + ref + ' aria-label="Valor">' + valoresDe(f).map(v => opt(v, v, v === c.valor)).join('') + '</select>' : f.tipo === 'fecha' ? '<input class="in v" type="date" data-chg="cv"' + ref + ' value="' + esc(c.valor || '') + '" aria-label="Valor">'
+                                     : '<input class="in v' + (lista ? ' wide' : '') + '" data-chg="cv"' + ref + ' value="' + esc(lista ? listaDe(c.valor, f.tipo, forma.entero).join(coma ? ', ' : '; ') : (c.valor == null ? '' : c.valor)) + '" aria-label="' +
+                                       (lista ? (num ? (forma.entero ? 'Valores, separados por coma' : 'Valores, separados por punto y coma') : 'Valores, separados por coma') : 'Valor') + '"' +
+                                       (lista ? ' placeholder="' + (num ? (forma.entero ? '1, 2, 3' : '1; 2; 3') : 'Rodeo 1, Rodeo 2') + '"' : '') + ' autocomplete="off">';
+  return '<span class="cond"><select class="in" data-chg="ck"' + ref + ' aria-label="Campo">' + campos.map(x => opt(x.id, x.etiqueta, x.id === c.campo)).join('') + '</select>' +
+    '<select class="in" data-chg="co"' + ref + ' aria-label="Operador">' + ops.map(o => opt(o[0], o[1], c.op === o[0])).join('') + '</select>' + entrada +
+    '<button data-act="quitarcond"' + ref + ' aria-label="Quitar condición">×</button></span>';
+}
+function grupoHtml(d, g, campos, i) {
+  const lleno = g.o.length >= ALT_MAX;
+  return '<div class="grupo-o" role="group" aria-label="Grupo: se cumple alguna de estas alternativas"><div class="ghead"><span class="lbl">Se cumple alguna de estas:</span>' +
+    '<button class="btn sm ghost" data-act="quitargrupo" data-i="' + i + '">Quitar el grupo</button></div>' +
+    g.o.map((alt, a) => '<div class="alt"><span class="nexo">' + (a ? 'o' : '') + '</span><div class="altc">' +
+      alt.map((c, j) => { const cond = condHtml(d, c, campos, ' data-i="' + i + '" data-a="' + a + '" data-j="' + j + '"'); return j ? '<span class="junto"><span class="nexo">y</span>' + cond + '</span>' : cond; }).join('') +
+      '<button class="btn sm ghost" data-act="agregary" data-i="' + i + '" data-a="' + a + '" title="Otra condición que también tiene que cumplirse en esta alternativa">+ y</button></div></div>').join('') +
+    '<div class="gpie"><button class="btn sm ghost" data-act="agregaralt" data-i="' + i + '"' + (lleno ? ' disabled title="Hasta ' + ALT_MAX + ' alternativas por grupo"' : '') + '>+ o (otra alternativa)</button></div></div>';
+}
 function renderFilters() {
   const d = docAct();
   const campos = camposDe(d);
-  let h = d.def.condiciones.map((c, i) => {
-    const f = campoDe(d, c.campo) || campos[0], ops = OPS[f.tipo];
-    const lista = c.op === 'en';
-    const num = f.tipo === 'num', forma = formaDe(f.id, d.def), coma = !num || forma.entero;        // en un campo entero la lista también se escribe con comas
-    if (esDeLista(f, c.op) && valoresDe(f).indexOf(c.valor) < 0) c.valor = valorInicial(f);          // lo que se ve elegido es lo que se manda: una condición vacía se ignoraría
-    const entrada = esDeLista(f, c.op) ? '<select class="in v" data-chg="cv" data-i="' + i + '" aria-label="Valor">' + valoresDe(f).map(v => opt(v, v, v === c.valor)).join('') + '</select>' : f.tipo === 'fecha' ? '<input class="in v" type="date" data-chg="cv" data-i="' + i + '" value="' + esc(c.valor || '') + '" aria-label="Valor">'
-                                       : '<input class="in v' + (lista ? ' wide' : '') + '" data-chg="cv" data-i="' + i + '" value="' + esc(lista ? listaDe(c.valor, f.tipo, forma.entero).join(coma ? ', ' : '; ') : (c.valor == null ? '' : c.valor)) + '" aria-label="' +
-                                         (lista ? (num ? (forma.entero ? 'Valores, separados por coma' : 'Valores, separados por punto y coma') : 'Valores, separados por coma') : 'Valor') + '"' +
-                                         (lista ? ' placeholder="' + (num ? (forma.entero ? '1, 2, 3' : '1; 2; 3') : 'Rodeo 1, Rodeo 2') + '"' : '') + ' autocomplete="off">';
-    return '<span class="cond"><select class="in" data-chg="ck" data-i="' + i + '" aria-label="Campo">' + campos.map(x => opt(x.id, x.etiqueta, x.id === c.campo)).join('') + '</select>' +
-      '<select class="in" data-chg="co" data-i="' + i + '" aria-label="Operador">' + ops.map(o => opt(o[0], o[1], c.op === o[0])).join('') + '</select>' + entrada +
-      '<button data-act="quitarcond" data-i="' + i + '" aria-label="Quitar condición">×</button></span>';
-  }).join('');
+  let h = d.def.condiciones.map((c, i) => esGrupo(c) ? grupoHtml(d, c, campos, i) : condHtml(d, c, campos, ' data-i="' + i + '"')).join('');
   h += '<button class="btn sm ghost" data-act="agregarcond">+ Condición</button>' +
+       '<button class="btn sm ghost" data-act="agregargrupo" title="Un grupo «o»: se cumple si se cumple alguna de sus alternativas">+ Grupo «o»</button>' +
        '<label class="opt">Listar hasta <input class="in" type="number" min="1" max="5000" step="1" id="lim" data-chg="lim" value="' + esc(d.def.limite || '') + '" placeholder="2000" style="width:84px;height:30px" title="Vacío = hasta 2000 filas. El máximo es 5000." aria-label="Cantidad máxima de filas de la lista"> filas</label>' +
        '<label class="opt" style="margin-left:auto"><input type="checkbox" id="desc" data-chg="desc"' + (d.def.incluir_descartados ? ' checked' : '') + '> Incluir animales descartados</label>' +
        '<label class="opt">Calcular al <input class="in" type="date" id="hoy" data-chg="hoy" value="' + esc(d.hoy) + '" style="height:30px" title="Vacío = hoy"></label>';
@@ -1201,7 +1235,8 @@ function borrarCalc() {
   const d = docAct(), id = calcEd.id;
   d.def.calculados = d.def.calculados.filter(c => c.id !== id);
   d.def.columnas = d.def.columnas.filter(c => c.campo !== id);
-  d.def.condiciones = d.def.condiciones.filter(c => c.campo !== id);
+  d.def.condiciones = d.def.condiciones.map(c => esGrupo(c) ? {o: c.o.map(a => a.filter(x => x.campo !== id)).filter(a => a.length)} : c)
+    .filter(c => esGrupo(c) ? c.o.length : c.campo !== id);
   if (d.def.orden && d.def.orden.campo === id) d.def.orden = null;
   $('#calc').close();
   normalizar(d); renderFields(); renderFilters(); renderGroup(); renderChips(); marcarCambio(d);
@@ -1333,7 +1368,7 @@ function renderDelpro() {
 /* Una definición que llega del servidor (traída de DelPro o armada con IA) como informe NUEVO y sin guardar. `origen` es el aviso que lo acompaña. */
 function abrirComoNuevo(nombre, definicion, origen, enSegundoPlano) {
   const def = Object.assign(defVacia(), definicion);
-  def.condiciones = (def.condiciones || []).map(c => Object.assign({}, c));
+  def.condiciones = copiaConds(def.condiciones);
   def.columnas = (def.columnas || []).map(c => Object.assign({}, c));
   def.calculados = (def.calculados || []).map(c => Object.assign({}, c));
   def.agrupar_por = (def.agrupar_por || []).slice();
@@ -1443,7 +1478,7 @@ function pgMsj(texto, malo) { const e = $('#prog-msj'); e.className = 'okline' +
 function fechasFijasGuardadas(d) {
   let df = d.def;
   try { df = JSON.parse(d.base)[1] || d.def; } catch (e) { /* sin foto de lo guardado: se mira la pantalla */ }
-  return limpiaDef(df).condiciones.some(c => tipoDe(c.campo) === 'fecha');
+  return hojasDe(limpiaDef(df).condiciones).some(c => tipoDe(c.campo) === 'fecha');
 }
 async function abrirProg() {
   const d = docAct();
@@ -1643,10 +1678,9 @@ function chipsPoblacion(d, g) {
   const restringida = fresco ? d.serie.poblacion.restringida : (g.solo_informe && conds.length > 0);
   if (!restringida) return '<span class="f">Todas las vacas del tambo</span>';
   const n = fresco && d.serie.poblacion.animales != null ? ' (' + fmtNum(d.serie.poblacion.animales) + ' animales)' : '';
-  return '<span class="f">Solo los animales que hoy cumplen las condiciones' + n + '</span>' + conds.map(c => {
-    const f = campoDe(d, c.campo);
-    return '<span class="f">' + esc((f ? f.etiqueta : c.campo) + ' ' + (SIMBOLO[c.op] || c.op) + ' ' + (Array.isArray(c.valor) ? c.valor.join(', ') : c.valor)) + '</span>';
-  }).join('');
+  const corta = c => { const f = campoDe(d, c.campo); return (f ? f.etiqueta : c.campo) + ' ' + (SIMBOLO[c.op] || c.op) + ' ' + (Array.isArray(c.valor) ? c.valor.join(', ') : c.valor); };
+  return '<span class="f">Solo los animales que hoy cumplen las condiciones' + n + '</span>' +
+    conds.map(c => '<span class="f">' + esc(esGrupo(c) ? 'Alguna de estas: ' + c.o.map(a => a.map(corta).join(' y ')).join(' — o — ') : corta(c)) + '</span>').join('');
 }
 function renderGrafico() {
   const d = docAct();
@@ -1752,6 +1786,7 @@ const aplicarTema = t => document.documentElement.setAttribute('data-theme', t);
    `afterprint` devuelve el tema de la aplicación. */
 const fmtFechaHora = x => pad(x.getDate()) + '/' + pad(x.getMonth() + 1) + '/' + x.getFullYear() + ' ' + pad(x.getHours()) + ':' + pad(x.getMinutes());
 function textoCondicion(d, c) {
+  if (esGrupo(c)) return 'Alguna de estas: ' + c.o.map(a => a.map(x => textoCondicion(d, x)).join(' y ')).join(' — o — ');          // como lo escribe el servidor en el Excel
   const f = campoDe(d, c.campo), tipo = f ? f.tipo : 'num', o = (OPS[tipo] || []).filter(x => x[0] === c.op)[0];
   const val = v => tipo === 'fecha' ? fmtFecha(v) : (typeof v === 'number' ? String(v).replace('.', ',') : String(v));
   return (f ? f.etiqueta : c.campo) + ' ' + (o ? o[1] : c.op) + ' ' + (Array.isArray(c.valor) ? c.valor.map(val).join(', ') : val(c.valor));
@@ -1805,6 +1840,11 @@ window.addEventListener('storage', e => {
   else aplicarTema(temaDeLaApp());
 });
 
+/* Las condiciones de la pantalla: una nueva, la que toca un control (suelta o dentro de un grupo «o») y sus señas, para devolverle el foco después de redibujar. */
+const condNueva = () => ({campo: 'CurrentDIM', op: '>=', valor: ''});
+const condDe = (d, el) => { const c = d.def.condiciones[+el.dataset.i]; return el.dataset.a === undefined ? c : c.o[+el.dataset.a][+el.dataset.j]; };
+const seniasDe = el => '[data-i="' + el.dataset.i + '"]' + (el.dataset.a === undefined ? '' : '[data-a="' + el.dataset.a + '"][data-j="' + el.dataset.j + '"]');
+
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
@@ -1850,11 +1890,34 @@ document.addEventListener('click', e => {
   else if (a === 'gseg') cambioGrafico(d, b.dataset.k === 'periodo' ? {periodo: b.dataset.v, desde: null, hasta: null} : {[b.dataset.k]: b.dataset.v});
   else if (a === 'gser') { if (d.ocultas[b.dataset.id]) delete d.ocultas[b.dataset.id]; else d.ocultas[b.dataset.id] = true; dibujarGrafico(d, cfgGraf(d)); }
   else if (a === 'agregarcond') {
-    d.def.condiciones.push({campo: 'CurrentDIM', op: '>=', valor: ''});
+    d.def.condiciones.push(condNueva());
     renderFilters(); renderTabs(); renderHead();
     enfocar('#filters [data-chg="ck"][data-i="' + (d.def.condiciones.length - 1) + '"]');         // el botón se redibujó: el teclado sigue en la fila nueva
   }
-  else if (a === 'quitarcond') { d.def.condiciones.splice(+b.dataset.i, 1); renderFilters(); marcarCambio(d); }
+  else if (a === 'agregargrupo') {
+    d.def.condiciones.push({o: [[condNueva()], [condNueva()]]});
+    renderFilters(); renderTabs(); renderHead();
+    enfocar('#filters [data-chg="ck"][data-i="' + (d.def.condiciones.length - 1) + '"][data-a="0"][data-j="0"]');
+  }
+  else if (a === 'agregaralt' || a === 'agregary') {
+    const i = +b.dataset.i, g = d.def.condiciones[i];
+    if (a === 'agregaralt') { if (g.o.length >= ALT_MAX) return; g.o.push([condNueva()]); } else g.o[+b.dataset.a].push(condNueva());
+    const alt = a === 'agregaralt' ? g.o.length - 1 : +b.dataset.a;
+    renderFilters(); renderTabs(); renderHead();
+    enfocar('#filters [data-chg="ck"][data-i="' + i + '"][data-a="' + alt + '"][data-j="' + (g.o[alt].length - 1) + '"]');
+  }
+  else if (a === 'quitargrupo') { d.def.condiciones.splice(+b.dataset.i, 1); renderFilters(); marcarCambio(d); }
+  else if (a === 'quitarcond') {
+    const i = +b.dataset.i;
+    if (b.dataset.a === undefined) d.def.condiciones.splice(i, 1);
+    else {                                                                      // dentro de un grupo: la alternativa que queda vacía se va, y el grupo sin alternativas también
+      const g = d.def.condiciones[i], al = +b.dataset.a;
+      g.o[al].splice(+b.dataset.j, 1);
+      if (!g.o[al].length) g.o.splice(al, 1);
+      if (!g.o.length) d.def.condiciones.splice(i, 1);
+    }
+    renderFilters(); marcarCambio(d);
+  }
   else if (a === 'orden') {
     const o = d.def.orden;
     const fo = campoDe(d, b.dataset.id);
@@ -1876,22 +1939,22 @@ document.addEventListener('change', e => {
   }
   if (a === 'gsolo') { cambioGrafico(d, {solo_informe: el.checked}); return; }
   if (a === 'ck') {
-    const c = d.def.condiciones[i], nuevo = campoDe(d, el.value); c.campo = el.value;
+    const c = condDe(d, el), nuevo = campoDe(d, el.value); c.campo = el.value;
     c.op = valoresDe(nuevo).length ? 'es' : OPS[nuevo.tipo][0][0]; c.valor = valoresDe(nuevo).length ? valorInicial(nuevo) : '';        // una lista cerrada arranca en «es» y con un valor elegido
     renderFilters();
-    enfocar('#filters [data-chg="ck"][data-i="' + i + '"]');                                                       // el selector se redibujó: el teclado no pierde el lugar
+    enfocar('#filters [data-chg="ck"]' + seniasDe(el));                                                              // el selector se redibujó: el teclado no pierde el lugar
   }
   else if (a === 'co') {
-    const c = d.def.condiciones[i], antes = c.op, lc = valoresDe(campoDe(d, c.campo)).length > 0;
+    const c = condDe(d, el), antes = c.op, lc = valoresDe(campoDe(d, c.campo)).length > 0;
     c.op = el.value;
     if ((antes === 'en') !== (c.op === 'en') || (lc && (antes === 'es') !== (c.op === 'es'))) {      // solo al entrar o salir de «es uno de» (o de «es», en una lista cerrada) cambia el campo del valor: el resto de los cambios no redibuja
       if (antes === 'en') { const f = formaDe(c.campo, d.def), l = listaDe(c.valor, f.tipo, f.entero); c.valor = l.length ? l[0] : ''; }          // el primero de la lista, aunque sea el número 0
       renderFilters();
-      enfocar('#filters [data-chg="co"][data-i="' + i + '"]');                                                     // el teclado no pierde el lugar
+      enfocar('#filters [data-chg="co"]' + seniasDe(el));                                                           // el teclado no pierde el lugar
     }
   }
   else if (a === 'lim') { const n = parseInt(el.value, 10); if (Number.isFinite(n) && n >= 1) d.def.limite = Math.min(n, 5000); else delete d.def.limite; el.value = d.def.limite || ''; }        // vacío = el de siempre (hasta 2000); el tope del servidor es 5000
-  else if (a === 'cv') d.def.condiciones[i].valor = el.value;
+  else if (a === 'cv') condDe(d, el).valor = el.value;
   else if (a === 'desc') d.def.incluir_descartados = el.checked;
   else if (a === 'hoy') d.hoy = el.value;
   else if (a === 'rs') { const c = d.def.columnas[i]; if (el.value === 'none') delete c.resumen; else c.resumen = el.value; el.className = c.resumen ? 'on' : ''; normalizar(d); renderGroup(); }
