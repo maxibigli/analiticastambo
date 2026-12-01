@@ -53,7 +53,9 @@ NOMBRE_EN_DELPRO = {"InMilk": "En ordeño", "ToBeCulled": "Para descarte", "IsPr
                     "BirthDate": "Fecha de nacimiento", "ExitDate": "Fecha de salida", "DaysDry": "Días en seca", "LastAbortionDate": "Fecha del último aborto",
                     "AgeInMonths": "Edad en meses", "LatestSCC": "Último recuento de células somáticas"}
 # Una ruta de DelPro que es EXACTAMENTE un campo del catálogo (misma columna de la base): se traduce sin dudar.
-ALIAS_DE_RUTAS = {"ReproductionInfo.LactationNumber": "CurrentLactationNumber"}
+ALIAS_DE_RUTAS = {"ReproductionInfo.LactationNumber": "CurrentLactationNumber",
+                  # los ajustes de ordeño de la vaca: el mismo campo, con la ruta por su configuración
+                  "CMSMilkConfig.CMSDoNotMilk": "CMSDoNotMilk", "CMSMilkConfig.CMSDumpMilk": "CMSDumpMilk"}
 # Las propiedades de la reproducción que DelPro usa en sus filtros (`ReproductionInfo.IsPregnant = True`) y que el catálogo tiene con el MISMO nombre y el mismo dato: columnas de la
 # reproducción o cuentas sobre ella (comparadas con su fórmula en `DDMReportItem`). Una que no está acá no se traduce, aunque el nombre exista en el catálogo (ver `_campo_de`).
 ALIAS_DE_RUTAS.update({"ReproductionInfo." + n: n for n in ("IsPregnant", "IsDryingOff", "DaysToCalving", "DaysToDryOff", "NumberOfInseminations", "DaysSinceLastInsemination",

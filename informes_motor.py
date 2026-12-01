@@ -42,7 +42,7 @@ PROMEDIO_DIAS_MAX = 1100     # unos 3 años: más es leer la historia entera por
 
 LIMITE_DEFECTO = 2000
 LIMITE_MAX = 5000            # el mismo tope que `db.MAX_ROWS`
-COLUMNAS_MAX = 40
+COLUMNAS_MAX = 60            # el informe de DelPro más ancho de la base tiene 49
 CONDICIONES_MAX = 10         # alcanza para traer el filtro de un informe de DelPro (cada «entre» son dos condiciones); un grupo «o» cuenta como una
 ALTERNATIVAS_MAX = 12        # alternativas de un grupo «o» (los filtros de DelPro de animales llegan a 8)
 HOJAS_MAX = 60               # comparaciones en total, contando las de adentro de los grupos «o»: más es una consulta que ya no se puede leer

@@ -425,8 +425,13 @@ BLOQUES.update({
                                        "SUM(DATEDIFF(day, DATEADD(day, -7, @HOY), d.Date) * DATEDIFF(day, DATEADD(day, -7, @HOY), d.Date)) AS sxx, SUM(d.TotalYield) AS sy, "
                                        "SUM(DATEDIFF(day, DATEADD(day, -7, @HOY), d.Date) * d.TotalYield) AS sxy FROM AnimalDaily d WHERE d.GCRecord IS NULL AND d.Date >= DATEADD(day, -7, @HOY) "
                                        "AND d.Date < @HOY AND d.TotalYield > 0 AND d.IsYieldValid = 1 GROUP BY d.BasicAnimal) ps ON ps.animal = b.OID"),
-    # «No ordeñar» (`AnimalTreat`: una fila por animal).
+    # «No ordeñar», desechar la leche y tratar (`AnimalTreat`: una fila por animal).
     "no_ordenar": Bloque("no_ordenar", "LEFT JOIN AnimalTreat nm ON nm.Animal = b.OID AND nm.GCRecord IS NULL"),
+    # La hora de cambio de día de la finca del rebaño (`FarmSetting.DayshiftHour`; en La Ponderosa, 0): con ella arranca el día de ordeñe de DelPro (`MilkingDayStartTime`).
+    "dia_cambio": Bloque("dia_cambio", "LEFT JOIN (SELECT Farm, MAX(DayshiftHour) AS hora FROM FarmSetting WHERE DayshiftHour IS NOT NULL GROUP BY Farm) dsh ON dsh.Farm = hd.Farm", requiere=("finca",)),
+    # La configuración de ordeño de cada vaca (`CMSAnimalMilkConfig`, que hereda de `AbstractAnimalConfig`: a lo sumo una por animal).
+    "config_ordeno": Bloque("config_ordeno", "LEFT JOIN (SELECT a.Animal AS animal, c.RemindCode1 AS r1, c.RemindCode2 AS r2, c.RemindCode3 AS r3, c.RemindCode4 AS r4 FROM AbstractAnimalConfig a "
+                                             "INNER JOIN CMSAnimalMilkConfig c ON c.OID = a.OID WHERE a.GCRecord IS NULL) cfo ON cfo.animal = b.OID"),
     # La separación manual (`CMSManualSortingRule`): cada animal tiene SIEMPRE dos reglas (11.095 de 11.095), la 1.ª y la 2.ª por número (`dbo.CowsToBeSortedToday`). Por animal: el inicio más temprano y el fin
     # más tardío de las vigentes, cuántas empiezan hoy o antes, y de cada una de las dos su hora de inicio y si es «para siempre» (empieza y no termina). Las dos reglas se identifican con el
     # menor y el mayor número; la segunda solo existe si hay al menos dos.
@@ -847,6 +852,34 @@ _VIGENTE_TXT = "sr.ini IS NOT NULL AND (sr.fin IS NULL OR sr.fin >= @HOY)"
 _PEND7 = "(ps.n * ps.sxy - ps.sx * ps.sy) / NULLIF(ps.n * ps.sxx - ps.sx * ps.sx, 0)"                                   # la pendiente de DelPro (dbo.GetMilkSlopeLastSevenDays)
 
 
+# El comienzo del día de ordeñe de «Calcular al» (`MilkingDayStartTime('today')` de DelPro). Las fechas de «no ordeñar», desechar y tratar se ven solo si no terminaron antes.
+_INICIO_DEL_DIA = "DATEADD(hour, ISNULL(dsh.hora, 0), CAST(@HOY AS datetime))"
+
+
+def _ajustes_de_ordeno() -> list:
+    """Los ajustes de ordeño de cada vaca (`CMSAnimalMilkConfig` de DelPro): las fórmulas de `DDMReportItem`, con las columnas de `AnimalTreat`."""
+    campos = []
+    for item, columna, nombre, que in (("CMSDoNotMilk", "DoNotMilk", "No ordeñar", "«no ordeñar»"), ("CMSDumpMilk", "DumpMilk", "Desechar la leche", "desecho de leche"),
+                                       ("CMSTreatCow", "TreatCow", "Tratar", "«tratar»")):
+        ini, fin = f"nm.{columna}StartTime", f"nm.{columna}EndTime"
+        campos.append(Campo(f"{item}StartTime", f"{nombre}: inicio", _ORD, "fecha", f"CASE WHEN {ini} < {_INICIO_DEL_DIA} AND {fin} < {_INICIO_DEL_DIA} THEN NULL ELSE {ini} END",
+                            bloque="no_ordenar", bloques=("dia_cambio",), verificado=False,
+                            nota=f"la fórmula de DelPro: el inicio del {que} de la vaca; vacío si ya había terminado antes del comienzo del día de ordeñe de «Calcular al»; " + _SIN_COMPARAR))
+        campos.append(Campo(f"{item}EndTime", f"{nombre}: fin", _ORD, "fecha", f"CASE WHEN {fin} >= {_INICIO_DEL_DIA} THEN {fin} END", bloque="no_ordenar", bloques=("dia_cambio",), verificado=False,
+                            nota=f"la fórmula de DelPro: el fin del {que} de la vaca, si no terminó antes del comienzo del día de ordeñe de «Calcular al»; " + _SIN_COMPARAR))
+    campos.append(Campo("CMSDoNotMilkMinInterval", "No ordeñar: intervalo mínimo", _ORD, "num",
+                        f"CASE WHEN nm.DoNotMilkEndTime > {_INICIO_DEL_DIA} AND nm.DoNotMilkStartTime < {_INICIO_DEL_DIA} THEN nm.DoNotMilkMinInterval END", bloque="no_ordenar", bloques=("dia_cambio",),
+                        verificado=False, nota="la fórmula de DelPro: el intervalo mínimo del «no ordeñar» que viene de antes y sigue después del comienzo del día de ordeñe (en la base de La Ponderosa no hay ninguno cargado); "
+                                              + _SIN_COMPARAR))
+    for item, columna, etiqueta, que in (("CMSDumpMilk", "DumpMilk", "Desechar la leche (ahora)", "un desecho de leche"), ("CMSTreat", "TreatCow", "Tratar (ahora)", "un «tratar»")):
+        ini, fin = f"nm.{columna}StartTime", f"nm.{columna}EndTime"
+        campos.append(Campo(item, etiqueta, _ORD, "txt", _si_no(f"{ini} IS NOT NULL AND {ini} <= GETDATE() AND ({fin} IS NULL OR {fin} >= GETDATE())"), bloque="no_ordenar", agrupable=True,
+                            valores=SI_NO, verificado=False, nota=f"la fórmula de DelPro: «Sí» si tiene {que} que ya empezó y no terminó (AnimalTreat), con el reloj de la PC; " + _SIN_COMPARAR))
+    campos += [Campo(f"CMSRemindCode{n}", f"Código de recordatorio {n}", _ORD, "txt", _si_no(f"cfo.r{n} = 1"), bloque="config_ordeno", agrupable=True, valores=SI_NO, verificado=False,
+                     nota=f"el RemindCode{n} de la configuración de ordeño de la vaca (CMSAnimalMilkConfig, de DelPro); sin configuración, «No»; " + _SIN_COMPARAR) for n in (1, 2, 3, 4)]
+    return campos
+
+
 def _campos_por_lactancia() -> list:
     """Los días en seca, los días abiertos y los días de preñez de CADA lactancia (1 a `_LACT_MAX`): el parámetro `LactationNumber` de la columna de DelPro. Las tres salen de los eventos de esa lactancia."""
     campos = []
@@ -978,6 +1011,8 @@ CATALOGO.update({c.id: c for c in (
           nota="la fórmula de DelPro: «Sí» si tiene un «no ordeñar» que ya empezó y no terminó (AnimalTreat), con el reloj de la PC; " + _SIN_COMPARAR),
     Campo("CMSDontMilkForever", "No ordeñar, sin fecha de fin", _ORD, "txt", _si_no("nm.DoNotMilkStartTime <= GETDATE() AND nm.DoNotMilkEndTime IS NULL"), bloque="no_ordenar", agrupable=True, valores=SI_NO, verificado=False,
           nota="la fórmula de DelPro: «Sí» si su «no ordeñar» ya empezó y no tiene fecha de fin (AnimalTreat), con el reloj de la PC; " + _SIN_COMPARAR),
+    # Los demás ajustes de ordeño de cada vaca (los piden informes de fábrica): las fechas de «no ordeñar», desechar la leche y tratar, y los códigos de recordatorio
+    *_ajustes_de_ordeno(),
 
     # ---- Puerta de separación: la separación manual (las dos reglas por animal, `dbo.CowsToBeSortedToday`)
     Campo("CMSSort_Iso", "Con separación manual vigente", _TRA, "txt", _si_no(_VIGENTE_TXT), bloque="reglas_sep", agrupable=True, valores=SI_NO, verificado=False,
