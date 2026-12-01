@@ -104,8 +104,11 @@ body {
 .lac-btn--block { width: 100%; }
 
 /* Segmentado: selección exclusiva (bajada, turno, sala) */
-.lac-segment { display: inline-flex; gap: var(--lac-space-1); background: var(--lac-surface-sunken); padding: var(--lac-space-1); border-radius: var(--lac-radius-pill); }
+/* En pantallas angostas las solapas pasan a otro renglón, cada rótulo entero: encogidas, el texto se partía y se encimaba.
+   El radio es medio renglón (en uno solo se ve igual que la píldora) para que con varios renglones no corte las esquinas. */
+.lac-segment { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: var(--lac-space-1); background: var(--lac-surface-sunken); padding: var(--lac-space-1); border-radius: calc(var(--lac-control-h-sm) / 2 + var(--lac-space-1)); }
 .lac-segment__item {
+  white-space: nowrap;
   height: var(--lac-control-h-sm); padding: 0 var(--lac-space-4);
   border: none; border-radius: var(--lac-radius-pill); background: transparent;
   color: var(--lac-fg-muted); font-family: var(--lac-font-body);

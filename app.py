@@ -177,6 +177,17 @@ def _requerir_login():
     return None
 
 
+@app.after_request
+def _motivo_legible_por_el_tunel(respuesta):
+    """Cloudflare pone una página SUYA en lugar de las respuestas 502 y 504 que salen de este programa: por la dirección
+    pública la pantalla decía «Respuesta inválida del servidor» y el motivo («el mixer no contestó») se perdía. Por el túnel
+    esas respuestas salen como 503, que deja pasar tal cual. En la red del tambo no cambia nada, y una respuesta que no es
+    JSON (no trae motivo que salvar) tampoco se toca."""
+    if respuesta.status_code in (502, 504) and respuesta.is_json and _pedido_via_tunel():
+        respuesta.status_code = 503
+    return respuesta
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":

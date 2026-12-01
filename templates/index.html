@@ -260,9 +260,6 @@
   .explica-det > summary::before { content: '+ '; font-weight: 700; color: var(--accent); }
   .explica-det[open] > summary::before { content: '– '; }
   .explica-det > summary:hover { color: var(--text-primary); }
-  /* Las solapas de Configuración son muchas: pasan a otro renglón en vez de salirse de la pantalla. */
-  #config-tabs { flex-wrap: wrap; }
-  #config-tabs .lac-segment__item { white-space: nowrap; }
   /* Meses proyectados: se distinguen de los reales sin gritar. */
   .proy-futuro td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
   /* Encabezados de sección y subsección dentro de la tabla de indicadores,
@@ -4981,7 +4978,8 @@ async function pedirJSON(url, opts) {
   pintarProcesos();
   try {
     const r = await fetch(url, opts);
-    const j = await r.json().catch(() => ({ error: 'Respuesta inválida del servidor' }));
+    // Sin JSON no hay motivo: el código es la única pista de qué pasó (500 el programa, 524 Cloudflare dejó de esperar…).
+    const j = await r.json().catch(() => ({ error: `Respuesta inválida del servidor (código ${r.status})` }));
     if (r.status === 202) { const e = new Error(j.mensaje || 'calentando'); e.calentando = true; e.info = j; throw e; }
     if (!r.ok) throw new Error(j.error || r.statusText);
     return j;
@@ -15439,10 +15437,12 @@ function pintarEntregaVsProduccion() {
   const rodeos = d.rodeos || [];
   const previo = sel.value;
   sel.innerHTML = rodeos.map(r => `<option value="${escHtml(r.rodeo)}">${escHtml(r.rodeo)}</option>`).join('');
-  if (rodeos.some(r => r.rodeo === previo)) sel.value = previo;
+  // Queda el que ya estaba elegido; si no hay, el primero con leche al lado. Uno sin grupo asignado en Conciliación muestra
+  // solo la entrega, y cuando era el primero de la lista el gráfico parecía no haber cargado.
+  const r = rodeos.find(x => x.rodeo === previo) || rodeos.find(x => x.con_leche) || rodeos[0];
+  if (r) sel.value = r.rodeo;
   avisos.innerHTML = (d.avisos || []).map(a =>
     `<div class="alerta-caja" style="margin-top:6px"><b>⚠ Falta una parte.</b><div style="margin-top:4px">${escHtml(a)}</div></div>`).join('');
-  const r = rodeos.find(x => x.rodeo === sel.value) || rodeos[0];
   if (!r) { info.textContent = 'Sin entregas en el período.'; return; }
   const v = d.ventana || {};
   info.textContent = `${v.desde ? v.desde.slice(8, 10) + '/' + v.desde.slice(5, 7) : ''} al ` +
