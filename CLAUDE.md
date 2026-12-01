@@ -26,7 +26,9 @@ Se sube **dentro del repositorio de LactIA** (`maxibigli/analiticastambo`), carp
 
 1. Compilar (comandos más abajo): `build/pantalla_lactia.bin` sale **firmado** con `claves/firma_pantalla.pem`.
 2. En LactIA, ⚙ Configuración › 📲 Pantalla táctil: elegir ese archivo y «Publicar e instalar».
-3. La placa lo instala sola cuando nadie la toca por un minuto (muestra «Actualizando la pantalla») y se reinicia.
+3. La placa lo instala sola cuando nadie la toca por un minuto (muestra «Actualizando la pantalla») y se reinicia. Con
+   **Config → «Buscar actualización»** (29/11/2026) consulta al momento y, si hay una, la instala sin esperar ese minuto; lo
+   que ya falló no se reintenta y con un programa en prueba no instala nada.
 
   * **La primera vez va por cable** porque cambió la tabla de particiones: `idf.py -p COM3 flash` completo (no `app-flash`). No borra `nvs`: el WiFi y la dirección de LactIA guardados en la placa se conservan.
   * **La clave de firma no está en git** (`claves/`, en `.gitignore`). **Guardar una copia**: sin ella no se puede armar un programa que la placa acepte y hay que volver a grabar por cable con otra. Quien la tenga puede firmar programas. En otra PC: copiarla antes de compilar.
@@ -38,6 +40,21 @@ Se sube **dentro del repositorio de LactIA** (`maxibigli/analiticastambo`), carp
   * Antes de esto: `porlasdudas/antes-de-ota-20261128/` (los archivos con la luz de Vigilat, el `sdkconfig` y ese firmware compilado, sin actualización por WiFi).
   * **Probado en la placa (sábado 28/11/2026)**: grabada por cable a las 18:45. Justo después, al reiniciarla por USB, se cortó dos veces a los ~3,4 s y desapareció el puerto; al desenchufarla quedó bien y no se repitió en 6 reinicios por USB ni en el de la actualización (causa sin determinar). De punta a punta, con la PC de desarrollo de servidor: instaló sola tras un minuto sin toques (4 MB en 28 s), se reinició sin colgarse, conservó la dirección del servidor, volvió a escuchar a Jarvis (modelo en su lugar nuevo) y se confirmó sola a los ~3 minutos.
   * **Falta**: probar en la placa una versión que no ande (vuelta atrás), publicar con alguien tocando la pantalla, desenchufar durante una descarga y cortar el WiFi justo después de instalar.
+
+## El vigía de la conexión (29/11/2026)
+
+**Por qué:** el domingo 29/11 la pantalla dejó de preguntar a las 14:34. A las 17:20 seguía encendida (desde las 00:04), cada
+pedido a LactIA terminaba en `select() timeout`, no contestaba pings y no había avisado ningún corte de WiFi, así que no
+reconectaba; el servidor respondía bien desde la PC. Causa sin determinar.
+
+* **Qué hace** (`main/vigia_logica.c`, `.\pruebas\probar_vigia.ps1`; actúa `main/vigia.c`): con 3 minutos sin respuesta de
+  LactIA corta y vuelve a conectar el WiFi (y de nuevo cada 3 minutos, `RED_EV_RECUPERAR`); a los 10 minutos reinicia.
+* Cuenta como respuesta cualquier código HTTP, de las tarjetas o de la consulta de programa nuevo.
+* No hace nada si alguien tocó la pantalla en el último minuto o si está instalando; con un programa en prueba no reinicia
+  (volvería atrás: de eso se encarga la guardia).
+* **Solo reinicia si desde que arrancó LactIA había contestado**: con el servidor apagado o la dirección mal puesta no queda en
+  un reinicio sin fin. Antes de reiniciar saca el apagado del WiFi (`esp_wifi_stop`), que puede ser lo trabado; el chip de WiFi
+  se resetea igual al arrancar.
 
 ## Luz de Vigilat (28/11/2026) — grabada en la placa y vista en verde
 

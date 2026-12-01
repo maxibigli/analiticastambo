@@ -479,6 +479,58 @@ static void test_pedir_red_durante_la_busqueda(void)
     OK(vista("Casa") == RED_VISTA_CONECTADA);
 }
 
+// LactIA no contesta aunque el WiFi dice estar conectado: se corta y se vuelve a conectar con la guardada.
+static void test_recuperar_corta_y_vuelve_a_conectar(void)
+{
+    conectada();
+    ev(RED_EV_RECUPERAR, "", 0);
+    OK(fue("desconectar;"));
+    OK(vista("Casa") == RED_VISTA_SIN_CONEXION);
+    limpiar();
+    ev(RED_EV_CAIDA, "Casa", RED_MOTIVO_SALIDA_PROPIA);
+    OK(fue("configurar(Casa,clave1234);conectar;"));
+    ev(RED_EV_CON_IP, "Casa", 0);
+    OK(vista("Casa") == RED_VISTA_CONECTADA);
+}
+
+static void test_recuperar_aunque_no_llegue_el_aviso_del_corte(void)
+{
+    conectada();
+    ev(RED_EV_RECUPERAR, "", 0);
+    limpiar();
+    pasan(RED_PLAZO_SOLTAR_MS - 1);
+    OK(fue(""));
+    pasan(1);
+    OK(fue("configurar(Casa,clave1234);conectar;"));
+}
+
+static void test_recuperar_solo_estando_conectada_y_sin_nada_en_curso(void)
+{
+    empezar();
+    ev(RED_EV_ARRANQUE, "", 0);             // conectando
+    limpiar();
+    ev(RED_EV_RECUPERAR, "", 0);
+    OK(fue(""));
+
+    conectada();
+    ev(RED_EV_CAIDA, "Casa", 200);          // ya está reintentando sola
+    limpiar();
+    ev(RED_EV_RECUPERAR, "", 0);
+    OK(fue(""));
+
+    probando("Tambo", "otra-clave");
+    ev(RED_EV_RECUPERAR, "", 0);
+    OK(fue(""));
+    OK(vista("Tambo") == RED_VISTA_PROBANDO);
+
+    conectada();
+    ev(RED_EV_PEDIR_BUSCAR, "", 0);
+    limpiar();
+    ev(RED_EV_RECUPERAR, "", 0);
+    OK(fue(""));
+    OK(vista("Casa") == RED_VISTA_CONECTADA);
+}
+
 static void test_reloj_que_da_la_vuelta(void)
 {
     empezar_en(0xFFFFFFFFu - 500);
@@ -520,6 +572,9 @@ int main(void)
     test_busqueda_que_no_termina();
     test_caida_durante_la_busqueda();
     test_pedir_red_durante_la_busqueda();
+    test_recuperar_corta_y_vuelve_a_conectar();
+    test_recuperar_aunque_no_llegue_el_aviso_del_corte();
+    test_recuperar_solo_estando_conectada_y_sin_nada_en_curso();
     test_reloj_que_da_la_vuelta();
     printf("%d comprobaciones, %d fallas\n", total, fallas);
     return fallas ? 1 : 0;

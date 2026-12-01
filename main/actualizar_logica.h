@@ -32,6 +32,7 @@ typedef struct {
     uint32_t ms_sin_toques;
     bool hubo_fallo;            // se cortó una descarga
     uint32_t ms_desde_fallo;
+    bool pedido_a_mano;         // lo pidieron con «Buscar actualización»: no espera a que dejen de tocar la pantalla
 } act_situacion_t;
 
 typedef enum {

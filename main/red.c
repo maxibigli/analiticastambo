@@ -338,3 +338,9 @@ void red_pedir_busqueda(void)
     aviso_t a = {.ev = {.tipo = RED_EV_PEDIR_BUSCAR}};
     pedir(&a);
 }
+
+void red_pedir_recuperar(void)
+{
+    aviso_t a = {.ev = {.tipo = RED_EV_RECUPERAR}};
+    pedir(&a);
+}

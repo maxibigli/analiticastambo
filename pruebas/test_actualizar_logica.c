@@ -79,6 +79,25 @@ static void cuando_espera(void)
     OK(decidir(oferta(B, PUB, 100), s) == ACT_INSTALAR);
 }
 
+static void pidiendolo_con_el_boton(void)
+{
+    act_situacion_t s = tranquila();
+    s.pedido_a_mano = true;
+    s.ms_sin_toques = 0;                                                // acaban de tocar «Buscar actualización»
+    OK(decidir(oferta(B, PUB, 100), s) == ACT_INSTALAR);
+    s.hubo_fallo = true;
+    s.ms_desde_fallo = 0;
+    OK(decidir(oferta(B, PUB, 100), s) == ACT_INSTALAR);                // ni espera tras una descarga cortada
+    s.en_prueba = true;
+    OK(decidir(oferta(B, PUB, 100), s) == ACT_ESPERAR);                 // en prueba, ni pidiéndolo
+
+    s = tranquila();
+    s.pedido_a_mano = true;
+    s.rechazada = PUB;
+    OK(decidir(oferta(B, PUB, 100), s) == ACT_RECHAZADA);               // lo que ya falló no se reintenta con el botón
+    OK(decidir(oferta(A, PUB, 100), s) == ACT_NADA);
+}
+
 static void al_arrancar(void)
 {
     OK(act_al_arrancar("", A, "") == ACT_ARRANQUE_NORMAL);
@@ -168,6 +187,7 @@ int main(void)
     un_programa_nuevo_se_instala();
     lo_que_no_se_intenta();
     cuando_espera();
+    pidiendolo_con_el_boton();
     al_arrancar();
     confirmar_un_programa_nuevo();
     la_guardia();
