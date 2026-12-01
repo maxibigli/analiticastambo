@@ -3,6 +3,8 @@
 //   * Una red nueva se guarda recién cuando da dirección. Si falla, se vuelve a la anterior.
 //   * Antes de cambiar de red se corta la actual y se espera su aviso, para no confundir una dirección vieja con la de la nueva.
 //   * Mientras se buscan redes no se intenta conectar (el WiFi no puede las dos cosas a la vez).
+//   * Si el vigía avisa que LactIA no contesta estando conectada (el WiFi a veces queda trabado sin avisar), se corta y se
+//     vuelve a conectar (ver vigia_logica.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -462,6 +464,14 @@ void red_logica_evento(red_maquina_t *m, const red_evento_t *ev, uint32_t ahora)
     case RED_EV_BUSQUEDA_LISTA:
         if (m->buscando && !m->busqueda_sin_arrancar) {
             terminar_busqueda(m, ahora, true);
+        }
+        break;
+    case RED_EV_RECUPERAR:
+        // Si no está conectada ya está reintentando sola; probando o buscando, no se interrumpe.
+        if (m->fase == RED_CONECTADA && !m->probando && !m->buscando) {
+            m->fallos = 0;
+            soltar(m, ahora);
+            cambio(m);
         }
         break;
     }

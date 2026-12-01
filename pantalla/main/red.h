@@ -20,3 +20,4 @@ bool red_esperar_conexion(uint32_t ms);         // para el arranque: true si que
 bool red_conectada(void);
 void red_pedir_red(const char *ssid, const char *clave);   // validar antes con red_validar
 void red_pedir_busqueda(void);
+void red_pedir_recuperar(void);                  // LactIA no contesta: cortar y volver a conectar

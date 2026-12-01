@@ -77,6 +77,7 @@ typedef enum {
     RED_EV_PEDIR_RED,        // desde la pantalla: probar `nueva`
     RED_EV_PEDIR_BUSCAR,     // desde la pantalla: buscar redes
     RED_EV_BUSQUEDA_LISTA,   // el WiFi terminó de buscar
+    RED_EV_RECUPERAR,        // LactIA no contesta: cortar y volver a conectar (solo estando conectada)
 } red_ev_t;
 
 typedef struct {

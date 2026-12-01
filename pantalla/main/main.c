@@ -50,6 +50,7 @@
 #include "red.h"
 #include "pantalla_wifi.h"
 #include "actualizar.h"
+#include "vigia.h"
 
 static const char *TAG = "pantalla_lactia";
 
@@ -378,6 +379,7 @@ static void tarea_polling(void *arg)
         esp_http_client_handle_t client = esp_http_client_init(&config);
         esp_err_t err = esp_http_client_perform(client);
         if (err == ESP_OK) {
+            vigia_respondio();                  // LactIA contesta: no hace falta recuperar la conexión
             int status = esp_http_client_get_status_code(client);
             if (status == 200) {
                 cJSON *raiz = tarjetas_no_entra ? NULL : cJSON_ParseWithLength(tarjetas_buf, tarjetas_len);
@@ -2011,6 +2013,7 @@ void app_main(void)
     red_iniciar(&AVISOS_RED);
     // Actualización por WiFi: aquí, con la red ya inicializada (busca programas nuevos y confirma el recién instalado).
     actualizar_iniciar(base_url);
+    vigia_iniciar();   // si LactIA deja de contestar, vuelve a conectar el WiFi y, si ni así, reinicia
     // Como antes, se le da a la conexion la oportunidad de entrar antes de
     // seguir; si no entra, la pantalla arranca igual y red.c sigue probando.
     red_esperar_conexion(20000);

@@ -29,7 +29,11 @@ act_decision_t act_decidir(const act_oferta_t *o, const act_situacion_t *s, uint
     if (strcmp(o->publicacion, s->rechazada) == 0 || o->tamano == 0 || o->tamano > tamano_maximo) {
         return ACT_RECHAZADA;
     }
-    if (s->en_prueba || (s->hubo_fallo && s->ms_desde_fallo < ACT_ESPERA_FALLO_MS) || s->ms_sin_toques < ACT_QUIETA_MS) {
+    if (s->en_prueba) {
+        return ACT_ESPERAR;
+    }
+    if (!s->pedido_a_mano
+        && ((s->hubo_fallo && s->ms_desde_fallo < ACT_ESPERA_FALLO_MS) || s->ms_sin_toques < ACT_QUIETA_MS)) {
         return ACT_ESPERAR;
     }
     return ACT_INSTALAR;

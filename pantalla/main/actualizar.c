@@ -11,6 +11,7 @@
 #include "actualizar.h"
 #include "actualizar_logica.h"
 #include "ui_comun.h"
+#include "vigia.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -55,6 +56,8 @@ static uint32_t encendida_ms(void)
 
 static lv_obj_t *lbl_programa;     // en Configuración; NULL hasta que se arma
 static lv_obj_t *capa, *barra;     // el cartel mientras instala
+static TaskHandle_t tarea_consultas;           // para despertarla con el botón
+static volatile bool pedido_a_mano;            // tocaron «Buscar actualización»
 
 // --- Memoria de la placa -------------------------------------------------------
 
@@ -106,17 +109,34 @@ static void rechazar(const char *publicacion)
 
 // --- Pantalla ------------------------------------------------------------------
 
+// Con la pantalla bloqueada (o desde un aviso de LVGL).
+static void escribir(const char *estado)
+{
+    const esp_app_desc_t *d = esp_app_get_description();
+    char fecha[48];
+    act_fecha(d->date, d->time, fecha, sizeof(fecha));
+    lv_label_set_text_fmt(lbl_programa, "Programa del %s (%.8s)\n%s", fecha, id_actual, estado);
+}
+
 static void pintar(const char *estado)
 {
     if (!lbl_programa) {
         return;
     }
-    const esp_app_desc_t *d = esp_app_get_description();
-    char fecha[48];
-    act_fecha(d->date, d->time, fecha, sizeof(fecha));
     bsp_display_lock(-1);
-    lv_label_set_text_fmt(lbl_programa, "Programa del %s (%.8s)\n%s", fecha, id_actual, estado);
+    escribir(estado);
     bsp_display_unlock();
+}
+
+static void cb_buscar_click(lv_event_t *e)
+{
+    (void)e;
+    if (!tarea_consultas) {
+        return;                        // todavía está arrancando
+    }
+    escribir("Buscando...");
+    pedido_a_mano = true;
+    xTaskNotifyGive(tarea_consultas);
 }
 
 void actualizar_en_config(lv_obj_t *pantalla, int y)
@@ -125,7 +145,21 @@ void actualizar_en_config(lv_obj_t *pantalla, int y)
     lv_label_set_text(lbl_programa, "Programa de la pantalla");
     lv_obj_set_style_text_color(lbl_programa, COLOR_SUAVE, LV_PART_MAIN);
     lv_obj_set_style_text_font(lbl_programa, fuente_16, LV_PART_MAIN);
+    lv_obj_set_width(lbl_programa, 612);
+    lv_label_set_long_mode(lbl_programa, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_align(lbl_programa, LV_ALIGN_TOP_LEFT, 32, y);
+
+    lv_obj_t *boton = lv_button_create(pantalla);
+    lv_obj_set_size(boton, 260, 56);
+    lv_obj_align(boton, LV_ALIGN_TOP_LEFT, 668, y);
+    lv_obj_set_style_bg_color(boton, COLOR_ACENTO, LV_PART_MAIN);
+    lv_obj_set_style_radius(boton, 10, LV_PART_MAIN);
+    lv_obj_add_event_cb(boton, cb_buscar_click, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *texto = lv_label_create(boton);
+    lv_label_set_text(texto, LV_SYMBOL_REFRESH "  Buscar actualización");
+    lv_obj_set_style_text_color(texto, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_text_font(texto, fuente_16, LV_PART_MAIN);
+    lv_obj_center(texto);
 }
 
 // El cartel que tapa todo mientras se instala (así nadie toca nada). Con la pantalla bloqueada.
@@ -208,6 +242,9 @@ static bool consultar(act_oferta_t *o)
     bool ok = false;
     if (esp_http_client_open(cliente, 0) == ESP_OK) {
         esp_http_client_fetch_headers(cliente);
+        if (esp_http_client_get_status_code(cliente) >= 100) {
+            vigia_respondio();                          // contestó, aunque sea con un error
+        }
         int n = esp_http_client_read_response(cliente, respuesta, sizeof(respuesta) - 1);
         if (n >= 0 && esp_http_client_get_status_code(cliente) == 200) {
             respuesta[n] = '\0';
@@ -330,7 +367,7 @@ static void confirmar(void)
 }
 
 // Devuelve true si lo publicado está esperando el momento (conviene volver a mirar pronto).
-static bool atender(const act_oferta_t *o)
+static bool atender(const act_oferta_t *o, bool a_mano)
 {
     if (en_prueba) {
         pintar("Programa nuevo: comprobando unos minutos que todo ande bien.");
@@ -349,11 +386,12 @@ static bool atender(const act_oferta_t *o)
         .ms_sin_toques = quieta,
         .hubo_fallo = hubo_fallo,
         .ms_desde_fallo = hubo_fallo ? (uint32_t)((esp_timer_get_time() - momento_fallo_us) / 1000) : 0,
+        .pedido_a_mano = a_mano,
     };
     const esp_partition_t *destino = esp_ota_get_next_update_partition(NULL);
     switch (act_decidir(o, &s, destino ? destino->size : 0)) {
     case ACT_NADA:
-        pintar("Está al día.");
+        pintar(a_mano ? "Revisado recién: no hay una versión nueva." : "Está al día.");
         return false;
     case ACT_RECHAZADA:
         pintar("No se pudo instalar la última versión publicada: ver LactIA.");
@@ -372,6 +410,10 @@ static void tarea_actualizar(void *arg)
 {
     vTaskDelay(pdMS_TO_TICKS(15000));   // que se arme la pantalla y entre el WiFi
     while (1) {
+        bool a_mano = pedido_a_mano;
+        if (a_mano) {
+            pedido_a_mano = false;
+        }
         act_oferta_t oferta;
         bool contesto = consultar(&oferta);
         bool pronto = en_prueba;
@@ -385,12 +427,24 @@ static void tarea_actualizar(void *arg)
                     confirmar();
                 }
             }
-            pronto = atender(&oferta) || en_prueba;
+            pronto = atender(&oferta, a_mano) || en_prueba;
         } else {
-            pintar("Sin respuesta de LactIA sobre versiones nuevas.");
+            pintar(a_mano ? "No pude comunicarme con LactIA: revisá el WiFi y la dirección del servidor."
+                          : "Sin respuesta de LactIA sobre versiones nuevas.");
         }
-        vTaskDelay(pdMS_TO_TICKS(pronto ? 15000 : ACT_CADA_MS));
+        // El botón «Buscar actualización» la despierta antes.
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(pronto ? 15000 : ACT_CADA_MS));
     }
+}
+
+bool actualizar_instalando(void)
+{
+    return instalando_desde_ms != 0;
+}
+
+bool actualizar_en_prueba(void)
+{
+    return en_prueba;
 }
 
 // No toca la pantalla ni la red: tiene que poder actuar aunque lo demás esté colgado.
@@ -467,7 +521,7 @@ void actualizar_vigilar_arranque(void)
 void actualizar_iniciar(const char *base_url)
 {
     base = base_url;
-    xTaskCreate(tarea_actualizar, "actualizar", 8192, NULL, 4, NULL);
+    xTaskCreate(tarea_actualizar, "actualizar", 8192, NULL, 4, &tarea_consultas);
 }
 
 void actualizar_arranque_completo(void)
