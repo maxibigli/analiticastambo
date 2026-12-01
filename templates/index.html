@@ -15309,19 +15309,24 @@ let tmDatos = null, chartTmViajes = null, chartTmOperarios = null;
 
 // Triángulo ⚠ con la cantidad de alertas de cada día, arriba del gráfico de viajes (como en el portal del mixer).
 // Se activa por gráfico con `plugins.alertasViajes = { valores: [...] }`, uno por punto.
-Chart.register({
-  id: 'alertasViajes',
-  afterDraw(chart) {
-    const op = chart.config.options.plugins?.alertasViajes;
-    if (!op) return;
-    const { ctx, chartArea } = chart;
-    const puntos = chart.getDatasetMeta(0).data;
-    ctx.save();
-    ctx.font = `600 11px ${css('--lac-font-body') || 'system-ui, sans-serif'}`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    op.valores.forEach((n, i) => {
-      if (!n || !puntos[i]) return;
-      const txt = `⚠ ${n}`, w = ctx.measureText(txt).width + 12, x = puntos[i].x, y = chartArea.top - 16;
+// Si entre un día y el siguiente no entra la etiqueta «⚠ 12» (en el celular), van solo los números, con un único ⚠ al
+// principio; y si ni los números entran seguidos, en dos renglones alternados.
+function dibujarAlertas(chart) {
+  const op = chart.config.options.plugins?.alertasViajes;
+  if (!op) return;
+  const { ctx, chartArea } = chart;
+  const puntos = chart.getDatasetMeta(0).data;
+  const dias = op.valores.map((n, i) => ({ n, i, p: puntos[i] })).filter(d => d.n && d.p);
+  if (!dias.length) return;
+  const letra = css('--lac-font-body') || 'system-ui, sans-serif';
+  const paso = puntos.length > 1 ? (puntos[puntos.length - 1].x - puntos[0].x) / (puntos.length - 1) : Infinity;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `600 11px ${letra}`;
+  const etiquetas = dias.map(d => ({ ...d, txt: `⚠ ${d.n}`, w: ctx.measureText(`⚠ ${d.n}`).width + 12 }));
+  if (Math.max(...etiquetas.map(d => d.w)) + 1 <= paso) {
+    etiquetas.forEach(({ txt, w, p }) => {
+      const x = p.x, y = chartArea.top - 16;
       ctx.beginPath();
       ctx.roundRect(x - w / 2, y - 10, w, 20, 10);
       ctx.fillStyle = css('--surface-1');
@@ -15332,9 +15337,19 @@ Chart.register({
       ctx.fillStyle = css('--text-primary');
       ctx.fillText(txt, x, y);
     });
-    ctx.restore();
+  } else {
+    ctx.font = `700 10px ${letra}`;
+    const nums = dias.map(d => ({ ...d, txt: String(d.n), w: ctx.measureText(String(d.n)).width }));
+    const alternados = nums.some((d, k) => k && d.p.x - nums[k - 1].p.x < (d.w + nums[k - 1].w) / 2 + 3);
+    ctx.fillStyle = css('--text-primary');
+    nums.forEach(({ txt, i, p }) => ctx.fillText(txt, p.x, chartArea.top - (alternados && i % 2 === 0 ? 21 : 9)));
+    ctx.font = `700 12px ${letra}`;
+    ctx.fillStyle = css('--warning');
+    ctx.fillText('⚠', puntos[0].x - Math.max(...nums.map(d => d.w)) / 2 - 9, chartArea.top - (alternados ? 15 : 9));
   }
-});
+  ctx.restore();
+}
+Chart.register({ id: 'alertasViajes', afterDraw: dibujarAlertas });
 
 function pintarTableroMixer() {
   const d = tmDatos;
@@ -15423,6 +15438,11 @@ function pintarTableroMixer() {
 // ---- Entrega de comida contra producción, por rodeo (/api/alimentacion/entrega-vs-produccion) -------------------
 let evDatos = null, chartEv = null;
 const EV_ATRASO_MIN = 60;      // el mismo corte del Tablero: 60 minutos o más de atraso es «tarde»
+const EV_ANCHO_ANGOSTO = 600;   // por debajo, el gráfico se arma para el celular (ver graficarEntrega)
+
+function evEsAngosto(ancho) {
+  return ancho > 0 && ancho < EV_ANCHO_ANGOSTO;
+}
 
 function pintarEntregaVsProduccion() {
   const d = evDatos, sel = document.getElementById('ev-rodeo');
@@ -15451,61 +15471,7 @@ function pintarEntregaVsProduccion() {
     (r.con_leche ? '' : ' · este rodeo no tiene un grupo de DelPro asignado en Conciliación: se muestra solo la entrega');
 
   const dias = r.dias || [];
-  const tarde = x => x.atraso != null && x.atraso >= EV_ATRASO_MIN;
-  const alertas = dias.map(x => x.alertas);
-  // Tope del eje de atraso: múltiplos de 60 min, al menos 120, para que el corte de «tarde» (60) quede a la vista.
-  const evTopeAtraso = Math.max(120, Math.ceil(Math.max(0, ...dias.map(x => x.atraso || 0)) / 60) * 60);
-  chartEv = dibujar('chart-ev', chartEv, {
-    type: 'line',
-    data: { labels: dias.map(x => opDia(x.fecha)), datasets: [
-      // Línea y no barras: el eje de la leche no arranca en cero (47 contra 50 kg no se ve desde cero) y unas barras con el
-      // eje cortado exagerarían la diferencia. Los puntos ámbar son los días con la primera comida tardía.
-      { label: 'Leche por vaca (DelPro)', data: dias.map(x => x.leche_vaca), yAxisID: 'y',
-        borderColor: SERIES[0], backgroundColor: SERIES[0], tension: 0.15, borderWidth: 3, spanGaps: false,
-        pointRadius: dias.map(x => tarde(x) ? 7 : 3), pointBackgroundColor: dias.map(x => tarde(x) ? css('--warning') : SERIES[0]),
-        pointBorderColor: dias.map(x => tarde(x) ? css('--warning') : SERIES[0]) },
-      { label: 'Cumplimiento de la entrega (%)', data: dias.map(x => x.cumplimiento), yAxisID: 'y1',
-        borderColor: SERIES[4], backgroundColor: SERIES[4], borderDash: [6, 4], tension: 0.15, pointRadius: 2,
-        borderWidth: 2, spanGaps: false },
-      // Atraso de la primera comida, en una franja propia abajo (eje y2) para no pisar las líneas. Un día que comió ANTES de
-      // lo habitual cuenta 0 (no hay atraso); el tooltip y la tabla muestran el número real.
-      { type: 'bar', label: 'Atraso de la primera comida (min)', yAxisID: 'y2',
-        data: dias.map(x => x.atraso == null ? null : Math.max(0, x.atraso)),
-        backgroundColor: dias.map(x => tarde(x) ? css('--warning') : css('--text-muted') + '88'),
-        borderWidth: 0, borderRadius: 2, maxBarThickness: 26, order: 2 },
-    ] },
-    options: {
-      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-      layout: { padding: { top: alertas.some(n => n) ? 30 : 0 } },
-      plugins: {
-        legend: { position: 'bottom' },
-        alertasViajes: alertas.some(n => n) ? { valores: alertas } : null,
-        tooltip: { callbacks: { label: c => c.datasetIndex === 2
-          ? `${c.dataset.label}: ${c.raw == null ? '—' : c.raw} min` : `${c.dataset.label}: ${c.formattedValue}`,
-          afterBody: it => {
-          const x = dias[it[0].dataIndex];
-          const l = [x.primera == null ? 'Sin comida ese día' :
-            `Primera comida ${opHora(x.primera)}` + (x.atraso == null ? '' : ` (${x.atraso > 0 ? '+' : ''}${x.atraso} min contra lo habitual)`),
-            `Entregó ${fmt(Math.round(x.kg_real))} de ${fmt(Math.round(x.kg_teorico))} kg teóricos`];
-          if (x.alertas) l.push(`⚠ ${x.alertas} alerta(s) del mixer`);
-          return l;
-        } } },
-      },
-      scales: {
-        // Dos franjas apiladas (stack): arriba las líneas (leche a la izquierda, cumplimiento a la derecha), abajo las barras de
-        // atraso. y3 es el espejo mudo de y2 en el lado derecho: sin él, el cumplimiento ocuparía toda la altura y pisaría las barras.
-        // Solo se rotulan el 0 y el corte de «tarde» (60 min): más marcas se pisarían con las del eje de la leche, que está encima.
-        y2: { position: 'left', stack: 'izq', stackWeight: 2, min: 0, max: evTopeAtraso, offset: false,
-              ticks: { stepSize: 60, callback: n => (n === 0 || n === EV_ATRASO_MIN) ? n + ' min' : '' }, grid: { drawOnChartArea: true },
-              title: { display: true, text: 'atraso' } },
-        y: { position: 'left', stack: 'izq', stackWeight: 3, beginAtZero: false, title: { display: true, text: 'kg de leche por vaca' } },
-        y1: { position: 'right', stack: 'der', stackWeight: 3, beginAtZero: false, suggestedMin: 80, suggestedMax: 120,
-              grid: { drawOnChartArea: false }, ticks: { callback: n => n + ' %' }, title: { display: true, text: 'cumplimiento' } },
-        y3: { position: 'right', stack: 'der', stackWeight: 2, min: 0, max: evTopeAtraso, grid: { drawOnChartArea: false },
-              border: { display: false }, ticks: { display: false } },
-      },
-    },
-  });
+  graficarEntrega(dias);
   document.getElementById('ev-tabla')._tabla = { orden: 'fecha', asc: false, filtros: {} };
   tablaInteractiva('ev-tabla', [
     { clave: 'fecha', titulo: 'Día', tipo: 'texto', fmt: x => escHtml(opDia(x)) },
@@ -15522,6 +15488,84 @@ function pintarEntregaVsProduccion() {
       } },
     { clave: 'alertas', titulo: 'Alertas', tipo: 'num', fmt: x => x ? `<b>${x}</b>` : '0' },
   ], dias, { orden: 'fecha' });
+}
+
+function graficarEntrega(dias) {
+  const tarde = x => x.atraso != null && x.atraso >= EV_ATRASO_MIN;
+  const alertas = dias.map(x => x.alertas);
+  // Tope del eje de atraso: múltiplos de 60 min, al menos 120, para que el corte de «tarde» (60) quede a la vista.
+  const evTopeAtraso = Math.max(120, Math.ceil(Math.max(0, ...dias.map(x => x.atraso || 0)) / 60) * 60);
+  // En el celular Chart.js le da a cada uno de los cuatro ejes 1/8 del ancho como mucho, y los títulos caían encima de los
+  // números: ahí no van (la unidad pasa a la leyenda), los números van más chicos y las fechas derechas.
+  const angosto = evEsAngosto(document.getElementById('chart-ev').parentElement?.clientWidth);
+  const nombre = (largo, corto) => angosto ? corto : largo;
+  const titulo = text => ({ display: !angosto, text });
+  const chico = angosto ? { font: { size: 10 }, padding: 2 } : {};
+  const sinMarcas = angosto ? { drawTicks: false } : {};
+  const lugar = angosto ? { afterFit: eje => { eje.width = Math.max(eje.width, 36); } } : {};    // entran «60 min» y «120 %»
+  chartEv = dibujar('chart-ev', chartEv, {
+    type: 'line',
+    data: { labels: dias.map(x => opDia(x.fecha)), datasets: [
+      // Línea y no barras: el eje de la leche no arranca en cero (47 contra 50 kg no se ve desde cero) y unas barras con el
+      // eje cortado exagerarían la diferencia. Los puntos ámbar son los días con la primera comida tardía.
+      { label: nombre('Leche por vaca (DelPro)', 'Leche/vaca (kg)'), data: dias.map(x => x.leche_vaca), yAxisID: 'y',
+        borderColor: SERIES[0], backgroundColor: SERIES[0], tension: 0.15, borderWidth: 3, spanGaps: false,
+        pointRadius: dias.map(x => tarde(x) ? 7 : 3), pointBackgroundColor: dias.map(x => tarde(x) ? css('--warning') : SERIES[0]),
+        pointBorderColor: dias.map(x => tarde(x) ? css('--warning') : SERIES[0]) },
+      { label: nombre('Cumplimiento de la entrega (%)', 'Cumplimiento (%)'), data: dias.map(x => x.cumplimiento), yAxisID: 'y1',
+        borderColor: SERIES[4], backgroundColor: SERIES[4], borderDash: [6, 4], tension: 0.15, pointRadius: 2,
+        borderWidth: 2, spanGaps: false },
+      // Atraso de la primera comida, en una franja propia abajo (eje y2) para no pisar las líneas. Un día que comió ANTES de
+      // lo habitual cuenta 0 (no hay atraso); el tooltip y la tabla muestran el número real.
+      { type: 'bar', label: nombre('Atraso de la primera comida (min)', 'Atraso 1ª comida (min)'), yAxisID: 'y2',
+        data: dias.map(x => x.atraso == null ? null : Math.max(0, x.atraso)),
+        backgroundColor: dias.map(x => tarde(x) ? css('--warning') : css('--muted') + '88'),
+        borderWidth: 0, borderRadius: 2, maxBarThickness: 26, order: 2 },
+    ] },
+    options: {
+      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      // Al girar el celular (o achicar la ventana) se vuelve a armar si cambió de un formato al otro.
+      onResize: (ch, tam) => {
+        if (tam.width > 0 && evEsAngosto(tam.width) !== angosto) setTimeout(() => { if (chartEv === ch) graficarEntrega(dias); });
+      },
+      layout: { padding: { top: alertas.some(n => n) ? 30 : 0 } },
+      plugins: {
+        legend: { position: 'bottom', ...(angosto ? { labels: { boxWidth: 10, boxHeight: 10, font: { size: 11 } } } : {}) },
+        alertasViajes: alertas.some(n => n) ? { valores: alertas } : null,
+        tooltip: { ...(angosto ? { titleFont: { size: 11 }, bodyFont: { size: 11 }, boxWidth: 8, boxHeight: 8 } : {}),
+          callbacks: { label: c => c.datasetIndex === 2
+          ? `${c.dataset.label}: ${c.raw == null ? '—' : c.raw} min` : `${c.dataset.label}: ${c.formattedValue}`,
+          afterBody: it => {
+          const x = dias[it[0].dataIndex];
+          const comida = x.primera == null ? 'Sin comida ese día' : `Primera comida ${opHora(x.primera)}`;
+          const contra = x.primera == null || x.atraso == null ? '' : `${x.atraso > 0 ? '+' : ''}${x.atraso} min contra lo habitual`;
+          // En el celular el renglón entero no entra: va en dos.
+          const l = !contra ? [comida] : angosto ? [comida, contra] : [`${comida} (${contra})`];
+          l.push(`Entregó ${fmt(Math.round(x.kg_real))} de ${fmt(Math.round(x.kg_teorico))} kg teóricos`);
+          if (x.alertas) l.push(`⚠ ${x.alertas} alerta(s) del mixer`);
+          return l;
+        } } },
+      },
+      scales: {
+        ...(angosto ? { x: { ticks: { maxRotation: 0, autoSkip: true, autoSkipPadding: 6, font: { size: 10 },
+                                      callback: i => opDia(dias[i].fecha).split(/,? /) } } } : {}),
+        // Dos franjas apiladas (stack): arriba las líneas (leche a la izquierda, cumplimiento a la derecha), abajo las barras de
+        // atraso. y3 es el espejo mudo de y2 en el lado derecho: sin él, el cumplimiento ocuparía toda la altura y pisaría las barras.
+        // Solo se rotulan el 0 y el corte de «tarde» (60 min): más marcas se pisarían con las del eje de la leche, que está encima.
+        // Sin autoSkip: con un atraso de más de 3 h Chart.js salteaba marcas y se llevaba justo la de 60.
+        y2: { position: 'left', stack: 'izq', stackWeight: 2, min: 0, max: evTopeAtraso, offset: false, ...lugar,
+              ticks: { stepSize: 60, autoSkip: false, callback: n => (n === 0 || n === EV_ATRASO_MIN) ? n + ' min' : '', ...chico },
+              grid: { drawOnChartArea: true, ...sinMarcas }, title: titulo('atraso') },
+        y: { position: 'left', stack: 'izq', stackWeight: 3, beginAtZero: false, ...lugar, ticks: { ...chico },
+             grid: { ...sinMarcas }, title: titulo('kg de leche por vaca') },
+        y1: { position: 'right', stack: 'der', stackWeight: 3, beginAtZero: false, suggestedMin: 80, suggestedMax: 120, ...lugar,
+              grid: { drawOnChartArea: false, ...sinMarcas }, ticks: { callback: n => n + ' %', ...chico },
+              title: titulo('cumplimiento') },
+        y3: { position: 'right', stack: 'der', stackWeight: 2, min: 0, max: evTopeAtraso,
+              grid: { drawOnChartArea: false, ...sinMarcas }, border: { display: false }, ticks: { display: false } },
+      },
+    },
+  });
 }
 
 async function cargarEntregaVsProduccion(refrescar) {
