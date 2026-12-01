@@ -269,7 +269,7 @@ class TestNo(unittest.TestCase):
         self.assertEqual((cs, len(pend)), ([], 1))
 
     def test_lo_que_no_se_puede_negar_queda_dicho(self):
-        for texto in ("Not Contains([AnimalGroupName], 'x')", "Not [AnimalGroupName] Like 'x%'", "Not IsOutlookIntervalToday([LastCalvingDate])",
+        for texto in ("Not Contains([AnimalGroupName], 'x')", "Not [AnimalGroupName] Like 'x%'", "Not IsOutlookIntervalToday([LastCalvingDate])",     # (sin «no» sí se trae: tests/test_informes_fechas_relativas.py)
                       "Not ([CurrentDIM] + 1 > 2)"):
             cs, pend = cond(texto)
             self.assertEqual((cs, len(pend)), ([], 1), texto)

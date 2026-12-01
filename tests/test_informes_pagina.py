@@ -279,6 +279,17 @@ class TestFase4aRevisionEnLaPantalla(unittest.TestCase):
             self.assertNotIn("limite", s[k], k)                                   # sin límite (0, vacío o ausente) no se manda nada
 
     @unittest.skipUnless(shutil.which("node"), "hace falta node para correr el JavaScript de la pantalla")
+    def test_la_pantalla_y_el_servidor_escriben_igual_las_fechas_relativas(self):
+        """La hoja impresa (la pantalla) y el Excel (el servidor) dicen lo mismo de una condición relativa a «Calcular al», con la misma fecha."""
+        casos = [(v, h) for v in ("dia+0", "dia+1", "dia-1", "dia-40", "semana+0", "semana-1", "semana+2", "semana-10") for h in ("2026-11-30", "2026-12-06", "2027-01-01", "2024-02-29")]
+        codigo = (self.bloque("const pad = ", "const url = ") + self.bloque("/* Una fecha relativa a «Calcular al»", "/* ---- fin de las fechas relativas") +
+                  f"\nconsole.log(JSON.stringify({json.dumps(casos)}.map(c => textoRelativa(c[0], c[1]))));")
+        r = subprocess.run(["node", "-e", codigo], capture_output=True, text=True, timeout=60, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        servidor = [informes_motor.describir_condiciones({"condiciones": [{"campo": "LastCalvingDate", "op": "=", "valor": v}]}, hoy=h)[0].split(" = ", 1)[1] for v, h in casos]
+        self.assertEqual(json.loads(r.stdout), servidor)
+
+    @unittest.skipUnless(shutil.which("node"), "hace falta node para correr el JavaScript de la pantalla")
     def test_la_pantalla_y_el_servidor_coinciden_en_que_reglas_son_un_si_no(self):
         """Unas reglas cuyos resultados son todos «Sí» o «No» se pueden sumar (cuántos dicen «Sí»). Si la pantalla no lo reconoce, borra esa suma de un informe traído de DelPro."""
         formulas = ["Iif([CurrentDIM] > 5, 'Sí', 'No')", "Iif([CurrentDIM] > 5, True, False)", "iif([CurrentDIM] > 5, 'Sí', null)", "Iif([CurrentDIM] > 5, 'Alta', 'Baja')",

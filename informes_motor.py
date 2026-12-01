@@ -59,6 +59,9 @@ _ID_CALCULADO = re.compile(r"^calc_[A-Za-z0-9_]{1,24}$")
 _UNIDAD = re.compile(r"^[A-Za-z0-9%/·. ºª-]{0,12}$")
 _NUMERO = re.compile(rf"^-?[0-9]{{1,{CIFRAS_MAX}}}(\.[0-9]{{1,{CIFRAS_MAX}}})?\Z")      # solo cifras ASCII: un «٢٠٢٦» no es un número de la consulta
 _FECHA = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+# Una fecha relativa a «Calcular al»: «dia+N» (ese día más N días) o «semana+N» (el lunes de su semana más N semanas; la semana va de lunes a domingo). Se calcula en cada corrida, así un informe guardado o
+# programado no envejece.
+_RELATIVA = re.compile(r"^(dia|semana)([+-][0-9]{1,3})\Z")
 OPERADORES = {
     "num": ("=", "<>", "<", "<=", ">", ">=", "en", "no_en", "sin_dato", "con_dato"),
     "fecha": ("=", "<", "<=", ">", ">=", "sin_dato", "con_dato"),
@@ -158,6 +161,8 @@ def _literal(campo, op, valor):
             raise InformeError(f"El valor de «{campo.etiqueta}» no es un número válido.")
         return format(x, ".10g")
     if t == "fecha":
+        if es_relativa(valor):
+            return _sql_relativa(valor)                                                 # lleva «@HOY»: `_comparacion` lo reemplaza
         if not isinstance(valor, str) or not _FECHA.match(valor):
             raise InformeError(f"El valor de «{campo.etiqueta}» tiene que ser una fecha AAAA-MM-DD.")
         try:
@@ -177,6 +182,37 @@ def _literal(campo, op, valor):
         lit = lit.replace("[", "[[]").replace("%", "[%]").replace("_", "[_]")
         return f"N'%{lit}%'"
     return f"N'{lit}'"
+
+
+def es_relativa(valor) -> bool:
+    return isinstance(valor, str) and bool(_RELATIVA.match(valor))
+
+
+def _sql_relativa(valor: str) -> str:
+    """El SQL de una fecha relativa, con «@HOY». El 1/1/1900 fue lunes: los días desde entonces, módulo 7, son los que pasaron desde el lunes (sin depender de `SET DATEFIRST`)."""
+    clase, n = _RELATIVA.match(valor).groups()
+    if clase == "dia":
+        return f"DATEADD(day, {int(n)}, @HOY)"
+    return f"DATEADD(day, {7 * int(n)} - DATEDIFF(day, '19000101', @HOY) % 7, @HOY)"
+
+
+def fecha_relativa(valor: str, hoy: datetime.date) -> datetime.date:
+    """La fecha que resulta de «dia+N» o «semana+N» con ese «Calcular al»."""
+    clase, n = _RELATIVA.match(valor).groups()
+    if clase == "dia":
+        return hoy + datetime.timedelta(days=int(n))
+    return hoy + datetime.timedelta(days=7 * int(n) - hoy.weekday())
+
+
+def relacion_con_calcular_al(valor: str) -> str:
+    """En palabras y sin días relativos («hoy», «ayer»): «el día de «Calcular al»», «3 días antes de «Calcular al»», «el lunes de la semana de «Calcular al», 1 semana antes»."""
+    clase, n = _RELATIVA.match(valor).groups()
+    n = int(n)
+    cuando = "antes" if n < 0 else "después"
+    if clase == "dia":
+        return "el día de «Calcular al»" if n == 0 else f"{abs(n)} día{'' if abs(n) == 1 else 's'} {cuando} de «Calcular al»"
+    base = "el lunes de la semana de «Calcular al»"
+    return base if n == 0 else f"{base}, {abs(n)} semana{'' if abs(n) == 1 else 's'} {cuando}"
 
 
 def _fecha_ref(hoy) -> str:
@@ -344,6 +380,8 @@ def _comparacion(cd, campos, H) -> tuple:
     if f.tipo == "txt":
         return f"{H(f.expr)} {'LIKE' if op == 'contiene' else '='} {lit}", _bloques_de(f)
     if f.tipo == "fecha":
+        if es_relativa(cd.get("valor")):
+            lit = H(lit)                                                                # solo el SQL que arma el motor para una fecha relativa lleva «@HOY»
         # Se compara el DÍA: un campo de fecha puede traer hora (el último parto es `MAX(DateAndTime)`), y contra `CONVERT(date, ...)` un datetime se mide contra las 00:00 de ese
         # día: «=» solo calzaba con la medianoche exacta y «<=» dejaba afuera los partos de ese mismo día. Solo se toca la condición, no lo que se muestra ni se ordena.
         return f"CAST({H(f.expr)} AS date) {op} {lit}", _bloques_de(f)
@@ -540,10 +578,19 @@ def _fecha_texto(iso: str, con_dia: bool) -> str:
         return s
 
 
-def describir_condiciones(defn, campos=None, con_dia=False, con_limite=False) -> list:
+def _dia_de(hoy) -> datetime.date:
+    """El «Calcular al» como fecha; sin él (o si no se entiende: es solo para un texto), el día de la PC."""
+    try:
+        return datetime.date.fromisoformat(hoy)
+    except (TypeError, ValueError):
+        return datetime.date.today()
+
+
+def describir_condiciones(defn, campos=None, con_dia=False, con_limite=False, hoy=None) -> list:
     """Las condiciones de un informe en palabras («Producción 24 h < 30»), para el Excel y la pantalla. Lo que no entiende lo
     omite: es solo texto de ayuda, no valida (para eso está `compilar`). `con_dia`: las fechas con el día de la semana. `con_limite`: agrega
-    «Lista limitada a las primeras N filas» si el informe eligió un límite (el Excel y el envío programado lo piden: «Se lee así» de la IA ya dice el suyo)."""
+    «Lista limitada a las primeras N filas» si el informe eligió un límite (el Excel y el envío programado lo piden: «Se lee así» de la IA ya dice el suyo).
+    `hoy`: el «Calcular al», para decir qué fecha es cada fecha relativa."""
     campos = cat.CATALOGO if campos is None else campos
     if not isinstance(defn, dict):
         return []
@@ -562,7 +609,9 @@ def describir_condiciones(defn, campos=None, con_dia=False, con_limite=False) ->
             if isinstance(v, (list, tuple)) and v:
                 return f"{et} {NOMBRE_OPERADOR[op]} " + ", ".join(f"«{x}»" if tipo == "txt" else str(x) for x in v)
             return None
-        if tipo == "fecha" and isinstance(v, str) and _FECHA.match(v):
+        if tipo == "fecha" and es_relativa(v):
+            v = f"{_fecha_texto(fecha_relativa(v, _dia_de(hoy)).isoformat(), True)} ({relacion_con_calcular_al(v)})"
+        elif tipo == "fecha" and isinstance(v, str) and _FECHA.match(v):
             v = _fecha_texto(v, con_dia)
         v = f"«{v}»" if tipo == "txt" else v
         return f"{et} {_SIMBOLO.get(op, op)} {v}"

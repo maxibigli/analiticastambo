@@ -660,13 +660,13 @@ def _de_la_lista(campo, texto, parcial=False):
     inglés («Open») se traducen solo si están en `Campo.equivale`; cualquier otra cosa no es ninguno de esos: traerlo tal cual daba un informe «completo» que no
     devuelve ningún animal. Se devuelve el valor con el nombre de la lista (sin tildes ni mayúsculas se reconoce igual). `parcial`: para «contiene», que alcanza
     con un pedazo de alguno."""
-    if not campo.valores:
-        return texto
     buscado = _sin_tildes(texto)
-    if not parcial:                                                                  # el código o el nombre en inglés que DelPro escribe en sus filtros («Sex = '2'», «'Uncertain'»)
+    if not parcial:                                                                  # el código o el nombre en inglés que DelPro escribe en sus filtros («Sex = '2'», «'Uncertain'», «'Healthy'»)
         for k, v in campo.equivale:
             if _sin_tildes(k) == buscado:
                 return v
+    if not campo.valores:
+        return texto
     if parcial:
         if buscado and any(buscado in _sin_tildes(v) for v in campo.valores):
             return texto
@@ -685,7 +685,20 @@ def _es_si_no(campo) -> bool:
 _OPUESTO = {"Sí": "No", "No": "Sí"}
 
 
+# Las funciones de fecha de los filtros de DelPro que se calculan acá, como condiciones relativas a «Calcular al» (`informes_motor.es_relativa`). «La semana anterior» de DevExpress es la semana calendario
+# anterior; en una PC con la configuración regional de Argentina, de lunes a domingo. Ninguna deja pasar a un animal sin dato.
+_FUNCIONES_DE_FECHA = {"isoutlookintervaltoday": (("=", "dia+0"),), "isoutlookintervaltomorrow": (("=", "dia+1"),),
+                       "isoutlookintervallastweek": ((">=", "semana-1"), ("<", "semana+0"))}
+
+
+def _es_el_dia_de_delpro(n) -> bool:
+    """`DDMToday()`: el día de hoy de DelPro; acá, el de «Calcular al»."""
+    return n.get("t") == "func" and str(n.get("nombre", "")).lower() == "ddmtoday" and not n.get("args")
+
+
 def _valor_de(campo, lit, parcial=False):
+    if campo.tipo == "fecha" and _es_el_dia_de_delpro(lit):
+        return "dia+0"
     if lit["t"] != "lit":
         raise _NoTraducible("Compara con algo que no es un valor fijo.")
     k = lit["k"]
@@ -727,7 +740,7 @@ def _traducir_termino(n, resolver, catalogo):
     t = n["t"]
     if t == "cmp":
         izq, der, op = n["izq"], n["der"], n["op"]
-        if izq["t"] == "lit" and der["t"] == "prop":
+        if (izq["t"] == "lit" or _es_el_dia_de_delpro(izq)) and der["t"] == "prop":
             izq, der, op = der, izq, _VUELTA[op]
         campo = _campo_de(izq, resolver, catalogo)
         if campo.id == "Number" and _siempre_se_cumple_el_numero(op, der):
@@ -782,6 +795,11 @@ def _traducir_termino(n, resolver, catalogo):
             if campo.tipo != "txt":
                 raise _NoTraducible(f"«{campo.etiqueta}» no es un texto.")
             return [_cond(campo.id, "contiene", _valor_de(campo, args[1], parcial=True))], None, False
+        if nombre.lower() in _FUNCIONES_DE_FECHA and len(args) == 1:
+            campo = _campo_de(args[0], resolver, catalogo)
+            if campo.tipo != "fecha":
+                raise _NoTraducible(f"«{campo.etiqueta}» no es una fecha.")
+            return [_cond(campo.id, op, valor) for op, valor in _FUNCIONES_DE_FECHA[nombre.lower()]], None, False
         raise _NoTraducible(f"Usa «{nombre}», que acá no existe.")
     if t == "isnull":
         campo = _campo_de(n["x"], resolver, catalogo)
@@ -1614,8 +1632,8 @@ def traducir_informe(datos, oid, catalogo=None, rebanos=None) -> dict:
                          "Acá solo salen los animales de este tambo, así que los totales pueden ser menores que los de DelPro."))
     if fila.get("IncludeCulledAndExitedAnimals"):
         # Acá «incluir descartados» suma a los que se fueron de ESTE tambo (`rebano.filtro_del_animal`: sin rodeo, el de su último registro diario; en las copias del 20/11/2026 todos los salidos con número
-        # tienen alguno, terneras y recría incluidas). No se comparó con DelPro cuáles pone él, y cambia QUÉ animales aparecen: sigue siendo «contenido».
-        difs.append(_dif("alcance", "contenido", "En DelPro este informe incluía también los animales descartados y los que ya salieron del tambo; acá se suman los que se fueron de este tambo "
+        # tienen alguno, terneras y recría incluidas). No se comparó con DelPro cuáles pone él; el usuario decidió (30/11/2026) darlos por completos, así que queda como dato.
+        difs.append(_dif("alcance", "info", "En DelPro este informe incluía también los animales descartados y los que ya salieron del tambo; acá se suman los que se fueron de este tambo "
                          "(se los ubica por su último rodeo). No se comparó con DelPro que sean los mismos."))
     if fila.get("ConColores"):
         difs.append(_dif("formato", "presentacion", "En DelPro este informe pintaba celdas con reglas de color; acá no se traen."))
@@ -1671,7 +1689,7 @@ def listar(datos, solo_tambo=False, catalogo=None, rebanos=None) -> dict:
             faltantes[f] = faltantes.get(f, 0) + 1
         items.append({"oid": oid, "nombre": t["nombre"], "carpeta": t["carpeta"], "nivel": t["nivel"], "del_tambo": t["del_tambo"],
                       "estado": t["estado"], "motivo": t.get("motivo", ""), "columnas": t["columnas"], "descripcion": t["descripcion"],
-                      # «filtro sin traer: puede mostrar MÁS animales»: solo un filtro. Lo de los animales descartados también es «contenido», pero no es un filtro (puede diferir en cualquier sentido).
+                      # «filtro sin traer: puede mostrar MÁS animales»: solo un filtro.
                       "filtro_sin_traer": any(d["tipo"] == "filtro" and d["gravedad"] == "contenido" for d in t["diferencias"]), "n_diferencias": len(t["diferencias"]),
                       # lo que le falta al catálogo para ESTE informe: con eso la pantalla calcula qué le falta a los que se eligieron
                       "faltan": list(t["faltan"])})

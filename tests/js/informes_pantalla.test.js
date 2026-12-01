@@ -813,6 +813,68 @@ caso('resumen de un sí/no: la cifra dice «Sí», y en «solo el resumen» el e
 });
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------- */
+/* Fechas relativas a «Calcular al»: «dia+N» y «semana+N» (tests/test_informes_fechas_relativas.py)                                          */
+/* ---------------------------------------------------------------------------------------------------------------------------------------- */
+const conFecha = (P, valor, op) => { const d = P.t.nuevoDoc({nombre: 'Relativas', hoy: '2026-11-30', def: Object.assign(P.t.defVacia(), {condiciones: [{campo: 'LastCalvingDate', op: op || '=', valor}]})}); P.t.activar(d.id); return d; };
+const enCondicion = que => '#filters [data-chg="' + que + '"][data-i="0"]';
+
+caso('fecha relativa: se elige «según «Calcular al»», con los días o semanas y la fecha concreta que resulta', async () => {
+  const P = await cargar();
+  conFecha(P, 'dia+1');
+  assert.deepStrictEqual(opcionesDe(P, enCondicion('cm')), ['Fecha', 'Según «Calcular al»']);
+  assert.strictEqual(P.$(enCondicion('cm')).value, 'rel');
+  assert.strictEqual(P.$(enCondicion('crn')).value, '1');
+  assert.strictEqual(P.$(enCondicion('cru')).value, 'dia');
+  assert.ok(P.texto('#filters').indexOf('= mar 01/12/2026') >= 0, P.texto('#filters'));
+  assert.ok(!P.$(enCondicion('cv')), 'sin el casillero de fecha');
+});
+
+caso('fecha relativa: cambiar los días o las semanas cambia la condición y lo que viaja al servidor', async () => {
+  const P = await cargar();
+  const d = conFecha(P, 'dia+0', '>=');
+  P.cambiar(enCondicion('crn'), '-3');
+  assert.strictEqual(d.def.condiciones[0].valor, 'dia-3');
+  assert.ok(P.texto('#filters').indexOf('= vie 27/11/2026') >= 0, P.texto('#filters'));
+  P.cambiar(enCondicion('cru'), 'semana');
+  assert.strictEqual(d.def.condiciones[0].valor, 'semana-3');
+  P.cambiar(enCondicion('crn'), '-1');
+  assert.deepStrictEqual(plano(P.t.limpiaDef(d.def).condiciones), [{campo: 'LastCalvingDate', op: '>=', valor: 'semana-1'}]);
+  assert.ok(P.texto('#filters').indexOf('= lun 23/11/2026') >= 0, P.texto('#filters'));
+  P.cambiar(enCondicion('crn'), '');                                                           // vacío o ilegible vuelve a 0
+  assert.strictEqual(d.def.condiciones[0].valor, 'semana+0');
+});
+
+caso('fecha relativa: pasar a una fecha fija deja la que resultaba, y volver arranca en el día de «Calcular al»', async () => {
+  const P = await cargar();
+  const d = conFecha(P, 'dia-2');
+  P.cambiar(enCondicion('cm'), 'fecha');
+  assert.strictEqual(d.def.condiciones[0].valor, '2026-11-28');
+  assert.strictEqual(P.$(enCondicion('cv')).value, '2026-11-28');
+  P.cambiar(enCondicion('cm'), 'rel');
+  assert.strictEqual(d.def.condiciones[0].valor, 'dia+0');
+});
+
+caso('fecha relativa: al cambiar «Calcular al» se ve la fecha nueva', async () => {
+  const P = await cargar();
+  conFecha(P, 'dia+1');
+  P.cambiar('#hoy', '2026-12-31');
+  assert.ok(P.texto('#filters').indexOf('= vie 01/01/2027') >= 0, P.texto('#filters'));
+});
+
+caso('fecha relativa: en la hoja impresa se escribe como en el Excel', async () => {
+  const P = await cargar();
+  const d = conFecha(P, 'semana-1', '>=');
+  assert.strictEqual(P.t.textoCondicion(d, d.def.condiciones[0]), 'Fecha del último parto ≥ lun 23/11/2026 (el lunes de la semana de «Calcular al», 1 semana antes)');
+});
+
+caso('fecha fija: sigue siendo un casillero de fecha', async () => {
+  const P = await cargar();
+  conFecha(P, '2026-11-01');
+  assert.strictEqual(P.$(enCondicion('cm')).value, 'fecha');
+  assert.strictEqual(P.$(enCondicion('cv')).value, '2026-11-01');
+});
+
+/* ---------------------------------------------------------------------------------------------------------------------------------------- */
 /* El aviso de un informe traído de DelPro sobrevive al guardado (completitud #1)                                                           */
 /* ---------------------------------------------------------------------------------------------------------------------------------------- */
 const AVISOS_DELPRO = ['No se trajo la condición «Días en ordeño > 30»: el informe puede mostrar más animales.', 'En DelPro incluía también a los animales descartados.'];

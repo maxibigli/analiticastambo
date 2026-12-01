@@ -466,9 +466,13 @@ class TestLosFiltrosConLosCamposNuevos(unittest.TestCase):
         r = self.informe_con_filtro("[IsHealthCheckEventInCurrentLactation] = True")
         self.assertEqual(r["definicion"]["condiciones"], [{"campo": "IsHealthCheckEventInCurrentLactation", "op": "es", "valor": "Sí"}])
 
-    def test_el_resultado_del_chequeo_con_un_enum_de_delpro_no_se_adivina(self):
-        """DelPro compara con un valor de enumeración («Healthy»): acá no se traduce, pero el campo ya existe y no figura como faltante."""
-        r = self.informe_con_filtro("[LatestHealthCheckEventResult] <> ##Enum#DeLaval.DDM.CommonApp.ExtendedFeatures.Health.BO.HealthCheckResultType,Healthy#")
+    def test_el_resultado_healthy_del_chequeo_es_sana(self):
+        """DelPro compara con un valor de enumeración: «Healthy» es el código 0, que acá se ve «Sana» (lo confirmó el usuario el 30/11/2026). Otro valor sigue sin adivinarse."""
+        for texto in ("[LatestHealthCheckEventResult] <> ##Enum#DeLaval.DDM.CommonApp.ExtendedFeatures.Health.BO.HealthCheckResultType,Healthy#",
+                      "[LatestHealthCheckEventResult] <> 'Healthy'"):
+            r = self.informe_con_filtro(texto)
+            self.assertEqual(r["definicion"]["condiciones"], [{"campo": "LatestHealthCheckEventResult", "op": "no_en", "valor": ["Sana"]}], texto)
+        r = self.informe_con_filtro("[LatestHealthCheckEventResult] = ##Enum#DeLaval.DDM.CommonApp.ExtendedFeatures.Health.BO.HealthCheckResultType,Sick#")
         self.assertNotIn("LatestHealthCheckEventResult", r["faltan"])
         self.assertEqual(r["definicion"].get("condiciones", []), [])
 

@@ -274,8 +274,9 @@ class TestCondiciones(unittest.TestCase):
             cs, pend = cond(t)
             self.assertEqual((cs, len(pend)), ([], 1), t)
 
-    def test_fechas_relativas_y_funciones_no_se_traen(self):
-        for t in ("IsOutlookIntervalLastWeek([LastCalvingDate])", "IsLastMonth([LastCalvingDate])", "[LastCalvingDate] > LocalDateTimeToday()",
+    def test_las_demas_funciones_no_se_traen(self):
+        # (hoy, mañana, la semana anterior y `DDMToday()` se traducen desde el 30/11/2026: tests/test_informes_fechas_relativas.py)
+        for t in ("IsOutlookIntervalLastMonth([LastCalvingDate])", "IsLastMonth([LastCalvingDate])", "[LastCalvingDate] > LocalDateTimeToday()",
                   "[CurrentDIM] > AddDays(5)"):
             cs, pend = cond(t)
             self.assertEqual((cs, len(pend)), ([], 1), t)

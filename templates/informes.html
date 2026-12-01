@@ -123,6 +123,8 @@ h1,h2,h3{font-family:var(--display);margin:0;font-weight:600}
 .cond select[data-chg="ck"]{width:260px}                /* sin un ancho propio, el bloque se estiraba hasta la etiqueta más larga de todo el catálogo */
 .cond .in.v{width:96px}
 .cond .in.v.wide{flex:1 1 180px;width:min(340px,100%);min-width:0}
+.cond .in.v.n{width:64px}
+.cond .rel{font-size:12px;color:var(--muted);padding:0 4px;white-space:nowrap}
 .cond button{border:0;background:none;color:var(--subtle);width:24px;height:24px;border-radius:6px}
 .cond button:hover{background:var(--bad-soft);color:var(--bad)}
 /* Un grupo «o»: ocupa su renglón entero; adentro, una alternativa por renglón, con «y» entre sus condiciones y «o» delante de las que siguen a la primera */
@@ -860,13 +862,42 @@ function opt(v, l, sel) { return '<option value="' + esc(v) + '"' + (sel ? ' sel
 const valoresDe = f => (f && f.tipo === 'txt' && f.valores) || [];
 const valorInicial = f => { const v = valoresDe(f); return v.indexOf('Sí') >= 0 ? 'Sí' : (v[0] || ''); };
 const esDeLista = (f, op) => valoresDe(f).length > 0 && op === 'es';
+/* Una fecha relativa a «Calcular al»: «dia+N» (ese día más N días) o «semana+N» (el lunes de su semana más N semanas), como las calcula el servidor (`informes_motor.fecha_relativa`). */
+const RELATIVA = /^(dia|semana)([+-][0-9]{1,3})$/;
+const partesRelativa = v => { const m = RELATIVA.exec(String(v == null ? '' : v)); return m ? {u: m[1], n: +m[2]} : null; };
+const armarRelativa = (u, n) => u + (n < 0 ? '-' : '+') + Math.abs(n);
+const isoLocal = x => x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate());
+/* La fecha que resulta con ese «Calcular al» (vacío = el día de la PC). Se cuenta en UTC para que un cambio de hora no mueva el día. */
+function fechaRelativa(v, hoy) {
+  const p = partesRelativa(v), m = String(hoy || isoLocal(new Date())).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const x = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  x.setUTCDate(x.getUTCDate() + (p.u === 'dia' ? p.n : 7 * p.n - ((x.getUTCDay() + 6) % 7)));
+  return x.toISOString().slice(0, 10);
+}
+/* Cómo se escribe, igual que en el Excel: la fecha concreta y su relación con «Calcular al» (nunca «hoy» ni «ayer»). */
+function textoRelativa(v, hoy) {
+  const p = partesRelativa(v), n = Math.abs(p.n), cuando = p.n < 0 ? 'antes' : 'después', lunes = 'el lunes de la semana de «Calcular al»';
+  const relacion = p.u === 'dia' ? (p.n ? n + ' día' + (n === 1 ? '' : 's') + ' ' + cuando + ' de «Calcular al»' : 'el día de «Calcular al»')
+    : (p.n ? lunes + ', ' + n + ' semana' + (n === 1 ? '' : 's') + ' ' + cuando : lunes);
+  return fmtFecha(fechaRelativa(v, hoy), true) + ' (' + relacion + ')';
+}
+/* ---- fin de las fechas relativas ---- */
+/* El valor de una condición de fecha: una fecha del calendario, o días o semanas desde «Calcular al» (con la fecha que resulta a la vista). */
+function fechaHtml(d, c, ref) {
+  const p = partesRelativa(c.valor);
+  const modo = '<select class="in" data-chg="cm"' + ref + ' aria-label="Tipo de fecha">' + opt('fecha', 'Fecha', !p) + opt('rel', 'Según «Calcular al»', !!p) + '</select>';
+  if (!p) return modo + '<input class="in v" type="date" data-chg="cv"' + ref + ' value="' + esc(c.valor || '') + '" aria-label="Valor">';
+  return modo + '<input class="in v n" type="number" step="1" min="-999" max="999" data-chg="crn"' + ref + ' value="' + p.n + '" aria-label="Cuántos días o semanas desde «Calcular al» (negativo: antes)" title="Negativo: antes de «Calcular al»">' +
+    '<select class="in" data-chg="cru"' + ref + ' aria-label="Días o semanas" title="Las semanas se cuentan desde su lunes">' + opt('dia', 'días', p.u === 'dia') + opt('semana', 'semanas', p.u === 'semana') + '</select>' +
+    '<span class="rel">= ' + esc(fmtFecha(fechaRelativa(c.valor, d.hoy), true)) + '</span>';
+}
 /* Una condición: campo, operador, valor y quitar. `ref` son sus señas (`data-i` y, dentro de un grupo «o», `data-a` = alternativa y `data-j` = condición). */
 function condHtml(d, c, campos, ref) {
   const f = campoDe(d, c.campo) || campos[0], ops = opsDe(f, c.op);
   const lista = deLista(c.op);
   const num = f.tipo === 'num', forma = formaDe(f.id, d.def), coma = !num || forma.entero;        // en un campo entero la lista también se escribe con comas
   if (esDeLista(f, c.op) && valoresDe(f).indexOf(c.valor) < 0) c.valor = valorInicial(f);          // lo que se ve elegido es lo que se manda: una condición vacía se ignoraría
-  const entrada = sinValor(c.op) ? '' : esDeLista(f, c.op) ? '<select class="in v" data-chg="cv"' + ref + ' aria-label="Valor">' + valoresDe(f).map(v => opt(v, v, v === c.valor)).join('') + '</select>' : f.tipo === 'fecha' ? '<input class="in v" type="date" data-chg="cv"' + ref + ' value="' + esc(c.valor || '') + '" aria-label="Valor">'
+  const entrada = sinValor(c.op) ? '' : esDeLista(f, c.op) ? '<select class="in v" data-chg="cv"' + ref + ' aria-label="Valor">' + valoresDe(f).map(v => opt(v, v, v === c.valor)).join('') + '</select>' : f.tipo === 'fecha' ? fechaHtml(d, c, ref)
                                      : '<input class="in v' + (lista ? ' wide' : '') + '" data-chg="cv"' + ref + ' value="' + esc(lista ? listaDe(c.valor, f.tipo, forma.entero).join(coma ? ', ' : '; ') : (c.valor == null ? '' : c.valor)) + '" aria-label="' +
                                        (lista ? (num ? (forma.entero ? 'Valores, separados por coma' : 'Valores, separados por punto y coma') : 'Valores, separados por coma') : 'Valor') + '"' +
                                        (lista ? ' placeholder="' + (num ? (forma.entero ? '1, 2, 3' : '1; 2; 3') : 'Rodeo 1, Rodeo 2') + '"' : '') + ' autocomplete="off">';
@@ -1820,7 +1851,7 @@ const fmtFechaHora = x => pad(x.getDate()) + '/' + pad(x.getMonth() + 1) + '/' +
 function textoCondicion(d, c) {
   if (esGrupo(c)) return 'Alguna de estas: ' + c.o.map(a => a.map(x => textoCondicion(d, x)).join(' y ')).join(' — o — ');          // como lo escribe el servidor en el Excel
   const f = campoDe(d, c.campo), tipo = f ? f.tipo : 'num', o = (OPS[tipo] || []).filter(x => x[0] === c.op)[0];
-  const val = v => tipo === 'fecha' ? fmtFecha(v) : (typeof v === 'number' ? String(v).replace('.', ',') : String(v));
+  const val = v => tipo === 'fecha' ? (partesRelativa(v) ? textoRelativa(v, d.hoy) : fmtFecha(v)) : (typeof v === 'number' ? String(v).replace('.', ',') : String(v));
   const antes = (f ? f.etiqueta : c.campo) + ' ' + (o ? o[1] : c.op);
   if (sinValor(c.op)) return antes;
   return antes + ' ' + (Array.isArray(c.valor) ? c.valor.map(val).join(', ') : val(c.valor));
@@ -1991,8 +2022,19 @@ document.addEventListener('change', e => {
   }
   else if (a === 'lim') { const n = parseInt(el.value, 10); if (Number.isFinite(n) && n >= 1) d.def.limite = Math.min(n, 5000); else delete d.def.limite; el.value = d.def.limite || ''; }        // vacío = el de siempre (hasta 2000); el tope del servidor es 5000
   else if (a === 'cv') condDe(d, el).valor = el.value;
+  else if (a === 'cm') {                                                  // pasar a «según Calcular al» arranca en ese día; volver a «Fecha» deja la que resultaba
+    const c = condDe(d, el);
+    c.valor = el.value === 'rel' ? 'dia+0' : (partesRelativa(c.valor) ? fechaRelativa(c.valor, d.hoy) : c.valor);
+    renderFilters(); enfocar('#filters [data-chg="cm"]' + seniasDe(el));
+  }
+  else if (a === 'crn' || a === 'cru') {
+    const c = condDe(d, el), p = partesRelativa(c.valor) || {u: 'dia', n: 0};
+    if (a === 'cru') p.u = el.value; else { const n = parseInt(el.value, 10); p.n = Number.isFinite(n) ? Math.max(-999, Math.min(999, n)) : 0; }
+    c.valor = armarRelativa(p.u, p.n);
+    renderFilters(); enfocar('#filters [data-chg="' + a + '"]' + seniasDe(el));
+  }
   else if (a === 'desc') d.def.incluir_descartados = el.checked;
-  else if (a === 'hoy') d.hoy = el.value;
+  else if (a === 'hoy') { d.hoy = el.value; if (hojasDe(d.def.condiciones).some(c => partesRelativa(c.valor))) { renderFilters(); enfocar('#hoy'); } }        // las fechas relativas se ven con la fecha nueva
   else if (a === 'rs') { const c = d.def.columnas[i]; if (el.value === 'none') delete c.resumen; else c.resumen = el.value; el.className = c.resumen ? 'on' : ''; normalizar(d); renderGroup(); }
   else if (a === 'g1') { d.def.agrupar_por = el.value ? [el.value].concat((d.def.agrupar_por || []).slice(1).filter(x => x !== el.value)) : []; normalizar(d); renderGroup(); }
   else if (a === 'g2') { d.def.agrupar_por = el.value ? [d.def.agrupar_por[0], el.value] : [d.def.agrupar_por[0]]; normalizar(d); renderGroup(); }

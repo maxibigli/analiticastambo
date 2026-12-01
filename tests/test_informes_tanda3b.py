@@ -65,7 +65,10 @@ class TestElCatalogo(unittest.TestCase):
     def test_las_equivalencias_apuntan_a_valores_que_existen(self):
         for c in cat.CATALOGO.values():
             for _, valor in c.equivale:
-                self.assertIn(valor, c.valores, c.id)
+                if c.valores:
+                    self.assertIn(valor, c.valores, c.id)
+                else:                                                   # un texto sin lista cerrada (el resultado del chequeo de salud): el valor lo escribe su expresión
+                    self.assertIn(f"THEN '{valor}'", c.expr, c.id)
 
     def test_solo_se_agrupa_por_lo_que_tiene_pocas_categorias(self):
         nuevos = {id_ for id_ in TODOS if cat.CATALOGO[id_].agrupable}
@@ -237,7 +240,7 @@ class TestElImportadorLosEntiende(unittest.TestCase):
 
     def test_la_fecha_de_la_ultima_separacion_se_compara_con_la_funcion_de_delpro(self):
         cs, pend = filtro("LastCutDateTimeSortingConfirmed >= DDMToday()")
-        self.assertEqual(len(cs) + len(pend), 1)                               # o se trae o queda como pendiente con el motivo: nunca se pierde en silencio
+        self.assertEqual((cs, pend), ([{"campo": "LastCutDateTimeSortingConfirmed", "op": ">=", "valor": "dia+0"}], []))     # el día de «Calcular al»
 
 
 if __name__ == "__main__":

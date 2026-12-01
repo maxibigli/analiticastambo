@@ -30,8 +30,8 @@ class Campo:
     orden_expr: str = ""      # cómo se ORDENA, si no es la misma expresión con la que se muestra (el Número sale como texto y se ordena como número)
     valores: tuple = ()       # un campo de texto CERRADO (el estado de la reproducción): los únicos valores posibles. La IA los ve y se le rechaza otro
     tabla: str = ""           # una tabla de DelPro que no tienen todos los tambos (la cámara de condición corporal): el campo solo se ofrece donde existe
-    equivale: tuple = ()      # de un campo de texto CERRADO: ((lo que escribe DelPro en un filtro, valor de la lista de acá), ...). DelPro compara con el código («Sex = '2'») o con el nombre
-                              # en inglés de una enumeración («LatestPregCheckResult In ('Uncertain', 'Negative')»); el importador lo traduce con esta tabla
+    equivale: tuple = ()      # de un campo de texto: ((lo que escribe DelPro en un filtro, valor de acá), ...). DelPro compara con el código («Sex = '2'») o con el nombre
+                              # en inglés de una enumeración («LatestPregCheckResult In ('Uncertain', 'Negative')»); el importador lo traduce con esta tabla (en uno sin lista cerrada, solo esos)
     item: str = ""            # el `Name` de DelPro cuando este campo es UNA VARIANTE de un campo con parámetro (id `CMSTakeOffFlowYesterday_2`, item `CMSTakeOffFlowYesterday`); vacío = el id es el `Name`
     parametros: tuple = ()    # lo que fija esa variante, como lo guarda DelPro en `AbstractSetting` (un `ReportItemParameter` por columna): (("MilkingNumber", "2"),). El importador elige la variante
                               # cuyo (item, parámetros) coincide con la columna de DelPro
@@ -199,7 +199,8 @@ def _bloque_salud(id_: str, alias: str, clase: str) -> Bloque:
     Los 100.000 eventos de la base se leen UNA vez: un solo agregado por animal con el máximo de «segundos desde el 2000 × 2^31 + número de evento» (un número que ordena igual que la fecha), y después se traen
     los datos de ESE evento por clave. Medido sobre la base del 20/11/2026: 3.400 páginas y 0,3 s para un informe de 2.000 vacas, contra los ~630.000 de leer el último de cada una.
     Sin funciones de ventana (ordenar 100.000 filas pide mucha memoria), sin agregados de texto (un `MAX` de cadena pide mucho más que uno de número o fecha) y con búsqueda por clave en `AbstractAnimalEvent` (`LOOP JOIN`): en un SQL con poca memoria de trabajo (el de la
-    PC de desarrollo tiene 7 MB) una unión por hash grande espera la concesión de memoria minutos. Los nombres del diagnóstico, la categoría y la ubicación son códigos de `TextLookupItem`.
+    PC de desarrollo tiene 7 MB) una unión por hash grande espera la concesión de memoria minutos. Por eso también van por clave los nombres de ese evento (`LEFT LOOP JOIN`, 30/11/2026): sin eso, pedir el
+    tratamiento dejaba un informe de 5 vacas sin terminar en 180 s. Los nombres del diagnóstico, la categoría y la ubicación son códigos de `TextLookupItem`.
     Con empate de fecha gana el evento de mayor número (DelPro toma el máximo del nombre entre los empatados: una diferencia posible, rara)."""
     return Bloque(id_, "LEFT JOIN (SELECT m.animal, a2.DateAndTime AS fecha, tn.ItemValue AS diagnostico, tl.ItemValue AS ubicacion, tc.ItemValue AS categoria, t2.Name AS tratamiento, "
                        "d2.TreatmentEndDate AS fin, d2.DescriptionReport AS descripcion FROM ("
@@ -207,8 +208,8 @@ def _bloque_salud(id_: str, alias: str, clase: str) -> Bloque:
                        "FROM DiagnosisTreatmentEvent d INNER LOOP JOIN AbstractAnimalEvent a ON a.OID = d.OID AND a.GCRecord IS NULL LEFT JOIN Treatment t ON t.OID = d.Treatment "
                        f"WHERE {clase} GROUP BY a.BasicAnimal) m "
                        "INNER LOOP JOIN AbstractAnimalEvent a2 ON a2.OID = m.clave % 2147483648 INNER LOOP JOIN DiagnosisTreatmentEvent d2 ON d2.OID = a2.OID "
-                       "LEFT JOIN Treatment t2 ON t2.OID = d2.Treatment LEFT JOIN Diagnosis dx ON dx.OID = d2.Diagnosis LEFT JOIN TextLookupItem tn ON tn.OID = dx.DiagnosisName "
-                       f"LEFT JOIN TextLookupItem tc ON tc.OID = dx.Category LEFT JOIN TextLookupItem tl ON tl.OID = d2.DiagnosisLocation) {alias} ON {alias}.animal = b.OID")
+                       "LEFT LOOP JOIN Treatment t2 ON t2.OID = d2.Treatment LEFT LOOP JOIN Diagnosis dx ON dx.OID = d2.Diagnosis LEFT LOOP JOIN TextLookupItem tn ON tn.OID = dx.DiagnosisName "
+                       f"LEFT LOOP JOIN TextLookupItem tc ON tc.OID = dx.Category LEFT LOOP JOIN TextLookupItem tl ON tl.OID = d2.DiagnosisLocation) {alias} ON {alias}.animal = b.OID")
 
 
 # Tanda 3b: lo «pesado» que se mide barato leyendo cada tabla de eventos UNA vez (ver `tests/test_informes_tanda3b.py`). Las definiciones salen de `DDMReportItem.Expression`, la fórmula
@@ -956,9 +957,9 @@ CATALOGO.update({c.id: c for c in (
           bloque="chequeo", bloques=("parto",), agrupable=True, valores=SI_NO, verificado=False,
           nota="la fórmula de DelPro: «Sí» si tiene un chequeo de salud (HealthCheckEvent) y no es anterior a su último parto; " + _SIN_COMPARAR),
     Campo("LatestHealthCheckEventResult", "Resultado del último chequeo de salud", _SAL, "txt", "CASE WHEN hk.resultado IS NULL THEN NULL WHEN hk.resultado = 0 THEN 'Sana' ELSE 'Código ' + CAST(hk.resultado AS varchar(10)) END",
-          bloque="chequeo", agrupable=True, verificado=False,
-          nota="el resultado (HealthCheckEvent.HealthCheckResult) del último chequeo de salud. Los 1.849 chequeos de la base valen 0, que es «Healthy» en el filtro de DelPro (se asume); cualquier otro código se muestra "
-               "como «Código N» porque la base no guarda el nombre; " + _SIN_COMPARAR),
+          bloque="chequeo", agrupable=True, verificado=False, equivale=(("Healthy", "Sana"),),
+          nota="el resultado (HealthCheckEvent.HealthCheckResult) del último chequeo de salud. El 0 es «Healthy» en DelPro («Sana»; lo confirmó el usuario el 30/11/2026, y los 1.849 chequeos de la base valen 0); cualquier "
+               "otro código se muestra como «Código N» porque la base no guarda el nombre; " + _SIN_COMPARAR),
     Campo("AnimalSelectionsNumberItem", "Listas de animales (selecciones)", _GEN, "txt", "sl.nombres", bloque="selecciones", verificado=False,
           nota="los nombres de las listas de animales («selecciones» de DelPro) a las que pertenece, separados por coma, como la función dbo.GetAnimalSelectionsNames (coincide en 80 de 80 animales, salvo que esa "
                "función corta CADA nombre a 30 letras —usa NVARCHAR sin largo— y acá van completos); sirve para filtrar con «contiene»; " + _SIN_COMPARAR),

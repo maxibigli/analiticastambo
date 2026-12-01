@@ -7279,7 +7279,7 @@ def api_informes_exportar():
     except Exception:  # noqa: BLE001
         return jsonify({"error": "No se pudo leer la base de datos para este informe."}), 502
     ahora = datetime.datetime.now()
-    datos = informes_excel.a_xlsx(r, nombre or "Informe", condiciones=informes_motor.describir_condiciones(defn, con_dia=True, con_limite=True), generado=ahora)
+    datos = informes_excel.a_xlsx(r, nombre or "Informe", condiciones=informes_motor.describir_condiciones(defn, con_dia=True, con_limite=True, hoy=cuerpo.get("hoy")), generado=ahora)
     return send_file(io.BytesIO(datos), as_attachment=True, download_name=informes_excel.nombre_de_archivo(nombre, ahora.date()),
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
