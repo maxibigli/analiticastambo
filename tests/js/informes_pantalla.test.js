@@ -8,7 +8,7 @@
  * Los nombres de informes, carpetas y textos son inventados: ninguno es de un tambo ni de DelPro.
  */
 const assert = require('assert');
-const {cargar} = require('./pantalla_informes.js');
+const {cargar, diferido, error: respuestaError} = require('./pantalla_informes.js');
 
 const casos = [];
 const caso = (nombre, fn) => casos.push([nombre, fn]);
@@ -1235,6 +1235,67 @@ caso('vacíos y «no es ninguno de» en palabras, para el papel y el gráfico', 
   assert.strictEqual(P.t.textoCondicion(d, {campo: 'AnimalGroupNumber', op: 'no_en', valor: [14, 15]}), 'Número del grupo no es ninguno de 14, 15');
   P.t.prepararImpresion();
   assert.ok(P.texto('#phead').indexOf('Fecha del último parto sin dato') >= 0);
+});
+
+/* ---------------------------------------------------------------------------------------------------------------------------------------- */
+/* Sin la lista de campos: todavía no llegó, o no se pudo leer (tocar «+ Condición» rompía la pantalla)                                      */
+/* ---------------------------------------------------------------------------------------------------------------------------------------- */
+const RUTA_CAMPOS = /^\/api\/informes\/campos$/;
+/* La pantalla arranca y la lista de campos queda en camino hasta que la prueba llama a `llegan()`. */
+async function sinCampos(manejadores) {
+  const campos = diferido();
+  const P = await cargar({manejadores: [['GET', RUTA_CAMPOS, () => campos.promesa]].concat(manejadores || [])});
+  return {P, llegan: async () => { campos.resolver(P.CAMPOS_DE_EJEMPLO); await P.flush(); }};
+}
+const botonesDeCondicion = P => ['agregarcond', 'agregargrupo'].filter(a => P.$('#filters [data-act="' + a + '"]'));
+const CON_CONDICIONES = {id: 1, nombre: 'Informe de ejemplo uno', definicion: {columnas: [{campo: 'Number'}], condiciones: [{campo: 'CurrentDIM', op: '>=', valor: 10},
+  {o: [[{campo: 'InMilk', op: 'es', valor: 'Sí'}], [{campo: 'AnimalGroupNumber', op: 'en', valor: [14, 15]}]]}]}};
+const GUARDADO_UNO = ['GET', /^\/api\/informes\/1$/, () => CON_CONDICIONES];
+
+caso('sin campos todavía: un informe nuevo no ofrece condiciones y dice por qué; al llegar la lista aparecen', async () => {
+  const {P, llegan} = await sinCampos();
+  P.click('#btn-nuevo');
+  assert.deepStrictEqual(botonesDeCondicion(P), []);
+  assert.ok(P.texto('#filters').indexOf('Cargando la lista de campos') >= 0, P.texto('#filters'));
+  assert.ok(P.texto('#filters').indexOf('se aplican igual') < 0, 'no tiene condiciones');
+  assert.ok(P.$('#lim') && P.$('#desc') && P.$('#hoy'), 'el resto de la franja sigue');
+  await llegan();
+  assert.ok(P.texto('#filters').indexOf('Cargando') < 0, P.texto('#filters'));
+  P.click('#filters [data-act="agregarcond"]');
+  assert.ok(P.$('#filters [data-chg="ck"][data-i="0"]'));
+  assert.strictEqual(P.t.docAct().def.condiciones.length, 1);
+});
+
+caso('sin campos todavía: abrir un informe con condiciones no rompe nada, se calcula con ellas y se ven al llegar la lista', async () => {
+  const {P, llegan} = await sinCampos([GUARDADO_UNO]);
+  await P.t.abrirInforme(1); await P.flush();
+  assert.ok(P.$('#toast').hidden, P.texto('#toast'));
+  assert.deepStrictEqual(P.api.de('POST', /\/ejecutar$/).map(l => l.cuerpo.condiciones), [CON_CONDICIONES.definicion.condiciones]);
+  assert.ok(P.texto('#filters').indexOf('se aplican igual') >= 0, P.texto('#filters'));
+  await llegan();
+  assert.ok(P.$('#filters [data-chg="ck"][data-i="0"]') && P.$('#filters .grupo-o'), P.texto('#filters'));
+  assert.ok(!P.t.sucio(P.t.docAct()), 'el informe quedó como estaba guardado');
+});
+
+caso('la lista de campos falló: se ve el motivo, no se ofrecen condiciones y un informe guardado se calcula igual', async () => {
+  const P = await cargar({manejadores: [['GET', RUTA_CAMPOS, () => respuestaError(502, {error: 'La base no responde'})], GUARDADO_UNO]});
+  P.click('#btn-nuevo');
+  assert.deepStrictEqual(botonesDeCondicion(P), []);
+  const texto = P.texto('#filters');
+  ['No se pudo cargar la lista de campos: La base no responde.', 'recargá la página (F5)'].forEach(t => assert.ok(texto.indexOf(t) >= 0, texto));
+  await P.t.abrirInforme(1); await P.flush();
+  assert.ok(P.texto('#filters').indexOf('se aplican igual') >= 0, P.texto('#filters'));
+  assert.deepStrictEqual(P.api.de('POST', /\/ejecutar$/).map(l => l.cuerpo.condiciones), [CON_CONDICIONES.definicion.condiciones]);
+});
+
+caso('sin la lista de campos no se pierden los resúmenes ni los grupos de un informe', async () => {
+  const {P} = await sinCampos();
+  P.t.abrirComoNuevo('Traído', {columnas: [{campo: 'Number', resumen: 'count'}, {campo: 'SevenDayAverage', resumen: 'avg'}], agrupar_por: ['AnimalGroupNumber'], detalle: false}, {titulo: 'Traído de DelPro'});
+  const d = P.t.docAct();
+  P.click('#chips [data-act="quitarcol"][data-i="0"]');
+  assert.deepStrictEqual(plano(d.def.columnas), [{campo: 'SevenDayAverage', resumen: 'avg'}]);
+  assert.deepStrictEqual(plano(d.def.agrupar_por), ['AnimalGroupNumber']);
+  assert.strictEqual(d.def.detalle, false);
 });
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------- */

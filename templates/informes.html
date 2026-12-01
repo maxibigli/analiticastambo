@@ -592,6 +592,10 @@ let CAMPOS = {}, CATS = [], LISTA = [], ENVIOS = {}, docs = [], activeId = 'list
 /* Los informes archivados: `ver` = la lista muestra los archivados (en vez de los activos); `confirmar` = el archivado que se tocó una vez en «Eliminar para siempre» y espera el segundo toque. */
 const ARCH = {ver: false, lista: [], confirmar: null};
 const openCats = {};
+/* La lista de campos llega del servidor al arrancar (puede tardar, o fallar: acá queda el motivo). Sin ella no se sabe qué es cada campo: no se muestran ni se ofrecen condiciones
+   (dibujar una rompía la pantalla) y no se les saca nada a las columnas. */
+let errorCatalogo = '';
+const hayCatalogo = () => CATS.length > 0;
 const OPS = {
   num: [['>=', '≥'], ['<=', '≤'], ['>', '>'], ['<', '<'], ['=', '='], ['<>', '≠'], ['en', 'es uno de'], ['no_en', 'no es ninguno de'], ['sin_dato', 'sin dato'], ['con_dato', 'con dato']],
   fecha: [['>=', '≥'], ['<=', '≤'], ['>', '>'], ['<', '<'], ['=', '='], ['sin_dato', 'sin dato'], ['con_dato', 'con dato']],
@@ -713,6 +717,7 @@ function limpiaDef(d) {
 /* Deja la definición coherente después de cada cambio: sin resúmenes que el tipo del campo no admita, sin grupos que no se puedan
    agrupar, y sin «solo resumen» si ya no hay nada que resumir. */
 function normalizar(d) {
+  if (!hayCatalogo()) return;                            // todo campo parecería desconocido y se borraban los resúmenes y los grupos; el servidor valida igual
   const df = d.def;
   df.columnas.forEach(c => {
     if (!c.resumen) return;
@@ -914,13 +919,24 @@ function grupoHtml(d, g, campos, i) {
       '<button class="btn sm ghost" data-act="agregary" data-i="' + i + '" data-a="' + a + '" title="Otra condición que también tiene que cumplirse en esta alternativa">+ y</button></div></div>').join('') +
     '<div class="gpie"><button class="btn sm ghost" data-act="agregaralt" data-i="' + i + '"' + (lleno ? ' disabled title="Hasta ' + ALT_MAX + ' alternativas por grupo"' : '') + '>+ o (otra alternativa)</button></div></div>';
 }
+/* Las condiciones del informe y los botones para agregar. */
+function condicionesHtml(d) {
+  const campos = camposDe(d);
+  return d.def.condiciones.map((c, i) => esGrupo(c) ? grupoHtml(d, c, campos, i) : condHtml(d, c, campos, ' data-i="' + i + '"')).join('') +
+    '<button class="btn sm ghost" data-act="agregarcond">+ Condición</button>' +
+    '<button class="btn sm ghost" data-act="agregargrupo" title="Un grupo «o»: se cumple si se cumple alguna de sus alternativas">+ Grupo «o»</button>';
+}
+/* Lo que va en su lugar mientras no está la lista de campos. Las condiciones guardadas no se tocan: viajan igual al servidor. */
+function sinCatalogoHtml(d) {
+  const quedan = d.def.condiciones.length ? ' Las condiciones que ya tiene este informe se aplican igual al actualizarlo.' : '';
+  if (!errorCatalogo) return '<span class="lbl" role="status">Cargando la lista de campos para las condiciones…' + quedan + '</span>';
+  return '<div class="msg err" role="alert">No se pudo cargar la lista de campos: ' + esc(errorCatalogo.replace(/\.?\s*$/, '.')) + quedan +
+    ' Para ver y agregar condiciones, recargá la página (F5).</div>';
+}
 function renderFilters() {
   const d = docAct();
-  const campos = camposDe(d);
-  let h = d.def.condiciones.map((c, i) => esGrupo(c) ? grupoHtml(d, c, campos, i) : condHtml(d, c, campos, ' data-i="' + i + '"')).join('');
-  h += '<button class="btn sm ghost" data-act="agregarcond">+ Condición</button>' +
-       '<button class="btn sm ghost" data-act="agregargrupo" title="Un grupo «o»: se cumple si se cumple alguna de sus alternativas">+ Grupo «o»</button>' +
-       '<label class="opt">Listar hasta <input class="in" type="number" min="1" max="5000" step="1" id="lim" data-chg="lim" value="' + esc(d.def.limite || '') + '" placeholder="2000" style="width:84px;height:30px" title="Vacío = hasta 2000 filas. El máximo es 5000." aria-label="Cantidad máxima de filas de la lista"> filas</label>' +
+  let h = hayCatalogo() ? condicionesHtml(d) : sinCatalogoHtml(d);
+  h += '<label class="opt">Listar hasta <input class="in" type="number" min="1" max="5000" step="1" id="lim" data-chg="lim" value="' + esc(d.def.limite || '') + '" placeholder="2000" style="width:84px;height:30px" title="Vacío = hasta 2000 filas. El máximo es 5000." aria-label="Cantidad máxima de filas de la lista"> filas</label>' +
        '<label class="opt" style="margin-left:auto"><input type="checkbox" id="desc" data-chg="desc"' + (d.def.incluir_descartados ? ' checked' : '') + '> Incluir animales descartados</label>' +
        '<label class="opt">Calcular al <input class="in" type="date" id="hoy" data-chg="hoy" value="' + esc(d.hoy) + '" style="height:30px" title="Vacío = hoy"></label>';
   $('#filters').innerHTML = h;
@@ -2125,7 +2141,7 @@ document.addEventListener('dragend', () => { dragI = null; document.querySelecto
 aplicarTema(temaDeLaApp());
 (async function iniciar() {
   let campos = null;                                                    // el catálogo, o null si no se pudo leer: la lista y los envíos se esperan igual (si no, la lista salía vacía)
-  await Promise.all([api('/api/informes/campos').then(j => { campos = j; }).catch(e => { IA.sinCatalogo = true; toast('No se pudo cargar el catálogo de campos: ' + e.message); }), refrescarLista(), refrescarEnvios()]);
+  await Promise.all([api('/api/informes/campos').then(j => { campos = j; }).catch(e => { IA.sinCatalogo = true; errorCatalogo = e.message; toast('No se pudo cargar el catálogo de campos: ' + e.message); }), refrescarLista(), refrescarEnvios()]);
   if (campos) {
     CATS = campos.categorias;
     CATS.forEach(c => c.campos.forEach(f => { f.categoria = c.nombre; CAMPOS[f.id] = f; }));

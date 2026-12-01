@@ -7,6 +7,8 @@
  *     P.api.cuando('PUT', /\/envio$/, () => ({envio: {...}}));     // lo último que se registra tiene prioridad
  *     P.click('#btn-prog'); await P.flush();
  *
+ * Para lo que pasa mientras la pantalla arranca, `cargar({manejadores: [[método, patrón, fn], ...]})` los registra antes de que corra el script.
+ *
  * Nada de esto toca la red, la base ni ningún canal: todo `fetch` lo atiende un manejador de mentira y lo que no tiene manejador falla.
  */
 const fs = require('fs');
@@ -111,7 +113,7 @@ async function cargar(opciones) {
   }
 
   /* la API simulada */
-  const llamadas = [], manejadores = manejadoresBase().map(([metodo, patron, fn]) => ({metodo, patron, fn}));
+  const llamadas = [], manejadores = (opciones.manejadores || []).concat(manejadoresBase()).map(([metodo, patron, fn]) => ({metodo, patron, fn}));
   const api = {
     llamadas,
     cuando(metodo, patron, fn) { manejadores.unshift({metodo, patron, fn}); },
