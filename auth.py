@@ -104,6 +104,20 @@ def paginas_visibles() -> list:
     return PAGINAS_POR_ROL.get(rol_actual(), [])
 
 
+def destino_propio(siguiente):
+    """`siguiente` solo si es una ruta de esta misma app; si no, None.
+
+    Es a dónde se vuelve después de entrar y viaja en la dirección del login, así que cualquiera puede escribirlo en un
+    enlace. Una ruta propia empieza con UNA sola «/». «//sitio» es otro sitio, y «/\\sitio» el navegador lo lee igual.
+    Los caracteres de control se descartan antes de leer la dirección: «/<tab>/sitio» termina siendo «//sitio».
+    """
+    if not siguiente or not siguiente.startswith("/") or siguiente.startswith("//"):
+        return None
+    if "\\" in siguiente or any(c < " " for c in siguiente):
+        return None
+    return siguiente
+
+
 # --- Bloqueo por intentos fallidos de login (defensa mínima al exponer la app
 # a internet vía túnel). En memoria: alcanza para frenar fuerza bruta básica;
 # se reinicia si se reinicia el servidor.

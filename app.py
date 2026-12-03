@@ -205,7 +205,7 @@ def login():
             session.permanent = True
             session["usuario"] = usuario
             session["rol"] = rol
-            return redirect(request.args.get("siguiente") or url_for("index"))
+            return redirect(auth.destino_propio(request.args.get("siguiente")) or url_for("index"))
         auth.registrar_intento_fallido(ip)
         return render_template("login.html", error="Usuario o contraseña incorrectos.")
     return render_template("login.html", error=None)
