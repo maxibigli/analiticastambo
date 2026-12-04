@@ -91,6 +91,7 @@
   .aviso.err { background: #3a1a1a; border: 1px solid #6a2a2a; }
   .aviso.ok { background: #14352a; border: 1px solid #1f5c47; }
   .aviso.pend { background: #33290f; border: 1px solid #5c4a1f; }
+  .aviso a { color: var(--texto); font-weight: 700; }
   .vacio { color: var(--suave); font-size: 14px; }
 </style>
 </head>
@@ -173,6 +174,11 @@ function leerCola() {
   try { return JSON.parse(localStorage.getItem(COLA_KEY) || '[]'); } catch (e) { return []; }
 }
 function escribirCola(c) { localStorage.setItem(COLA_KEY, JSON.stringify(c)); }
+const quitarDeCola = id => escribirCola(leerCola().filter(c => c.datos.offline_id !== id));
+
+let sesionVencida = false;      // el servidor pidió entrar de nuevo
+let vaciando = null;
+const enlaceEntrar = texto => `<a href="/login?siguiente=/bitacora/">${texto}</a>`;
 
 async function encolar(carga) {
   const c = leerCola();
@@ -191,38 +197,47 @@ async function enviarCarga(carga) {
   const r = await fetch('/api/bitacora/registro?tambo=' + encodeURIComponent(TAMBO),
                         { method: 'POST', body: fd });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
+  if (!r.ok || !j.id) {
     const e = new Error(j.error || ('Error ' + r.status));
-    e.definitivo = r.status >= 400 && r.status < 500;
+    e.definitivo = r.status === 400 || r.status === 413;
+    e.sinSesion = r.status === 401;
     throw e;
   }
   return j;
 }
 
-async function vaciarCola() {
-  const c = leerCola();
-  if (!c.length) return;
-  const quedan = [];
-  const errores = [];
-  for (const carga of c) {
-    try { await enviarCarga(carga); }
-    catch (e) {
-      if (e.definitivo) errores.push(e.message);
-      else quedan.push(carga);
+function vaciarCola() {
+  vaciando = vaciando || (async () => {
+    const intentadas = new Set();
+    const errores = [];
+    let salieron = 0, carga;
+    while ((carga = leerCola().find(c => !intentadas.has(c.datos.offline_id)))) {
+      const id = carga.datos.offline_id;
+      intentadas.add(id);
+      try { await enviarCarga(carga); sesionVencida = false; }
+      catch (e) {
+        if (e.sinSesion) sesionVencida = true;
+        if (!e.definitivo) continue;
+        errores.push(e.message);
+      }
+      quitarDeCola(id);
+      salieron++;
     }
-  }
-  escribirCola(quedan);
-  pintarPendientes(errores);
-  if (quedan.length < c.length) await cargarListas();
+    pintarPendientes(errores);
+    if (salieron) await cargarListas();
+  })().finally(() => { vaciando = null; });
+  return vaciando;
 }
 
 function pintarPendientes(errores) {
   const c = leerCola();
   const av = $('#pendientes-aviso');
   const partes = [];
-  if (c.length) partes.push(`${c.length} registro(s) sin enviar — se mandan solos cuando vuelva la señal.`);
-  if (errores && errores.length) partes.push('Se descartaron: ' + errores.join(' · '));
-  av.textContent = partes.join(' ');
+  if (c.length) partes.push(sesionVencida
+    ? `${c.length} registro(s) sin enviar. La sesión venció: ${enlaceEntrar('entrá de nuevo')} y se mandan solos.`
+    : `${c.length} registro(s) sin enviar — se mandan solos cuando vuelva la señal.`);
+  if (errores && errores.length) partes.push('Se descartaron: ' + esc(errores.join(' · ')));
+  av.innerHTML = partes.join(' ');
   av.hidden = !partes.length;
 }
 
@@ -381,8 +396,12 @@ $('#guardar').addEventListener('click', async () => {
       btn.disabled = false;
       return;
     }
+    if (e.sinSesion) sesionVencida = true;
     await encolar(carga);
-    aviso = '<div class="aviso pend">Sin señal: queda guardado en el celular y se manda solo.</div>';
+    aviso = e.sinSesion
+      ? '<div class="aviso pend">La sesión venció: el registro quedó guardado en el celular. '
+        + `${enlaceEntrar('Entrá de nuevo')} y se manda solo.</div>`
+      : '<div class="aviso pend">Sin señal: queda guardado en el celular y se manda solo.</div>';
   }
   $('#sector').value = ''; $('#puesto').value = ''; $('#descripcion').value = '';
   fotos = []; pintarMiniaturas();

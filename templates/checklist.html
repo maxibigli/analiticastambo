@@ -91,6 +91,7 @@
   .aviso.err { background: #3a1a1a; border: 1px solid #6a2a2a; }
   .aviso.ok { background: #14352a; border: 1px solid #1f5c47; }
   .aviso.pend { background: #33290f; border: 1px solid #5c4a1f; }
+  .aviso a { color: var(--texto); font-weight: 700; }
   a.salir { color: var(--suave); font-size: 13px; float: right; }
   #recorrido {
     background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
@@ -175,6 +176,12 @@ function leerCola() {
   try { return JSON.parse(localStorage.getItem(COLA_KEY) || '[]'); } catch (e) { return []; }
 }
 function escribirCola(c) { localStorage.setItem(COLA_KEY, JSON.stringify(c)); }
+// De a una y releyendo: así no se pisa lo que se encole mientras se está mandando otra.
+const quitarDeCola = id => escribirCola(leerCola().filter(c => c.datos.offline_id !== id));
+
+let sesionVencida = false;      // el servidor pidió entrar de nuevo
+let vaciando = null;
+const enlaceEntrar = texto => `<a href="/login?siguiente=/checklist/">${texto}</a>`;
 
 async function encolar(carga) {
   const c = leerCola();
@@ -195,34 +202,46 @@ async function enviar(carga) {
   const r = await fetch('/api/checklist/corrida?tambo=' + encodeURIComponent(TAMBO),
                         { method: 'POST', body: fd });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    // 400 = la carga está mal armada; reintentarla eternamente no la va a
-    // arreglar y taparía la cola. Se descarta avisando.
+  if (!r.ok || !j.id) {        // sin `id` no guardó nada: puede ser el portal de un wifi contestando 200
+    // Solo se descarta, avisando, lo que reintentar no arregla y taparía la cola:
+    // mal armado (400) o demasiado grande (413). Con la sesión vencida (401), el
+    // servidor caído o sin señal se guarda y se reintenta.
     const e = new Error(j.error || ('Error ' + r.status));
-    e.definitivo = r.status >= 400 && r.status < 500;
+    e.definitivo = r.status === 400 || r.status === 413;
+    e.sinSesion = r.status === 401;
     throw e;
   }
   return j;
 }
 
-async function vaciarCola() {
-  const c = leerCola();
-  if (!c.length) return;
-  const quedan = [];
-  const errores = [];
-  for (const carga of c) {
-    try { await enviar(carga); }
-    catch (e) {
-      if (e.definitivo) errores.push(e.message);
-      else quedan.push(carga);
+// Una sola pasada a la vez: la señal puede ir y volver mientras todavía suben las fotos.
+function vaciarCola() {
+  vaciando = vaciando || (async () => {
+    const intentadas = new Set();
+    const errores = [];
+    let salieron = 0, carga;
+    // Se relee en cada vuelta: entra también lo que se haya encolado mientras tanto.
+    while ((carga = leerCola().find(c => !intentadas.has(c.datos.offline_id)))) {
+      const id = carga.datos.offline_id;
+      intentadas.add(id);
+      try { await enviar(carga); sesionVencida = false; }
+      catch (e) {
+        if (e.sinSesion) sesionVencida = true;
+        if (!e.definitivo) continue;
+        errores.push(e.message);
+      }
+      quitarDeCola(id);
+      salieron++;
     }
-  }
-  escribirCola(quedan);
-  pintarPendientes(errores);
-  // Si se mandó algo, hay que releer: si no, los ✓ de los ordeñes ya cargados
-  // no aparecen hasta que el operario recarga a mano, y parece que la carga
-  // que acaba de sincronizar se perdió.
-  if (quedan.length < c.length && plantilla) await cargar();
+    pintarPendientes(errores);
+    // Si salió algo, hay que releer: si no, los ✓ de los ordeñes ya cargados
+    // no aparecen hasta que el operario recarga a mano, y parece que la carga
+    // que acaba de sincronizar se perdió. Pero con algo a medio contestar solo se
+    // actualizan las marcas: `cargar()` borraría lo contestado.
+    if (!salieron) return;
+    if (respuestas.size) await refrescarMarcas(); else await cargar();
+  })().finally(() => { vaciando = null; });
+  return vaciando;
 }
 
 const descartadas = [];     // lo que el servidor rechazó, de las dos colas
@@ -234,10 +253,14 @@ function pintarPendientes(errores) {
   const visitas = window.colaVisitas ? colaVisitas.pendientes() : 0;
   const av = $('#pendientes-aviso');
   const partes = [];
-  if (c.length) partes.push(`${c.length} carga(s) sin enviar — se mandan solas cuando vuelva la señal.`);
+  if (c.length) partes.push(`${c.length} carga(s) sin enviar`
+    + (sesionVencida ? '.' : ' — se mandan solas cuando vuelva la señal.'));
   if (visitas) partes.push(`${visitas} visita(s) a lugares sin enviar.`);
-  if (descartadas.length) partes.push('Se descartaron: ' + descartadas.join(' · '));
-  av.textContent = partes.join(' ');
+  if (sesionVencida && (c.length || visitas)) {
+    partes.push(`La sesión venció: ${enlaceEntrar('entrá de nuevo')} y se mandan solas.`);
+  }
+  if (descartadas.length) partes.push('Se descartaron: ' + esc(descartadas.join(' · ')));
+  av.innerHTML = partes.join(' ');
   av.hidden = !partes.length;
 }
 
@@ -257,18 +280,26 @@ function pintarRecorrido(lugares, fecha) {
     : `<li class="falta">○ ${esc(l.nombre)} · falta</li>`).join('');
 }
 
+// Lo que cambia cuando se manda algo (los ✓ y el recorrido), sin tocar lo que se está contestando.
+async function refrescarMarcas() {
+  try {
+    const r = await fetch(`/api/checklist/plantilla?tambo=${encodeURIComponent(TAMBO)}`
+                          + `&momento=${momento}&fecha=${hoyISO()}`);
+    if (!r.ok) return;
+    const d = await r.json();
+    hechas = d.hechas_hoy || [];
+    marcarHechas();
+    pintarRecorrido(d.lugares_hoy || [], d.fecha);
+  } catch (e) { /* sin señal: se ve en la próxima carga */ }
+}
+
 // Las visitas que quedaron sin mandar desde /checklist/p/<código>.
 async function mandarVisitas() {
   if (!window.colaVisitas || !colaVisitas.pendientes()) return;
   const r = await colaVisitas.vaciar();
+  if (r.sinSesion) sesionVencida = true; else if (r.enviadas) sesionVencida = false;
   pintarPendientes(r.errores);
-  if (!r.enviadas) return;
-  // Solo se refresca el recorrido: `cargar()` borraría lo que el operario está contestando.
-  try {
-    const res = await fetch(`/api/checklist/plantilla?tambo=${encodeURIComponent(TAMBO)}`
-                            + `&momento=${momento}&fecha=${hoyISO()}`);
-    if (res.ok) { const d = await res.json(); pintarRecorrido(d.lugares_hoy || [], d.fecha); }
-  } catch (e) { /* sin señal: se ve en la próxima carga */ }
+  if (r.enviadas) await refrescarMarcas();
 }
 
 window.addEventListener('online', mandarVisitas);
@@ -299,7 +330,7 @@ function estadoDe(id) { return (respuestas.get(id) || {}).estado || null; }
 
 function pintarLista() {
   const cont = $('#lista');
-  if (!plantilla) { cont.innerHTML = ''; return; }
+  if (!plantilla) { cont.innerHTML = ''; actualizarPie(); return; }
   if (!plantilla.items.length) {
     cont.innerHTML = '<div class="aviso">No hay tareas cargadas para este momento.</div>';
     return;
@@ -498,8 +529,12 @@ $('#guardar').addEventListener('click', async () => {
       actualizarPie();
       return;
     }
+    if (e.sinSesion) sesionVencida = true;
     await encolar(carga);
-    aviso = '<div class="aviso pend">Sin señal: queda guardado en el celular y se manda solo.</div>';
+    aviso = e.sinSesion
+      ? '<div class="aviso pend">La sesión venció: la carga quedó guardada en el celular. '
+        + `${enlaceEntrar('Entrá de nuevo')} y se manda sola.</div>`
+      : '<div class="aviso pend">Sin señal: queda guardado en el celular y se manda solo.</div>';
   }
   // El aviso se pinta DESPUÉS de recargar: `cargar()` limpia el mensaje, así
   // que ponerlo antes lo borraba y el operario no veía ninguna confirmación.
