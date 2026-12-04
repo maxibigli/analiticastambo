@@ -161,6 +161,9 @@ let tareas = [];
 const respuestas = new Map();   // 'general' o item_id -> {estado, comentario}
 let fotos = [];                 // [{dataUrl, tomada}]
 let stream = null;
+let sinLugar = false;           // la visita no entró en el celular: solo está en esta pantalla
+// Mientras tanto, salir de la pantalla pide confirmación.
+window.addEventListener('beforeunload', e => { if (sinLugar) { e.preventDefault(); e.returnValue = ''; } });
 
 function mensaje(clase, html) {
   $('#mensaje').innerHTML = html ? `<div class="aviso ${clase}">${html}</div>` : '';
@@ -334,16 +337,26 @@ $('#guardar').addEventListener('click', async () => {
 
   try {
     const res = await colaVisitas.enviar(carga);
+    sinLugar = false;
     terminar('ok', `✓ Visita registrada · ${esc(cuando(tomada))}`, res.recorrido);
   } catch (e) {
     if (e.definitivo) { mensaje('err', esc(e.message)); actualizarPie(); return; }
-    if (!colaVisitas.encolar(carga)) {
-      mensaje('err', 'No se pudo mandar y el celular no tiene lugar para guardarla: no cierres esta pantalla y '
-        + 'volvé a tocar «Registrar visita» cuando haya señal.');
+    // `enOtra`: cuando la visita no se pudo guardar solo está en esta pantalla, y entrar acá mismo la perdería.
+    const entrar = (texto, enOtra) => `<a href="/login?siguiente=${encodeURIComponent(location.pathname)}"`
+      + `${enOtra ? ' target="_blank" rel="noopener"' : ''}>${texto}</a>`;
+    sinLugar = !colaVisitas.encolar(carga);
+    if (sinLugar) {
+      const [porque, seguir] = e.sinSesion
+        ? ['La sesión venció',
+           `. ${entrar('Entrá de nuevo en otra pestaña', true)}, volvé acá y tocá «Registrar visita».`]
+        : e.deOtro
+        ? ['La sesión abierta ahora es de otra persona',
+           `. Cuando ${entrar(esc(USUARIO) + ' vuelva a entrar en otra pestaña', true)}, tocá «Registrar visita» acá.`]
+        : ['No se pudo mandar', ' y volvé a tocar «Registrar visita» cuando haya señal.'];
+      mensaje('err', `${porque} y el celular no tiene lugar para guardarla: no cierres esta pantalla${seguir}`);
       actualizarPie();
       return;
     }
-    const entrar = texto => `<a href="/login?siguiente=${encodeURIComponent(location.pathname)}">${texto}</a>`;
     terminar('pend', e.sinSesion
       ? `La sesión venció: la visita quedó guardada en este celular. ${entrar('Entrá de nuevo')} y se manda sola.`
       : e.deOtro

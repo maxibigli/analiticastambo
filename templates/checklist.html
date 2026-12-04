@@ -185,14 +185,20 @@ const rechazadas = new Set();   // el servidor dijo que la sesión abierta es de
 const esDeOtro = c => !!c.datos.autor && (c.datos.autor !== USUARIO || rechazadas.has(c.datos.offline_id));
 
 let sesionVencida = false;      // el servidor pidió entrar de nuevo
+let sinLugar = false;           // lo contestado no entró en el celular: solo está en esta pantalla
 let vaciando = null;
-const enlaceEntrar = texto => `<a href="/login?siguiente=/checklist/">${texto}</a>`;
+// Con algo así en pantalla, entrar en esta misma pestaña lo perdería: el enlace abre otra.
+const enlaceEntrar = texto =>
+  `<a href="/login?siguiente=/checklist/"${sinLugar ? ' target="_blank" rel="noopener"' : ''}>${texto}</a>`;
+// Y salir de la pantalla (recargar, «Salir», un navegador que no abre otra pestaña) pide confirmación.
+window.addEventListener('beforeunload', e => { if (sinLugar) { e.preventDefault(); e.returnValue = ''; } });
 
-async function encolar(carga) {
-  const c = leerCola();
-  c.push(carga);
-  escribirCola(c);
+// false si no hay lugar en el celular para guardarla.
+function encolar(carga) {
+  try { escribirCola([...leerCola(), carga]); } catch (e) { return false; }
+  sinLugar = false;
   pintarPendientes();
+  return true;
 }
 
 async function enviar(carga) {
@@ -485,6 +491,7 @@ function marcarHechas() {
 async function cargar() {
   $('#mensaje').innerHTML = '';
   respuestas.clear();
+  sinLugar = false;       // ya no queda nada en pantalla que se pueda perder
   try {
     const r = await fetch(`/api/checklist/plantilla?tambo=${encodeURIComponent(TAMBO)}`
                           + `&momento=${momento}&fecha=${hoyISO()}`);
@@ -540,6 +547,7 @@ $('#guardar').addEventListener('click', async () => {
   try {
     await enviar(carga);
     aviso = '<div class="aviso ok">Guardado. ¡Gracias!</div>';
+    if (sinLugar) { sinLugar = sesionVencida = false; pintarPendientes(); }
   } catch (e) {
     if (e.definitivo) {
       $('#mensaje').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`;
@@ -548,7 +556,22 @@ $('#guardar').addEventListener('click', async () => {
       return;
     }
     if (e.sinSesion) sesionVencida = true;
-    await encolar(carga);
+    if (!encolar(carga)) {
+      // Sin recargar: lo contestado en pantalla es lo único que queda de esta carga.
+      sinLugar = true;
+      pintarPendientes();     // si arriba se ofrece entrar de nuevo, que ya no sea en esta pestaña
+      const [porque, seguir] = e.sinSesion
+        ? ['La sesión venció', `. ${enlaceEntrar('Entrá de nuevo en otra pestaña')}, volvé acá y tocá «Guardar».`]
+        : e.deOtro
+        ? ['La sesión abierta ahora es de otra persona',
+           `. Cuando ${enlaceEntrar(esc(USUARIO) + ' vuelva a entrar en otra pestaña')}, tocá «Guardar» acá.`]
+        : ['No se pudo mandar', ' y volvé a tocar «Guardar» cuando haya señal.'];
+      $('#mensaje').innerHTML = `<div class="aviso err">${porque} y el celular no tiene lugar para guardarla: `
+        + `no cierres esta pantalla${seguir}</div>`;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      actualizarPie();
+      return;
+    }
     aviso = e.sinSesion
       ? '<div class="aviso pend">La sesión venció: la carga quedó guardada en el celular. '
         + `${enlaceEntrar('Entrá de nuevo')} y se manda sola.</div>`

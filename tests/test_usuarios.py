@@ -404,6 +404,20 @@ class TestUnaCargaPendienteEsDeQuienLaHizo(Base):
                     self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
                 self.assertEqual(self.guardado_a_nombre_de(que), ["tambero", "tambero"])
 
+    def test_entrando_en_otra_pestana_se_puede_mandar_lo_que_quedo_en_pantalla(self):
+        """Es lo que pide el aviso de «celular sin lugar»: las pestañas comparten la sesión, y el formulario de
+        ingreso sale aunque haya otra persona adentro."""
+        celular = self.tambero()
+        for que in self.QUE:
+            with self.subTest(que):
+                self.entrar("jefe", "clave-del-jefe", cliente=celular)
+                self.assertEqual(self.mandar(celular, que, f"{que}-abierta", autor="tambero").status_code, 409)
+                self.assertEqual(celular.get("/login").status_code, 200)
+                self.entrar("tambero", "clave-del-tambero", cliente=celular)
+                r = self.mandar(celular, que, f"{que}-abierta", autor="tambero")
+                self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+                self.assertEqual(self.guardado_a_nombre_de(que), ["tambero"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -361,6 +361,14 @@ propio («Check-list del tambo»). `usuarios.json` es de cada instalación: los 
   * Límites: lo pendiente de un usuario dado de baja queda en el celular, ocupando lugar, hasta reactivarlo y entrar con él en
     ese mismo celular (no hay botón para descartarlo). Sin señal el celular muestra la última pantalla que vio, con ese nombre
     arriba: lo que se cargue ahí queda a ese nombre.
+  * **Celular sin lugar (04/12/2026):** si la carga no entra en `localStorage`, `encolar` devuelve false en las tres pantallas:
+    se avisa, lo cargado queda en pantalla y el botón sigue habilitado (antes el check-list y la Bitácora no decían nada y el
+    botón quedaba trabado). Si lo que falla es la sesión (vencida o de otra persona), el aviso manda a entrar **en otra
+    pestaña** y volver a tocar acá. Mientras haya algo sin guardar, los enlaces para entrar abren otra pestaña y salir de la
+    pantalla pide confirmación (`sinLugar` + `beforeunload`). Límites: hay navegadores que abren esos enlaces en la misma
+    pestaña (el integrado de la app de escritorio lo hace) y ahí solo queda la confirmación, que en iPhone no suele aparecer;
+    no se sabe si la app instalada comparte la sesión con la otra pestaña; cada toque lleva un `offline_id` nuevo, así que si
+    el servidor había guardado y se perdió la respuesta, queda dos veces.
   * Sin probar en un celular real.
 
 ## Dónde quedamos (05/08/2026)

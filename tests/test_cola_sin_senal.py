@@ -5,6 +5,8 @@ contestando.
 
 Además, en un celular compartido: lo que quedó sin enviar es de quien lo llenó y no sale con la sesión de otra persona.
 
+Y con la memoria del celular llena: se avisa que no se pudo guardar y lo cargado queda en pantalla.
+
 Se corre el JavaScript REAL de cada pantalla con Node, en un teléfono de mentira (pantalla, memoria y red).
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_cola_sin_senal -v
@@ -323,6 +325,114 @@ class TestCelularCompartido(unittest.TestCase):
                 self.assertIn("otra persona", r["mensaje"])
                 self.assertIn("ana vuelva a entrar", r["mensaje"].replace("</a>", ""))
                 self.assertNotIn("señal", r["mensaje"])
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de las pantallas")
+class TestCelularSinLugar(unittest.TestCase):
+    """La memoria del celular está llena: lo nuevo no entra en la cola y lo cargado solo está en la pantalla."""
+
+    FOTO = "{ dataUrl: 'data:image/jpeg;base64,eA==', tomada: new Date(2026, 11, 4, 8, 10) }"
+    LLENAR = {"checklist.html": f"sesion = 2; respuestas.set(7, {{ estado: 'ok', fotos: [{FOTO}] }});\n"
+                                "ver('#lista').innerHTML = 'lo que está en pantalla';\n",
+              "bitacora.html": "ver('#sector').value = 'Rotativa'; ver('#descripcion').value = 'Manguera rota';\n"
+                               f"fotos = [{FOTO}];\n",
+              "checklist_lugar.html": f"respuestas.set('general', {{ estado: 'ok' }}); fotos = [{FOTO}];\n"}
+    EN_PANTALLA = {"checklist.html": "JSON.stringify([sesion, respuestas.get(7), ver('#lista').innerHTML])",
+                   "bitacora.html": "JSON.stringify([ver('#sector').value, ver('#descripcion').value, fotos])",
+                   "checklist_lugar.html": "JSON.stringify([respuestas.get('general'), fotos])"}
+    # Cómo nombra cada pantalla lo que no entró y su botón, adónde manda a entrar y qué dice cuando por fin sale.
+    PANTALLA = {"checklist.html": ("guardarla", "«Guardar»", "/checklist/", "Guardado"),
+                "bitacora.html": ("guardarlo", "«Guardar registro»", "/bitacora/", "Guardado"),
+                "checklist_lugar.html": ("guardarla", "«Registrar visita»", "%2Fchecklist%2Fp%2Fcod-1",
+                                         "Visita registrada")}
+    NO_SALE = {"sin señal": "'sin red'", "sesión vencida": SESION_VENCIDA,
+               "sesión de otra persona": TestCelularCompartido.DE_OTRA_SESION}
+    # Si falta señal se espera. Si es la sesión hay que entrar en OTRA pestaña: en esta se perdería lo cargado.
+    AVISO = {
+        "sin señal": "No se pudo mandar y el celular no tiene lugar para {0}: no cierres esta pantalla y volvé a tocar "
+                     "{1} cuando haya señal.",
+        "sesión vencida": "La sesión venció y el celular no tiene lugar para {0}: no cierres esta pantalla. Entrá de "
+                          "nuevo en otra pestaña, volvé acá y tocá {1}.",
+        "sesión de otra persona": "La sesión abierta ahora es de otra persona y el celular no tiene lugar para {0}: no "
+                                  "cierres esta pantalla. Cuando ana vuelva a entrar en otra pestaña, tocá {1} acá.",
+    }
+
+    @staticmethod
+    def lleno(autor: str = "beto") -> str:
+        """Una pendiente de `autor` ocupa el lugar. Como en una cuota llena, una clave solo se puede reescribir con algo
+        que no ocupe más que lo que ya tenía."""
+        return (f"localStorage.setItem(CLAVE, JSON.stringify([cargaDe('B', '{autor}')]));\n"
+                "localStorage.setItem = (k, v) => {\n"
+                "  if (String(v).length > (memoria.get(k) || '').length) throw new DOMException('lleno', 'QuotaExceededError');\n"
+                "  memoria.set(k, String(v));\n"
+                "};\n")
+
+    def test_avisa_que_no_hay_lugar_y_no_borra_lo_cargado(self):
+        for pagina, (guardar, boton, vuelve, _) in self.PANTALLA.items():
+            for motivo, respuesta in self.NO_SALE.items():
+                with self.subTest(pagina=pagina, motivo=motivo):
+                    en_pantalla = self.EN_PANTALLA[pagina]
+                    r = correr(pagina, self.LLENAR[pagina] + self.lleno() + f"const antes = {en_pantalla};\n"
+                               f"servidor = () => ({respuesta});\n"
+                               "let rechazo = null;\n"
+                               "try { await tocarGuardar(); } catch (e) { rechazo = e.name; }\n"
+                               f"return {{ rechazo, antes, despues: {en_pantalla}, mensaje: ver('#mensaje').innerHTML,\n"
+                               "         trabado: ver('#guardar').disabled, cola: ids(CLAVE) };")
+                    self.assertEqual((r["rechazo"], r["trabado"], r["cola"]), (None, False, ["B"]))
+                    self.assertEqual(r["despues"], r["antes"])
+                    self.assertTrue(r["mensaje"].startswith('<div class="aviso err">'), r["mensaje"])
+                    self.assertEqual(re.sub(r"<[^>]+>", "", r["mensaje"]), self.AVISO[motivo].format(guardar, boton))
+                    otra_pestana = f'<a href="/login?siguiente={vuelve}" target="_blank" rel="noopener">'
+                    self.assertEqual(re.findall(r"<a [^>]*>", r["mensaje"]),
+                                     [] if motivo == "sin señal" else [otra_pestana])
+
+    def test_resuelto_lo_que_pasaba_el_mismo_boton_lo_manda(self):
+        for pagina, (_, _, _, listo) in self.PANTALLA.items():
+            for motivo, respuesta in self.NO_SALE.items():
+                with self.subTest(pagina=pagina, motivo=motivo):
+                    r = correr(pagina, self.LLENAR[pagina] + self.lleno() + f"servidor = () => ({respuesta});\n"
+                               "await tocarGuardar().catch(() => {});\n"
+                               "const trabado = ver('#guardar').disabled;\n"
+                               "servidor = () => ({ status: 200, cuerpo: { id: 1 } });\n"
+                               "envios.length = 0;\n"
+                               "await tocarGuardar();\n"
+                               "return { trabado, envios: envios.length, mensaje: texto('#mensaje'), cola: ids(CLAVE) };")
+                    self.assertFalse(r["trabado"])      # con el botón trabado no habría segundo toque
+                    self.assertEqual((r["envios"], r["cola"]), (1, ["B"]))
+                    self.assertIn(listo, r["mensaje"])
+
+    def test_salir_de_la_pantalla_pide_confirmacion_mientras_haya_algo_sin_guardar(self):
+        """Por si el enlace no abre otra pestaña (hay navegadores que no pueden), o se recarga o se toca «Salir»."""
+        for pagina in CLAVES:
+            with self.subTest(pagina=pagina):
+                r = correr(pagina, "const frena = () => { let f = false; (oyentes.beforeunload || []).forEach(o => "
+                           "o({ preventDefault() { f = true; } })); return f; };\n"
+                           + self.LLENAR[pagina] + self.lleno() + "const antes = frena();\n"
+                           f"servidor = () => ({SESION_VENCIDA});\n"
+                           "await tocarGuardar();\n"
+                           "const sinGuardar = frena();\n"
+                           "servidor = () => ({ status: 200, cuerpo: { id: 1 } });\n"
+                           "await tocarGuardar();\n"
+                           "return { antes, sinGuardar, despues: frena() };")
+                self.assertEqual(r, {"antes": False, "sinGuardar": True, "despues": False})
+
+    def test_con_pendientes_propias_el_otro_enlace_para_entrar_tampoco_saca_de_la_pantalla(self):
+        """El aviso de arriba también ofrece entrar. Mientras haya algo sin guardar, tiene que ser en otra pestaña."""
+        for pagina in PANTALLAS:
+            with self.subTest(pagina=pagina):
+                r = correr(pagina, self.LLENAR[pagina] + self.lleno("ana") + f"servidor = () => ({SESION_VENCIDA});\n"
+                           "await volvioLaSenal();\n"
+                           "const antes = ver('#pendientes-aviso').innerHTML;\n"
+                           "await tocarGuardar();\n"
+                           "const sinLugar = ver('#pendientes-aviso').innerHTML;\n"
+                           "servidor = () => ({ status: 200, cuerpo: { id: 1 } });\n"
+                           "memoria.set(CLAVE, '[]');      // la otra pestaña, al abrirse, mandó lo pendiente\n"
+                           "await tocarGuardar();\n"
+                           "return { antes, sinLugar, despues: ver('#pendientes-aviso').innerHTML };")
+                self.assertIn("<a href=", r["antes"])
+                self.assertNotIn("_blank", r["antes"])          # sin nada que perder, como siempre
+                self.assertIn('target="_blank"', r["sinLugar"])
+                self.assertEqual(r["despues"], "")              # y no queda diciendo que la sesión venció
 
 
 class TestElEnlaceSeLee(unittest.TestCase):
