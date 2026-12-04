@@ -10,3 +10,4 @@ numpy>=1.26
 pymodbus>=3.14
 openpyxl>=3.1
 vosk>=0.3.45
+segno>=1.6  # códigos QR de las etiquetas del check-list (sin ella LactIA arranca igual, solo sale el enlace)

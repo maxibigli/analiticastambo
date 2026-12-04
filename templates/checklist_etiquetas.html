@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiquetas del check-list — {{ nombre_tambo }}</title>
+<style>
+  /* Hoja A4 para imprimir: dos columnas, tres etiquetas por columna. */
+  @page { size: A4; margin: 10mm; }
+  body { margin: 0; background: #fff; color: #000; font-family: system-ui, "Segoe UI", Arial, sans-serif; }
+  .barra { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px; }
+  .barra button { font: inherit; padding: 8px 14px; }
+  .hoja { display: grid; grid-template-columns: repeat(2, 92mm); gap: 6mm; justify-content: center; padding: 0 0 6mm; }
+  .etiqueta {
+    border: 1px dashed #888; border-radius: 4mm; padding: 3mm; text-align: center;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .etiqueta svg { width: 55mm; height: 55mm; }
+  .nombre { font-size: 17pt; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+  .ayuda { font-size: 9pt; }
+  .enlace { font-size: 6.5pt; color: #444; overflow-wrap: anywhere; margin-top: 1mm; }
+  @media print { .barra { display: none; } .hoja { padding: 0; } }
+</style>
+</head>
+<body>
+<div class="barra">
+  <button type="button" onclick="window.print()">🖨 Imprimir</button>
+  <span>{{ lugares | length }} etiqueta(s). Conviene plastificarlas.</span>
+</div>
+{% if lugares %}
+<div class="hoja">
+  {% for l in lugares %}
+  <div class="etiqueta">
+    <div class="nombre">{{ l.nombre }}</div>
+    {% if l.qr %}{{ l.qr | safe }}{% else %}<p>{{ l.aviso_qr }}</p>{% endif %}
+    <div class="ayuda"><b>Escaneá con la cámara del celular</b> para registrar la visita.</div>
+    <div class="ayuda">{{ nombre_tambo }} · Check-list de control</div>
+    <div class="enlace">{{ l.url }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p style="padding:12px">No hay lugares activos. Se crean en ⚙ Configuración › Check-list de control.</p>
+{% endif %}
+</body>
+</html>

@@ -92,6 +92,14 @@
   .aviso.ok { background: #14352a; border: 1px solid #1f5c47; }
   .aviso.pend { background: #33290f; border: 1px solid #5c4a1f; }
   a.salir { color: var(--suave); font-size: 13px; float: right; }
+  #recorrido {
+    background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+  }
+  #recorrido summary { font-weight: 600; cursor: pointer; min-height: 28px; }
+  #recorrido ul { list-style: none; margin: 8px 0; padding: 0; }
+  #recorrido li { padding: 7px 0; border-bottom: 1px solid var(--borde); }
+  #recorrido li.falta, #recorrido .nota { color: var(--suave); }
+  #recorrido .nota { font-size: 13px; }
 </style>
 </head>
 <body>
@@ -103,6 +111,13 @@
 
 <main>
   <div id="pendientes-aviso" class="aviso pend" hidden></div>
+
+  <!-- Solo aparece si el tambo creó lugares con etiqueta. Se registran escaneando, no desde acá. -->
+  <details id="recorrido" hidden>
+    <summary></summary>
+    <ul></ul>
+    <div class="nota">Cada lugar se registra escaneando su etiqueta con la cámara del celular.</div>
+  </details>
 
   <div class="sub" style="color:var(--suave);font-size:13px">¿Qué estás cargando?</div>
   <div class="pastillas" id="momentos">
@@ -129,6 +144,7 @@
   <button id="guardar" disabled>Guardar</button>
 </div>
 
+<script src="/static/js/checklist_visitas.js"></script>
 <script>
 const TAMBO = {{ tambo | tojson }};
 const COLA_KEY = 'checklist_cola_v1';
@@ -209,17 +225,53 @@ async function vaciarCola() {
   if (quedan.length < c.length && plantilla) await cargar();
 }
 
+const descartadas = [];     // lo que el servidor rechazó, de las dos colas
+
 function pintarPendientes(errores) {
+  descartadas.push(...(errores || []));
   const c = leerCola();
+  // Sin señal el archivo de la cola de visitas puede no haber cargado: el check-list tiene que andar igual.
+  const visitas = window.colaVisitas ? colaVisitas.pendientes() : 0;
   const av = $('#pendientes-aviso');
   const partes = [];
   if (c.length) partes.push(`${c.length} carga(s) sin enviar — se mandan solas cuando vuelva la señal.`);
-  if (errores && errores.length) partes.push('Se descartaron: ' + errores.join(' · '));
+  if (visitas) partes.push(`${visitas} visita(s) a lugares sin enviar.`);
+  if (descartadas.length) partes.push('Se descartaron: ' + descartadas.join(' · '));
   av.textContent = partes.join(' ');
   av.hidden = !partes.length;
 }
 
 window.addEventListener('online', vaciarCola);
+
+// --- Lugares con etiqueta -----------------------------------------------------
+function pintarRecorrido(lugares, fecha) {
+  const caja = $('#recorrido');
+  caja.hidden = !lugares.length;
+  if (!lugares.length) return;
+  const dia = new Date(fecha + 'T00:00:00')
+    .toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+  caja.querySelector('summary').textContent =
+    `📍 Lugares · ${dia}: ${lugares.filter(l => l.visitado).length} de ${lugares.length} visitados`;
+  caja.querySelector('ul').innerHTML = lugares.map(l => l.visitado
+    ? `<li>✅ ${esc(l.nombre)} · ${l.hora} · ${esc(l.usuario)}${l.estado === 'no' ? ' · ⚠ con problema' : ''}</li>`
+    : `<li class="falta">○ ${esc(l.nombre)} · falta</li>`).join('');
+}
+
+// Las visitas que quedaron sin mandar desde /checklist/p/<código>.
+async function mandarVisitas() {
+  if (!window.colaVisitas || !colaVisitas.pendientes()) return;
+  const r = await colaVisitas.vaciar();
+  pintarPendientes(r.errores);
+  if (!r.enviadas) return;
+  // Solo se refresca el recorrido: `cargar()` borraría lo que el operario está contestando.
+  try {
+    const res = await fetch(`/api/checklist/plantilla?tambo=${encodeURIComponent(TAMBO)}`
+                            + `&momento=${momento}&fecha=${hoyISO()}`);
+    if (res.ok) { const d = await res.json(); pintarRecorrido(d.lugares_hoy || [], d.fecha); }
+  } catch (e) { /* sin señal: se ve en la próxima carga */ }
+}
+
+window.addEventListener('online', mandarVisitas);
 
 // --- Fotos ------------------------------------------------------------------
 // Se achica EN EL CELULAR antes de subir. Una foto de cámara pesa 4-8 MB y por
@@ -392,6 +444,7 @@ async function cargar() {
     plantilla = await r.json();
     hechas = plantilla.hechas_hoy || [];
     marcarHechas();
+    pintarRecorrido(plantilla.lugares_hoy || [], plantilla.fecha);
   } catch (e) {
     // Sin señal: el armazón lo sirve el service worker, pero la plantilla no
     // se cachea a propósito (una vieja haría cargar tareas que ya cambiaron).
@@ -460,6 +513,7 @@ if ('serviceWorker' in navigator) {
 }
 pintarPendientes();
 vaciarCola();
+mandarVisitas();
 cargar();
 </script>
 </body>

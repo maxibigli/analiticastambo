@@ -242,6 +242,8 @@
   details { margin-top: 10px; color: var(--text-secondary); font-size: 13px; }
   pre { white-space: pre-wrap; background: var(--page); padding: 10px; border-radius: 8px; }
   .aviso { color: var(--text-secondary); font-size: 13px; }
+  /* El QR de cada lugar del check-list: el dibujo ya trae su fondo blanco. */
+  .cfg-lug-qr svg { display: block; width: 170px; height: 170px; margin: 8px 0; border-radius: 6px; }
   /* Título + explicación al pie de cada gráfico: qué muestra y de dónde sale
      el número. Texto plano a propósito — no cuesta nada de render. */
   .g-titulo { margin: 0 0 5px; font-size: 15px; font-weight: 600; color: var(--text-primary); }
@@ -3779,6 +3781,11 @@
     <div id="cl-kpis" class="kpis" style="margin-top:10px"></div>
 
     <div style="margin-top:14px">
+      <div class="aviso" style="margin-bottom:6px">Visitas a lugares con etiqueta</div>
+      <div id="cl-visitas"></div>
+    </div>
+
+    <div style="margin-top:14px">
       <div class="aviso" style="margin-bottom:6px">Cumplimiento y adherencia — por día</div>
       <p class="explica" style="margin-top:0">
         <b>Son dos preguntas distintas y las dos importan.</b> El
@@ -4335,6 +4342,32 @@
       <button class="secundario" id="cfg-cl-probar-resumen">Probar novedades ahora</button>
       <span class="aviso" id="cfg-cl-resumen-estado"></span>
     </div>
+  </section>
+
+  <section class="card" id="config-lugares-card" hidden>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">📍 Lugares con etiqueta (QR / NFC)</h2>
+      <span class="aviso">Para saber que el técnico estuvo ahí.</span>
+      <a class="aviso" id="cfg-lug-imprimir" href="/checklist/etiquetas" target="_blank" style="margin-left:auto">🖨 Imprimir todas las etiquetas</a>
+    </div>
+    <p class="explica" style="margin-top:10px">
+      Cada lugar tiene su etiqueta. Al escanearla con la cámara del celular se abre la pantalla de ese
+      lugar, que pide cómo está (OK / NO), sus tareas y una <b>foto sacada en el momento</b> (no se
+      puede elegir una de la galería). Queda quién fue, cuándo y la foto.
+      <br><b>Las tareas de cada lugar</b> se eligen arriba, en la columna «Lugar». Se siguen pidiendo en
+      el check-list de siempre y además al escanear ese lugar. Las visitas <b>no cuentan</b> como el
+      check-list del ordeñe ni del día.
+      <br><b>El enlace se puede copiar o fotografiar</b>: la prueba de que estuvo es la foto. Si se
+      renombra un lugar, su etiqueta sigue sirviendo.
+      <br><b>NFC:</b> hay que grabar el mismo enlace en una etiqueta en blanco, con el botón «Grabar NFC»
+      (Chrome en un Android) o con una app como NFC Tools. Sobre metal hacen falta etiquetas «on metal».
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+      <input id="cfg-lug-nombre" maxlength="80" placeholder="Nombre del lugar (ej.: Sala de vacío)" style="padding:7px 8px;min-width:260px">
+      <button id="cfg-lug-crear">+ Crear lugar</button>
+    </div>
+    <div class="aviso" id="cfg-lug-estado" style="margin:8px 0"></div>
+    <div id="cfg-lug-lista" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px"></div>
   </section>
 
   <section class="card" id="config-parametros-card" hidden>
@@ -12985,15 +13018,51 @@ async function cargarChecklist() {
     const d = await pedirJSON(`/api/checklist/estadisticas?tambo=${encodeURIComponent(tamboActual)}`
                               + `&desde=${desde}&hasta=${hasta}`);
     pintarChecklist(d);
+    const visitas = d.visitas.length ? ` ${d.visitas.length} visita(s) a lugares.` : '';
     info.textContent = d.resumen.corridas
-      ? `${d.resumen.corridas} carga(s) entre ${desde} y ${hasta}.`
-      : `Todavía no hay ninguna carga entre ${desde} y ${hasta}. `
-        + `El operario las hace desde /checklist/ en el celular.`;
+      ? `${d.resumen.corridas} carga(s) entre ${desde} y ${hasta}.${visitas}`
+      : `Todavía no hay ninguna carga del check-list entre ${desde} y ${hasta}. `
+        + `El operario las hace desde /checklist/ en el celular.${visitas}`;
   } catch (e) {
     info.textContent = 'Error: ' + e.message;
   }
 }
 document.getElementById('cl-aplicar').addEventListener('click', cargarChecklist);
+
+function clFotos(base, ids, alt, lado = 110) {
+  return ids.length ? `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${
+    ids.map(id => `<a href="${base}${id}" target="_blank"><img src="${base}${id}" alt="${alt}" loading="lazy"
+      style="width:${lado}px;height:${lado}px;object-fit:cover;border-radius:8px"></a>`).join('')
+  }</div>` : '';
+}
+
+// Quién estuvo en cada lugar con etiqueta, cuándo y con qué foto.
+function pintarVisitas(d) {
+  const caja = document.getElementById('cl-visitas');
+  if (!d.lugares_activos && !d.visitas.length) {
+    caja.innerHTML = '<div class="aviso">Todavía no hay lugares con etiqueta. Se crean en ⚙ Configuración › 📋 Check-list de control.</div>';
+    return;
+  }
+  // La hora de la visita es la del celular; si llegó bastante después (sin señal), se dice cuándo.
+  const llego = v => (new Date(v.guardada_en) - new Date(v.tomada_en) > 30 * 60 * 1000
+    ? `<div class="aviso">llegó ${fechaCortaIot(v.guardada_en)}</div>` : '');
+  const falta = d.lugares_activos ? `<div class="aviso" style="margin-bottom:6px">${d.sin_visitar_hoy.length
+    ? `Sin visitar el ${fechaCortaIot(d.hoy + 'T00:00').slice(0, 9)}: ${d.sin_visitar_hoy.map(escHtml).join(', ')}`
+    : `El ${fechaCortaIot(d.hoy + 'T00:00').slice(0, 9)} ya se visitaron todos los lugares.`}</div>` : '';
+  caja.innerHTML = falta + (d.visitas.length ? `
+    <div class="tabla-scroll"><table>
+      <thead><tr><th>Cuándo</th><th>Lugar</th><th>Quién</th><th>Cómo estaba</th><th>Foto</th></tr></thead>
+      <tbody>${d.visitas.map(v => `<tr>
+        <td style="white-space:nowrap">${fechaCortaIot(v.tomada_en)}${llego(v)}</td>
+        <td>${escHtml(v.lugar)}</td>
+        <td>${escHtml(v.usuario)}</td>
+        <td>${v.estado === 'ok' && !v.tareas_mal.length ? '✅ OK' : `<b>⚠ Con problema</b>${
+          v.comentario ? `<div>${escHtml(v.comentario)}</div>` : ''}${
+          v.tareas_mal.map(t => `<div class="aviso">${escHtml(t.tarea)}: ${escHtml(t.comentario || '')}</div>`).join('')}`}</td>
+        <td>${clFotos('/checklist/visita/foto/', v.fotos, 'foto de la visita', 56)}</td></tr>`).join('')}
+      </tbody></table></div>`
+    : '<div class="aviso">No hay visitas en el período elegido.</div>');
+}
 
 function pintarChecklist(d) {
   const r = d.resumen, a = d.adherencia;
@@ -13007,6 +13076,8 @@ function pintarChecklist(d) {
     ['Adherencia semanal', `${clPct(a.semanal.pct)} (${a.semanal.hechas} de ${a.semanal.esperadas})`],
     ['Fallas sin resolver', fmt(d.fallas.filter(f => f.abierta).length)],
   ].map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+
+  pintarVisitas(d);
 
   // Cumplimiento (línea, 0-100) contra cargas del día (barras): si el
   // cumplimiento sube justo donde bajan las cargas, es que se cargó poco, no
@@ -13056,11 +13127,8 @@ function pintarChecklist(d) {
           : `resuelta el ${f.resuelta_el} (${f.dias_abierta} día/s)`}</span>
       </div>
       <div style="margin-top:6px">${escHtml(f.comentario || '')}</div>
-      ${f.fotos.length ? `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${
-        f.fotos.map(id => `<a href="/checklist/foto/${id}" target="_blank">
-          <img src="/checklist/foto/${id}" alt="foto de la falla"
-               style="width:110px;height:110px;object-fit:cover;border-radius:8px"></a>`).join('')
-      }</div>` : ''}
+      ${clFotos('/checklist/foto/', f.fotos, 'foto de la falla')}
+      ${clFotos('/checklist/visita/foto/', f.fotos_visita || [], 'foto de la visita')}
     </div>`).join('') : '<div class="aviso">Ninguna falla registrada en el período.</div>';
 
   // Los huecos concretos, para poder reclamarlos con fecha y ordeñe.
@@ -16321,6 +16389,7 @@ async function cargarConfiguracion() {
     cargarConfigTablero();
     cargarConfigChecklist();
     cargarConfigChecklistResumen();
+    cargarLugares();
     cargarParametros();
     cargarMetas();
     cargarCanalesAlertas();
@@ -16357,6 +16426,7 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
   document.getElementById('config-tablero-card').hidden = tab !== 'tablero';
   document.getElementById('alertas-whatsapp-card').hidden = tab !== 'tablero';
   document.getElementById('config-checklist-card').hidden = tab !== 'checklist';
+  document.getElementById('config-lugares-card').hidden = tab !== 'checklist';
   document.getElementById('config-parametros-card').hidden = tab !== 'parametros';
   document.getElementById('config-metas-card').hidden = tab !== 'metas';
   document.getElementById('config-ia-whatsapp-card').hidden = tab !== 'ia_whatsapp';
@@ -16376,6 +16446,7 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
 const CL_MOMENTO_LABEL = { sesion: 'Por ordeñe', diario: 'Diario', semanal: 'Semanal' };
 let cfgClItems = [];        // la copia que se está editando
 let cfgClOriginal = '';     // JSON de lo guardado, para saber si hay cambios
+let cfgClLugares = [];      // [{id, nombre, activo}] para la columna «Lugar»
 
 async function cargarConfigChecklist() {
   const estado = document.getElementById('cfg-cl-estado');
@@ -16391,7 +16462,9 @@ async function cargarConfigChecklist() {
 }
 
 function _clAplicar(d) {
-  cfgClItems = (d.items || []).map(i => ({ frecuencia: i.frecuencia, sector: i.sector, tarea: i.tarea }));
+  cfgClItems = (d.items || []).map(i => ({ frecuencia: i.frecuencia, sector: i.sector, tarea: i.tarea,
+                                           lugar_id: i.lugar_id ?? null }));
+  cfgClLugares = d.lugares || [];
   cfgClOriginal = JSON.stringify(cfgClItems);
   document.getElementById('cfg-cl-version').textContent =
     `Versión ${d.version} · ${cfgClItems.length} tareas`;
@@ -16412,22 +16485,28 @@ function pintarConfigChecklist() {
   // de un vistazo cuántas tareas le estás poniendo a cada ordeñe.
   const orden = ['sesion', 'diario', 'semanal'];
   const cuenta = orden.map(m => `${CL_MOMENTO_LABEL[m]}: ${cfgClItems.filter(i => i.frecuencia === m).length}`);
+  // Un lugar dado de baja solo se ofrece en la tarea que ya lo tenía.
+  const opcionesLugar = actual => '<option value="">—</option>' + cfgClLugares
+    .filter(l => l.activo || l.id === actual)
+    .map(l => `<option value="${l.id}"${l.id === actual ? ' selected' : ''}>${escHtml(l.nombre)}${l.activo ? '' : ' (de baja)'}</option>`)
+    .join('');
   t.innerHTML = `
     <thead><tr><th style="width:150px">Frecuencia</th><th style="width:150px">Sector</th>
-      <th>Tarea</th><th style="width:110px"></th></tr></thead>
+      <th>Tarea</th><th style="width:170px">Lugar</th><th style="width:110px"></th></tr></thead>
     <tbody>${cfgClItems.map((it, k) => `<tr>
       <td><select data-campo="frecuencia" data-k="${k}" style="width:100%;padding:6px">
         ${orden.map(m => `<option value="${m}"${it.frecuencia === m ? ' selected' : ''}>${CL_MOMENTO_LABEL[m]}</option>`).join('')}
       </select></td>
       <td><input data-campo="sector" data-k="${k}" value="${escHtml(it.sector)}" style="width:100%;padding:6px"></td>
       <td><input data-campo="tarea" data-k="${k}" value="${escHtml(it.tarea)}" style="width:100%;padding:6px"></td>
+      <td><select data-campo="lugar_id" data-k="${k}" style="width:100%;padding:6px">${opcionesLugar(it.lugar_id)}</select></td>
       <td style="white-space:nowrap">
         <button class="secundario" data-mover="${k}" data-dir="-1" title="Subir" ${k === 0 ? 'disabled' : ''}>↑</button>
         <button class="secundario" data-mover="${k}" data-dir="1" title="Bajar" ${k === cfgClItems.length - 1 ? 'disabled' : ''}>↓</button>
         <button class="secundario" data-quitar="${k}" title="Sacar">✕</button>
       </td></tr>`).join('')}
     </tbody>
-    <tfoot><tr><td colspan="4" class="aviso">${cuenta.join(' · ')}</td></tr></tfoot>`;
+    <tfoot><tr><td colspan="5" class="aviso">${cuenta.join(' · ')}</td></tr></tfoot>`;
   const cambiado = JSON.stringify(cfgClItems) !== cfgClOriginal;
   document.getElementById('cfg-cl-guardar').disabled = !cambiado;
   document.getElementById('cfg-cl-deshacer').disabled = !cambiado;
@@ -16436,7 +16515,8 @@ function pintarConfigChecklist() {
 document.getElementById('cfg-cl-tabla').addEventListener('input', ev => {
   const campo = ev.target.dataset.campo;
   if (!campo) return;
-  cfgClItems[Number(ev.target.dataset.k)][campo] = ev.target.value;
+  cfgClItems[Number(ev.target.dataset.k)][campo] =
+    campo === 'lugar_id' ? (ev.target.value ? Number(ev.target.value) : null) : ev.target.value;
   // Solo se refresca el estado de los botones: repintar la tabla entera en
   // cada tecla le sacaría el foco al campo que se está escribiendo.
   const cambiado = JSON.stringify(cfgClItems) !== cfgClOriginal;
@@ -16461,7 +16541,7 @@ document.getElementById('cfg-cl-tabla').addEventListener('click', ev => {
 });
 
 document.getElementById('cfg-cl-agregar').addEventListener('click', () => {
-  cfgClItems.push({ frecuencia: 'sesion', sector: '', tarea: '' });
+  cfgClItems.push({ frecuencia: 'sesion', sector: '', tarea: '', lugar_id: null });
   pintarConfigChecklist();
   const inputs = document.querySelectorAll('#cfg-cl-tabla input[data-campo="tarea"]');
   if (inputs.length) inputs[inputs.length - 1].focus();
@@ -16492,6 +16572,103 @@ document.getElementById('cfg-cl-guardar').addEventListener('click', async () => 
       + 'Los celulares la toman en la próxima carga; lo ya cargado no cambia.';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
+  }
+});
+
+// --- Lugares con etiqueta del check-list (QR / NFC) ------------------------
+let cfgLugares = [];
+
+const lugHoja = uno => '/checklist/etiquetas?tambo=' + encodeURIComponent(tamboActual) + (uno ? '&lugar=' + uno : '');
+const lugGuardar = (ruta, cuerpo) => pedirJSON(ruta + '?tambo=' + encodeURIComponent(tamboActual), {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
+});
+
+async function cargarLugares(nuevoId) {
+  const estado = document.getElementById('cfg-lug-estado');
+  try {
+    const d = await pedirJSON('/api/checklist/lugares?tambo=' + encodeURIComponent(tamboActual));
+    cfgLugares = d.lugares;
+    pintarLugares(nuevoId);
+    estado.textContent = d.aviso_qr || '';
+    // La columna «Lugar» del editor de tareas usa la misma lista; lo que se esté editando no se toca.
+    cfgClLugares = cfgLugares.map(l => ({ id: l.id, nombre: l.nombre, activo: l.activo }));
+    if (cfgClOriginal) pintarConfigChecklist();
+  } catch (e) {
+    estado.textContent = 'Error: ' + e.message;
+  }
+}
+
+function pintarLugares(nuevoId) {
+  document.getElementById('cfg-lug-imprimir').href = lugHoja();
+  document.getElementById('cfg-lug-lista').innerHTML = cfgLugares.length ? cfgLugares.map(l => `
+    <div class="card" data-lugar="${l.id}" style="margin:0;padding:12px;${l.activo ? '' : 'opacity:.65;'}${
+      l.id === nuevoId ? 'outline:2px solid var(--accent);' : ''}">
+      <b style="overflow-wrap:anywhere">${escHtml(l.nombre)}</b>${l.activo ? '' : ' <span class="aviso">(de baja)</span>'}
+      <div class="aviso">${l.tareas} tarea(s) · ${l.ultima_visita
+        ? `última visita ${fechaCortaIot(l.ultima_visita.tomada_en)} · ${escHtml(l.ultima_visita.usuario)}`
+        : 'sin visitas'}</div>
+      ${l.activo && l.qr ? `<div class="cfg-lug-qr">${l.qr}</div>` : ''}
+      <div class="aviso" style="overflow-wrap:anywhere;user-select:all">${escHtml(l.url)}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">
+        ${l.activo ? `<a href="${escHtml(lugHoja(l.id))}" target="_blank">🖨 Imprimir</a>
+        <button class="secundario" data-acc="copiar">Copiar enlace</button>
+        <button class="secundario" data-acc="nfc">Grabar NFC</button>` : ''}
+        <button class="secundario" data-acc="renombrar">Renombrar</button>
+        <button class="secundario" data-acc="activo">${l.activo ? 'Dar de baja' : 'Reactivar'}</button>
+      </div>
+      <div class="aviso" data-nota style="margin-top:6px"></div>
+    </div>`).join('') : '<div class="aviso">Todavía no hay ningún lugar. Escribí un nombre y tocá «Crear lugar».</div>';
+}
+
+async function crearLugar() {
+  const caja = document.getElementById('cfg-lug-nombre');
+  const estado = document.getElementById('cfg-lug-estado');
+  try {
+    const l = await lugGuardar('/api/checklist/lugares', { nombre: caja.value });
+    caja.value = '';
+    await cargarLugares(l.id);
+    estado.textContent = `Creado «${l.nombre}»: ya podés imprimir su etiqueta o grabarla en un NFC.`;
+  } catch (e) {
+    estado.textContent = 'Error: ' + e.message;
+  }
+}
+document.getElementById('cfg-lug-crear').addEventListener('click', crearLugar);
+document.getElementById('cfg-lug-nombre').addEventListener('keydown', ev => { if (ev.key === 'Enter') crearLugar(); });
+
+document.getElementById('cfg-lug-lista').addEventListener('click', async ev => {
+  const boton = ev.target.closest('[data-acc]');
+  if (!boton) return;
+  const tarjeta = boton.closest('[data-lugar]');
+  const l = cfgLugares.find(x => x.id === Number(tarjeta.dataset.lugar));
+  const nota = tarjeta.querySelector('[data-nota]');
+  const accion = boton.dataset.acc;
+  try {
+    if (accion === 'copiar') {
+      // Sin https (por la dirección de la red local) el navegador no deja copiar solo.
+      if (!navigator.clipboard) { prompt('Copiá el enlace:', l.url); return; }
+      await navigator.clipboard.writeText(l.url);
+      nota.textContent = 'Enlace copiado.';
+    } else if (accion === 'nfc') {
+      if (!('NDEFReader' in window)) {
+        nota.textContent = 'Este navegador no graba NFC. Hacelo desde Chrome en un Android (entrando por la dirección '
+          + 'https) o con una app como NFC Tools: grabá el enlace de arriba como dirección web (URL).';
+        return;
+      }
+      nota.textContent = 'Acercá la etiqueta NFC al celular…';
+      await new NDEFReader().write({ records: [{ recordType: 'url', data: l.url }] });
+      nota.textContent = 'Etiqueta grabada. Probala acercando el celular.';
+    } else if (accion === 'renombrar') {
+      const nombre = prompt('Nuevo nombre del lugar:', l.nombre);
+      if (nombre === null) return;
+      await lugGuardar('/api/checklist/lugares/' + l.id, { nombre });
+      await cargarLugares(l.id);
+    } else if (accion === 'activo') {
+      if (l.activo && !confirm(`Dar de baja «${l.nombre}»: su etiqueta deja de registrar visitas hasta que lo reactives. ¿Seguir?`)) return;
+      await lugGuardar('/api/checklist/lugares/' + l.id, { activo: !l.activo });
+      await cargarLugares(l.id);
+    }
+  } catch (e) {
+    nota.textContent = 'No se pudo: ' + e.message;
   }
 });
 

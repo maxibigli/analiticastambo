@@ -1910,6 +1910,7 @@ def api_checklist_plantilla():
     try:
         datos = checklist.items_para(tambo, momento)
         datos["hechas_hoy"] = checklist.hechas_hoy(tambo, fecha)
+        datos["lugares_hoy"] = checklist.lugares_hoy(tambo, fecha)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     datos["fecha"] = fecha
@@ -2087,9 +2088,14 @@ def api_checklist_plantilla_completa():
     versiones, para el editor de ⚙ Configuración. La otra ruta, la que usa el
     celular, devuelve solo los items del momento que toca."""
     tambo = _tambo_del_request()
-    return jsonify({**checklist.plantilla_vigente(tambo),
-                    "versiones": checklist.versiones(tambo),
-                    "momentos": list(checklist.MOMENTOS)})
+    return jsonify(_plantilla_para_editar(tambo, checklist.plantilla_vigente(tambo)))
+
+
+def _plantilla_para_editar(tambo: str, plantilla: dict) -> dict:
+    return {**plantilla,
+            "versiones": checklist.versiones(tambo),
+            "momentos": list(checklist.MOMENTOS),
+            "lugares": [{k: l[k] for k in ("id", "nombre", "activo")} for l in checklist.lugares(tambo)]}
 
 
 @app.post("/api/checklist/plantilla")
@@ -2104,8 +2110,7 @@ def api_checklist_guardar_plantilla():
         pl = checklist.guardar_plantilla(tambo, datos.get("items") or [], auth.usuario_actual())
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
-    return jsonify({**pl, "versiones": checklist.versiones(tambo),
-                    "momentos": list(checklist.MOMENTOS)})
+    return jsonify(_plantilla_para_editar(tambo, pl))
 
 
 @app.get("/api/checklist/estadisticas")
@@ -2166,6 +2171,119 @@ def checklist_foto(foto_id: int):
     """Sirve una foto del check-list. La ruta se arma SIEMPRE desde lo que hay
     en la base, nunca con algo del request (ver checklist.ruta_de_foto)."""
     ruta = checklist.ruta_de_foto(foto_id)
+    if not ruta:
+        return jsonify({"error": "No existe esa foto"}), 404
+    carpeta, nombre = os.path.dirname(ruta[0]), ruta[1]
+    return send_from_directory(carpeta, nombre)
+
+
+# --- Lugares con etiqueta (QR / NFC) ----------------------------------------
+# El QR y la etiqueta NFC llevan el mismo enlace, /checklist/p/<código>, con la dirección PÚBLICA: la cámara dentro de
+# la app solo anda por https. El código va en la ruta y no como parámetro para que sobreviva al paso por el login.
+
+def _con_etiqueta(lugar: dict) -> dict:
+    """El lugar más lo que va en su etiqueta: el enlace y el QR dibujado. Sin la librería de QR el enlace sale igual."""
+    base = os.environ.get("LACTIA_URL_PUBLICA", "https://www.analiticastambo.com").rstrip("/")
+    url = f"{base}/checklist/p/{lugar['codigo']}"
+    try:
+        return {**lugar, "url": url, "qr": checklist.qr_svg(url), "aviso_qr": None}
+    except RuntimeError as e:
+        return {**lugar, "url": url, "qr": None, "aviso_qr": str(e)}
+
+
+@app.get("/api/checklist/lugares")
+@auth.requiere_rol("admin")
+def api_checklist_lugares():
+    lista = [_con_etiqueta(l) for l in checklist.lugares(_tambo_del_request())]
+    return jsonify({"lugares": lista, "aviso_qr": next((l["aviso_qr"] for l in lista if l["aviso_qr"]), None)})
+
+
+@app.post("/api/checklist/lugares")
+@auth.requiere_rol("admin")
+def api_checklist_crear_lugar():
+    tambo = _tambo_del_request()
+    try:
+        lugar = checklist.crear_lugar(tambo, (request.json or {}).get("nombre"), auth.usuario_actual())
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(_con_etiqueta(lugar))
+
+
+@app.post("/api/checklist/lugares/<int:lugar_id>")
+@auth.requiere_rol("admin")
+def api_checklist_cambiar_lugar(lugar_id: int):
+    """Cambia el nombre o da de baja / reactiva. La etiqueta ya pegada sigue sirviendo."""
+    tambo = _tambo_del_request()
+    datos = request.json or {}
+    try:
+        lugar = checklist.actualizar_lugar(tambo, lugar_id, nombre=datos.get("nombre"), activo=datos.get("activo"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(_con_etiqueta(lugar))
+
+
+@app.get("/checklist/etiquetas")
+@auth.requiere_rol("admin")
+def checklist_etiquetas():
+    """La hoja para imprimir: un QR con su nombre por lugar activo (`?lugar=<id>`: solo ese)."""
+    tambo = _tambo_del_request()
+    uno = request.args.get("lugar", type=int)
+    lista = [_con_etiqueta(l) for l in checklist.lugares(tambo) if l["activo"] and uno in (None, l["id"])]
+    return render_template("checklist_etiquetas.html", lugares=lista, nombre_tambo=tambos.nombre_de(tambo))
+
+
+@app.get("/checklist/p/<codigo>")
+def checklist_lugar_pagina(codigo: str):
+    """Lo que abre el celular al escanear. El tambo sale del lugar, no de la dirección."""
+    lugar = checklist.lugar_por_codigo(codigo)
+    return render_template("checklist_lugar.html", usuario=auth.usuario_actual(), codigo=codigo,
+                           nombre=lugar["nombre"] if lugar else None), 200 if lugar else 404
+
+
+@app.get("/api/checklist/lugar/<codigo>")
+def api_checklist_lugar(codigo: str):
+    lugar = checklist.lugar_por_codigo(codigo)
+    if not lugar:
+        return jsonify({"error": "Esta etiqueta no es de ningún lugar."}), 404
+    fecha = request.args.get("fecha") or datetime.date.today().isoformat()
+    return jsonify({"lugar": {"nombre": lugar["nombre"], "activo": lugar["activo"],
+                              "nombre_tambo": tambos.nombre_de(lugar["tambo"])},
+                    "items": checklist.items_de_lugar(lugar["tambo"], lugar["id"]),
+                    "ultima_visita": checklist.ultima_visita(lugar["id"]),
+                    "recorrido": checklist.lugares_hoy(lugar["tambo"], fecha)})
+
+
+@app.post("/api/checklist/visita")
+def api_checklist_visita():
+    """Guarda una visita: multipart con el JSON en `datos` y las fotos en `foto_0`, `foto_1`, ..."""
+    try:
+        datos = json.loads(request.form.get("datos") or "{}")
+    except ValueError:
+        datos = None
+    if not isinstance(datos, dict):
+        return jsonify({"error": "El cuerpo de la visita no es JSON válido"}), 400
+    try:
+        fotos = []
+        for campo, archivo in request.files.items(multi=True):
+            if not campo.startswith("foto_"):
+                continue
+            contenido = archivo.read()
+            ext = checklist.validar_foto(archivo.filename or campo, archivo.mimetype, contenido)
+            fotos.append((checklist.nombre_de_foto(ext), contenido))
+        res = checklist.guardar_visita(
+            codigo=datos.get("codigo"), usuario=auth.usuario_actual(), fecha=datos.get("fecha"),
+            tomada_en=datos.get("tomada_en"), respuestas=datos.get("respuestas") or [], estado=datos.get("estado"),
+            comentario=datos.get("comentario"), offline_id=datos.get("offline_id"), fotos=fotos)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    lugar = checklist.lugar_por_codigo(datos.get("codigo"))
+    res["recorrido"] = checklist.lugares_hoy(lugar["tambo"], datetime.date.today().isoformat())
+    return jsonify(res)
+
+
+@app.get("/checklist/visita/foto/<int:foto_id>")
+def checklist_foto_visita(foto_id: int):
+    ruta = checklist.ruta_de_foto_visita(foto_id)
     if not ruta:
         return jsonify({"error": "No existe esa foto"}), 404
     carpeta, nombre = os.path.dirname(ruta[0]), ruta[1]

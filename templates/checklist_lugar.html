@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1016">
+<link rel="manifest" href="/checklist/manifest.webmanifest">
+<title>{{ nombre or 'Etiqueta' }} — Check-list</title>
+<style>
+  /* Lo que abre el celular al escanear la etiqueta de un lugar. Mismo criterio
+     que checklist.html: parado, con guantes y de apuro; todo grande. */
+  :root {
+    --fondo: #0b1016; --panel: #131c26; --panel2: #1b2733; --borde: #24323f;
+    --texto: #e8eef5; --suave: #8fa3b8; --ok: #1baf7a; --no: #d03b3b;
+    --acento: #1c5cb8;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--fondo); color: var(--texto);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    position: sticky; top: 0; z-index: 10; background: var(--panel);
+    border-bottom: 1px solid var(--borde); padding: 10px 14px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+  header h1 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+  header .sub, .suave { color: var(--suave); font-size: 13px; margin-top: 2px; }
+  a.salir { color: var(--suave); font-size: 13px; float: right; }
+  main { padding: 12px 14px 120px; }
+  h2.seccion { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--suave); margin: 18px 0 8px; }
+
+  .item { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 12px; margin: 10px 0; }
+  .item .sector { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
+  .item .tarea { margin: 4px 0 10px; }
+  .botones { display: flex; gap: 10px; }
+  .botones button {
+    flex: 1; min-height: 52px; font-size: 17px; font-weight: 700; color: var(--texto);
+    background: var(--panel2); border: 1px solid var(--borde); border-radius: 10px;
+  }
+  .botones button[aria-pressed="true"][value="ok"] { background: var(--ok); border-color: var(--ok); }
+  .botones button[aria-pressed="true"][value="no"] { background: var(--no); border-color: var(--no); }
+  .botones button[aria-pressed="true"][value="na"] { background: #4a5a6b; border-color: #4a5a6b; }
+  .detalle { margin-top: 10px; display: none; }
+  .item[data-estado="no"] .detalle { display: block; }
+  textarea {
+    width: 100%; min-height: 62px; padding: 10px; border-radius: 10px;
+    background: var(--panel2); border: 1px solid var(--borde); color: var(--texto); font: inherit; resize: vertical;
+  }
+
+  .foto-btn {
+    width: 100%; min-height: 56px; border-radius: 12px; background: var(--panel2);
+    border: 1px solid var(--borde); color: var(--texto); font: inherit; font-weight: 700;
+  }
+  .foto-btn[disabled] { color: #90a2b5; }
+  .miniaturas { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .miniaturas figure { margin: 0; position: relative; }
+  .miniaturas img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; }
+  .miniaturas button {
+    position: absolute; top: -8px; right: -8px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--no); color: #fff; border: 0; font-size: 16px; line-height: 1;
+  }
+
+  #camara { position: fixed; inset: 0; z-index: 20; background: #000; display: flex; flex-direction: column; }
+  #camara video { flex: 1; width: 100%; min-height: 0; object-fit: contain; }
+  .camara-botones { display: flex; gap: 12px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+  .camara-botones button { min-height: 60px; border-radius: 12px; border: 0; font: inherit; font-weight: 700; font-size: 17px; }
+  #cancelar-foto { flex: 1; background: var(--panel2); color: var(--texto); }
+  #capturar { flex: 2; background: #fff; color: #000; }
+
+  .pie {
+    position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--borde);
+  }
+  .pie button {
+    width: 100%; min-height: 56px; font-size: 18px; font-weight: 700;
+    background: var(--acento); color: #fff; border: 0; border-radius: 12px;
+  }
+  .pie button[disabled] { background: #33465a; color: #90a2b5; }
+  .estado { font-size: 13px; color: var(--suave); margin-bottom: 8px; text-align: center; }
+  .aviso { border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
+  .aviso.err { background: #3a1a1a; border: 1px solid #6a2a2a; }
+  .aviso.ok { background: #14352a; border: 1px solid #1f5c47; font-size: 17px; font-weight: 700; }
+  .aviso.pend { background: #33290f; border: 1px solid #5c4a1f; }
+  #recorrido ul { list-style: none; margin: 0; padding: 0; }
+  #recorrido li { padding: 8px 0; border-bottom: 1px solid var(--borde); }
+  #recorrido li.falta { color: var(--suave); }
+</style>
+</head>
+<body>
+<header>
+  <a class="salir" href="/checklist/">Check-list</a>
+  <h1>📍 {{ nombre or 'Etiqueta desconocida' }}</h1>
+  <div class="sub"><span id="tambo"></span><span id="hoy"></span> · {{ usuario }}</div>
+</header>
+
+<main>
+  <div id="pendientes-aviso" class="aviso pend" hidden></div>
+  <div id="mensaje"></div>
+
+  <div id="formulario" hidden>
+    <div class="suave" id="ultima"></div>
+
+    <div class="item" id="general" data-estado="">
+      <div class="sector">Este lugar</div>
+      <div class="tarea">¿Cómo está?</div>
+      <div class="botones">
+        <button type="button" value="ok" aria-pressed="false">OK</button>
+        <button type="button" value="no" aria-pressed="false">NO</button>
+      </div>
+      <div class="detalle"><textarea placeholder="¿Qué pasó? (obligatorio)"></textarea></div>
+    </div>
+
+    <div id="tareas"></div>
+
+    <h2 class="seccion">Foto del lugar (obligatoria)</h2>
+    <button type="button" class="foto-btn" id="abrir-camara">📷 Sacar foto</button>
+    <div id="camara-error"></div>
+    <div class="miniaturas" id="miniaturas"></div>
+  </div>
+
+  <div id="recorrido"></div>
+</main>
+
+<div class="pie" id="pie" hidden>
+  <div class="estado" id="estado"></div>
+  <button type="button" id="guardar" disabled>Registrar visita</button>
+</div>
+
+<!-- La foto sale SOLO de la cámara abierta acá: no hay forma de adjuntar una vieja. -->
+<div id="camara" hidden>
+  <video id="video" autoplay muted playsinline></video>
+  <div class="camara-botones">
+    <button type="button" id="cancelar-foto">Cancelar</button>
+    <button type="button" id="capturar">Capturar</button>
+  </div>
+</div>
+
+<script src="/static/js/checklist_visitas.js"></script>
+<script>
+const CODIGO = {{ codigo | tojson }};
+const MAX_LADO = 1600;
+const CALIDAD = 0.8;
+const MAX_FOTOS = 4;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Fecha y hora LOCALES en formato AAAA-MM-DDTHH:MM:SS.
+const isoLocal = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+const hoyISO = () => isoLocal(new Date()).slice(0, 10);
+const dia = iso => new Date(iso.slice(0, 10) + 'T00:00:00')
+  .toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+const cuando = iso => `${dia(iso)} ${iso.slice(11, 16)}`;
+$('#hoy').textContent = dia(hoyISO());
+
+let tareas = [];
+const respuestas = new Map();   // 'general' o item_id -> {estado, comentario}
+let fotos = [];                 // [{dataUrl, tomada}]
+let stream = null;
+
+function mensaje(clase, html) {
+  $('#mensaje').innerHTML = html ? `<div class="aviso ${clase}">${html}</div>` : '';
+  if (html) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function pintarRecorrido(lista) {
+  $('#recorrido').innerHTML = lista && lista.length ? `<h2 class="seccion">Recorrido · ${dia(hoyISO())}</h2><ul>`
+    + lista.map(x => x.visitado
+      ? `<li>✅ ${esc(x.nombre)} · ${x.hora} · ${esc(x.usuario)}${x.estado === 'no' ? ' · ⚠ con problema' : ''}</li>`
+      : `<li class="falta">○ ${esc(x.nombre)} · falta</li>`).join('') + '</ul>' : '';
+}
+
+function pintarPendientes(errores, sinSesion, enviadas) {
+  const n = colaVisitas.pendientes();
+  const partes = enviadas ? [`✓ Se mandaron ${enviadas} visita(s) que habían quedado pendientes.`] : [];
+  if (n) partes.push(sinSesion
+    ? `${n} visita(s) sin enviar: la sesión venció. Entrá de nuevo y se mandan solas.`
+    : `${n} visita(s) sin enviar — se mandan solas cuando se pueda.`);
+  if (errores && errores.length) partes.push('Se descartaron: ' + errores.join(' · '));
+  $('#pendientes-aviso').textContent = partes.join(' ');
+  $('#pendientes-aviso').hidden = !partes.length;
+}
+
+async function mandarPendientes() {
+  if (!colaVisitas.pendientes()) return pintarPendientes();
+  const r = await colaVisitas.vaciar();
+  pintarPendientes(r.errores, r.sinSesion, r.enviadas);
+}
+
+function pintarTareas() {
+  $('#tareas').innerHTML = tareas.length ? '<h2 class="seccion">Tareas de este lugar</h2>' + tareas.map(i => `
+    <div class="item" data-item="${i.id}" data-estado="">
+      <div class="sector">${esc(i.sector)}</div>
+      <div class="tarea">${esc(i.tarea)}</div>
+      <div class="botones">
+        <button type="button" value="ok" aria-pressed="false">OK</button>
+        <button type="button" value="no" aria-pressed="false">NO</button>
+        <button type="button" value="na" aria-pressed="false">N/A</button>
+      </div>
+      <div class="detalle"><textarea placeholder="¿Qué pasó? (obligatorio)"></textarea></div>
+    </div>`).join('') : '';
+}
+
+function actualizarPie() {
+  const faltan = [];
+  if (!(respuestas.get('general') || {}).estado) faltan.push('decir cómo está el lugar');
+  const sinContestar = tareas.filter(i => !(respuestas.get(i.id) || {}).estado).length;
+  if (sinContestar) faltan.push(`contestar ${sinContestar} tarea(s)`);
+  if (!fotos.length) faltan.push('sacar la foto');
+  $('#estado').textContent = faltan.length ? 'Falta ' + faltan.join(' · ') : 'Listo para registrar';
+  $('#guardar').disabled = faltan.length > 0;
+  $('#abrir-camara').disabled = fotos.length >= MAX_FOTOS;
+}
+
+const claveDe = item => item.dataset.item ? Number(item.dataset.item) : 'general';
+
+$('#formulario').addEventListener('click', ev => {
+  const boton = ev.target.closest('.botones button');
+  if (!boton) return;
+  const item = boton.closest('.item');
+  const r = respuestas.get(claveDe(item)) || {};
+  r.estado = r.estado === boton.value ? null : boton.value;
+  respuestas.set(claveDe(item), r);
+  item.dataset.estado = r.estado || '';
+  item.querySelectorAll('.botones button').forEach(b => b.setAttribute('aria-pressed', String(b.value === r.estado)));
+  actualizarPie();
+});
+
+$('#formulario').addEventListener('input', ev => {
+  const item = ev.target.closest('.item');
+  if (!item || ev.target.tagName !== 'TEXTAREA') return;
+  const r = respuestas.get(claveDe(item)) || {};
+  r.comentario = ev.target.value;
+  respuestas.set(claveDe(item), r);
+});
+
+// --- Cámara -----------------------------------------------------------------
+function errorCamara(texto) { $('#camara-error').innerHTML = `<div class="aviso err">${esc(texto)}</div>`; }
+
+function cerrarCamara() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  $('#video').srcObject = null;
+  $('#camara').hidden = true;
+}
+
+async function abrirCamara() {
+  $('#camara-error').innerHTML = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return errorCamara('Este navegador no deja usar la cámara acá. Entrá por la dirección que empieza con https, '
+      + 'desde Chrome o Safari (no desde dentro de otra app).');
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia(
+      { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+  } catch (e) {
+    return errorCamara(e.name === 'NotAllowedError'
+      ? 'Falta el permiso de la cámara. Tocá el candado de la barra de direcciones, permití la cámara y probá de nuevo.'
+      : `No se pudo abrir la cámara (${e.message}).`);
+  }
+  $('#video').srcObject = stream;
+  $('#camara').hidden = false;
+  $('#video').play().catch(() => {});
+}
+
+function capturar() {
+  const v = $('#video');
+  if (!v.videoWidth) return;                       // todavía no llegó la primera imagen
+  const escala = Math.min(1, MAX_LADO / Math.max(v.videoWidth, v.videoHeight));
+  const lienzo = document.createElement('canvas');
+  lienzo.width = Math.round(v.videoWidth * escala);
+  lienzo.height = Math.round(v.videoHeight * escala);
+  lienzo.getContext('2d').drawImage(v, 0, 0, lienzo.width, lienzo.height);
+  fotos.push({ dataUrl: lienzo.toDataURL('image/jpeg', CALIDAD), tomada: new Date() });
+  cerrarCamara();
+  pintarMiniaturas();
+}
+
+function pintarMiniaturas() {
+  $('#miniaturas').innerHTML = fotos.map((f, k) =>
+    `<figure><img src="${f.dataUrl}" alt="foto ${k + 1}"><button type="button" data-quitar="${k}" aria-label="Quitar foto">×</button></figure>`
+  ).join('');
+  actualizarPie();
+}
+
+$('#abrir-camara').addEventListener('click', abrirCamara);
+$('#capturar').addEventListener('click', capturar);
+$('#cancelar-foto').addEventListener('click', cerrarCamara);
+document.addEventListener('visibilitychange', () => { if (document.hidden) cerrarCamara(); });
+$('#miniaturas').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-quitar]');
+  if (!b) return;
+  fotos.splice(Number(b.dataset.quitar), 1);
+  pintarMiniaturas();
+});
+
+// --- Registrar ---------------------------------------------------------------
+function terminar(clase, html, recorrido) {
+  $('#formulario').hidden = true;
+  $('#pie').hidden = true;
+  mensaje(clase, html);
+  pintarRecorrido(recorrido);
+  pintarPendientes();
+}
+
+$('#guardar').addEventListener('click', async () => {
+  const general = respuestas.get('general') || {};
+  const sinTexto = [general, ...tareas.map(i => respuestas.get(i.id) || {})]
+    .some(r => r.estado === 'no' && !(r.comentario || '').trim());
+  if (sinTexto) return mensaje('err', 'Falta escribir qué pasó donde marcaste NO.');
+  $('#guardar').disabled = true;
+  mensaje();
+
+  const tomada = isoLocal(fotos[0].tomada);       // la hora de la visita es la de la primera foto
+  const carga = {
+    datos: {
+      codigo: CODIGO, fecha: tomada.slice(0, 10), tomada_en: tomada,
+      estado: general.estado, comentario: general.comentario || null,
+      respuestas: tareas.map(i => {
+        const r = respuestas.get(i.id);
+        return { item_id: i.id, estado: r.estado, comentario: r.comentario || null };
+      }),
+      offline_id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(),
+    },
+    fotos: fotos.map(f => f.dataUrl),
+  };
+
+  try {
+    const res = await colaVisitas.enviar(carga);
+    terminar('ok', `✓ Visita registrada · ${esc(cuando(tomada))}`, res.recorrido);
+  } catch (e) {
+    if (e.definitivo) { mensaje('err', esc(e.message)); actualizarPie(); return; }
+    if (!colaVisitas.encolar(carga)) {
+      mensaje('err', 'No se pudo mandar y el celular no tiene lugar para guardarla: no cierres esta pantalla y '
+        + 'volvé a tocar «Registrar visita» cuando haya señal.');
+      actualizarPie();
+      return;
+    }
+    terminar('pend', e.sinSesion
+      ? 'La sesión venció: la visita quedó guardada en este celular. <a href="/login?siguiente='
+        + encodeURIComponent(location.pathname) + '">Entrá de nuevo</a> y se manda sola.'
+      : 'No se pudo mandar ahora: quedó guardada en este celular. Se manda sola cuando haya señal si dejás esta '
+        + 'pantalla abierta, o la próxima vez que abras el check-list o escanees una etiqueta.', null);
+  }
+});
+
+// --- Entrada -----------------------------------------------------------------
+async function cargar() {
+  let r;
+  try {
+    r = await fetch(`/api/checklist/lugar/${encodeURIComponent(CODIGO)}?fecha=${hoyISO()}`);
+  } catch (e) {
+    return mensaje('err', 'No se pudo abrir la etiqueta. Si no tenés señal, acercate adonde haya y volvé a escanearla.');
+  }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.lugar) return mensaje('err', esc(d.error || `No se pudo abrir la etiqueta (error ${r.status}).`));
+  $('#tambo').textContent = d.lugar.nombre_tambo + ' · ';
+  pintarRecorrido(d.recorrido);
+  if (!d.lugar.activo) return mensaje('err', 'Esta etiqueta está dada de baja. Avisale al encargado.');
+  tareas = d.items;
+  const u = d.ultima_visita;
+  $('#ultima').textContent = u
+    ? `Última visita: ${cuando(u.tomada_en)} · ${u.usuario} · ${u.estado === 'ok' ? 'OK' : 'con problema'}`
+    : 'Todavía no tiene visitas.';
+  pintarTareas();
+  $('#formulario').hidden = false;
+  $('#pie').hidden = false;
+  actualizarPie();
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/checklist/sw.js', { scope: '/checklist/' }).catch(() => {});
+}
+window.addEventListener('online', mandarPendientes);
+mandarPendientes().finally(cargar);
+</script>
+</body>
+</html>
