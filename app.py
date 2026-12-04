@@ -2231,6 +2231,12 @@ def api_bitacora_abiertos():
     return jsonify(bitacora.abiertos(tambo))
 
 
+@app.get("/api/bitacora/trabajos")
+def api_bitacora_trabajos():
+    """Reparaciones y mantenimientos de los últimos días: no quedan abiertos, se muestran aparte."""
+    return jsonify(bitacora.trabajos_recientes(_tambo_del_request()))
+
+
 @app.post("/api/bitacora/registro")
 def api_bitacora_guardar():
     """Guarda un registro nuevo. Llega como multipart en UNA sola pieza --el
@@ -2265,7 +2271,7 @@ def api_bitacora_guardar():
 @app.post("/api/bitacora/registro/<int:registro_id>/resolver")
 def api_bitacora_resolver(registro_id: int):
     if not bitacora.resolver(registro_id, auth.usuario_actual()):
-        return jsonify({"error": "Ese registro no existe o ya estaba resuelto."}), 400
+        return jsonify({"error": "Ese registro no existe, ya estaba resuelto o no es un incidente."}), 400
     return jsonify({"ok": True})
 
 

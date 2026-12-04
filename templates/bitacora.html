@@ -45,6 +45,8 @@
   #vigilat-avisos .desc { white-space: pre-wrap; overflow-wrap: anywhere; }
   #vigilat-avisos .estado { font-size: 12px; color: var(--suave); margin-top: 6px; }
   #vigilat-avisos .cerrado { border-left-color: var(--borde); }
+  /* Un trabajo ya hecho no está pendiente de nada: sin la raya de color. */
+  #trabajos .abierto { border-left-color: var(--borde); }
   .abierto button { margin-top: 10px; min-height: 42px; padding: 8px 14px; border-radius: 10px;
     background: var(--panel2); border: 1px solid var(--borde); color: var(--texto); font: inherit; font-weight: 600; }
 
@@ -108,7 +110,7 @@
     <div id="vigilat-avisos"></div>
   </section>
 
-  <h2 class="seccion">Abiertos</h2>
+  <h2 class="seccion">Incidentes abiertos</h2>
   <div id="abiertos"><div class="vacio">Cargando…</div></div>
 
   <h2 class="seccion">Nuevo registro</h2>
@@ -145,6 +147,9 @@
   <div class="miniaturas" id="miniaturas"></div>
 
   <button id="guardar">Guardar registro</button>
+
+  <h2 class="seccion">Reparaciones y mantenimientos · últimos 7 días</h2>
+  <div id="trabajos"><div class="vacio">Cargando…</div></div>
 </main>
 
 <script>
@@ -208,7 +213,7 @@ async function vaciarCola() {
   }
   escribirCola(quedan);
   pintarPendientes(errores);
-  if (quedan.length < c.length) await cargarAbiertos();
+  if (quedan.length < c.length) await cargarListas();
 }
 
 function pintarPendientes(errores) {
@@ -273,42 +278,61 @@ $('#tipos').addEventListener('click', ev => {
     p.setAttribute('aria-pressed', String(p === b)));
 });
 
-// --- Abiertos -------------------------------------------------------------
+// --- Incidentes abiertos y trabajos hechos ---------------------------------
 const TIPO_EMOJI = { incidente: '🔧', reparacion: '✅', mantenimiento: '🛠️' };
+const TIPO_NOMBRE = { incidente: 'incidente', reparacion: 'reparación', mantenimiento: 'mantenimiento' };
 
 function diasDesde(fecha) {
   const d0 = new Date(fecha + 'T00:00:00'), d1 = new Date(hoyISO() + 'T00:00:00');
   return Math.round((d1 - d0) / 86400000) + 1;
 }
 
-async function cargarAbiertos() {
-  const cont = $('#abiertos');
+// `aLaDerecha` y `abajo` son HTML ya armado (lo que venga del registro, escapado por quien llama).
+function tarjeta(reg, aLaDerecha, abajo) {
+  const puesto = reg.puesto ? ` · puesto ${reg.puesto}` : '';
+  return `<div class="abierto" data-id="${reg.id}">
+    <div class="cab">
+      <div>
+        <div class="tipo">${TIPO_EMOJI[reg.tipo] || ''} ${TIPO_NOMBRE[reg.tipo] || esc(reg.tipo)}</div>
+        <div class="sector">${esc(reg.sector)}${puesto}</div>
+      </div>
+      <div class="hace">${aLaDerecha}</div>
+    </div>
+    <div class="desc">${esc(reg.descripcion)}</div>
+    ${abajo}
+  </div>`;
+}
+
+async function cargarLista(selector, ruta, sinNada, pintar) {
+  const cont = $(selector);
   try {
-    const r = await fetch('/api/bitacora/abiertos?tambo=' + encodeURIComponent(TAMBO));
+    const r = await fetch(ruta + '?tambo=' + encodeURIComponent(TAMBO));
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Error ' + r.status);
     const registros = await r.json();
-    if (!registros.length) {
-      cont.innerHTML = '<div class="vacio">No hay nada abierto ahora mismo.</div>';
-      return;
-    }
-    cont.innerHTML = registros.map(reg => {
-      const dias = diasDesde(reg.fecha);
-      const puesto = reg.puesto ? ` · puesto ${reg.puesto}` : '';
-      return `<div class="abierto" data-id="${reg.id}">
-        <div class="cab">
-          <div>
-            <div class="tipo">${TIPO_EMOJI[reg.tipo] || ''} ${esc(reg.tipo)}</div>
-            <div class="sector">${esc(reg.sector)}${puesto}</div>
-          </div>
-          <div class="hace">hace ${dias} día${dias !== 1 ? 's' : ''}</div>
-        </div>
-        <div class="desc">${esc(reg.descripcion)}</div>
-        <button data-resolver="${reg.id}">Marcar resuelto</button>
-      </div>`;
-    }).join('');
+    cont.innerHTML = registros.length ? registros.map(pintar).join('') : `<div class="vacio">${sinNada}</div>`;
   } catch (e) {
     cont.innerHTML = `<div class="aviso err">No se pudo traer la lista (${esc(e.message)}).</div>`;
   }
+}
+
+function cargarAbiertos() {
+  return cargarLista('#abiertos', '/api/bitacora/abiertos', 'No hay incidentes abiertos.', reg => {
+    const dias = diasDesde(reg.fecha);
+    return tarjeta(reg, `hace ${dias} día${dias !== 1 ? 's' : ''}`,
+                   `<button data-resolver="${reg.id}">Marcar resuelto</button>`);
+  });
+}
+
+function cargarTrabajos() {
+  return cargarLista('#trabajos', '/api/bitacora/trabajos', 'No hay ninguno cargado.', reg => {
+    const dia = new Date(reg.fecha + 'T00:00:00').toLocaleDateString('es-AR',
+      { weekday: 'long', day: '2-digit', month: '2-digit' });
+    return tarjeta(reg, `${dia} · ${esc(reg.usuario)}`, '');
+  });
+}
+
+function cargarListas() {
+  return Promise.all([cargarAbiertos(), cargarTrabajos()]);
 }
 
 $('#abiertos').addEventListener('click', async ev => {
@@ -368,7 +392,7 @@ $('#guardar').addEventListener('click', async () => {
   btn.disabled = false;
   $('#mensaje').innerHTML = aviso;
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  await cargarAbiertos();
+  await cargarListas();
 });
 
 // --- Avisos de Vigilat (ayer, hoy y los que sigan sin confirmar) -------------
@@ -428,7 +452,7 @@ if ('serviceWorker' in navigator) {
 }
 pintarPendientes();
 vaciarCola();
-cargarAbiertos();
+cargarListas();
 </script>
 </body>
 </html>

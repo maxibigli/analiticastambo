@@ -11,9 +11,13 @@ DÓNDE SE GUARDA, Y POR QUÉ NO EN DDM. En una base SQLite propia
 de DeLaval, se pierde en el próximo restore. Estado propio de cada
 instalación, no va al repo (ver `.gitignore`).
 
+SOLO UN INCIDENTE QUEDA ABIERTO (pedido del 03/12/2026). Una reparación o un
+mantenimiento cuentan algo que ya se hizo: no hay nada que marcar resuelto.
+Se ven aparte, en `trabajos_recientes`.
+
 PARA QUÉ SIRVE, más allá del registro en sí: `abiertos_por_puesto` la cruza
 con la alerta de incidencias de la rotativa (ver
-`app.py::_lineas_alertas_puntuales`) — si el puesto 21 ya tiene un reporte
+`app.py::_lineas_alertas_puntuales`) — si el puesto 21 ya tiene un incidente
 abierto, la alerta dice "ya reportado" en vez de repetirlo como si fuera
 nuevo cada vez que se dispara.
 """
@@ -33,6 +37,9 @@ DIR_FOTOS = os.path.join(_DIR, "bitacora_fotos")
 _db_lock = threading.Lock()
 
 TIPOS = ("incidente", "reparacion", "mantenimiento")
+# El único que queda abierto hasta que alguien lo marca resuelto; los otros dos son trabajos ya hechos.
+TIPO_CON_CIERRE = "incidente"
+TIPOS_TRABAJO = ("reparacion", "mantenimiento")
 
 # Los avisos que anota Vigilat (ver `registrar_aviso`). No está en TIPOS a propósito: nadie lo carga a mano, y no es
 # un incidente abierto que alguien tenga que resolver (no aparece en `abiertos` ni cuenta como «ya reportado»).
@@ -137,10 +144,10 @@ def crear_registro(tambo: str, tipo: str, sector: str, puesto, descripcion: str,
 
 
 def resolver(registro_id: int, usuario: str) -> bool:
-    """Marca un registro como resuelto. True si existía y estaba abierto."""
+    """Marca un incidente como resuelto. True si existía, era un incidente y estaba abierto."""
     with _db_lock, _conectar() as con:
-        fila = con.execute("SELECT resuelto_en FROM registro WHERE id = ?", (registro_id,)).fetchone()
-        if fila is None or fila["resuelto_en"] is not None:
+        fila = con.execute("SELECT tipo, resuelto_en FROM registro WHERE id = ?", (registro_id,)).fetchone()
+        if fila is None or fila["tipo"] != TIPO_CON_CIERRE or fila["resuelto_en"] is not None:
             return False
         con.execute("UPDATE registro SET resuelto_en = ?, resuelto_por = ? WHERE id = ?",
                     (_ahora(), usuario, registro_id))
@@ -154,18 +161,29 @@ def _con_fotos(con: sqlite3.Connection, filas) -> list:
                          (r["id"],)).fetchall()
         d = dict(r)
         d["fotos"] = [f["id"] for f in fs]
-        d["abierto"] = d["resuelto_en"] is None
+        d["abierto"] = d["tipo"] == TIPO_CON_CIERRE and d["resuelto_en"] is None
         salida.append(d)
     return salida
 
 
 def abiertos(tambo: str) -> list:
-    """Los registros sin resolver, más nuevos primero -- lo que muestra la
+    """Los incidentes sin resolver, más nuevos primero -- lo que muestra la
     bitácora arriba de todo y lo que consulta el resumen de alertas."""
     with _db_lock, _conectar() as con:
         filas = con.execute(
-            "SELECT * FROM registro WHERE tambo = ? AND resuelto_en IS NULL AND tipo <> ? "
-            "ORDER BY fecha DESC, creado_en DESC", (tambo, TIPO_AVISO)).fetchall()
+            "SELECT * FROM registro WHERE tambo = ? AND resuelto_en IS NULL AND tipo = ? "
+            "ORDER BY fecha DESC, creado_en DESC", (tambo, TIPO_CON_CIERRE)).fetchall()
+        return _con_fotos(con, filas)
+
+
+def trabajos_recientes(tambo: str, dias: int = 7, hoy: datetime.date | None = None) -> list:
+    """Las reparaciones y mantenimientos de los últimos `dias` días (hoy incluido), más nuevos primero. No quedan
+    abiertos, así que sin esta lista quien los carga no los volvería a ver en la bitácora."""
+    desde = ((hoy or datetime.date.today()) - datetime.timedelta(days=dias - 1)).isoformat()
+    with _db_lock, _conectar() as con:
+        filas = con.execute(
+            "SELECT * FROM registro WHERE tambo = ? AND tipo IN (?, ?) AND fecha >= ? "
+            "ORDER BY fecha DESC, creado_en DESC", (tambo, *TIPOS_TRABAJO, desde)).fetchall()
         return _con_fotos(con, filas)
 
 
