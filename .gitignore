@@ -1,6 +1,7 @@
 # Estado propio de cada instalación (usuarios, sesión, canales de alerta):
 # NO se comparte entre PCs, cada servidor tiene el suyo.
 usuarios.json
+usuarios.json.tmp
 secret_key.txt
 alertas_canales.json
 

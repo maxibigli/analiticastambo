@@ -4007,6 +4007,7 @@
     <button class="lac-segment__item" data-tab="general" aria-pressed="true">⚙ Configuración</button>
     <button class="lac-segment__item" data-tab="tablero" aria-pressed="false">🚦 Tablero de Diagnóstico</button>
     <button class="lac-segment__item" data-tab="checklist" aria-pressed="false">📋 Check-list de control</button>
+    <button class="lac-segment__item" data-tab="usuarios" aria-pressed="false">👥 Usuarios</button>
     <button class="lac-segment__item" data-tab="parametros" aria-pressed="false">🧬 Parámetros Reproductivos</button>
     <button class="lac-segment__item" data-tab="metas" aria-pressed="false">🎯 Calibración de Objetivos</button>
     <button class="lac-segment__item" data-tab="ia_whatsapp" aria-pressed="false">🤖 IA por WhatsApp</button>
@@ -4368,6 +4369,39 @@
     </div>
     <div class="aviso" id="cfg-lug-estado" style="margin:8px 0"></div>
     <div id="cfg-lug-lista" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px"></div>
+  </section>
+
+  <section class="card" id="config-usuarios-card" hidden>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">👥 Usuarios</h2>
+      <span class="aviso">Quién entra a LactIA y qué puede ver.</span>
+    </div>
+    <p class="explica" style="margin-top:10px">
+      <b>Solo check-list</b>: carga el check-list y las visitas a los lugares con QR, y no ve nada más.
+      <b>Operario</b>: ordeño, rutina, tareas y consultas. <b>Administrador</b>: todo, incluida esta pantalla.
+      <br><b>Dar de baja o cambiar la contraseña corta el acceso en el momento</b>, aunque ese celular tuviera la
+      sesión abierta. Dar de baja no borra nada y se puede reactivar.
+      <br>Los usuarios valen para todos los tambos de esta instalación. Los del tambo se crean entrando por
+      <code>www.analiticastambo.com</code>.
+    </p>
+    <div class="aviso" style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      Enlace para el que carga el check-list:
+      <b id="cfg-usu-enlace" style="user-select:all;overflow-wrap:anywhere"></b>
+      <button type="button" class="secundario" id="cfg-usu-copiar">Copiar enlace</button>
+    </div>
+    <form id="cfg-usu-form" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <input id="cfg-usu-nombre" maxlength="30" placeholder="Usuario (ej.: juan)" autocomplete="off" autocapitalize="none"
+             spellcheck="false" style="padding:7px 8px;min-width:180px">
+      <input type="password" id="cfg-usu-clave" data-clave maxlength="128" placeholder="Contraseña (8 o más)"
+             autocomplete="new-password" style="padding:7px 8px;min-width:180px">
+      <select id="cfg-usu-nivel" style="padding:7px 8px"></select>
+      <button type="submit">+ Crear usuario</button>
+      <label class="aviso" style="display:flex;align-items:center;gap:5px;margin:0">
+        <input type="checkbox" id="cfg-usu-ver"> Ver contraseñas
+      </label>
+    </form>
+    <div class="aviso" id="cfg-usu-estado" role="status" style="margin:8px 0"></div>
+    <div style="overflow-x:auto"><table class="tabla" id="cfg-usu-tabla"></table></div>
   </section>
 
   <section class="card" id="config-parametros-card" hidden>
@@ -16391,6 +16425,7 @@ async function cargarConfiguracion() {
     cargarConfigChecklist();
     cargarConfigChecklistResumen();
     cargarLugares();
+    cargarUsuarios();
     cargarParametros();
     cargarMetas();
     cargarCanalesAlertas();
@@ -16428,6 +16463,7 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
   document.getElementById('alertas-whatsapp-card').hidden = tab !== 'tablero';
   document.getElementById('config-checklist-card').hidden = tab !== 'checklist';
   document.getElementById('config-lugares-card').hidden = tab !== 'checklist';
+  document.getElementById('config-usuarios-card').hidden = tab !== 'usuarios';
   document.getElementById('config-parametros-card').hidden = tab !== 'parametros';
   document.getElementById('config-metas-card').hidden = tab !== 'metas';
   document.getElementById('config-ia-whatsapp-card').hidden = tab !== 'ia_whatsapp';
@@ -16670,6 +16706,121 @@ document.getElementById('cfg-lug-lista').addEventListener('click', async ev => {
     }
   } catch (e) {
     nota.textContent = 'No se pudo: ' + e.message;
+  }
+});
+
+// --- Usuarios (⚙ Configuración › 👥 Usuarios) --------------------------------
+// Solo el administrador (el servidor además lo exige). Cada cambio se guarda en el momento.
+let cfgUsu = { usuarios: [], niveles: [], yo: '', enlace_checklist: '', min_contrasena: 8 };
+const usuAviso = texto => { document.getElementById('cfg-usu-estado').textContent = texto; };
+const usuTipoClave = () => document.getElementById('cfg-usu-ver').checked ? 'text' : 'password';
+const usuMandar = (ruta, cuerpo) => pedirJSON(ruta, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
+});
+
+async function cargarUsuarios() {
+  try { pintarUsuarios(await pedirJSON('/api/usuarios')); }
+  catch (e) { usuAviso('Error: ' + e.message); }
+}
+
+function pintarUsuarios(d) {
+  cfgUsu = d;
+  const opciones = actual => d.niveles.map(n =>
+    `<option value="${escHtml(n.id)}"${n.id === actual ? ' selected' : ''}>${escHtml(n.nombre)}</option>`).join('');
+  document.getElementById('cfg-usu-enlace').textContent = d.enlace_checklist;
+  document.getElementById('cfg-usu-clave').placeholder = `Contraseña (${d.min_contrasena} o más)`;
+  const nivel = document.getElementById('cfg-usu-nivel');
+  if (!nivel.options.length) nivel.innerHTML = opciones('checklist');
+  document.getElementById('cfg-usu-tabla').innerHTML = `
+    <thead><tr><th>Usuario</th><th>Nivel de acceso</th><th>Estado</th><th></th></tr></thead>
+    <tbody>${d.usuarios.map(u => {
+      const yo = u.usuario === d.yo;
+      return `<tr data-usuario="${escHtml(u.usuario)}">
+        <td><b>${escHtml(u.usuario)}</b>${yo ? ' <span class="aviso">(vos)</span>' : ''}</td>
+        <td><select data-nivel aria-label="Nivel de ${escHtml(u.usuario)}"${yo ? ' disabled' : ''}>${opciones(u.rol)}</select></td>
+        <td>${u.activo ? 'Activo' : '<span class="aviso">De baja</span>'}</td>
+        <td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="secundario" data-acc="clave">Cambiar contraseña</button>
+          <input type="${usuTipoClave()}" data-clave data-nueva hidden maxlength="128" autocomplete="new-password"
+                 placeholder="Nueva (${d.min_contrasena} o más)" aria-label="Contraseña nueva de ${escHtml(u.usuario)}">
+          <button type="button" data-acc="guardar-clave" hidden>Guardar</button>
+          ${yo ? '' : `<button type="button" class="secundario" data-acc="activo">${u.activo ? 'Dar de baja' : 'Reactivar'}</button>`}
+        </div></td></tr>`;
+    }).join('')}</tbody>`;
+}
+
+async function usuCambiar(cambio, hecho) {
+  try {
+    pintarUsuarios(await usuMandar('/api/usuarios/cambiar', cambio));
+    usuAviso(hecho);
+    return true;
+  } catch (e) {
+    usuAviso('No se pudo: ' + e.message);
+    return false;
+  }
+}
+
+document.getElementById('cfg-usu-form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const nombre = document.getElementById('cfg-usu-nombre');
+  const clave = document.getElementById('cfg-usu-clave');
+  const rol = document.getElementById('cfg-usu-nivel').value;
+  try {
+    pintarUsuarios(await usuMandar('/api/usuarios', { usuario: nombre.value, password: clave.value, rol }));
+    usuAviso(`Usuario «${nombre.value.trim()}» creado.`
+      + (rol === 'checklist' ? ' Pasale el enlace de arriba y su contraseña.' : ''));
+    nombre.value = clave.value = '';
+  } catch (e) {
+    usuAviso('No se pudo: ' + e.message);
+  }
+});
+
+document.getElementById('cfg-usu-ver').addEventListener('change', () => {
+  document.querySelectorAll('#config-usuarios-card [data-clave]').forEach(c => { c.type = usuTipoClave(); });
+});
+
+document.getElementById('cfg-usu-copiar').addEventListener('click', async () => {
+  // Sin https (por la dirección de la red local) el navegador no deja copiar solo.
+  try {
+    await navigator.clipboard.writeText(cfgUsu.enlace_checklist);
+    usuAviso('Enlace copiado.');
+  } catch (e) {
+    prompt('Copiá el enlace:', cfgUsu.enlace_checklist);
+  }
+});
+
+document.getElementById('cfg-usu-tabla').addEventListener('change', async ev => {
+  const select = ev.target.closest('[data-nivel]');
+  if (!select) return;
+  const usuario = select.closest('[data-usuario]').dataset.usuario;
+  // Si no se pudo, el selector vuelve a lo que está guardado.
+  if (!await usuCambiar({ usuario, rol: select.value }, `Nivel de «${usuario}» cambiado.`)) pintarUsuarios(cfgUsu);
+});
+
+document.getElementById('cfg-usu-tabla').addEventListener('click', async ev => {
+  const boton = ev.target.closest('[data-acc]');
+  if (!boton) return;
+  const fila = boton.closest('[data-usuario]');
+  const u = cfgUsu.usuarios.find(x => x.usuario === fila.dataset.usuario);
+  if (boton.dataset.acc === 'clave') {
+    boton.hidden = true;
+    fila.querySelectorAll('[data-nueva], [data-acc="guardar-clave"]').forEach(e => { e.hidden = false; });
+    fila.querySelector('[data-nueva]').focus();
+  } else if (boton.dataset.acc === 'guardar-clave') {
+    await usuCambiar({ usuario: u.usuario, password: fila.querySelector('[data-nueva]').value },
+      u.usuario === cfgUsu.yo ? 'Tu contraseña quedó cambiada.'
+        : `Contraseña de «${u.usuario}» cambiada: si tenía la sesión abierta, se cerró.`);
+  } else if (boton.dataset.acc === 'activo') {
+    if (u.activo && !confirm(`Dar de baja a «${u.usuario}»: deja de poder entrar, en el momento. `
+        + 'Se puede reactivar. ¿Seguir?')) return;
+    await usuCambiar({ usuario: u.usuario, activo: !u.activo },
+      u.activo ? `«${u.usuario}» quedó de baja.` : `«${u.usuario}» reactivado.`);
+  }
+});
+
+document.getElementById('cfg-usu-tabla').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && ev.target.matches('[data-nueva]')) {
+    ev.target.closest('[data-usuario]').querySelector('[data-acc="guardar-clave"]').click();
   }
 });
 

@@ -2,18 +2,26 @@
 """Login y roles de Analítica DelPro (sesión de Flask + usuarios locales).
 
 Los usuarios se guardan en `usuarios.json` (mismo directorio), con la
-contraseña ya HASHEADA (nunca en texto plano). Para crear, cambiar o borrar un
-usuario usá `python gestionar_usuarios.py` — pide la contraseña oculta (no
-queda en el historial de la terminal ni la ve nadie más).
+contraseña ya HASHEADA (nunca en texto plano). Se administran en ⚙ Configuración
+› 👥 Usuarios, o con `python gestionar_usuarios.py` — pide la contraseña oculta
+(no queda en el historial de la terminal ni la ve nadie más).
 
 Roles:
-  "admin"    -- ve todo: Dashboard, Ordeño, Rutina, Evolución, Tareas, Consultas.
-  "operario" -- ve Ordeño, Rutina, Tareas y Consultas. NO ve Dashboard (alertas,
-                integraciones CICLA/La Serenísima) ni Evolución.
+  "admin"     -- ve todo: Dashboard, Ordeño, Rutina, Evolución, Tareas, Consultas.
+  "operario"  -- ve Ordeño, Rutina, Tareas y Consultas. NO ve Dashboard (alertas,
+                 integraciones CICLA/La Serenísima) ni Evolución.
+  "checklist" -- solo el check-list del celular (ver `app._PANTALLAS_SOLO_CHECKLIST`).
+
+Cada usuario es {"password_hash", "rol", "activo", "sello"}. El `sello` cambia al
+cambiar la contraseña o al darlo de baja, y con eso se cortan las sesiones que
+tuviera abiertas (ver `revisar_sesion`). Los usuarios de antes no tienen
+"activo" (valen como activos) ni "sello".
 """
 import functools
 import json
 import os
+import re
+import secrets
 import threading
 import time
 
@@ -22,7 +30,19 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 _RUTA_USUARIOS = os.path.join(os.path.dirname(__file__), "usuarios.json")
 
-ROLES = ("admin", "operario")
+ROL_CHECKLIST = "checklist"
+ROLES = ("admin", "operario", ROL_CHECKLIST)
+# Cómo se llaman en pantalla, del que menos puede al que más.
+NIVELES = ((ROL_CHECKLIST, "Solo check-list"), ("operario", "Operario"), ("admin", "Administrador"))
+
+# Para las contraseñas que se ponen desde la web (la app está publicada en internet).
+MIN_CONTRASENA = 8
+MAX_CONTRASENA = 128
+# De 2 a 30 letras o números, con punto, guion, guion bajo o espacio en el medio.
+_NOMBRE_VALIDO = re.compile(r"(?=.{2,30}\Z)[^\W_](?:[\w .\-]*[^\W_])?")
+
+# Leer y escribir usuarios.json van con candado: en Windows no se puede reemplazar un archivo que otro tiene abierto.
+_usuarios_lock = threading.RLock()
 
 # Secciones visibles por rol. El frontend oculta las que no corresponden y el
 # backend además bloquea sus endpoints (ver requiere_rol).
@@ -36,6 +56,7 @@ ROLES = ("admin", "operario")
 # El operario tiene "rutina" y "rendimiento" pero NO "flujos" ni "evolucion",
 # así que ve dos pestañas y no cuatro; los endpoints de esas dos además exigen
 # rol admin. "proyeccion" y "repro" son admin-only enteras.
+# "checklist" no tiene ninguna: la página principal ni se le muestra.
 PAGINAS_POR_ROL = {
     # El orden sigue al del menú lateral (ver templates/index.html): cosmético
     # para esta lista (solo se usa para membresía, "x in ..."), pero mantenerlo
@@ -49,35 +70,134 @@ PAGINAS_POR_ROL = {
 }
 
 
+def _leer_estricto() -> dict:
+    """Los usuarios guardados. Un archivo que existe y no se puede leer es un error, no una lista vacía: con él no se
+    pisa nada ni se saca a nadie."""
+    with _usuarios_lock:
+        try:
+            with open(_RUTA_USUARIOS, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            return {}
+
+
 def _leer_usuarios() -> dict:
     try:
-        with open(_RUTA_USUARIOS, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (FileNotFoundError, ValueError):
+        return _leer_estricto()
+    except ValueError:
         return {}
 
 
 def _guardar_usuarios(usuarios: dict) -> None:
-    with open(_RUTA_USUARIOS, "w", encoding="utf-8") as f:
+    """Se escribe aparte y se reemplaza de una: un corte a mitad no deja el archivo por la mitad."""
+    temporal = _RUTA_USUARIOS + ".tmp"
+    with open(temporal, "w", encoding="utf-8") as f:
         json.dump(usuarios, f, indent=2, ensure_ascii=False)
+    for intento in range(5):
+        try:
+            os.replace(temporal, _RUTA_USUARIOS)
+            return
+        except PermissionError:      # Windows: un antivirus o un editor lo tiene abierto un instante
+            if intento == 4:
+                raise
+            time.sleep(0.2)
+
+
+def _modificar(cambio) -> None:
+    """Lee, aplica `cambio(usuarios)` y guarda, sin que otro pedido se meta en el medio. Si `cambio` levanta, no se
+    guarda nada."""
+    with _usuarios_lock:
+        try:
+            usuarios = _leer_estricto()
+        except ValueError:
+            raise ValueError("El archivo usuarios.json está dañado y no se puede leer: no se cambió nada.") from None
+        cambio(usuarios)
+        _guardar_usuarios(usuarios)
+
+
+def _sello_nuevo() -> str:
+    return secrets.token_hex(8)
+
+
+def _registro(password: str, rol: str) -> dict:
+    return {"password_hash": generate_password_hash(password), "rol": rol, "activo": True, "sello": _sello_nuevo()}
+
+
+def _es_admin_activo(datos: dict) -> bool:
+    return datos["rol"] == "admin" and datos.get("activo", True)
+
+
+def _validar_password(password) -> None:
+    if not isinstance(password, str) or not MIN_CONTRASENA <= len(password) <= MAX_CONTRASENA:
+        raise ValueError(f"La contraseña tiene que tener entre {MIN_CONTRASENA} y {MAX_CONTRASENA} caracteres.")
+
+
+def _validar_rol(rol) -> None:
+    if rol not in ROLES:
+        raise ValueError(f"Nivel de acceso inválido (opciones: {', '.join(ROLES)}).")
 
 
 def crear_o_actualizar(usuario: str, password: str, rol: str) -> None:
-    if rol not in ROLES:
-        raise ValueError(f"Rol inválido: {rol} (opciones: {', '.join(ROLES)})")
-    usuarios = _leer_usuarios()
-    usuarios[usuario] = {"password_hash": generate_password_hash(password), "rol": rol}
-    _guardar_usuarios(usuarios)
+    """La que usa `gestionar_usuarios.py`, desde la consola del servidor: crea o pisa, y lo deja activo."""
+    _validar_rol(rol)
+    _modificar(lambda usuarios: usuarios.__setitem__(usuario, _registro(password, rol)))
+
+
+def crear(usuario, password, rol) -> None:
+    """Un usuario NUEVO desde la web."""
+    usuario = usuario.strip() if isinstance(usuario, str) else ""
+    if not _NOMBRE_VALIDO.fullmatch(usuario):
+        raise ValueError("El usuario tiene que tener de 2 a 30 letras o números (en el medio puede llevar punto, "
+                         "guion, guion bajo o espacio).")
+    _validar_rol(rol)
+    _validar_password(password)
+
+    def alta(usuarios):
+        if any(u.casefold() == usuario.casefold() for u in usuarios):
+            raise ValueError(f"Ya existe el usuario «{usuario}».")
+        usuarios[usuario] = _registro(password, rol)
+
+    _modificar(alta)
+
+
+def cambiar(usuario, rol=None, password=None, activo=None) -> None:
+    """Cambia el nivel, la contraseña o da de baja / reactiva. Lo que viene en None no se toca. No se borra a nadie: la
+    baja se puede deshacer, y las cargas que hizo siguen teniendo su nombre."""
+    if rol is not None:
+        _validar_rol(rol)
+    if password is not None:
+        _validar_password(password)
+    if activo is not None and not isinstance(activo, bool):
+        raise ValueError("«activo» tiene que ser sí o no.")
+
+    def modificacion(usuarios):
+        antes = usuarios.get(usuario) if isinstance(usuario, str) else None
+        if not antes:
+            raise ValueError("No existe ese usuario.")
+        datos = dict(antes)
+        if rol is not None:
+            datos["rol"] = rol
+        if password is not None:
+            datos["password_hash"] = generate_password_hash(password)
+            datos["sello"] = _sello_nuevo()
+        if activo is not None:
+            if not activo and antes.get("activo", True):
+                datos["sello"] = _sello_nuevo()
+            datos["activo"] = activo
+        if (_es_admin_activo(antes) and not _es_admin_activo(datos)
+                and not any(u != usuario and _es_admin_activo(d) for u, d in usuarios.items())):
+            raise ValueError("Tiene que quedar al menos un administrador activo.")
+        usuarios[usuario] = datos
+
+    _modificar(modificacion)
 
 
 def eliminar(usuario: str) -> None:
-    usuarios = _leer_usuarios()
-    usuarios.pop(usuario, None)
-    _guardar_usuarios(usuarios)
+    _modificar(lambda usuarios: usuarios.pop(usuario, None))
 
 
 def listar() -> list:
-    return [{"usuario": u, "rol": d["rol"]} for u, d in _leer_usuarios().items()]
+    return [{"usuario": u, "rol": d["rol"], "activo": d.get("activo", True)} for u, d in _leer_usuarios().items()]
 
 
 def hay_usuarios() -> bool:
@@ -85,11 +205,31 @@ def hay_usuarios() -> bool:
 
 
 def verificar(usuario: str, password: str):
-    """Devuelve el rol si usuario/contraseña son correctos, si no None."""
+    """Devuelve el rol si usuario/contraseña son correctos y no está dado de baja, si no None."""
     datos = _leer_usuarios().get(usuario)
-    if not datos or not check_password_hash(datos["password_hash"], password):
+    if not datos or not datos.get("activo", True) or not check_password_hash(datos["password_hash"], password):
         return None
     return datos["rol"]
+
+
+def sello_de(usuario: str):
+    return _leer_usuarios().get(usuario, {}).get("sello")
+
+
+def revisar_sesion() -> None:
+    """Una sesión iniciada en /login dura 30 días. En cada pedido se mira que siga valiendo: se corta si al usuario lo
+    dieron de baja, lo borraron o le cambiaron la contraseña; un cambio de nivel se aplica en el momento. Las sesiones
+    que el programa arma para sí mismo (agente de IA, modo televisor, pruebas) no son permanentes y no se tocan."""
+    if "usuario" not in session or not session.permanent:
+        return
+    try:
+        datos = _leer_estricto().get(session["usuario"])
+    except (OSError, ValueError):
+        return                       # no se pudo leer: no se echa a todos por eso
+    if not datos or not datos.get("activo", True) or datos.get("sello") != session.get("sello"):
+        session.clear()
+    elif session.get("rol") != datos["rol"]:
+        session["rol"] = datos["rol"]
 
 
 def usuario_actual():

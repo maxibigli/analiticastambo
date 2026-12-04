@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 """Alta/baja/listado de usuarios de Analítica DelPro.
 
+Lo mismo se hace desde la web, en ⚙ Configuración › 👥 Usuarios. Esto queda para
+el primer administrador, o por si nadie puede entrar.
+
 Uso:
-    python gestionar_usuarios.py crear <usuario> <admin|operario>
+    python gestionar_usuarios.py crear <usuario> <admin|operario|checklist>
     python gestionar_usuarios.py eliminar <usuario>
     python gestionar_usuarios.py listar
 
@@ -23,7 +26,7 @@ def main():
 
     if accion == "crear":
         if len(sys.argv) != 4:
-            print("Uso: python gestionar_usuarios.py crear <usuario> <admin|operario>")
+            print("Uso: python gestionar_usuarios.py crear <usuario> <admin|operario|checklist>")
             return
         usuario, rol = sys.argv[2], sys.argv[3]
         if rol not in auth.ROLES:
@@ -52,7 +55,7 @@ def main():
         if not usuarios:
             print("Todavía no hay usuarios creados.")
         for u in usuarios:
-            print(f"  {u['usuario']}  ({u['rol']})")
+            print(f"  {u['usuario']}  ({u['rol']}){'' if u['activo'] else '  -- de baja'}")
 
     else:
         print(__doc__)

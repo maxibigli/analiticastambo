@@ -335,6 +335,28 @@ punteado en el eje derecho (80 a 120 %); ⚠ = alertas del mixer de ESE rodeo ES
 (`dia`: «rodeo sin alimentar» se detecta al día siguiente pero es del día que faltó; la variación de consumo trae su `date`), y el
 rodeo de «kg modificados» sale de `before`/`after` (no viene arriba).
 
+## Usuarios y niveles de acceso: ⚙ Configuración › 👥 Usuarios (04/12/2026)
+
+Tres niveles: **Solo check-list** (rol `checklist`), **Operario** y **Administrador**. El panel es solo para admin
+(`/api/usuarios`, `/api/usuarios/cambiar`, solo cuerpos JSON). El del check-list entra por `/checklist/` y ve un ingreso
+propio («Check-list del tambo»). `usuarios.json` es de cada instalación: los del tambo se crean en SERVER-DELPRO.
+`gestionar_usuarios.py` sigue andando para la consola.
+
+  * **«Solo check-list» abre únicamente lo que está en `app._PANTALLAS_SOLO_CHECKLIST`** (nombres de funciones de ruta). Todo
+    lo demás se niega solo (403 en `/api/*`, el resto vuelve a `/checklist/`): **una ruta nueva que tenga que usar ese nivel
+    hay que sumarla ahí**. La Bitácora NO está incluida. `tests/test_usuarios.py` recorre todas las rutas y falla si cambia
+    lo que ese nivel puede abrir. La ruta pública de voz de la pantalla táctil lo rechaza por el túnel.
+  * **Dar de baja o cambiar la contraseña corta la sesión en el pedido siguiente** (campos `activo` y `sello`;
+    `auth.revisar_sesion` en cada pedido, que además relee el nivel). Solo se revisan las sesiones permanentes, que son las
+    que crea `/login`: los clientes internos (agente de IA, modo televisor, pruebas) NO deben poner `session.permanent`.
+    Las sesiones abiertas antes de este cambio siguen valiendo mientras no se toque a ese usuario.
+  * Desde la web no se borra a nadie (se da de baja y se puede reactivar), nadie se baja a sí mismo, siempre queda un
+    administrador activo, la contraseña va de 8 a 128 y un `usuarios.json` dañado no se pisa.
+  * **Límite conocido, visto en la vista previa el 04/12/2026 (ya estaba antes):** la cola sin señal del celular no guarda quién
+    llenó la carga. Lo pendiente de una persona queda anotado a nombre de quien esté con la sesión abierta cuando se manda
+    (celular compartido). Sin resolver.
+  * Sin probar en un celular real.
+
 ## Dónde quedamos (05/08/2026)
 
 **Restaurar DDM en SERVER-DELPRO DEJA A LA APP SIN LEER LA BASE.** El backup
@@ -2182,7 +2204,8 @@ no aparece en `abiertos_por_puesto`.
 llevan `@auth.requiere_rol("admin")`, mismo criterio que `/checklist/` y
 `/api/checklist/plantilla`/`corrida`): cualquier usuario logueado, admin u
 operario, puede cargar y resolver — es justamente pensada para que el
-empleado no necesite una cuenta especial.
+empleado no necesite una cuenta especial. (Desde el 04/12/2026 los usuarios
+«Solo check-list» no entran a la Bitácora.)
 
 Probado: validaciones (tipo/sector/descripción/puesto inválidos, todas
 rechazadas con `ValueError`/400), dedup por `offline_id` (mismo criterio que

@@ -161,19 +161,34 @@ _RUTAS_PUBLICAS = {"/login", "/webhook/whatsapp", "/api/iot/pantalla", "/api/iot
                     "/tv", "/api/tv/datos"}
 
 
+# Lo ÚNICO que abre un usuario «solo check-list» (nombres de las funciones de las rutas). Es una lista de lo permitido:
+# una pantalla o ruta nueva queda cerrada para ese nivel hasta que se la sume acá.
+_PANTALLAS_SOLO_CHECKLIST = frozenset({
+    "checklist_pagina", "checklist_manifest", "checklist_sw", "api_checklist_plantilla", "api_checklist_guardar",
+    "checklist_lugar_pagina", "api_checklist_lugar", "api_checklist_visita", "logout"})
+
+
 @app.before_request
 def _requerir_login():
     # `/api/iot/ingreso/<origen>`: un ESP32 o ChirpStack EMPUJAN lecturas (ver `api_iot_ingreso`). Sin sesión, pero NO abierta:
     # exige el token del origen. El prefijo lleva la barra final: `/api/iot/ingresoX` no queda público.
     # `/vigilat/c/<llave>`: el enlace «Confirmá que lo viste» de un aviso de Vigilat. Sin sesión (lo abre cualquiera de
     # la lista desde su teléfono), pero solo sirve con la llave de ESE envío (ver `vigilat_confirmar`).
-    if (request.path in _RUTAS_PUBLICAS or request.path.startswith("/static/")
-            or request.path.startswith("/api/iot/ingreso/") or request.path.startswith("/vigilat/c/")):
+    if request.path.startswith("/static/"):
+        return None
+    # Antes de mirar si la ruta es pública: alguna cambia lo que deja hacer según la sesión (comandos de voz).
+    auth.revisar_sesion()
+    if (request.path in _RUTAS_PUBLICAS or request.path.startswith("/api/iot/ingreso/")
+            or request.path.startswith("/vigilat/c/")):
         return None
     if "usuario" not in session:
         if request.path.startswith("/api/"):
             return jsonify({"error": "No autenticado"}), 401
         return redirect(url_for("login", siguiente=request.path))
+    if session.get("rol") == auth.ROL_CHECKLIST and request.endpoint not in _PANTALLAS_SOLO_CHECKLIST:
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Tu usuario es solo para el check-list."}), 403
+        return redirect(url_for("checklist_pagina"))
     return None
 
 
@@ -190,12 +205,16 @@ def _motivo_legible_por_el_tunel(respuesta):
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    siguiente = auth.destino_propio(request.args.get("siguiente"))
+    para_checklist = (siguiente or "").startswith("/checklist/")
+
+    def pantalla(error, codigo=200):
+        return render_template("login.html", error=error, para_checklist=para_checklist), codigo
+
     if request.method == "POST":
         ip = auth.ip_cliente()
         if auth.login_bloqueado(ip):
-            return render_template(
-                "login.html",
-                error="Demasiados intentos fallidos. Esperá unos minutos y volvé a probar."), 429
+            return pantalla("Demasiados intentos fallidos. Esperá unos minutos y volvé a probar.", 429)
         usuario = request.form.get("usuario", "").strip()
         password = request.form.get("password", "")
         rol = auth.verificar(usuario, password)
@@ -205,16 +224,70 @@ def login():
             session.permanent = True
             session["usuario"] = usuario
             session["rol"] = rol
-            return redirect(auth.destino_propio(request.args.get("siguiente")) or url_for("index"))
+            session["sello"] = auth.sello_de(usuario)
+            if rol == auth.ROL_CHECKLIST and not para_checklist:
+                siguiente = url_for("checklist_pagina")
+            return redirect(siguiente or url_for("index"))
         auth.registrar_intento_fallido(ip)
-        return render_template("login.html", error="Usuario o contraseña incorrectos.")
-    return render_template("login.html", error=None)
+        return pantalla("Usuario o contraseña incorrectos.")
+    return pantalla(None)
 
 
 @app.get("/logout")
 def logout():
+    solo_checklist = session.get("rol") == auth.ROL_CHECKLIST
     session.clear()
-    return redirect(url_for("login"))
+    return redirect(url_for("login", siguiente="/checklist/") if solo_checklist else url_for("login"))
+
+
+# --- Usuarios (⚙ Configuración › 👥 Usuarios) --------------------------------
+# Solo el administrador. Se aceptan únicamente cuerpos JSON: así un formulario armado en otra página no puede mandarlos.
+
+def _usuarios_para_el_panel() -> dict:
+    base = os.environ.get("LACTIA_URL_PUBLICA", "https://www.analiticastambo.com").rstrip("/")
+    return {"usuarios": auth.listar(), "yo": auth.usuario_actual(),
+            "niveles": [{"id": i, "nombre": n} for i, n in auth.NIVELES],
+            "min_contrasena": auth.MIN_CONTRASENA, "enlace_checklist": f"{base}/checklist/"}
+
+
+@app.get("/api/usuarios")
+@auth.requiere_rol("admin")
+def api_usuarios():
+    return jsonify(_usuarios_para_el_panel())
+
+
+@app.post("/api/usuarios")
+@auth.requiere_rol("admin")
+def api_usuarios_crear():
+    datos = request.json
+    datos = datos if isinstance(datos, dict) else {}
+    try:
+        auth.crear(datos.get("usuario"), datos.get("password"), datos.get("rol"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    app.logger.warning("usuarios: %r creó el usuario %r (%s)", auth.usuario_actual(), datos.get("usuario"),
+                       datos.get("rol"))
+    return jsonify(_usuarios_para_el_panel())
+
+
+@app.post("/api/usuarios/cambiar")
+@auth.requiere_rol("admin")
+def api_usuarios_cambiar():
+    datos = request.json
+    datos = datos if isinstance(datos, dict) else {}
+    usuario, rol, activo = datos.get("usuario"), datos.get("rol"), datos.get("activo")
+    yo = usuario == auth.usuario_actual()
+    if yo and (activo is False or rol not in (None, "admin")):
+        return jsonify({"error": "No podés darte de baja ni bajarte de nivel: pedíselo a otro administrador."}), 400
+    try:
+        auth.cambiar(usuario, rol=rol, password=datos.get("password"), activo=activo)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if yo and session.permanent:
+        session["sello"] = auth.sello_de(usuario)      # cambiar la contraseña propia no saca de esta pantalla
+    app.logger.warning("usuarios: %r cambió a %r (%s)", auth.usuario_actual(), usuario,
+                       ", ".join(sorted(k for k in ("rol", "password", "activo") if datos.get(k) is not None)))
+    return jsonify(_usuarios_para_el_panel())
 
 # Registro unificado id → SQL, para que el caché sirva a las consultas
 # predefinidas, las listas de tareas y la vista de ordeño.
@@ -3472,6 +3545,8 @@ def api_iot_pantalla_voz():
     via_tunel = _pedido_via_tunel()
     if via_tunel and "usuario" not in session:
         return jsonify({"error": "Iniciá sesión para usar comandos de voz"}), 401
+    if via_tunel and session.get("rol") == auth.ROL_CHECKLIST:
+        return jsonify({"error": "Tu usuario es solo para el check-list."}), 403
     audio = request.get_data()
     try:
         texto = voz_stt.transcribir(audio)
