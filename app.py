@@ -1990,6 +1990,16 @@ def api_checklist_plantilla():
     return jsonify(datos)
 
 
+def _la_lleno_otra_persona(datos):
+    """Celular compartido: una carga que quedó sin enviar dice en `autor` quién la llenó. Con la sesión de otra persona no
+    se guarda a su nombre: 409, y el celular la conserva hasta que entre quien la hizo. Las guardadas antes de anotar el
+    autor no lo traen y entran como siempre. `autor` solo sirve para negar: el nombre que se anota es el de la sesión."""
+    autor = datos.get("autor")
+    if not autor or autor == auth.usuario_actual():
+        return None
+    return jsonify({"error": "La llenó otra persona: se manda cuando entre con su usuario.", "de_otro": True}), 409
+
+
 @app.post("/api/checklist/corrida")
 def api_checklist_guardar():
     """Guarda una carga del celular. Llega como multipart en UNA sola pieza
@@ -2001,6 +2011,9 @@ def api_checklist_guardar():
         datos = json.loads(request.form.get("datos") or "{}")
     except ValueError:
         return jsonify({"error": "El cuerpo de la carga no es JSON válido"}), 400
+    ajena = _la_lleno_otra_persona(datos)
+    if ajena:
+        return ajena
 
     fotos: dict = {}
     try:
@@ -2335,6 +2348,9 @@ def api_checklist_visita():
         datos = None
     if not isinstance(datos, dict):
         return jsonify({"error": "El cuerpo de la visita no es JSON válido"}), 400
+    ajena = _la_lleno_otra_persona(datos)
+    if ajena:
+        return ajena
     try:
         fotos = []
         for campo, archivo in request.files.items(multi=True):
@@ -2439,6 +2455,9 @@ def api_bitacora_guardar():
         datos = json.loads(request.form.get("datos") or "{}")
     except ValueError:
         return jsonify({"error": "El cuerpo del registro no es JSON válido"}), 400
+    ajena = _la_lleno_otra_persona(datos)
+    if ajena:
+        return ajena
 
     fotos = []
     try:

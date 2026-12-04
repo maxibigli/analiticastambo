@@ -3,6 +3,8 @@
 Con la sesión vencida la carga pendiente se descartaba, y al volver la señal el check-list borraba lo que se estaba
 contestando.
 
+Además, en un celular compartido: lo que quedó sin enviar es de quien lo llenó y no sale con la sesión de otra persona.
+
 Se corre el JavaScript REAL de cada pantalla con Node, en un teléfono de mentira (pantalla, memoria y red).
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_cola_sin_senal -v
@@ -18,6 +20,10 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node") or next((n for n in (r"C:\Program Files\nodejs\node.exe", "/usr/bin/node") if os.path.exists(n)), None)
 
 PANTALLAS = {"checklist.html": ("checklist_cola_v1", "/checklist/"), "bitacora.html": ("bitacora_cola_v1", "/bitacora/")}
+VISITAS = "checklist_visitas_v1"
+CLAVES = {**{pagina: clave for pagina, (clave, _) in PANTALLAS.items()}, "checklist_lugar.html": VISITAS}
+# Lo que el servidor escribe en cada pantalla: quién tiene la sesión abierta y, en la de un lugar, su código.
+DEL_SERVIDOR = {"{{ tambo | tojson }}": '"ponderosa"', "{{ usuario | tojson }}": '"ana"', "{{ codigo | tojson }}": '"cod-1"'}
 
 TELEFONO = r"""
 globalThis.window = globalThis;
@@ -25,6 +31,7 @@ const oyentes = {};
 globalThis.addEventListener = (tipo, f) => (oyentes[tipo] = oyentes[tipo] || []).push(f);
 globalThis.scrollTo = () => {};
 globalThis.setInterval = () => 0;
+globalThis.location = { pathname: '/checklist/p/cod-1' };
 globalThis.alert = () => {};
 const memoria = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -73,6 +80,7 @@ globalThis.fetch = async (url, opciones = {}) => {
 const asentar = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
 const volvioLaSenal = async () => { (oyentes.online || []).forEach(f => f()); await asentar(); };
 const carga = id => ({ datos: { offline_id: id }, fotos: [] });
+const cargaDe = (id, autor) => ({ datos: { offline_id: id, autor }, fotos: [] });
 const ids = clave => JSON.parse(localStorage.getItem(clave) || '[]').map(c => c.datos.offline_id);
 const tocarGuardar = async () => { await ver('#guardar').oyentes.click[0](); await asentar(); };
 """
@@ -87,14 +95,16 @@ def guion(pagina: str) -> str:
     """El JavaScript de la pantalla: la cola de visitas si la usa y su propio <script>, sin la sintaxis de Jinja."""
     html = leer("templates", pagina)
     partes = [leer("static", "js", "checklist_visitas.js")] if "checklist_visitas.js" in html else []
-    propio = re.findall(r"<script>\n(.*?)</script>", html, re.S)[-1].replace("{{ tambo | tojson }}", '"ponderosa"')
+    propio = re.findall(r"<script>\n(.*?)</script>", html, re.S)[-1]
+    for marca, valor in DEL_SERVIDOR.items():
+        propio = propio.replace(marca, valor)
     assert "{{" not in propio and "{%" not in propio, "quedó sintaxis de Jinja sin reemplazar"
     return "\n".join(partes + [propio])
 
 
 def correr(pagina: str, pasos: str):
     """Abre la pantalla, corre `pasos` (que termina devolviendo algo con `return`) y devuelve eso."""
-    clave = PANTALLAS[pagina][0]
+    clave = CLAVES[pagina]
     codigo = (TELEFONO + guion(pagina) + f"\nconst CLAVE = '{clave}';\n"
               "(async () => {\nawait asentar();\n" + pasos + "\n})().then(r => console.log(JSON.stringify(r)));\n")
     r = subprocess.run([NODE, "-"], input=codigo, capture_output=True, text=True, encoding="utf-8", timeout=60)
@@ -229,6 +239,90 @@ class TestVuelveLaSenalEnElCheckList(unittest.TestCase):
                    "return { visitas: ids('checklist_visitas_v1'), aviso: texto('#pendientes-aviso') };")
         self.assertEqual(r["visitas"], ["V"])
         self.assertIn('href="/login?siguiente=/checklist/"', r["aviso"])
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de las pantallas")
+class TestCelularCompartido(unittest.TestCase):
+    """La sesión abierta es de «ana». Lo que dejó «beto» sin enviar quedaría anotado a nombre de ana si saliera."""
+
+    DE_OTRA_SESION = "{ status: 409, cuerpo: { de_otro: true, error: 'La llenó otra persona' } }"
+
+    def volver_la_senal(self, pagina: str, colas: dict, antes: str = "") -> dict:
+        """`colas`: {clave: [expresiones JS con cada carga pendiente]}."""
+        pasos = "".join(f"localStorage.setItem('{k}', JSON.stringify([{', '.join(v)}]));\n" for k, v in colas.items())
+        claves = ", ".join(f"'{k}': ids('{k}')" for k in colas)
+        return correr(pagina, pasos + antes + "await volvioLaSenal();\n"
+                      f"return {{ envios, colas: {{ {claves} }}, aviso: texto('#pendientes-aviso') }};")
+
+    def test_lo_de_otra_persona_no_sale_y_se_dice_quien_tiene_que_entrar(self):
+        for pagina, clave in CLAVES.items():
+            with self.subTest(pagina=pagina):
+                r = self.volver_la_senal(pagina, {clave: ["cargaDe('B', 'beto')"]})
+                self.assertEqual(r["envios"], [])
+                self.assertEqual(r["colas"][clave], ["B"])
+                self.assertIn("beto tiene", r["aviso"])
+                self.assertIn("entre con su usuario", r["aviso"])
+                self.assertNotIn("vuelva la señal", r["aviso"])
+                self.assertNotIn("cuando se pueda", r["aviso"])
+
+    def test_lo_propio_y_lo_guardado_sin_autor_salen_como_siempre(self):
+        for pagina, clave in CLAVES.items():
+            with self.subTest(pagina=pagina):
+                r = self.volver_la_senal(pagina, {clave: ["carga('VIEJA')", "cargaDe('B', 'beto')", "cargaDe('A', 'ana')"]})
+                self.assertEqual(r["envios"], ["VIEJA", "A"])
+                self.assertEqual(r["colas"][clave], ["B"])
+
+    def test_el_check_list_junta_cargas_y_visitas_de_cada_persona(self):
+        r = self.volver_la_senal("checklist.html", {
+            "checklist_cola_v1": ["cargaDe('B1', 'beto')", "cargaDe('C1', 'carla')"],
+            VISITAS: ["cargaDe('B2', 'beto')", "cargaDe('A', 'ana')"]})
+        self.assertEqual(r["envios"], ["A"])
+        self.assertEqual(r["colas"], {"checklist_cola_v1": ["B1", "C1"], VISITAS: ["B2"]})
+        self.assertIn("beto tiene sin enviar en este celular: 1 carga(s) y 1 visita(s)", r["aviso"])
+        self.assertIn("carla tiene sin enviar en este celular: 1 carga(s).", r["aviso"])
+
+    def test_el_nombre_no_se_interpreta_como_html(self):
+        for pagina, (clave, _) in PANTALLAS.items():
+            with self.subTest(pagina=pagina):
+                r = self.volver_la_senal(pagina, {clave: ["cargaDe('B', '<img src=x>')"]})
+                self.assertNotIn("<img", r["aviso"])
+                self.assertIn("&lt;img", r["aviso"])
+
+    def test_si_la_sesion_ya_es_de_otra_persona_queda_guardada(self):
+        """Una pantalla de ana que quedó abierta mientras entró otra persona: el servidor contesta 409."""
+        for pagina, clave in CLAVES.items():
+            with self.subTest(pagina=pagina):
+                r = self.volver_la_senal(pagina, {clave: ["cargaDe('A', 'ana')"]},
+                                         antes=f"servidor = () => ({self.DE_OTRA_SESION});\n")
+                self.assertEqual(r["colas"][clave], ["A"])
+                self.assertIn("ana tiene", r["aviso"])
+                self.assertNotIn("Se descartaron", r["aviso"])
+                self.assertNotIn("vuelva la señal", r["aviso"])
+
+    # Dejar la pantalla lista para tocar «Guardar».
+    LLENAR = {"checklist.html": "sesion = 2; respuestas.set(7, { estado: 'ok' });\n",
+              "bitacora.html": "ver('#sector').value = 'Rotativa'; ver('#descripcion').value = 'Manguera rota';\n",
+              "checklist_lugar.html": "fotos = [{ dataUrl: 'data:image/jpeg;base64,eA==', tomada: new Date() }];\n"
+                                      "respuestas.set('general', { estado: 'ok' });\n"}
+
+    def guardar(self, pagina: str, respuesta: str) -> dict:
+        return correr(pagina, self.LLENAR[pagina] + f"servidor = () => ({respuesta});\nawait tocarGuardar();\n"
+                      "return { cola: JSON.parse(localStorage.getItem(CLAVE) || '[]'), mensaje: texto('#mensaje') };")
+
+    def test_lo_que_se_carga_queda_anotado_a_nombre_de_quien_lo_lleno(self):
+        for pagina in CLAVES:
+            with self.subTest(pagina=pagina):
+                r = self.guardar(pagina, "'sin red'")
+                self.assertEqual([c["datos"].get("autor") for c in r["cola"]], ["ana"])
+
+    def test_al_guardar_con_la_sesion_de_otra_persona_no_dice_que_falta_senal(self):
+        for pagina in CLAVES:
+            with self.subTest(pagina=pagina):
+                r = self.guardar(pagina, self.DE_OTRA_SESION)
+                self.assertEqual(len(r["cola"]), 1)
+                self.assertIn("otra persona", r["mensaje"])
+                self.assertIn("ana vuelva a entrar", r["mensaje"].replace("</a>", ""))
+                self.assertNotIn("señal", r["mensaje"])
 
 
 class TestElEnlaceSeLee(unittest.TestCase):

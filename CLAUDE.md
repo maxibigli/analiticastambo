@@ -352,9 +352,15 @@ propio («Check-list del tambo»). `usuarios.json` es de cada instalación: los 
     Las sesiones abiertas antes de este cambio siguen valiendo mientras no se toque a ese usuario.
   * Desde la web no se borra a nadie (se da de baja y se puede reactivar), nadie se baja a sí mismo, siempre queda un
     administrador activo, la contraseña va de 8 a 128 y un `usuarios.json` dañado no se pisa.
-  * **Límite conocido, visto en la vista previa el 04/12/2026 (ya estaba antes):** la cola sin señal del celular no guarda quién
-    llenó la carga. Lo pendiente de una persona queda anotado a nombre de quien esté con la sesión abierta cuando se manda
-    (celular compartido). Sin resolver.
+  * **Celular compartido (04/12/2026): lo que quedó sin enviar es de quien lo llenó** (antes se anotaba a nombre de quien
+    tuviera la sesión abierta cuando salía). Las tres colas sin señal (check-list, visitas a lugares y Bitácora) guardan
+    `datos.autor`; el celular no manda lo de otra persona y avisa «Fulano tiene sin enviar en este celular…», y las tres rutas
+    que reciben contestan **409** con `de_otro` si `autor` no es el de la sesión (una pantalla que quedó abierta). `autor`
+    solo sirve para negar: el nombre que se anota es siempre el de la sesión. Lo guardado antes del cambio no lo trae y sale
+    como siempre. **Una cola nueva tiene que hacer lo mismo** (`tests/test_cola_sin_senal.py`, `tests/test_usuarios.py`).
+  * Límites: lo pendiente de un usuario dado de baja queda en el celular, ocupando lugar, hasta reactivarlo y entrar con él en
+    ese mismo celular (no hay botón para descartarlo). Sin señal el celular muestra la última pantalla que vio, con ese nombre
+    arriba: lo que se cargue ahí queda a ese nombre.
   * Sin probar en un celular real.
 
 ## Dónde quedamos (05/08/2026)

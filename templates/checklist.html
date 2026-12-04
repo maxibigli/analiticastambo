@@ -148,6 +148,7 @@
 <script src="/static/js/checklist_visitas.js"></script>
 <script>
 const TAMBO = {{ tambo | tojson }};
+const USUARIO = {{ usuario | tojson }};   // quién tiene la sesión abierta
 const COLA_KEY = 'checklist_cola_v1';
 const MAX_LADO = 1600;      // px del lado largo al que se achica cada foto
 const CALIDAD = 0.8;
@@ -178,6 +179,10 @@ function leerCola() {
 function escribirCola(c) { localStorage.setItem(COLA_KEY, JSON.stringify(c)); }
 // De a una y releyendo: así no se pisa lo que se encole mientras se está mandando otra.
 const quitarDeCola = id => escribirCola(leerCola().filter(c => c.datos.offline_id !== id));
+// En un celular compartido cada carga espera a quien la llenó, porque lo que se manda queda a nombre de la sesión
+// abierta. Las guardadas antes de anotar el autor salen como siempre.
+const rechazadas = new Set();   // el servidor dijo que la sesión abierta es de otra persona (pantalla que quedó abierta)
+const esDeOtro = c => !!c.datos.autor && (c.datos.autor !== USUARIO || rechazadas.has(c.datos.offline_id));
 
 let sesionVencida = false;      // el servidor pidió entrar de nuevo
 let vaciando = null;
@@ -209,6 +214,8 @@ async function enviar(carga) {
     const e = new Error(j.error || ('Error ' + r.status));
     e.definitivo = r.status === 400 || r.status === 413;
     e.sinSesion = r.status === 401;
+    e.deOtro = r.status === 409 && !!j.de_otro;     // la sesión abierta ya es de otra persona
+    if (e.deOtro) rechazadas.add(carga.datos.offline_id);
     throw e;
   }
   return j;
@@ -221,7 +228,7 @@ function vaciarCola() {
     const errores = [];
     let salieron = 0, carga;
     // Se relee en cada vuelta: entra también lo que se haya encolado mientras tanto.
-    while ((carga = leerCola().find(c => !intentadas.has(c.datos.offline_id)))) {
+    while ((carga = leerCola().find(c => !intentadas.has(c.datos.offline_id) && !esDeOtro(c)))) {
       const id = carga.datos.offline_id;
       intentadas.add(id);
       try { await enviar(carga); sesionVencida = false; }
@@ -249,16 +256,26 @@ const descartadas = [];     // lo que el servidor rechazó, de las dos colas
 function pintarPendientes(errores) {
   descartadas.push(...(errores || []));
   const c = leerCola();
+  const propias = c.filter(x => !esDeOtro(x)).length;
   // Sin señal el archivo de la cola de visitas puede no haber cargado: el check-list tiene que andar igual.
-  const visitas = window.colaVisitas ? colaVisitas.pendientes() : 0;
+  const visitas = window.colaVisitas ? colaVisitas.pendientes(USUARIO) : 0;
   const av = $('#pendientes-aviso');
   const partes = [];
-  if (c.length) partes.push(`${c.length} carga(s) sin enviar`
+  if (propias) partes.push(`${propias} carga(s) sin enviar`
     + (sesionVencida ? '.' : ' — se mandan solas cuando vuelva la señal.'));
   if (visitas) partes.push(`${visitas} visita(s) a lugares sin enviar.`);
-  if (sesionVencida && (c.length || visitas)) {
+  if (sesionVencida && (propias || visitas)) {
     partes.push(`La sesión venció: ${enlaceEntrar('entrá de nuevo')} y se mandan solas.`);
   }
+  // Lo de otras personas: una frase por cada una, para saber quién tiene que entrar.
+  const ajenas = new Map();                       // quién -> ['2 carga(s)', '1 visita(s)']
+  const anotar = (cuantas, que) => cuantas.forEach((n, quien) =>
+    ajenas.set(quien, [...(ajenas.get(quien) || []), `${n} ${que}`]));
+  anotar(c.filter(esDeOtro).reduce((m, x) => m.set(x.datos.autor, (m.get(x.datos.autor) || 0) + 1), new Map()),
+         'carga(s)');
+  if (window.colaVisitas) anotar(colaVisitas.ajenas(USUARIO), 'visita(s)');
+  ajenas.forEach((cuanto, quien) => partes.push(
+    `${esc(quien)} tiene sin enviar en este celular: ${cuanto.join(' y ')}. Se mandan cuando entre con su usuario.`));
   if (descartadas.length) partes.push('Se descartaron: ' + esc(descartadas.join(' · ')));
   av.innerHTML = partes.join(' ');
   av.hidden = !partes.length;
@@ -295,8 +312,8 @@ async function refrescarMarcas() {
 
 // Las visitas que quedaron sin mandar desde /checklist/p/<código>.
 async function mandarVisitas() {
-  if (!window.colaVisitas || !colaVisitas.pendientes()) return;
-  const r = await colaVisitas.vaciar();
+  if (!window.colaVisitas || !colaVisitas.pendientes(USUARIO)) return;
+  const r = await colaVisitas.vaciar(USUARIO);
   if (r.sinSesion) sesionVencida = true; else if (r.enviadas) sesionVencida = false;
   pintarPendientes(r.errores);
   if (r.enviadas) await refrescarMarcas();
@@ -505,6 +522,7 @@ $('#guardar').addEventListener('click', async () => {
   const carga = {
     datos: {
       momento, sesion: momento === 'sesion' ? sesion : null, fecha: hoyISO(),
+      autor: USUARIO,     // si queda sin enviar, solo sale con la sesión de quien la llenó
       // Lo genera el celular: si el envío se corta y se reintenta, el servidor
       // reconoce que es la MISMA carga y no la guarda dos veces.
       offline_id: (crypto.randomUUID ? crypto.randomUUID()
@@ -534,6 +552,9 @@ $('#guardar').addEventListener('click', async () => {
     aviso = e.sinSesion
       ? '<div class="aviso pend">La sesión venció: la carga quedó guardada en el celular. '
         + `${enlaceEntrar('Entrá de nuevo')} y se manda sola.</div>`
+      : e.deOtro
+      ? '<div class="aviso pend">La sesión abierta ahora es de otra persona: la carga quedó guardada en el celular y '
+        + `se manda cuando ${enlaceEntrar(esc(USUARIO) + ' vuelva a entrar')}.</div>`
       : '<div class="aviso pend">Sin señal: queda guardado en el celular y se manda solo.</div>';
   }
   // El aviso se pinta DESPUÉS de recargar: `cargar()` limpia el mensaje, así

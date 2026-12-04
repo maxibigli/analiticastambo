@@ -6,6 +6,10 @@ window.colaVisitas = (() => {
   const escribir = cola => localStorage.setItem(CLAVE, JSON.stringify(cola));
   // De a una y releyendo: así no se pisa una visita que se encole mientras se está mandando otra.
   const quitar = id => escribir(leer().filter(c => c.datos.offline_id !== id));
+  // En un celular compartido cada visita espera a quien la hizo, porque lo que se manda queda a nombre de la sesión
+  // abierta. `usuario` es el de la pantalla. Las guardadas antes de anotar el autor salen como siempre.
+  const rechazadas = new Set();   // el servidor dijo que la sesión abierta es de otra persona (pantalla que quedó abierta)
+  const esDeOtro = (c, usuario) => !!c.datos.autor && (c.datos.autor !== usuario || rechazadas.has(c.datos.offline_id));
 
   async function enviar(carga) {
     const fd = new FormData();
@@ -21,6 +25,8 @@ window.colaVisitas = (() => {
       // sin señal se guarda y se reintenta.
       e.definitivo = r.status === 400 || r.status === 413;
       e.sinSesion = r.status === 401;
+      e.deOtro = r.status === 409 && !!j.de_otro;     // la sesión abierta ya es de otra persona
+      if (e.deOtro) rechazadas.add(carga.datos.offline_id);
       throw e;
     }
     return j;
@@ -32,11 +38,12 @@ window.colaVisitas = (() => {
   }
 
   let enCurso = null;
-  function vaciar() {
+  function vaciar(usuario) {
     enCurso = enCurso || (async () => {
       const errores = [];
       let enviadas = 0, sinSesion = false;
       for (const carga of leer()) {
+        if (esDeOtro(carga, usuario)) continue;
         try {
           await enviar(carga);
           enviadas++;
@@ -51,5 +58,10 @@ window.colaVisitas = (() => {
     return enCurso;
   }
 
-  return { enviar, encolar, vaciar, pendientes: () => leer().length };
+  // Cuántas puede mandar quien tiene la sesión, y cuántas quedan esperando a cada una de las demás personas.
+  const pendientes = usuario => leer().filter(c => !esDeOtro(c, usuario)).length;
+  const ajenas = usuario => leer().filter(c => esDeOtro(c, usuario))
+    .reduce((m, c) => m.set(c.datos.autor, (m.get(c.datos.autor) || 0) + 1), new Map());
+
+  return { enviar, encolar, vaciar, pendientes, ajenas };
 })();

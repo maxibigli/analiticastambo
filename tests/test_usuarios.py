@@ -9,6 +9,7 @@ hilos (en la PC de desarrollo el tambo por defecto apunta a la base de producci�
     C:/Python314/python.exe -X utf8 -m unittest tests.test_usuarios -v
 """
 import datetime
+import io
 import json
 import os
 import re
@@ -22,7 +23,9 @@ with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
 
 import auth
+import bitacora
 import checklist
+import tambos
 
 HOY = datetime.date.today().isoformat()
 TUNEL = {"CF-Connecting-IP": "203.0.113.9"}          # así llega un pedido por internet
@@ -335,6 +338,71 @@ class TestPanel(Base):
         pagina = self.jefe().get("/").get_data(as_text=True)
         self.assertIn('data-tab="usuarios"', pagina)
         self.assertIn('id="config-usuarios-card"', pagina)
+
+
+class TestUnaCargaPendienteEsDeQuienLaHizo(Base):
+    """Celular compartido: lo que quedó sin enviar dice en `autor` quién lo llenó, y no se anota a nombre de otro."""
+
+    QUE = ("corrida", "visita", "registro")
+
+    def setUp(self):
+        super().setUp()
+        carpeta = os.path.dirname(self.archivo)
+        for parche in (mock.patch.object(bitacora, "_DB_PATH", os.path.join(carpeta, "bitacora.db")),
+                       mock.patch.object(bitacora, "DIR_FOTOS", os.path.join(carpeta, "bitacora_fotos"))):
+            parche.start()
+            self.addCleanup(parche.stop)
+        self.lugar = checklist.crear_lugar(tambos.DEFAULT_TAMBO, "Sala de vacío", "jefe")
+
+    def mandar(self, cliente, que, offline_id, **de_mas):
+        """Lo que manda el celular al vaciar cada una de sus colas."""
+        if que == "corrida":
+            plantilla = cliente.get("/api/checklist/plantilla?momento=diario").get_json()
+            ruta = "/api/checklist/corrida"
+            datos = {"momento": "diario", "respuestas": [{"item_id": i["id"], "estado": "ok"} for i in plantilla["items"]]}
+        elif que == "visita":
+            ruta = "/api/checklist/visita"
+            datos = {"codigo": self.lugar["codigo"], "tomada_en": f"{HOY}T08:10:00", "estado": "ok", "respuestas": []}
+        else:
+            ruta = "/api/bitacora/registro"
+            datos = {"tipo": "incidente", "sector": "Rotativa", "descripcion": "Manguera rota"}
+        cuerpo = {"datos": json.dumps({"fecha": HOY, "offline_id": offline_id, **datos, **de_mas})}
+        if que == "visita":
+            cuerpo["foto_0"] = (io.BytesIO(b"\xff\xd8foto"), "foto.jpg", "image/jpeg")
+        return cliente.post(ruta, data=cuerpo, content_type="multipart/form-data")
+
+    def guardado_a_nombre_de(self, que):
+        base, consulta = {"corrida": (checklist._DB_PATH, "SELECT usuario FROM corrida WHERE momento = 'diario'"),
+                          "visita": (checklist._DB_PATH, "SELECT c.usuario FROM visita v JOIN corrida c ON c.id = v.corrida_id"),
+                          "registro": (bitacora._DB_PATH, "SELECT usuario FROM registro")}[que]
+        if not os.path.exists(base):
+            return []
+        con = sqlite3.connect(base)
+        try:
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                               ("registro" if que == "registro" else "corrida",)).fetchone():
+                return []
+            return [fila[0] for fila in con.execute(consulta)]
+        finally:
+            con.close()
+
+    def test_con_la_sesion_de_otra_persona_no_se_guarda(self):
+        tambero = self.tambero()
+        for que in self.QUE:
+            with self.subTest(que):
+                r = self.mandar(tambero, que, f"{que}-1", autor="jefe")
+                self.assertEqual(r.status_code, 409, r.get_data(as_text=True))
+                self.assertIs(r.get_json()["de_otro"], True)
+                self.assertEqual(self.guardado_a_nombre_de(que), [])
+
+    def test_la_propia_y_la_que_no_trae_autor_entran(self):
+        tambero = self.tambero()
+        for que in self.QUE:
+            with self.subTest(que):
+                for offline_id, de_mas in ((f"{que}-propia", {"autor": "tambero"}), (f"{que}-anterior", {})):
+                    r = self.mandar(tambero, que, offline_id, **de_mas)
+                    self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+                self.assertEqual(self.guardado_a_nombre_de(que), ["tambero", "tambero"])
 
 
 if __name__ == "__main__":

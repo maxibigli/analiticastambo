@@ -142,6 +142,7 @@
 <script src="/static/js/checklist_visitas.js"></script>
 <script>
 const CODIGO = {{ codigo | tojson }};
+const USUARIO = {{ usuario | tojson }};   // quién tiene la sesión abierta
 const MAX_LADO = 1600;
 const CALIDAD = 0.8;
 const MAX_FOTOS = 4;
@@ -174,19 +175,21 @@ function pintarRecorrido(lista) {
 }
 
 function pintarPendientes(errores, sinSesion, enviadas) {
-  const n = colaVisitas.pendientes();
+  const n = colaVisitas.pendientes(USUARIO);
   const partes = enviadas ? [`✓ Se mandaron ${enviadas} visita(s) que habían quedado pendientes.`] : [];
   if (n) partes.push(sinSesion
     ? `${n} visita(s) sin enviar: la sesión venció. Entrá de nuevo y se mandan solas.`
     : `${n} visita(s) sin enviar — se mandan solas cuando se pueda.`);
+  colaVisitas.ajenas(USUARIO).forEach((cuantas, quien) => partes.push(
+    `${quien} tiene sin enviar en este celular: ${cuantas} visita(s). Se mandan cuando entre con su usuario.`));
   if (errores && errores.length) partes.push('Se descartaron: ' + errores.join(' · '));
   $('#pendientes-aviso').textContent = partes.join(' ');
   $('#pendientes-aviso').hidden = !partes.length;
 }
 
 async function mandarPendientes() {
-  if (!colaVisitas.pendientes()) return pintarPendientes();
-  const r = await colaVisitas.vaciar();
+  if (!colaVisitas.pendientes(USUARIO)) return pintarPendientes();
+  const r = await colaVisitas.vaciar(USUARIO);
   pintarPendientes(r.errores, r.sinSesion, r.enviadas);
 }
 
@@ -318,6 +321,7 @@ $('#guardar').addEventListener('click', async () => {
   const carga = {
     datos: {
       codigo: CODIGO, fecha: tomada.slice(0, 10), tomada_en: tomada,
+      autor: USUARIO,     // si queda sin enviar, solo sale con la sesión de quien la hizo
       estado: general.estado, comentario: general.comentario || null,
       respuestas: tareas.map(i => {
         const r = respuestas.get(i.id);
@@ -339,9 +343,12 @@ $('#guardar').addEventListener('click', async () => {
       actualizarPie();
       return;
     }
+    const entrar = texto => `<a href="/login?siguiente=${encodeURIComponent(location.pathname)}">${texto}</a>`;
     terminar('pend', e.sinSesion
-      ? 'La sesión venció: la visita quedó guardada en este celular. <a href="/login?siguiente='
-        + encodeURIComponent(location.pathname) + '">Entrá de nuevo</a> y se manda sola.'
+      ? `La sesión venció: la visita quedó guardada en este celular. ${entrar('Entrá de nuevo')} y se manda sola.`
+      : e.deOtro
+      ? 'La sesión abierta ahora es de otra persona: la visita quedó guardada en este celular y se manda cuando '
+        + `${entrar(esc(USUARIO) + ' vuelva a entrar')}.`
       : 'No se pudo mandar ahora: quedó guardada en este celular. Se manda sola cuando haya señal si dejás esta '
         + 'pantalla abierta, o la próxima vez que abras el check-list o escanees una etiqueta.', null);
   }
