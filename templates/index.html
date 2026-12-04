@@ -5338,10 +5338,15 @@ async function cargarResumenGrupo() {
 // ---------------------------------------------------------------------------
 let chartCiclaDif = null, chartCiclaTemp = null;
 
-function hoyISO() { return new Date().toISOString().slice(0, 10); }
+// AAAA-MM-DD en la hora del navegador, para toda fecha de calendario. `toISOString()` la da en UTC: en Argentina,
+// de 21:00 a 23:59, es la del día siguiente.
+function isoLocal(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function hoyISO() { return isoLocal(new Date()); }
 function menosDias(fechaISO, n) {
   const d = new Date(fechaISO + 'T00:00:00'); d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  return isoLocal(d);
 }
 
 function graficaUmbral(canvasId, chartRef, valores, etiquetas, alertas, umbrales, tituloY, conLinea) {
@@ -5705,7 +5710,7 @@ function moverDiaRendimiento(delta) {
   const inp = document.getElementById('rend-dia-fecha');
   const base = inp.value ? new Date(inp.value + 'T00:00:00') : new Date();
   base.setDate(base.getDate() + delta);
-  cargarRendimientoDia(base.toISOString().slice(0, 10));
+  cargarRendimientoDia(isoLocal(base));
 }
 document.getElementById('rend-dia-ant').addEventListener('click', () => moverDiaRendimiento(-1));
 document.getElementById('rend-dia-sig').addEventListener('click', () => moverDiaRendimiento(1));
@@ -9279,12 +9284,9 @@ document.getElementById('btn-csv').addEventListener('click', () => {
 // Un día contra un rango de comparación. El análisis tarda: el servidor lo corre en segundo plano
 // y acá se consulta cada 2 s hasta que termina. Ver diagnostico_baja.py.
 let diagTimer = null, diagTocoBase = false;
-function diagFecha(d) {   // AAAA-MM-DD en hora LOCAL (toISOString lo correría un día de noche)
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
 function diagSumarDias(iso, n) {
   const [a, m, d] = iso.split('-').map(Number);
-  return diagFecha(new Date(a, m - 1, d + n));
+  return isoLocal(new Date(a, m - 1, d + n));
 }
 function diagBaseSugerida() {   // los 7 días anteriores al analizado, salvo que la persona ya eligió otros
   const dia = document.getElementById('diag-dia').value;
@@ -9579,7 +9581,7 @@ document.getElementById('diag-copiar').addEventListener('click', async () => {
   catch (e) { diagEstado('No se pudo copiar: seleccioná el texto y copialo a mano.', true); }
 });
 (function diagInicial() {   // por defecto: ayer contra los 7 días anteriores
-  document.getElementById('diag-dia').value = diagSumarDias(diagFecha(new Date()), -1);
+  document.getElementById('diag-dia').value = diagSumarDias(hoyISO(), -1);
   diagBaseSugerida();
 })();
 
@@ -14174,9 +14176,8 @@ function moverDiaRutina(delta) {
   const inp = document.getElementById('rutina-fecha');
   const base = inp.value ? new Date(inp.value + 'T00:00:00') : new Date();
   base.setDate(base.getDate() + delta);
-  const iso = base.toISOString().slice(0, 10);
   rutinaSesionIdx = 0;
-  cargarRutina(iso);
+  cargarRutina(isoLocal(base));
 }
 document.getElementById('rutina-dia-ant').addEventListener('click', () => moverDiaRutina(-1));
 document.getElementById('rutina-dia-sig').addEventListener('click', () => moverDiaRutina(1));
@@ -14350,7 +14351,7 @@ function pintarRendimientoLinea(puntos) {
 })();
 
 function ultimoDiaMes(anio, mes) {
-  return new Date(anio, mes, 0).toISOString().slice(0, 10);  // día 0 del mes siguiente = último día de este
+  return isoLocal(new Date(anio, mes, 0));  // día 0 del mes siguiente = último día de este
 }
 
 document.getElementById('evolucion-ver-mes').addEventListener('click', () => {
