@@ -1,0 +1,332 @@
+{# ⚙ Configuración › 📅 Devolución semanal. Se incluye desde index.html solo para administradores. Igual que
+   _devolucion.html, usa `pedirJSON`, `escHtml`, `tamboActual` y `tambosInfo` del script principal recién al abrirse.
+   Guarda en devolucion_config.json (fuera de git: tiene nombres de personas). #}
+{% raw %}
+<section class="card" id="config-devolucion-card" hidden>
+  <style>
+    #config-devolucion-card h3 { margin: 20px 0 4px; font-size: 14px; color: var(--accent); }
+    #config-devolucion-card .devo-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+    #config-devolucion-card label { font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+    #config-devolucion-card input, #config-devolucion-card select { padding: 6px 8px; }
+    #config-devolucion-card .devo-corto { width: 90px; }
+    #config-devolucion-card .devo-tabla { overflow-x: auto; }
+    #config-devolucion-card .devo-tabla input { width: 140px; }
+    #config-devolucion-card .devo-objetivos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 8px 18px; margin-top: 8px; }
+    #config-devolucion-card .devo-objetivos label { justify-content: space-between; }
+    #config-devolucion-card .devo-problema { margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+      background: color-mix(in srgb, var(--critical) 16%, transparent); }
+  </style>
+  <h2>📅 Devolución semanal</h2>
+  <span class="aviso">Cómo se arma la pestaña «Devolución semanal» de Rutina de ordeño, para <b id="devocfg-tambo"></b>.</span>
+  <div id="devocfg-aviso" class="aviso" role="status" style="margin-top:8px"></div>
+  <div id="devocfg-cuerpo"></div>
+  <div class="controls" style="margin-top:16px" id="devocfg-pie" hidden>
+    <button type="button" id="devocfg-guardar">Guardar</button>
+    <span class="aviso" id="devocfg-estado" role="status"></span>
+  </div>
+</section>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const enc = encodeURIComponent;
+  const MAX_SECTORES = 10;
+
+  // clave → [rótulo, formato]: «t» minutos:segundos, «n» número, «p» porcentaje.
+  const OBJETIVOS = {
+    convencional: [
+      ['vacas_h_verde', 'Vacas por hora: verde desde', 'n'], ['vacas_h_rojo', 'Vacas por hora: rojo por debajo de', 'n'],
+      ['brete_verde_s', 'Brete: verde hasta', 't'], ['brete_rojo_s', 'Brete: rojo si pasa de', 't'],
+      ['completo_s', 'Brete completo', 't'], ['salida_s', 'Salida', 't'], ['retiro_s', 'Hasta el último retiro', 't'],
+      ['ingreso_s', 'Ingreso', 't'], ['primera_s', 'Hasta la 1ª pezonera', 't'], ['colocacion_s', 'Colocación', 't'],
+      ['ordene_s', 'Ordeñe', 't'], ['pct_rapidos', 'Bretes rápidos: al menos (%)', 'p'],
+      ['pct_lentos', 'Bretes lentos: menos de (%)', 'p']],
+    rotativa: [
+      ['vacas_h_verde', 'Vacas por hora: verde desde', 'n'], ['vacas_h_rojo', 'Vacas por hora: rojo por debajo de', 'n'],
+      ['vuelta_s', 'Duración de la vuelta', 't'], ['id_pezonera_s', 'Identificación → pezonera', 't'],
+      ['pct_forzadas', 'Retiradas forzadas: hasta (%)', 'p'], ['pct_sin_id', 'Sin identificar: hasta (%)', 'p']],
+  };
+
+  let M = null;                 // lo que está en pantalla
+  let pedido = 0;
+  let reintento = null;
+
+  const mss = s => s == null ? '' : `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+  const conComa = v => v == null ? '' : String(v).replace('.', ',');
+
+  // Los puestos de cada lado en `cantidad` sectores parejos: el mismo reparto que hace el servidor.
+  function rangos(porLado, cantidad) {
+    if (cantidad <= 0 || porLado <= 0) return [];
+    const n = Math.min(cantidad, porLado), base = Math.floor(porLado / n), resto = porLado % n;
+    const res = [];
+    let desde = 1;
+    for (let i = 0; i < n; i++) {
+      const largo = base + (i < resto ? 1 : 0);
+      res.push([desde, desde + largo - 1]);
+      desde += largo;
+    }
+    return res;
+  }
+
+  function turnoDe(numero) {
+    const n = String(numero);
+    if (!M.turnos.has(n)) M.turnos.set(n, { nombre: '', sectores: [], etiqueta: '' });
+    return M.turnos.get(n);
+  }
+  const numerosDeTurno = () => [...M.turnos.keys()].sort((a, b) => Number(a) - Number(b));
+
+  function cargar() {
+    const card = $('config-devolucion-card');
+    if (!card || card.hidden || !tamboActual) return;
+    if (M && M.tambo === tamboActual && M.sucio) return;      // no pisar lo que se está escribiendo
+    leer(tamboActual);
+  }
+
+  async function leer(tambo) {
+    const mio = ++pedido;
+    clearTimeout(reintento);
+    if (!M || M.tambo !== tambo) {
+      M = null;
+      $('devocfg-cuerpo').innerHTML = '';
+      $('devocfg-pie').hidden = true;
+      $('devocfg-estado').textContent = '';
+    }
+    $('devocfg-tambo').textContent = (tambosInfo[tambo] || {}).nombre || tambo;
+    $('devocfg-aviso').textContent = 'Leyendo…';
+    let r;
+    try {
+      r = await pedirJSON(`/api/rutina/devolucion/config?tambo=${enc(tambo)}`);
+    } catch (e) {
+      if (mio === pedido) $('devocfg-aviso').textContent = e.message;
+      return;
+    }
+    if (mio !== pedido) return;
+    const cfg = r.config;
+    M = {
+      tambo, sala: r.sala === 'rotativa' ? 'rotativa' : 'convencional', porLado: r.por_lado || 0, sucio: false, ediciones: 0,
+      arranca: cfg.dia_arranca || '00:00', sectores: cfg.sectores || 0, turnos: new Map(), problema: r.problema,
+      reemplazos: Object.entries(cfg.reemplazos || {}).map(([k, nombre]) => {
+        const [fecha, turno, sector] = k.split('|');
+        return { fecha, turno, sector, nombre };
+      }).sort((a, b) => a.fecha.localeCompare(b.fecha)),
+      objetivos: {},
+    };
+    Object.entries(cfg.turnos || {}).forEach(([n, t]) => Object.assign(turnoDe(n), { nombre: t.nombre || '', sectores: [...(t.sectores || [])] }));
+    M.reemplazos.forEach(x => turnoDe(x.turno));
+    OBJETIVOS[M.sala].forEach(([clave, , formato]) => {
+      const v = (cfg.objetivos || {})[clave];
+      M.objetivos[clave] = formato === 't' ? mss(v) : conComa(v);
+    });
+    $('devocfg-aviso').innerHTML = r.problema ? `<div class="devo-problema">⚠ ${escHtml(r.problema)}</div>` : '';
+    if (!M.turnos.size) [1, 2, 3].forEach(n => Object.assign(turnoDe(n), { provisorio: true }));
+    pintar();
+    buscarTurnos(tambo, mio, 40);
+  }
+
+  // Los turnos que de verdad hace el tambo salen del análisis de la última semana (puede tardar la primera vez).
+  async function buscarTurnos(tambo, mio, intentos) {
+    try {
+      const d = await pedirJSON(`/api/rutina/devolucion?tambo=${enc(tambo)}`);
+      if (mio !== pedido || !M) return;
+      if (!d.turnos.length) return;
+      const reales = new Set(d.turnos.map(t => String(t.numero)));
+      const sobra = (t, n) => t.provisorio && !reales.has(n) && !t.nombre && !t.sectores.some(Boolean)
+        && !M.reemplazos.some(x => x.turno === n);
+      M.turnos.forEach((t, n) => { if (sobra(t, n)) M.turnos.delete(n); });
+      d.turnos.forEach(t => { turnoDe(t.numero).etiqueta = t.etiqueta; });
+      redibujarTablas();
+    } catch (e) {
+      if (mio === pedido && e.calentando && intentos > 0) reintento = setTimeout(() => buscarTurnos(tambo, mio, intentos - 1), 3000);
+    }
+  }
+
+  // ---------------------------------------------------------- pintar
+  function pintar() {
+    const espina = M.sala === 'convencional';
+    const campos = OBJETIVOS[M.sala].map(([clave, texto, formato]) => `<label>${texto}
+        <input class="devo-corto" data-campo="objetivo" data-clave="${clave}" value="${escHtml(M.objetivos[clave])}"
+          inputmode="${formato === 't' ? 'text' : 'decimal'}" placeholder="${formato === 't' ? 'm:ss' : ''}"></label>`).join('');
+    $('devocfg-cuerpo').innerHTML = `
+      <div class="devo-fila">
+        <label>El día de ordeño arranca a las <input type="time" data-campo="arranca" value="${escHtml(M.arranca)}"></label>
+        <span class="aviso">Lo ordeñado antes de esa hora cuenta para el día anterior. Si cambiás esta hora, revisá los
+          imprevistos y reemplazos ya cargados: quedan anotados por día y turno.</span>
+      </div>
+      ${espina ? `<div class="devo-fila">
+        <label>Sectores de la fosa <input type="number" class="devo-corto" min="0" max="${MAX_SECTORES}" step="1"
+          data-campo="sectores" value="${M.sectores}"></label>
+        <span class="aviso">Cuántos operarios se reparten los ${M.porLado} puestos de un lado. Con 0 no se analiza por operario.</span>
+      </div>` : ''}
+      <h3>${espina ? 'Turnos y quién está en cada sector' : 'Nombre de cada turno'}</h3>
+      <div class="devo-tabla" id="devocfg-turnos"></div>
+      <span class="aviso">${espina ? 'Sin nombre se muestra «Sector 1 (puestos …)». ' : ''}Los nombres quedan solo en esta instalación.</span>
+      <div id="devocfg-reemplazos"></div>
+      <h3>Objetivos</h3>
+      <span class="aviso">Los tiempos van como minutos:segundos (18:00). Un objetivo vacío no pinta nada de verde ni de rojo.</span>
+      <div class="devo-objetivos">${campos}</div>`;
+    $('devocfg-pie').hidden = false;
+    $('devocfg-guardar').disabled = !!M.problema;
+    pintarTurnos();
+    pintarReemplazos();
+  }
+
+  function pintarTurnos() {
+    const caja = $('devocfg-turnos');
+    if (!caja) return;
+    const sect = M.sala === 'convencional' ? rangos(M.porLado, M.sectores) : [];
+    const filas = numerosDeTurno().map(n => {
+      const t = M.turnos.get(n);
+      return `<tr><th scope="row">Turno ${n} <span class="aviso">${escHtml(t.etiqueta)}</span></th>
+        <td><input maxlength="40" data-campo="nombre-turno" data-n="${n}" value="${escHtml(t.nombre)}" aria-label="Nombre del turno ${n}"></td>
+        ${sect.map((_, i) => `<td><input maxlength="40" data-campo="persona" data-n="${n}" data-i="${i}"
+            value="${escHtml(t.sectores[i] || '')}" aria-label="Turno ${n}, sector ${i + 1}"></td>`).join('')}</tr>`;
+    }).join('');
+    caja.innerHTML = `<table><thead><tr><th>Turno</th><th>Nombre del turno</th>
+      ${sect.map(([a, z], i) => `<th>Sector ${i + 1} · puestos ${a} a ${z}</th>`).join('')}</tr></thead><tbody>${filas}</tbody></table>`;
+  }
+
+  function pintarReemplazos() {
+    const caja = $('devocfg-reemplazos');
+    if (!caja) return;
+    const cuantos = M.sala === 'convencional' ? rangos(M.porLado, M.sectores).length : 0;
+    if (!cuantos) { caja.innerHTML = ''; return; }
+    const opciones = (valores, elegido, texto) => valores.map(v =>
+      `<option value="${v}"${String(v) === String(elegido) ? ' selected' : ''}>${texto(v)}</option>`).join('');
+    const filas = M.reemplazos.map((x, k) => `<div class="devo-fila">
+        <input type="date" data-campo="reemplazo" data-k="${k}" data-prop="fecha" value="${escHtml(x.fecha)}" aria-label="Día">
+        <select data-campo="reemplazo" data-k="${k}" data-prop="turno" aria-label="Turno">
+          ${opciones(numerosDeTurno(), x.turno, n => `Turno ${n} ${escHtml(M.turnos.get(n).etiqueta)}`)}</select>
+        <select data-campo="reemplazo" data-k="${k}" data-prop="sector" aria-label="Sector">
+          ${opciones(Array.from({ length: Math.max(cuantos, Number(x.sector) || 0) }, (_, i) => i + 1), x.sector, i => `Sector ${i}`)}</select>
+        <input maxlength="40" data-campo="reemplazo" data-k="${k}" data-prop="nombre" value="${escHtml(x.nombre)}" placeholder="Quién estuvo">
+        <button type="button" class="secundario" data-accion="quitar" data-k="${k}" aria-label="Quitar este reemplazo">✕</button>
+      </div>`).join('');
+    caja.innerHTML = `<h3>Reemplazos de un día</h3>
+      <span class="aviso">Cuando ese día estuvo otra persona en un sector.</span>${filas}
+      <div class="devo-fila"><button type="button" class="secundario" data-accion="agregar">+ Agregar reemplazo</button></div>`;
+  }
+
+  // La respuesta con los turnos puede llegar mientras se escribe: se redibuja sin sacarle el cursor a nadie.
+  function redibujarTablas() {
+    const antes = document.activeElement;
+    const escribiendo = antes && antes.dataset && antes.dataset.campo && $('devocfg-cuerpo').contains(antes);
+    const cual = escribiendo ? ['campo', 'n', 'i', 'k', 'prop'].filter(k => antes.dataset[k] !== undefined)
+      .map(k => `[data-${k}="${antes.dataset[k]}"]`).join('') : '';
+    const desde = escribiendo ? antes.selectionStart : null, hasta = escribiendo ? antes.selectionEnd : null;
+    pintarTurnos();
+    pintarReemplazos();
+    const nuevo = cual ? $('devocfg-cuerpo').querySelector(cual) : null;
+    if (!nuevo || nuevo === antes) return;
+    nuevo.focus();
+    if (typeof desde === 'number' && nuevo.setSelectionRange) nuevo.setSelectionRange(desde, hasta);
+  }
+
+  // ---------------------------------------------------------- editar
+  function ensuciar() {
+    M.sucio = true;
+    M.ediciones += 1;                    // para saber si algo cambió mientras se guardaba
+    $('devocfg-estado').textContent = '';
+  }
+
+  function anotar(el) {
+    const d = el.dataset;
+    if (!M || !d.campo) return;
+    ensuciar();
+    if (d.campo === 'arranca') M.arranca = el.value;
+    else if (d.campo === 'sectores') {
+      M.sectores = Math.max(0, Math.min(MAX_SECTORES, Math.trunc(Number(el.value)) || 0));
+      pintarTurnos();
+      pintarReemplazos();
+    } else if (d.campo === 'nombre-turno') Object.assign(turnoDe(d.n), { nombre: el.value, provisorio: false });
+    else if (d.campo === 'persona') {
+      const t = turnoDe(d.n);
+      t.sectores[Number(d.i)] = el.value;
+      t.provisorio = false;
+    } else if (d.campo === 'reemplazo') M.reemplazos[Number(d.k)][d.prop] = el.value;
+    else if (d.campo === 'objetivo') M.objetivos[d.clave] = el.value;
+  }
+
+  $('devocfg-cuerpo').addEventListener('input', ev => anotar(ev.target));
+  $('devocfg-cuerpo').addEventListener('change', ev => anotar(ev.target));
+  $('devocfg-cuerpo').addEventListener('click', ev => {
+    const el = ev.target.closest('[data-accion]');
+    if (!el || !M) return;
+    if (el.dataset.accion === 'agregar') {
+      M.reemplazos.push({ fecha: '', turno: numerosDeTurno()[0] || '1', sector: '1', nombre: '' });
+    } else if (el.dataset.accion === 'quitar') {
+      M.reemplazos.splice(Number(el.dataset.k), 1);
+    } else return;
+    ensuciar();
+    pintarReemplazos();
+  });
+
+  // ---------------------------------------------------------- guardar
+  function objetivoLimpio(texto, valor, formato) {
+    const v = valor.trim();
+    if (!v) return null;
+    if (formato === 't') {
+      const m = /^(\d{1,3}):([0-5]\d)$/.exec(v);
+      if (!m) throw new Error(`«${texto}»: poné minutos:segundos, por ejemplo 18:00 o 1:30.`);
+      return Number(m[1]) * 60 + Number(m[2]);
+    }
+    const n = Number(v.replace(',', '.'));
+    if (!Number.isFinite(n)) throw new Error(`«${texto}»: tiene que ser un número.`);
+    return n;
+  }
+
+  function armarCambios() {
+    const turnos = {};
+    M.turnos.forEach((t, n) => {
+      const sectores = Array.from(t.sectores, x => (x || '').trim());
+      while (sectores.length && !sectores[sectores.length - 1]) sectores.pop();
+      if (t.nombre.trim() || sectores.length) turnos[n] = { nombre: t.nombre.trim(), sectores };
+    });
+    const reemplazos = {};
+    let incompletos = 0;
+    M.reemplazos.forEach(x => {
+      if (x.fecha && x.turno && x.sector && x.nombre.trim()) reemplazos[`${x.fecha}|${x.turno}|${x.sector}`] = x.nombre.trim();
+      else incompletos += 1;
+    });
+    const objetivos = {};
+    OBJETIVOS[M.sala].forEach(([clave, texto, formato]) => { objetivos[clave] = objetivoLimpio(texto, M.objetivos[clave], formato); });
+    const cambios = { dia_arranca: M.arranca, turnos, reemplazos, objetivos };
+    if (M.sala === 'convencional') cambios.sectores = M.sectores;
+    return { cambios, incompletos };
+  }
+
+  $('devocfg-guardar').addEventListener('click', async () => {
+    const estado = $('devocfg-estado');
+    if (!M) return;
+    let armado;
+    try {
+      armado = armarCambios();
+    } catch (e) {
+      estado.textContent = e.message;
+      return;
+    }
+    const tambo = M.tambo, boton = $('devocfg-guardar');
+    const guardado = M, ediciones = M.ediciones;
+    boton.disabled = true;
+    estado.textContent = 'Guardando…';
+    try {
+      await pedirJSON(`/api/rutina/devolucion/config?tambo=${enc(tambo)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cambios: armado.cambios }) });
+      if (M && M.tambo === tambo) {
+        M.sucio = M === guardado && M.ediciones !== ediciones;
+        estado.textContent = M.sucio ? 'Guardado, menos lo que cambiaste mientras se guardaba: tocá Guardar otra vez.'
+          : armado.incompletos
+            ? `Guardado. No se guardaron ${armado.incompletos} reemplazos incompletos (falta el día o quién estuvo).`
+            : 'Guardado.';
+      }
+    } catch (e) {
+      estado.textContent = e.message;
+    } finally {
+      boton.disabled = !!(M && M.problema);
+    }
+  });
+
+  window.cargarDevolucionConfig = cargar;
+})();
+</script>
+{% endraw %}

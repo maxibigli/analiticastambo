@@ -43,6 +43,8 @@ import correo
 import db
 import cotizaciones_externas
 import despachos_delpro
+import devolucion
+import devolucion_config
 import diagnostico_baja
 import envio_red
 import clima
@@ -5586,6 +5588,188 @@ def api_rutina_resumen_dia():
                                                     nombres=_nombres_grupos(tambo),
                                                     grupos_ordene=_grupos_ordene(tambo))
     return jsonify({"fecha": fecha.isoformat(), "sesiones": sesiones, **resumen})
+
+
+# --- Devolución semanal de la rutina de ordeño -------------------------------
+# El cálculo es `devolucion.py` (puro) y lo que carga el tambo, `devolucion_config.py`. Acá se guardan los ordeños crudos
+# de cada semana (lunes a domingo, con márgenes) y se calcula en cada pedido: así un nombre o un imprevisto recién
+# guardado se ve sin volver a la base.
+DEVOLUCION_CACHE_TTL_S = 900
+DEVOLUCION_SEMANAS_GUARDADAS = 4          # por tambo: cada una son decenas de miles de ordeños en memoria
+_errores_devolucion: dict[str, str] = {}  # consulta que falló sin tener nada guardado: se informa una vez
+
+
+def _ultimo_dia_devolucion(tambo: str) -> datetime.date:
+    """El último día completo, para saber qué semana mostrar sin que la pidan. Va aparte de `_ultimo_dia_datos` (el del
+    Tablero) y se vuelve a leer cada `DEVOLUCION_CACHE_TTL_S`: así la semana nueva aparece sola. Se podrían unir."""
+    def traer():
+        # Con el rebaño declarado del tambo: sin él se deduce de una tabla que una sala en espina no tiene.
+        data = db.run_query(conciliacion.sql_dias_animaldaily(rebano.por_defecto(tambo)), tambo=tambo, max_rows=60)
+        return {"fecha": conciliacion.ultimo_dia_completo(data)["fecha"]}
+
+    try:
+        fecha = _cache_o_traer(f"{tambo}:devolucion_ultimo_dia", DEVOLUCION_CACHE_TTL_S, traer)["fecha"]
+    except Exception:  # noqa: BLE001
+        fecha = None
+    return datetime.date.fromisoformat(str(fecha)[:10]) if fecha else datetime.date.today()
+
+
+def _semana_devolucion(tambo: str) -> datetime.date:
+    """El lunes de la semana pedida en `?semana=` (sirve cualquier día de ella); sin pedirla, la última completa."""
+    texto = request.args.get("semana", "")
+    if not texto:
+        return devolucion.semana_defecto(_ultimo_dia_devolucion(tambo))
+    dia = datetime.date.fromisoformat(texto)
+    if not 2000 <= dia.year <= 2100:
+        raise ValueError(texto)
+    return dia - datetime.timedelta(days=dia.weekday())
+
+
+def _clave_devolucion(tambo: str, lunes: datetime.date) -> str:
+    return f"{tambo}:devolucion:{lunes.isoformat()}"
+
+
+def _refrescar_devolucion(tambo: str, lunes: datetime.date, en_uso: set):
+    """Trae en segundo plano los ordeños de una semana. `en_uso`: las claves del pedido, que no se sueltan al hacer
+    lugar."""
+    clave = _clave_devolucion(tambo, lunes)
+    with _cache_lock:
+        if clave in _refreshing:
+            return
+        _refreshing.add(clave)
+
+    def worker():
+        try:
+            domingo = lunes + datetime.timedelta(days=6)
+            data = db.run_query(salas.de(tambo).sql_devolucion(lunes.isoformat(), domingo.isoformat()),
+                                tambo=tambo, max_rows=rutina.MAX_FILAS_DIA * 9)
+            _cache_set(clave, data)
+            prefijo = f"{tambo}:devolucion:"
+            with _cache_lock:
+                _errores_devolucion.pop(clave, None)
+                guardadas = [k for k in _cache if k.startswith(prefijo)]
+                prescindibles = sorted((k for k in guardadas if k not in en_uso), key=lambda k: _cache[k][0])
+                for k in prescindibles[:max(0, len(guardadas) - DEVOLUCION_SEMANAS_GUARDADAS)]:
+                    del _cache[k]
+        except Exception as exc:  # noqa: BLE001
+            with _cache_lock:
+                if clave not in _cache:
+                    _errores_devolucion[clave] = str(exc)
+        finally:
+            with _cache_lock:
+                _refreshing.discard(clave)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+def _semanas_devolucion(tambo: str, lunes: list):
+    """`(datos de cada semana pedida, actualizando, None)`: `actualizando` es True si alguna estaba vencida (se muestra
+    lo guardado mientras se vuelve a leer). Mientras falte alguna, `(None, False, respuesta)`: 202 «calculando», o 502 si
+    su consulta falló (el pedido siguiente vuelve a probar)."""
+    claves = [_clave_devolucion(tambo, d) for d in lunes]
+    leidas = [_cache_get(c, allow_stale=True, ttl=DEVOLUCION_CACHE_TTL_S) for c in claves]
+    with _cache_lock:
+        errores = [_errores_devolucion.pop(c) for c, (data, _) in zip(claves, leidas)
+                   if data is None and c in _errores_devolucion]
+    if errores:
+        return None, False, (jsonify({"error": f"No se pudo leer la base de datos: {errores[0]}"}), 502)
+    for dia, (data, fresca) in zip(lunes, leidas):
+        if data is None or not fresca:
+            _refrescar_devolucion(tambo, dia, set(claves))
+    if any(data is None for data, _ in leidas):
+        return None, False, (jsonify({"calentando": True, "semana": lunes[-1].isoformat(),
+                                      "mensaje": "Leyendo los ordeños de la semana…"}), 202)
+    return [data for data, _ in leidas], not all(fresca for _, fresca in leidas), None
+
+
+def _por_lado_devolucion(tambo: str, sala: str) -> int:
+    return sala_convencional.configuracion(tambo)["puestos_por_lado"] if sala == "convencional" else 0
+
+
+@app.get("/api/rutina/devolucion")
+@auth.requiere_rol("admin")
+def api_rutina_devolucion():
+    """«Devolución semanal»: vacas por hora por turno y día, bretes o vueltas, fases contra los objetivos del tambo y
+    operarios de fosa por sector, de una semana contra la anterior (ver `devolucion.analizar_semana`)."""
+    tambo = _tambo_del_request()
+    try:
+        lunes = _semana_devolucion(tambo)
+    except ValueError:
+        return jsonify({"error": "Semana inválida (se espera AAAA-MM-DD)."}), 400
+    datos, actualizando, espera = _semanas_devolucion(tambo, [lunes - datetime.timedelta(days=7), lunes])
+    if espera:
+        return espera
+    anterior, actual = datos
+    sala = tambos.tipo_sala(tambo)
+    cfg, problema = devolucion_config.leer(tambo)
+    resultado = devolucion.analizar_semana(
+        devolucion.preparar(actual["columns"], actual["rows"]),
+        devolucion.preparar(anterior["columns"], anterior["rows"]),
+        lunes, sala, cfg, _por_lado_devolucion(tambo, sala),
+        cortada=bool(actual.get("truncated") or anterior.get("truncated")))
+    return jsonify({**resultado, "problema_config": problema, "actualizando": actualizando})
+
+
+@app.get("/api/rutina/devolucion/turno")
+@auth.requiere_rol("admin")
+def api_rutina_devolucion_turno():
+    """Un turno de la semana, brete por brete y vaca por vaca (solo la sala en espina)."""
+    tambo = _tambo_del_request()
+    if tambos.tipo_sala(tambo) != "convencional":
+        return jsonify({"error": "El detalle por brete es de la sala en espina."}), 404
+    try:
+        lunes = _semana_devolucion(tambo)
+    except ValueError:
+        return jsonify({"error": "Semana inválida (se espera AAAA-MM-DD)."}), 400
+    # Las mismas dos semanas que la pantalla: de ellas salen las horas que numeran los turnos.
+    datos, _, espera = _semanas_devolucion(tambo, [lunes - datetime.timedelta(days=7), lunes])
+    if espera:
+        return espera
+    cfg, _ = devolucion_config.leer(tambo)
+    anterior, actual = (devolucion.preparar(d["columns"], d["rows"]) for d in datos)
+    pedido = request.args.get("turno", "")
+    turno = next((t for t in devolucion.turnos(actual, "convencional", cfg["dia_arranca"], referencia=anterior)
+                  if t["id"] == pedido), None)
+    if turno is None:
+        return jsonify({"error": "Ese turno no está en la semana."}), 404
+    por_lado = _por_lado_devolucion(tambo, "convencional")
+    return jsonify({"turno": pedido, "bretes": devolucion.detalle_turno(turno, por_lado, cfg["sectores"])})
+
+
+@app.get("/api/rutina/devolucion/config")
+@auth.requiere_rol("admin")
+def api_rutina_devolucion_config():
+    tambo = _tambo_del_request()
+    sala = tambos.tipo_sala(tambo)
+    cfg, problema = devolucion_config.leer(tambo)
+    return jsonify({"config": cfg, "problema": problema, "sala": sala, "por_lado": _por_lado_devolucion(tambo, sala)})
+
+
+def _guardar_en_devolucion(guardar):
+    """Los POST de la devolución: solo cuerpo JSON; `guardar(tambo, cuerpo)` devuelve la configuración que quedó."""
+    cuerpo = _cuerpo_json_o_400()
+    if cuerpo is None:
+        return jsonify({"error": "Se espera un cuerpo JSON."}), 400
+    try:
+        return jsonify({"config": guardar(_tambo_del_request(), cuerpo)})
+    except devolucion_config.ArchivoDanado as exc:
+        return jsonify({"error": str(exc)}), 409
+    except devolucion_config.ConfigError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.post("/api/rutina/devolucion/config")
+@auth.requiere_rol("admin")
+def api_rutina_devolucion_config_guardar():
+    return _guardar_en_devolucion(lambda tambo, c: devolucion_config.guardar(tambo, c.get("cambios")))
+
+
+@app.post("/api/rutina/devolucion/imprevisto")
+@auth.requiere_rol("admin")
+def api_rutina_devolucion_imprevisto():
+    """Marca o saca a mano el imprevisto de un turno (`imprevisto` null: vuelve a lo automático)."""
+    return _guardar_en_devolucion(lambda tambo, c: devolucion_config.marcar_imprevisto(
+        tambo, c.get("turno"), c.get("imprevisto"), c.get("nota") or ""))
 
 
 # --- Análisis de flujos de ordeño -------------------------------------------

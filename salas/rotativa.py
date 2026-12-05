@@ -152,6 +152,35 @@ def sql_rendimiento(desde: str, hasta: str) -> str:
     return rutina.sql_rendimiento(desde, hasta)
 
 
+def sql_devolucion(desde: str, hasta: str) -> str:
+    """Los ordeños de una semana para la «Devolución semanal»: las columnas de `devolucion.COLUMNAS`.
+
+    Mismos JOIN que `rutina.sql_rendimiento` (y como ella, sin exigir `IDTime`): pezonera es `VerifiedTime`, leche es
+    `SessionMilkYield.BeginTime` y la sesión la declara la máquina (`ParlorSession`). Margen de 12 h antes y 18 h
+    después de las fechas pedidas, como en la convencional."""
+    desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
+    return f"""
+        SELECT COALESCE(m.IDTime, m.CreationTime) AS hora, m.IDTime AS hora_id,
+               c.VerifiedTime AS hora_pezonera, s.BeginTime AS hora_leche,
+               CASE WHEN s.EndTime > s.BeginTime THEN s.EndTime END AS hora_fin,
+               m.Place AS puesto, NULL AS lado, NULL AS tanda,
+               c.BatchOrRotation AS vuelta, c.ParlorSession AS sesion_maquina, s.SessionNo AS numero,
+               CASE WHEN b.Number = 0 OR b.Number IS NULL THEN 1 ELSE 0 END AS comodin,
+               y.NoOfReattaches AS recolocaciones, y.Slips AS deslizamientos, y.KickOffs AS patadas,
+               CAST(y.ForcedRetract AS int) AS forzada
+        FROM MilkingDeviceVisit m
+        JOIN BasicAnimal b ON b.OID = m.Animal
+        LEFT JOIN CMSDeviceVisit c ON c.OID = m.OID
+        LEFT JOIN CMSMilkYield y ON y.MilkingDeviceVisit = m.OID
+        LEFT JOIN SessionMilkYield s ON s.OID = y.OID
+        WHERE m.GCRecord IS NULL
+          AND COALESCE(m.IDTime, m.CreationTime) >= DATEADD(hour, -12, '{desde}')
+          AND COALESCE(m.IDTime, m.CreationTime) < DATEADD(hour, 18, DATEADD(day, 1, '{hasta}'))
+        ORDER BY COALESCE(m.IDTime, m.CreationTime)
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 25)
+    """
+
+
 def sql_identificacion(desde: str, hasta: str) -> str:
     return rutina.sql_identificacion(desde, hasta)
 

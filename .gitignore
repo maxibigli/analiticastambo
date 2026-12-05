@@ -157,3 +157,8 @@ iot_avisos.json
 iot_avisos.json.tmp
 iot_sensores.json
 iot_origenes.json
+
+# Devolución semanal: lleva nombres de personas, nunca al repo (y su copia).
+devolucion_config.json
+devolucion_config.anterior.json
+devolucion_config.json.tmp

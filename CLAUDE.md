@@ -4818,3 +4818,31 @@ no son de estos campos). **La tanda 1 se hizo sin leerla** («a ojo» contra las
 guardados; API; Excel; serie; página; importador, IA y envíos con sus módulos `_revision` y `_final`; `test_informes_bordes.py`; `test_informes_origen.py`; y el JavaScript con Node —el gráfico y la pantalla—: se salta si esta PC no lo tiene).
 **Se corre cada módulo por separado** (`python -m unittest tests.<modulo>`; `discover` no anda porque `tests` no es un paquete). Verificación contra la base real y números: ver «Fase 2» y «Fase 3» en el
 documento de diseño. **Lo que NO se verificó:** que el gráfico coincida con uno de DelPro del mismo período; solo que SQL coincide con un recálculo independiente sobre las filas crudas.
+
+## Rutina de ordeño › «📅 Devolución semanal» (05/12/2026)
+
+Diseño: `docs/superpowers/specs/2026-12-05-devolucion-semanal-design.md`. Plan: `docs/superpowers/plans/2026-12-05-devolucion-semanal.md`.
+La devolución semanal al equipo de ordeño, que hasta ahora armaba a mano una consultora: una semana (lunes a domingo; por defecto la última completa) contra la anterior, en pantalla e
+impresa. **Solo administrador** (muestra desempeño por persona). Solo lectura sobre DDM. Sirve para espina y rotativa.
+
+  * **Piezas**: `devolucion.py` (cálculo puro), `devolucion_config.py` (`devolucion_config.json`, por tambo, **en `.gitignore`**: hora en que arranca el día, nombre de cada turno, sectores de
+    fosa, quién está en cada uno con reemplazos de un día, objetivos e imprevistos; deja `.anterior` y un archivo dañado no se pisa), `sql_devolucion` de cada sala, rutas
+    `/api/rutina/devolucion` (más `/turno`, `/config` e `/imprevisto`), `templates/_devolucion.html` y `_devolucion_config.html` (⚙ Configuración › 📅 Devolución semanal).
+  * **Cómo mide**: turno = ordeños separados por más de 90 minutos (rotativa: la sesión de la máquina); lo anterior a la hora de arranque cuenta para el día anterior. Vacas/h = ordeños ÷
+    (1ª pezonera → último retiro); la semana es el promedio simple de los turnos sin imprevisto. Brete (espina) = vacas del mismo lado y tanda, partido si entre dos entradas pasan más de 10 minutos; hasta
+    una de cada 10 puestos con otra tanda son vacas sueltas del brete de al lado. Las fases salen de los bretes con registro completo. **Los colores, las flechas y los conteos se deciden sobre el número
+    que se ve** (redondeado), así no contradicen a lo que se lee.
+  * **El número del turno NO es el de DelPro** (`SessionNo` es un contador que con el tiempo se corre: la misma hora cambiaba de número de una semana a otra): sale de la hora a la que arrancó contra
+    las horas habituales de las dos semanas (`devolucion.franjas`). Además, un tramo de más de 9 horas se parte por su pausa más larga; un ordeño cortado en dos se vuelve a juntar (salvo que el segundo
+    pedazo arranque a la hora de otro turno) y la pausa del medio no cuenta en vacas/h; y una identificación anotada más de 1 hora antes de ordeñarse no se toma (en La Martina, unas 400 en cuatro meses).
+  * **La pantalla se vuelve a pedir sola mientras el servidor avise `actualizando`** (lo guardado está vencido): repinta solo si algo cambió y nunca encima del editor de un turno. Al volver a
+    «Rutina» vuelve a preguntar.
+  * **Turno con imprevisto**: se marca automáticamente si tiene menos del 90 % de los ordeños habituales de ese turno, y también se puede marcar o desmarcar a mano con una nota. No entra en los promedios.
+  * **Operarios de fosa**: DelPro no guarda quién ordeñó; se cargan en la configuración por turno y sector. Sin nombre sale «Sector N (puestos a–b)». Al leerlo: las vacas entran en orden de puesto (el
+    último sector termina último aunque coloque igual de rápido). **Los nombres de personas quedan solo en ese archivo**: nunca en git, pruebas ni documentos.
+  * **Un retiro registrado después de que ya entró el brete siguiente** no cuenta como último retiro y en el gráfico vaca por vaca sale sin ▲. En La Martina pasa en 10 a 12 % de los bretes completos
+    (mediana ~2 minutos después). Esos bretes siguen contando: sacarlos movería la salida ~6 s y «hasta el último retiro» 1 a 11 s.
+  * **No coincide con el informe de la consultora en las fases** (en vacas/h sí: 19 de 21 turnos a 2 o menos): ver «Cotejo» en el diseño. Falta saber cómo mide ella.
+  * Objetivos de arranque solo para La Martina (los del informe); en otro tambo se cargan en la pantalla y sin ellos no se pinta nada.
+  * Lectura de una semana en las copias locales: La Martina ~24.000 filas en 1,1 s; La Ponderosa ~43.000 en 2,0 s. **Sin probar en SERVER-DELPRO.**
+  * Pruebas: `tests/test_devolucion.py`, `tests/test_devolucion_config.py`, `tests/test_devolucion_api.py`.

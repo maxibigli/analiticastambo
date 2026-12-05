@@ -2483,13 +2483,14 @@
      pero no 'flujos' ni 'evolucion', así que ve dos pestañas y no cuatro.
      La barra entera se omite si no hay ninguna pestaña además de la primera
      — una barra de una sola opción no significa nada. #}
-  {% if 'rendimiento' in paginas_visibles or 'flujos' in paginas_visibles or 'evolucion' in paginas_visibles %}
+  {% if 'rendimiento' in paginas_visibles or 'flujos' in paginas_visibles or 'evolucion' in paginas_visibles or 'devolucion' in paginas_visibles %}
   <div class="lac-segment" id="rutina-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
     <button class="lac-segment__item" data-tab="rutina" aria-pressed="true">⏱️ Análisis de Rutina</button>
     {% if 'rendimiento' in paginas_visibles %}<button class="lac-segment__item" data-tab="rendimiento" aria-pressed="false">⚡ Rendimiento Sala</button>{% endif %}
     {% if 'flujos' in paginas_visibles %}<button class="lac-segment__item" data-tab="flujos" aria-pressed="false">💧 Flujos de ordeño</button>{% endif %}
     {% if 'flujos' in paginas_visibles %}<button class="lac-segment__item" data-tab="rodeos" aria-pressed="false">🐄 Rodeos por día</button>{% endif %}
     {% if 'evolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="evolucion" aria-pressed="false">📈 Evolución</button>{% endif %}
+    {% if 'devolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="devolucion" aria-pressed="false">📅 Devolución semanal</button>{% endif %}
   </div>
   {% endif %}
   <section class="card" id="rutina-card">
@@ -3095,6 +3096,8 @@
     </div>
   </section>
   {% endif %}
+
+  {% if 'devolucion' in paginas_visibles %}{% include '_devolucion.html' %}{% endif %}
   </div>
 
 
@@ -4005,6 +4008,7 @@
     <button class="lac-segment__item" data-tab="usuarios" aria-pressed="false">👥 Usuarios</button>
     <button class="lac-segment__item" data-tab="parametros" aria-pressed="false">🧬 Parámetros Reproductivos</button>
     <button class="lac-segment__item" data-tab="metas" aria-pressed="false">🎯 Calibración de Objetivos</button>
+    {% if 'devolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="devolucion" aria-pressed="false">📅 Devolución semanal</button>{% endif %}
     <button class="lac-segment__item" data-tab="ia_whatsapp" aria-pressed="false">🤖 IA por WhatsApp</button>
     <button class="lac-segment__item" data-tab="vigilante" aria-pressed="false">👁 Vigilat</button>
     <button class="lac-segment__item" data-tab="iot_canales" aria-pressed="false">🔌 Entradas/Salidas</button>
@@ -4477,6 +4481,8 @@
   {% include '_vigilat.html' %}
 
   {% include '_pantalla.html' %}
+
+  {% if 'devolucion' in paginas_visibles %}{% include '_devolucion_config.html' %}{% endif %}
 
   <section class="card" id="config-iot-canales-card" hidden>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -4997,6 +5003,7 @@ const NOMBRE_PROCESO = [
   [/\/api\/reproduccion\/tasa_prenez/, 'Tasa de preñez'],
   [/\/api\/reproduccion\/gestacion/, 'Análisis de gestación'],
   [/\/api\/reproduccion\/parametros/, 'Parámetros'],
+  [/\/api\/rutina\/devolucion/, 'Devolución semanal'],
   [/\/api\/rutina\/rendimiento/, 'Rendimiento de sala'],
   [/\/api\/rutina/, 'Rutina de ordeño'],
   [/\/api\/ordeno|\/api\/incidentes/, 'Ordeño'],
@@ -16288,7 +16295,7 @@ function cargarDatosDePagina(id) {
   // Flujos son consultas pesadas y ahora viven en pestañas: las prepara
   // `prepararTabRutina` la primera vez que se abre cada una, para no disparar
   // tres consultas grandes por entrar a la sección.
-  else if (id === 'rutina') cargarRutina();
+  else if (id === 'rutina') { cargarRutina(); window.cargarDevolucion?.(); }   // la devolución mira si está a la vista
   else if (id === 'produccion') cargarProduccion();
   // 'proyeccion' pasó a ser la última pestaña de 'repro': la ofrece el
   // handler de #repro-tabs al abrirla, igual que las demás pestañas pesadas
@@ -16328,6 +16335,7 @@ const RUTINA_TABS = {
   flujos: ['panel-flujos'],
   rodeos: ['panel-rodeos'],
   evolucion: ['evolucion-card', 'rendimiento-card', 'rendimiento-linea-card'],
+  devolucion: ['panel-devolucion'],
 };
 
 // Rendimiento Sala y Flujos son consultas PESADAS. Cuando eran páginas se
@@ -16364,6 +16372,7 @@ function activarTabRutina(tab) {
     if (el) el.hidden = clave !== tab;
   }));
   prepararTabRutina(tab);
+  if (tab === 'devolucion') window.cargarDevolucion?.();   // _devolucion.html (solo administradores)
 }
 
 document.getElementById('rutina-tabs')?.addEventListener('click', ev => {
@@ -16409,7 +16418,10 @@ function irAPagina(id) {
     el.classList.toggle('activa', el.dataset.pagina === id));
   cerrarMenuMovil();
   if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+  const yaCargada = paginasCargadas.has(id);
   cargarDatosDePagina(id);
+  // La devolución semanal puede haber quedado vieja: al volver a Rutina se pregunta de nuevo (solo si está a la vista).
+  if (yaCargada && id === 'rutina') window.cargarDevolucion?.();
   // Sólo si vino pedida (id viejo / salto del Tablero): volver a entrar a la
   // página deja la pestaña donde estaba, igual que ⚙ Configuración.
   if (mudada) abrirTabMudada(mudada);
@@ -16547,6 +16559,7 @@ async function cargarConfiguracion() {
     cargarWhatsappIa();
     cargarVigilat();
     cargarPantallaTactil();
+    window.cargarDevolucionConfig?.();
     cargarConexionIot();
     cargarCanalesGateway();
     cargarMapaModbus();
@@ -16587,6 +16600,11 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
   document.getElementById('config-lavado-auto-card').hidden = tab !== 'lavado_auto';
   document.getElementById('config-tv-card').hidden = tab !== 'tv';
   document.getElementById('config-camaras-card').hidden = tab !== 'camaras';
+  const devolucion = document.getElementById('config-devolucion-card');   // solo existe para administradores
+  if (devolucion) {
+    devolucion.hidden = tab !== 'devolucion';
+    if (tab === 'devolucion') window.cargarDevolucionConfig?.();
+  }
 });
 
 // --- Editor de la plantilla del check-list ---------------------------------

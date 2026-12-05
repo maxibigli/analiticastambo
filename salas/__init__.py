@@ -60,6 +60,10 @@ un módulo que cumple esta interfaz:
     analizar_rendimiento(tambo, columns, rows,
                           desde, hasta, max_sesiones) -> list
                                            throughput por sesión del rango
+    sql_devolucion(desde, hasta)          SQL: un ordeño por fila con las
+                                           columnas de `devolucion.COLUMNAS`, para
+                                           la «Devolución semanal» (el cálculo es
+                                           uno solo, en `devolucion.py`)
 
 Cada implementación es dueña de las columnas y umbrales que le hacen falta;
 lo único realmente compartido es el MOTOR de puntaje (colocación, vacas

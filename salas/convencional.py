@@ -1024,6 +1024,31 @@ def sql_rendimiento(desde: str, hasta: str) -> str:
     """
 
 
+def sql_devolucion(desde: str, hasta: str) -> str:
+    """Los ordeños de una semana para la «Devolución semanal»: las columnas de `devolucion.COLUMNAS`.
+
+    El margen es de 12 h antes y 18 h después de las fechas pedidas: la madrugada del lunes siguiente es del domingo (el
+    día de tambo arranca más tarde). Pezonera y leche son `BeginTime`: acá no hay un registro aparte de la colocación.
+    No se filtra `IdTimestamp IS NOT NULL` (ver `sql_rutina`)."""
+    desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
+    return f"""
+        SELECT COALESCE(ex.IdTimestamp, y.BeginTime) AS hora, ex.IdTimestamp AS hora_id,
+               y.BeginTime AS hora_pezonera, y.BeginTime AS hora_leche, {_FIN_VALIDO} AS hora_fin,
+               ex.MPCNo AS puesto, ex.SideNo AS lado, ex.BatchNo AS tanda,
+               NULL AS vuelta, NULL AS sesion_maquina, y.SessionNo AS numero,
+               CASE WHEN b.Number = 0 OR b.Number IS NULL THEN 1 ELSE 0 END AS comodin,
+               ex.NoOfReattaches AS recolocaciones, ex.Slips AS deslizamientos, ex.KickOffs AS patadas,
+               CAST(ex.ForcedRetract AS int) AS forzada
+        FROM SessionMilkYield y
+        JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
+        JOIN BasicAnimal b ON b.OID = y.BasicAnimal
+        WHERE COALESCE(ex.IdTimestamp, y.BeginTime) >= DATEADD(hour, -12, '{desde}')
+          AND COALESCE(ex.IdTimestamp, y.BeginTime) < DATEADD(hour, 18, DATEADD(day, 1, '{hasta}'))
+        ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime)
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
+    """
+
+
 def sql_identificacion(desde: str, hasta: str) -> str:
     """Ordeños que la sala no logró atribuir a una vaca, por día.
 

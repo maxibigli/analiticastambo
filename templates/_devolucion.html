@@ -1,0 +1,865 @@
+{# «Rutina de ordeño» › 📅 Devolución semanal. Va incluida dentro de #page-rutina en index.html (así los cambios se
+   aplican sin reiniciar). El script va entero dentro de una función y usa `pedirJSON`, `escHtml`, `tamboActual` y
+   `tambosInfo` del script principal recién cuando se abre la pestaña (el principal se carga después). Los gráficos son
+   SVG propios (sin Chart.js) con los colores del tema, así el cambio de claro a oscuro y la impresión salen solos.
+   Diseño: docs/superpowers/specs/2026-12-05-devolucion-semanal-design.md #}
+{% raw %}
+<div id="panel-devolucion" hidden>
+  <style>
+    #panel-devolucion { -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      --devo-s0: var(--muted); --devo-s1: #3987e5; --devo-s2: #d95926; --devo-s3: #199e70; --devo-s4: #c98500;
+      --devo-s5: #d55181; --devo-s6: #0ca30c; --devo-s7: #9085e9; --devo-s8: #e66767; }
+    :root[data-theme="light"] #panel-devolucion { --devo-s1: #2a78d6; --devo-s2: #eb6834; --devo-s3: #1baf7a;
+      --devo-s4: #eda100; --devo-s5: #e87ba4; --devo-s6: #008300; --devo-s7: #6250d6; --devo-s8: #e34948; }
+    #panel-devolucion .devo-s0 { --c: var(--devo-s0); } #panel-devolucion .devo-s1 { --c: var(--devo-s1); }
+    #panel-devolucion .devo-s2 { --c: var(--devo-s2); } #panel-devolucion .devo-s3 { --c: var(--devo-s3); }
+    #panel-devolucion .devo-s4 { --c: var(--devo-s4); } #panel-devolucion .devo-s5 { --c: var(--devo-s5); }
+    #panel-devolucion .devo-s6 { --c: var(--devo-s6); } #panel-devolucion .devo-s7 { --c: var(--devo-s7); }
+    #panel-devolucion .devo-s8 { --c: var(--devo-s8); }
+    #panel-devolucion .devo-punto { display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+      background: var(--c); margin-right: 6px; }
+    #panel-devolucion h3 { margin: 18px 0 0; font-size: 14px; color: var(--accent); }
+    #panel-devolucion .devo-tabla { overflow-x: auto; }
+    #panel-devolucion .devo-tabla tbody th { position: sticky; left: 0; top: auto; z-index: 1; color: var(--text-primary);
+      font-weight: 400; }
+    #panel-devolucion .devo-num { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    #panel-devolucion .devo-ficha { display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      min-width: 52px; padding: 4px 8px; border-radius: 7px; border: 2px solid transparent; font-weight: 600;
+      color: var(--text-primary); }
+    #panel-devolucion .devo-ficha:empty { min-width: 12px; width: 12px; height: 12px; padding: 0; border-radius: 3px;
+      vertical-align: -2px; }
+    #panel-devolucion .devo-ficha small { font-weight: 400; }
+    #panel-devolucion .devo-verde { background: color-mix(in srgb, var(--good) 34%, var(--surface-1)); }
+    #panel-devolucion .devo-rojo { background: color-mix(in srgb, var(--critical) 34%, var(--surface-1)); }
+    #panel-devolucion .devo-neutro { background: color-mix(in srgb, var(--warning) 34%, var(--surface-1)); }
+    #panel-devolucion .devo-sin { background: color-mix(in srgb, var(--text-secondary) 10%, var(--surface-1)); }
+    #panel-devolucion .devo-imprevisto { background: color-mix(in srgb, var(--text-secondary) 18%, var(--surface-1));
+      border: 2px dashed var(--critical); color: var(--text-secondary); }
+    #panel-devolucion button.devo-celda { cursor: pointer; font: inherit; font-weight: 600; }
+    #panel-devolucion .devo-titular { font-size: 18px; margin: 4px 0 8px; }
+    #panel-devolucion .devo-grande { font-size: 22px; padding: 4px 14px; }
+    #panel-devolucion .devo-antes { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+    #panel-devolucion .devo-flecha { font-weight: 700; color: var(--muted); }
+    #panel-devolucion .devo-mejor { color: var(--good); }
+    #panel-devolucion .devo-peor { color: var(--critical); }
+    #panel-devolucion .devo-leyenda { line-height: 2; margin: 8px 0 0; }
+    #panel-devolucion .devo-aviso { margin-top: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13px;
+      background: color-mix(in srgb, var(--warning) 16%, transparent); }
+    #panel-devolucion .devo-mal { color: var(--critical); }
+    #panel-devolucion .devo-editor { margin-top: 12px; padding: 12px; border: 1px solid var(--accent);
+      border-radius: 10px; display: grid; gap: 10px; }
+    #panel-devolucion .devo-tilde { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+    #panel-devolucion .devo-notas { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
+    #panel-devolucion select { max-width: 100%; padding: 6px 8px; }
+    #panel-devolucion .controls label { min-width: 0; max-width: 100%; }   /* en el celular el desplegable se achica */
+    #panel-devolucion .devo-resumen { margin: 14px 0 0; }
+    #panel-devolucion .devo-grafico { overflow-x: auto; max-width: 100%; margin-top: 6px; }
+    #panel-devolucion .devo-svg { display: block; }
+    #panel-devolucion .devo-grilla { stroke: var(--grid); stroke-width: 1; }
+    #panel-devolucion .devo-eje { fill: var(--text-secondary); font-size: 10.5px; }
+    #panel-devolucion .devo-objetivo { stroke: var(--text-primary); stroke-width: 1; stroke-dasharray: 5 4; }
+    #panel-devolucion .devo-toque { fill: transparent; }
+    #panel-devolucion .devo-barra { cursor: pointer; }
+    #panel-devolucion .devo-barra:hover .devo-cuerpo-barra { stroke: var(--text-primary); stroke-width: 1; }
+    #panel-devolucion .devo-b-verde .devo-cuerpo-barra { fill: var(--good); }
+    #panel-devolucion .devo-b-neutro .devo-cuerpo-barra { fill: var(--warning); }
+    #panel-devolucion .devo-b-rojo .devo-cuerpo-barra { fill: var(--critical); }
+    #panel-devolucion .devo-b-info .devo-cuerpo-barra { fill: var(--accent); }
+    #panel-devolucion .devo-b-nada .devo-cuerpo-barra { fill: var(--baseline); }
+    #panel-devolucion .devo-b-tenue .devo-cuerpo-barra { opacity: .45; }
+    #panel-devolucion .devo-marca { fill: var(--c); }
+    #panel-devolucion .devo-linea { stroke: var(--c); stroke-width: 2; opacity: .55; }
+    #panel-devolucion .devo-banda { fill: color-mix(in srgb, var(--good) 18%, transparent); }
+    #panel-devolucion .devo-solo-impresion { display: none; }
+    @media print {
+      body.imprime-devo header, body.imprime-devo #procesos-caja, body.imprime-devo .devo-no-impresion,
+      body.imprime-devo #page-rutina > :not(#panel-devolucion) { display: none !important; }
+      body.imprime-devo main { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+      body.imprime-devo button.devo-celda { display: inline-flex !important; }
+      body.imprime-devo details.devo-como { display: block !important; }
+      body.imprime-devo #panel-devolucion .devo-solo-impresion { display: block; font-size: 17px; font-weight: 700; }
+      body.imprime-devo #panel-devolucion .card { box-shadow: none; break-inside: avoid; }
+      body.imprime-devo #panel-devolucion .devo-tabla,
+      body.imprime-devo #panel-devolucion .devo-grafico { overflow: visible; }
+      body.imprime-devo #panel-devolucion .devo-grafico svg { max-width: 100%; height: auto; }
+      body.imprime-devo #panel-devolucion table { font-size: 11.5px; }
+    }
+  </style>
+
+  <div class="devo-solo-impresion" id="devo-impreso"></div>
+
+  <section class="card">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">Devolución semanal</h2>
+      <span class="aviso">La semana de ordeño contra la anterior, para mostrársela al equipo.</span>
+      <div class="controls devo-no-impresion" style="margin-left:auto">
+        <button type="button" class="secundario" id="devo-ant" title="Semana anterior" aria-label="Semana anterior">◀</button>
+        <input type="date" id="devo-fecha" style="padding:7px 8px" aria-label="Un día de la semana a mostrar">
+        <button type="button" class="secundario" id="devo-sig" title="Semana siguiente" aria-label="Semana siguiente">▶</button>
+        <button type="button" class="secundario" id="devo-imprimir">🖨 Imprimir</button>
+      </div>
+    </div>
+    <div class="aviso" id="devo-info" role="status" style="margin-top:8px"></div>
+    <div id="devo-avisos"></div>
+  </section>
+
+  <div id="devo-cuerpo"></div>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const enc = encodeURIComponent;
+  const enviar = (url, cuerpo) => pedirJSON(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+
+  const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const FASES = [['ingreso_s', 'Ingreso'], ['primera_s', 'Hasta la 1ª pezonera'], ['colocacion_s', 'Colocación'],
+                 ['ordene_s', 'Ordeñe'], ['salida_s', 'Salida'], ['completo_s', 'Brete completo']];
+  const BRETE_VERDE_S = 1080, BRETE_ROJO_S = 1320;     // los mismos de respaldo que devolucion.py
+
+  const E = {
+    tambo: null, semana: null, datos: null, huella: null, porId: {}, detalles: {},
+    pedido: 0, version: 0, esperas: 0, enVuelo: null, reintento: null, reintentoBrete: null,
+    turnoA: null, turnoB: null, breteTurno: null, breteN: null,
+    ancho: 0, anchoFijo: null, sinMedir: false, redibujo: null,
+  };
+
+  // ---------------------------------------------------------- fechas y formatos
+  const dos = n => String(n).padStart(2, '0');
+  const aFecha = iso => new Date(iso.slice(0, 10) + 'T00:00');
+  const aIso = d => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+  const sumarDias = (iso, n) => { const d = aFecha(iso); d.setDate(d.getDate() + n); return aIso(d); };
+  const lunesDe = iso => sumarDias(iso, -((aFecha(iso).getDay() + 6) % 7));
+  const fecha = iso => { const d = aFecha(iso); return `${DIAS[d.getDay()]} ${dos(d.getDate())}/${dos(d.getMonth() + 1)}`; };
+  const hora = iso => iso ? iso.slice(11, 16) : '—';
+  const entero = v => v == null ? '—' : Math.round(v).toLocaleString('es-AR');
+  const numero = v => v == null ? '—' : v.toLocaleString('es-AR', { maximumFractionDigits: 1 });
+  const mss = s => {
+    if (s == null) return '—';
+    const t = Math.round(Math.abs(s));
+    return `${s <= -0.5 ? '−' : ''}${Math.floor(t / 60)}:${dos(t % 60)}`;
+  };
+  const pct = v => v == null ? '—' : `${Math.round(v)} %`;
+  const pctFino = v => v == null ? '—' : `${numero(v)} %`;
+  const minutos = s => `${numero(s / 60)} min`;
+  const duracion = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  const lapso = (desde, hasta) => duracion(Math.round((new Date(hasta) - new Date(desde)) / 60000));
+  const pausa = x => x.pausa_s >= 60 ? ` · con una pausa de ${duracion(Math.round(x.pausa_s / 60))} que no se cuenta` : '';
+  const promedio = a => a.reduce((s, v) => s + v, 0) / a.length;
+  const valorDe = (clave, v) => v == null ? '—' : clave === 'vacas_h' ? entero(v) : clave === 'vueltas' ? numero(v)
+    : clave.startsWith('pct_') ? pct(v) : mss(v);
+
+  const nombreTurno = t => t.nombre || `Turno ${t.numero}`;
+  const rotuloTurno = t => `${nombreTurno(t)} · ${t.etiqueta}`;
+  const ficha = (color, texto, extra = '') => `<span class="devo-ficha devo-${color || 'sin'} ${extra}">${texto}</span>`;
+  const flecha = f => {
+    if (f == null) return '';
+    const [clase, texto] = f === '▲' ? ['devo-mejor', 'mejoró'] : f === '▼' ? ['devo-peor', 'empeoró'] : ['', 'casi igual'];
+    return `<span class="devo-flecha ${clase}" title="${texto} contra la semana anterior">${f}</span>`;
+  };
+
+  // ---------------------------------------------------------- pedir los datos
+  function limpiar() {
+    clearTimeout(E.reintentoBrete);
+    E.version++;
+    Object.assign(E, { datos: null, huella: null, porId: {}, detalles: {}, turnoA: null, turnoB: null, breteTurno: null,
+                       breteN: null });
+    $('devo-cuerpo').innerHTML = '';
+    $('devo-avisos').innerHTML = '';
+    $('devo-info').textContent = '';
+  }
+
+  function cargar() {
+    const panel = $('panel-devolucion');
+    if (!panel || panel.hidden || !tamboActual) return;
+    if (E.tambo !== tamboActual) {
+      limpiar();
+      Object.assign(E, { tambo: tamboActual, semana: null, enVuelo: null });
+      $('devo-fecha').value = '';
+    }
+    if (E.enVuelo !== `${E.tambo}|${E.semana || ''}`) pedir();
+  }
+
+  // `auto`: lo vuelve a pedir la pantalla sola, para cambiar lo vencido por lo recién leído.
+  async function pedir(auto) {
+    clearTimeout(E.reintento);
+    if (!auto) E.esperas = 0;
+    const mio = ++E.pedido;
+    E.enVuelo = `${E.tambo}|${E.semana || ''}`;
+    if (!E.datos) $('devo-info').textContent = 'Leyendo…';
+    try {
+      const d = await pedirJSON(`/api/rutina/devolucion?tambo=${enc(E.tambo)}` + (E.semana ? `&semana=${E.semana}` : ''));
+      if (mio !== E.pedido) return;
+      mostrar(d, auto);
+    } catch (e) {
+      if (mio !== E.pedido) return;
+      if (auto) {                                  // lo que ya se ve queda; si todavía se está leyendo, se prueba de nuevo
+        if (e.calentando && E.esperas++ < 24) E.reintento = setTimeout(() => pedir(true), 5000);
+        return;
+      }
+      E.huella = null;                             // el aviso pisa el renglón de la semana: lo que llegue después se repinta
+      if (e.calentando) {
+        E.semana = (e.info && e.info.semana) || E.semana;
+        if (E.semana) $('devo-fecha').value = E.semana;
+        $('devo-info').textContent = `${e.message} La primera vez de cada semana tarda un rato.`;
+        E.reintento = setTimeout(pedir, 3000);
+      } else {
+        $('devo-info').innerHTML = `<span class="devo-mal">${escHtml(e.message)}</span> `
+          + '<button type="button" class="secundario" data-accion="reintentar">Reintentar</button>';
+      }
+    } finally {
+      if (mio === E.pedido) E.enVuelo = null;
+    }
+  }
+
+  // Lo guardado puede estar vencido: se muestra igual y se vuelve a pedir hasta que llegue lo nuevo (2 minutos como mucho).
+  // Se repinta solo si algo cambió, y nunca encima del editor de un turno si el pedido no lo hizo la persona.
+  function mostrar(d, auto) {
+    const huella = JSON.stringify({ ...d, actualizando: undefined });
+    const cambio = huella !== E.huella;
+    const escribiendo = cambio && auto && $('devo-editor') && $('devo-editor').innerHTML;
+    if (cambio && !escribiendo) {
+      E.version++;
+      Object.assign(E, { datos: d, huella, semana: d.semana.desde, detalles: {} });
+      pintar();
+    }
+    if ((d.actualizando || escribiendo) && E.esperas++ < 24) E.reintento = setTimeout(() => pedir(true), 5000);
+  }
+
+  // ---------------------------------------------------------- pintar
+  function pintar() {
+    const d = E.datos;
+    E.porId = {};
+    d.turnos.forEach(t => t.dias.forEach(x => { if (x) E.porId[x.id] = { t, x }; }));
+    $('devo-fecha').value = d.semana.desde;
+    const semana = `Semana del ${fecha(d.semana.desde)} al ${fecha(d.semana.hasta)}`;
+    $('devo-info').textContent = `${semana} · contra la del ${fecha(d.anterior.desde)} al ${fecha(d.anterior.hasta)}`;
+    $('devo-impreso').textContent = `${(tambosInfo[E.tambo] || {}).nombre || E.tambo} · Devolución semanal · ${semana}`;
+    const avisos = [...(d.avisos || []), ...(d.problema_config ? [d.problema_config] : [])];
+    $('devo-avisos').innerHTML = avisos.map(a => `<div class="devo-aviso">⚠ ${escHtml(a)}</div>`).join('');
+    if (!d.turnos.length) { $('devo-cuerpo').innerHTML = ''; return; }
+    const espina = d.sala !== 'rotativa';
+    elegirTurnos();
+    $('devo-cuerpo').innerHTML = [seccionVacas(d), seccionPuntaje(d), seccionTurnos(d), espina ? seccionFases(d) : '',
+      espina ? seccionOperarios(d) : '', espina ? seccionBrete() : '', seccionComo(d)].join('');
+    pintarComparacion();
+    if (espina) pintarBrete();
+    dibujar();
+  }
+
+  const detalleCorto = x => `${fecha(x.fecha)} · ${x.ordenos} ordeños · de ${hora(x.inicio)} a ${hora(x.fin)}`
+    + pausa(x) + (x.imprevisto ? ' · con imprevisto' : '') + (x.nota ? ` · ${x.nota}` : '');
+
+  function leyendaVacas(o) {
+    const v = o.vacas_h_verde, r = o.vacas_h_rojo;
+    if (v == null && r == null) {
+      return 'Sin objetivo de vacas por hora: no se pinta (se carga en ⚙ Configuración › 📅 Devolución semanal)';
+    }
+    const partes = [];
+    if (v != null) partes.push(`${ficha('verde', '')} ${numero(v)} o más`);
+    if (v != null && r != null && r < v) {
+      partes.push(`${ficha('neutro', '')} ` + (Number.isInteger(v) && Number.isInteger(r)
+        ? `${r} a ${v - 1}` : `de ${numero(r)} a menos de ${numero(v)}`));
+    }
+    if (r != null) partes.push(`${ficha('rojo', '')} menos de ${numero(r)}`);
+    return partes.join(' · ');
+  }
+
+  function seccionVacas(d) {
+    const dias = [0, 1, 2, 3, 4, 5, 6].map(i => sumarDias(d.semana.desde, i));
+    const tot = d.total;
+    const conImprevisto = d.turnos.some(t => t.dias.some(x => x && x.imprevisto));
+    let titular = 'No hay turnos sin imprevisto para promediar.';
+    if (tot.vacas_h != null) {
+      let frase = { '▲': 'La semana subió', '▼': 'La semana bajó', '=': 'La semana se mantuvo' }[tot.flecha] || 'La semana';
+      if (conImprevisto) frase = 'Sin contar los imprevistos, ' + frase[0].toLowerCase() + frase.slice(1);
+      titular = `${frase}: ${ficha(tot.color, entero(tot.vacas_h), 'devo-grande')} vacas por hora`
+        + (tot.vacas_h_anterior == null ? '' : ` <span class="aviso">(la anterior, ${entero(tot.vacas_h_anterior)})</span>`);
+    }
+    const celda = x => {
+      if (!x) return '<td class="devo-num"><span class="aviso">—</span></td>';
+      const v = x.vacas_h == null ? 's/d' : entero(x.vacas_h);
+      const clase = x.imprevisto ? 'devo-imprevisto' : `devo-${x.color || 'sin'}`;
+      return `<td class="devo-num"><button type="button" class="devo-celda devo-ficha ${clase}" data-accion="turno"`
+        + ` data-id="${escHtml(x.id)}" title="${escHtml(detalleCorto(x))}">${x.imprevisto ? `(${v})` : v}</button></td>`;
+    };
+    const filas = d.turnos.map(t => `<tr><th scope="row"><b>${escHtml(nombreTurno(t))}</b>
+        <span class="aviso">${escHtml(t.etiqueta)}</span></th>${t.dias.map(celda).join('')}
+      <td class="devo-num">${ficha(t.semana.vacas_h.color, entero(t.semana.vacas_h.valor))} ${flecha(t.semana.vacas_h.flecha)}</td>
+      <td class="devo-num">${entero(t.anterior.vacas_h)}</td></tr>`).join('');
+    const notas = [];
+    d.turnos.forEach(t => t.dias.forEach(x => {
+      if (!x || !(x.imprevisto || x.nota)) return;
+      const motivo = x.nota || (x.auto ? 'pocas vacas para lo habitual del turno (marcado solo)' : 'marcado con imprevisto');
+      notas.push(`<li>${fecha(x.fecha)} · ${escHtml(nombreTurno(t))}: ${escHtml(motivo)}</li>`);
+    }));
+    return `<section class="card">
+      <h2>Vacas por hora</h2>
+      <p class="devo-titular">${titular}</p>
+      <div class="devo-tabla"><table>
+        <thead><tr><th>Turno</th>${dias.map(f => `<th class="devo-num">${fecha(f)}</th>`).join('')}
+          <th class="devo-num">Semana</th><th class="devo-num">Anterior</th></tr></thead>
+        <tbody>${filas}
+          <tr><th scope="row"><b>Total</b></th><td colspan="7"></td>
+            <td class="devo-num">${ficha(tot.color, entero(tot.vacas_h))} ${flecha(tot.flecha)}</td>
+            <td class="devo-num">${entero(tot.vacas_h_anterior)}</td></tr>
+        </tbody></table></div>
+      <p class="aviso devo-leyenda">${leyendaVacas(d.objetivos)} · ( ) turno con imprevisto: no entra en el promedio.
+        <span class="devo-no-impresion">Tocá un turno para marcarlo o anotar qué pasó.</span></p>
+      <div id="devo-editor" class="devo-no-impresion"></div>
+      ${notas.length ? `<ul class="devo-notas">${notas.join('')}</ul>` : ''}
+    </section>`;
+  }
+
+  function textoObjetivo(m) {
+    const o = m.objetivo;
+    if (o == null) return '—';
+    if (m.clave === 'id_pezonera_s') return `${mss(o)} ± 0:15`;
+    if (m.clave === 'pct_lentos') return `menos de ${numero(o)} %`;
+    const valor = m.clave === 'vacas_h' ? numero(o) : m.clave.startsWith('pct_') ? `${numero(o)} %` : mss(o);
+    return `${m.mejor === 'sube' ? '≥' : '≤'} ${valor}`;
+  }
+
+  function seccionPuntaje(d) {
+    const claves = d.sala === 'rotativa' ? d.metricas.map(m => m.clave) : ['vacas_h', 'retiro_s', 'pct_rapidos', 'pct_lentos'];
+    const o = d.objetivos;
+    const aclaracion = {
+      pct_rapidos: ` <span class="aviso">(de hasta ${minutos(o.brete_verde_s || BRETE_VERDE_S)})</span>`,
+      pct_lentos: ` <span class="aviso">(de más de ${minutos(o.brete_rojo_s || BRETE_ROJO_S)})</span>`,
+    };
+    const filas = claves.map(clave => {
+      const m = d.metricas.find(x => x.clave === clave) || { clave, texto: clave, objetivo: null };
+      return `<tr><th scope="row">${escHtml(m.texto)}${aclaracion[clave] || ''}</th><td class="devo-num">${textoObjetivo(m)}</td>`
+        + d.turnos.map(t => `<td class="devo-num">${ficha(t.semana[clave].color, valorDe(clave, t.semana[clave].valor))}
+            ${flecha(t.semana[clave].flecha)}<div class="devo-antes">antes ${valorDe(clave, t.anterior[clave])}</div></td>`).join('')
+        + '</tr>';
+    }).join('');
+    return `<section class="card"><h2>Puntaje por turno</h2>
+      <span class="aviso">Cada turno en la semana (sin los imprevistos), contra su objetivo y contra la semana anterior.</span>
+      <div class="devo-tabla"><table>
+        <thead><tr><th>Medida</th><th class="devo-num">Objetivo</th>
+          ${d.turnos.map(t => `<th class="devo-num">${escHtml(rotuloTurno(t))}</th>`).join('')}</tr></thead>
+        <tbody>${filas}
+          <tr><th scope="row">Mejor día</th><td></td>
+            ${d.turnos.map(t => `<td class="devo-num">${t.mejor_dia ? fecha(t.mejor_dia) : '—'}</td>`).join('')}</tr>
+        </tbody></table></div>
+      <p class="aviso devo-leyenda">${flecha('▲')} mejoró · ${flecha('▼')} empeoró · = casi igual que la semana anterior.</p>
+    </section>`;
+  }
+
+  // ---------------------------------------------------------- bretes (espina) o vueltas (rotativa), un turno contra otro
+  const turnosDeLaSemana = () => Object.values(E.porId)
+    .sort((a, b) => (a.x.inicio || a.x.fecha).localeCompare(b.x.inicio || b.x.fecha));
+
+  function elegirTurnos() {
+    const todos = turnosDeLaSemana();
+    if (!todos.length) return;
+    if (!E.porId[E.turnoA]) {
+      const validos = todos.filter(o => !o.x.imprevisto && o.x.vacas_h != null);
+      const peor = [...validos].sort((a, b) => a.x.vacas_h - b.x.vacas_h)[0] || todos[0];
+      const mejor = validos.filter(o => o.t.numero === peor.t.numero && o.x.id !== peor.x.id)
+        .sort((a, b) => b.x.vacas_h - a.x.vacas_h)[0];
+      E.turnoA = peor.x.id;
+      E.turnoB = mejor ? mejor.x.id : '';
+    } else if (E.turnoB && !E.porId[E.turnoB]) {
+      E.turnoB = '';
+    }
+    if (!E.porId[E.breteTurno]) Object.assign(E, { breteTurno: E.turnoA, breteN: null });
+  }
+
+  const opciones = elegido => turnosDeLaSemana().map(o => {
+    const texto = `${fecha(o.x.fecha)} · ${nombreTurno(o.t)} · ${entero(o.x.vacas_h)} vacas/h${o.x.imprevisto ? ' · imprevisto' : ''}`;
+    return `<option value="${escHtml(o.x.id)}"${o.x.id === elegido ? ' selected' : ''}>${escHtml(texto)}</option>`;
+  }).join('');
+
+  const comparados = () => [E.turnoA, E.turnoB].filter(id => id && E.porId[id]);
+  const bretesDe = id => ((E.datos.detalle[id] || {}).bretes || []);
+  const rotuloBrete = b => `Brete ${b.n} · ${hora(b.hora)} · lado ${b.lado} · `
+    + `${Array.isArray(b.vacas) ? b.vacas.length : b.vacas} vacas · ` + (b.completo_s == null ? 'sin duración' : mss(b.completo_s));
+
+  function seccionTurnos(d) {
+    const espina = d.sala !== 'rotativa';
+    return `<section class="card"><h2>${espina ? 'Bretes del turno' : 'Vueltas del turno'}</h2>
+      <span class="aviso">${espina
+        ? 'Una barra por brete: de la entrada de su primera vaca a la entrada del brete siguiente del mismo lado.'
+        : 'Una barra por vuelta de la plataforma: de su arranque al arranque de la siguiente.'}</span>
+      <div class="controls devo-no-impresion" style="margin-top:10px">
+        <label class="aviso">Turno <select data-turno="A">${opciones(E.turnoA)}</select></label>
+        <label class="aviso">comparar con <select data-turno="B"><option value="">— ninguno —</option>${opciones(E.turnoB)}</select></label>
+      </div>
+      <div id="devo-comparacion"></div></section>`;
+  }
+
+  function resumenTurno(id) {
+    const d = E.datos, { t, x } = E.porId[id];
+    const cuando = x.inicio && x.fin
+      ? ` · de ${hora(x.inicio)} a ${hora(x.fin)} (${lapso(x.inicio, x.fin)})${pausa(x)}` : '';
+    let texto = `<b>${fecha(x.fecha)} · ${escHtml(rotuloTurno(t))}</b> · ${entero(x.vacas_h)} vacas/h${cuando}`
+      + (x.imprevisto ? ' · con imprevisto' : '');
+    if (d.sala === 'rotativa') {
+      const vueltas = (d.detalle[id] || {}).vueltas || [];
+      const duraciones = vueltas.map(v => v.duracion_s).filter(v => v != null);
+      return texto + ` · ${vueltas.length} vueltas${duraciones.length ? ` de ${mss(promedio(duraciones))} en promedio` : ''}`
+        + ` · ${x.ordenos} ordeños`;
+    }
+    const verde = d.objetivos.brete_verde_s || BRETE_VERDE_S, rojo = d.objetivos.brete_rojo_s || BRETE_ROJO_S;
+    const medibles = bretesDe(id).filter(b => b.medible).map(b => Math.round(b.completo_s));
+    const rapidos = medibles.filter(v => v <= verde).length, lentos = medibles.filter(v => v > rojo).length;
+    return texto + `<br><span class="aviso">Bretes de hasta ${minutos(verde)}: <b>${rapidos}</b>`
+      + ` · de ${minutos(verde)} a ${minutos(rojo)}: <b>${medibles.length - rapidos - lentos}</b>`
+      + ` · de más de ${minutos(rojo)}: <b>${lentos}</b> (de ${medibles.length} que se pueden medir)</span>`;
+  }
+
+  function leyendaBarras() {
+    const o = E.datos.objetivos;
+    if (E.datos.sala === 'rotativa') {
+      return '<p class="aviso devo-leyenda">' + (o.vuelta_s == null ? 'Sin objetivo de duración de la vuelta: no se pinta.'
+        : `${ficha('verde', '')} hasta ${mss(o.vuelta_s)} · ${ficha('rojo', '')} más.`)
+        + ' La última vuelta no tiene duración (gris). «+»: se sale del gráfico.</p>';
+    }
+    const verde = o.brete_verde_s, rojo = o.brete_rojo_s;
+    const partes = [];
+    if (verde != null) partes.push(`${ficha('verde', '')} hasta ${minutos(verde)}`);
+    if (verde != null && rojo != null && rojo > verde) partes.push(`${ficha('neutro', '')} de ${minutos(verde)} a ${minutos(rojo)}`);
+    if (rojo != null) partes.push(`${ficha('rojo', '')} más de ${minutos(rojo)}`);
+    return '<p class="aviso devo-leyenda">' + (partes.length ? `${partes.join(' · ')}.` : 'Sin objetivo de duración del brete: no se pinta.')
+      + ' Más claro: brete con pocas vacas. Gris: sin duración (el último de cada lado). «+»: se sale del gráfico.'
+      + '<span class="devo-no-impresion"> Tocá una barra para verlo vaca por vaca.</span></p>';
+  }
+
+  function dondeSeVaElTiempo(ids) {
+    const o = E.datos.objetivos;
+    const completos = ids.map(id => bretesDe(id).filter(b => b.registro_completo));
+    const media = (lista, clave) => {
+      const v = lista.map(b => b[clave]).filter(y => y != null);
+      return v.length ? promedio(v) : null;
+    };
+    const filas = FASES.map(([clave, texto]) => {
+      const objetivo = o[clave], medias = completos.map(c => media(c, clave));
+      let diferencia = '';
+      if (ids.length === 2) {
+        const [a, b] = medias;
+        const dif = a == null || b == null ? null : Math.round(a) - Math.round(b);
+        diferencia = dif == null ? '<td class="devo-num">—</td>'
+          : `<td class="devo-num ${dif >= 5 ? 'devo-peor' : dif <= -5 ? 'devo-mejor' : ''}">${dif > 0 ? '+' : dif < 0 ? '−' : ''}${mss(Math.abs(dif))}</td>`;
+      }
+      return `<tr><th scope="row">${texto}</th><td class="devo-num">${objetivo == null ? '—' : mss(objetivo)}</td>`
+        + medias.map(m => `<td class="devo-num">${ficha(m == null || objetivo == null ? null
+            : Math.round(m) <= objetivo ? 'verde' : 'rojo', mss(m))}</td>`).join('')
+        + diferencia + '</tr>';
+    }).join('');
+    const cabeza = ids.map(id => `<th class="devo-num">${fecha(E.porId[id].x.fecha)} · ${escHtml(nombreTurno(E.porId[id].t))}</th>`).join('');
+    const base = ids.map((id, i) => `${fecha(E.porId[id].x.fecha)}: ${completos[i].length} de ${bretesDe(id).length}`).join(' · ');
+    return `<h3>¿Dónde se va el tiempo?</h3>
+      <div class="devo-tabla"><table><thead><tr><th>Fase</th><th class="devo-num">Objetivo</th>${cabeza}
+        ${ids.length === 2 ? '<th class="devo-num">Diferencia</th>' : ''}</tr></thead><tbody>${filas}</tbody></table></div>
+      <p class="aviso">Promedio de los bretes con registro completo (${base}).${ids.length === 2
+        ? ' La diferencia es lo que tardó de más (+) o de menos (−) el primero.' : ''}</p>`;
+  }
+
+  function pintarComparacion() {
+    const caja = $('devo-comparacion');
+    if (!caja) return;
+    const ids = comparados();
+    caja.innerHTML = ids.map(id => `<p class="devo-resumen">${resumenTurno(id)}</p>
+        <div class="devo-grafico" data-id="${escHtml(id)}"></div>`).join('')
+      + leyendaBarras()
+      + (E.datos.sala === 'rotativa' || !ids.length ? '' : dondeSeVaElTiempo(ids));
+  }
+
+  // ---------------------------------------------------------- fases y operarios (solo espina)
+  function seccionFases(d) {
+    const o = d.objetivos;
+    const filas = FASES.map(([clave, texto]) => `<tr><th scope="row">${texto}</th>
+      <td class="devo-num">${o[clave] == null ? '—' : mss(o[clave])}</td>`
+      + d.turnos.map(t => {
+        const s = t.semana[clave];
+        let contra = '';
+        if (s.valor != null && o[clave] != null) {
+          const dif = Math.round(s.valor) - o[clave];
+          contra = dif <= 0 ? ' <small>en rutina</small>' : ` <small>+${mss(dif)}</small>`;
+        }
+        return `<td class="devo-num">${ficha(s.color, mss(s.valor) + contra)} ${flecha(s.flecha)}
+          <div class="devo-antes">antes ${mss(t.anterior[clave])}</div></td>`;
+      }).join('') + '</tr>').join('');
+    const base = d.turnos.map(t => `${escHtml(nombreTurno(t))}: ${t.bretes_completos} de ${t.bretes_total}`).join(' · ');
+    return `<section class="card"><h2>Fases del brete contra la rutina</h2>
+      <span class="aviso">Promedio de cada turno en la semana, sin los imprevistos.</span>
+      <div class="devo-tabla"><table>
+        <thead><tr><th>Fase</th><th class="devo-num">Objetivo</th>
+          ${d.turnos.map(t => `<th class="devo-num">${escHtml(rotuloTurno(t))}</th>`).join('')}</tr></thead>
+        <tbody>${filas}</tbody></table></div>
+      <p class="aviso">Bretes con registro completo que entran en estas cuentas: ${base}.</p></section>`;
+  }
+
+  function seccionOperarios(d) {
+    let cuerpo;
+    if (!d.sectores.length) {
+      cuerpo = `<p class="aviso">Para ver cómo trabaja cada operario hay que cargar en cuántos sectores se reparte la fosa
+        (y, si se quiere, quién está en cada uno): ⚙ Configuración › 📅 Devolución semanal.</p>`;
+    } else if (!d.operarios.length) {
+      cuerpo = '<p class="aviso">No hay bretes con registro completo para comparar en esta semana.</p>';
+    } else {
+      cuerpo = d.turnos.map(t => {
+        const filas = d.operarios.filter(o => o.numero === t.numero);
+        if (!filas.length) return '';
+        const cabeza = ['Puestos', 'Arranca', 'Coloca sus puestos', 'Termina', 'Terminó último', 'Recolocó', 'Deslizó',
+                        'Patadas', 'Bretes'].map(c => `<th class="devo-num">${c}</th>`).join('');
+        return `<h3>${escHtml(rotuloTurno(t))}</h3>
+          <div class="devo-tabla"><table><thead><tr><th>Operario</th>${cabeza}</tr></thead><tbody>` + filas.map(o => `<tr>
+            <th scope="row"><span class="devo-punto devo-s${o.sector <= 8 ? o.sector : 0}"></span>${escHtml(o.etiqueta)}
+              ${o.persona ? `<span class="aviso">sector ${o.sector}</span>` : ''}
+              ${o.reemplazo ? `<span class="aviso">· reemplazo ${o.fechas.map(fecha).join(', ')}</span>` : ''}</th>`
+          + [`${o.puestos[0]} a ${o.puestos[1]}`, mss(o.arranca_s), mss(o.coloca_s), mss(o.termina_s), pct(o.pct_ultimo),
+             pctFino(o.pct_recoloc), pctFino(o.pct_desliz), pctFino(o.pct_patadas), o.bretes]
+            .map(v => `<td class="devo-num">${v}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
+      }).join('') + `<p class="explica" style="margin-top:12px">Valor del medio (mediana) de los bretes con registro completo,
+        sin los turnos con imprevisto. <b>Arranca</b>: de la entrada de la primera vaca del brete a la primera pezonera del
+        sector. <b>Coloca sus puestos</b>: de su primera a su última pezonera. <b>Termina</b>: hasta su última pezonera.
+        <b>Terminó último</b>: en cuántos bretes la última pezonera del brete fue de ese sector. <b>Recolocó, deslizó,
+        patadas</b>: de cada 100 vacas del sector, cuántas tuvieron al menos una.<br>Las vacas entran en orden de puesto: el
+        último sector recibe las suyas más tarde y suele terminar último; para comparar velocidad, mirá «coloca sus puestos».
+        Las recolocaciones, los deslizamientos y las patadas pueden deberse al equipo de esos puestos.</p>`;
+    }
+    return `<section class="card"><h2>Operarios de fosa</h2>${cuerpo}</section>`;
+  }
+
+  // ---------------------------------------------------------- un brete, vaca por vaca (solo espina)
+  function seccionBrete() {
+    return `<section class="card"><h2>Un brete, vaca por vaca</h2>
+      <span class="aviso">Cuándo entra cada vaca, cuándo le ponen la pezonera y cuándo se le retira, desde la primera entrada.</span>
+      <div class="controls devo-no-impresion" style="margin-top:10px">
+        <label class="aviso">Turno <select data-brete="turno">${opciones(E.breteTurno)}</select></label>
+        <label class="aviso">Brete <select data-brete="n"></select></label>
+      </div>
+      <div id="devo-brete-info" class="aviso" style="margin-top:8px"></div>
+      <div id="devo-brete" class="devo-grafico"></div>
+      <div id="devo-brete-leyenda" class="aviso devo-leyenda"></div></section>`;
+  }
+
+  function pintarBrete() {
+    clearTimeout(E.reintentoBrete);
+    const sel = document.querySelector('#devo-cuerpo select[data-brete="n"]');
+    if (!sel) return;
+    const lista = bretesDe(E.breteTurno);
+    if (!lista.some(b => b.n === E.breteN)) {
+      const primero = lista.find(b => b.registro_completo) || lista[0];
+      E.breteN = primero ? primero.n : null;
+    }
+    sel.innerHTML = lista.map(b => `<option value="${b.n}"${b.n === E.breteN ? ' selected' : ''}>${escHtml(rotuloBrete(b))}</option>`).join('');
+    if (E.detalles[E.breteTurno]) { dibujarBrete(); return; }
+    $('devo-brete').innerHTML = '';
+    $('devo-brete-leyenda').innerHTML = '';
+    pedirBrete(E.breteTurno);
+  }
+
+  async function pedirBrete(id) {
+    const mio = E.version;                 // se descarta si mientras tanto se repintó con otros datos
+    $('devo-brete-info').textContent = 'Leyendo las vacas del turno…';
+    try {
+      const r = await pedirJSON(`/api/rutina/devolucion/turno?tambo=${enc(E.tambo)}&semana=${E.semana}&turno=${enc(id)}`);
+      if (mio !== E.version) return;
+      E.detalles[id] = r.bretes;
+      if (id === E.breteTurno) dibujarBrete();
+    } catch (e) {
+      if (mio !== E.version || id !== E.breteTurno) return;
+      $('devo-brete-info').textContent = e.message;
+      if (e.calentando) E.reintentoBrete = setTimeout(() => pedirBrete(id), 3000);
+    }
+  }
+
+  function anchoDe(caja, minimo) {
+    if (E.anchoFijo) return E.anchoFijo;
+    if (!caja.clientWidth) E.sinMedir = true;
+    return Math.max(caja.clientWidth || 700, minimo);
+  }
+
+  function dibujarBrete() {
+    const caja = $('devo-brete');
+    const lista = E.detalles[E.breteTurno];
+    if (!caja || !lista) return;
+    const b = lista.find(x => x.n === E.breteN);
+    if (!b) { caja.innerHTML = ''; $('devo-brete-info').textContent = ''; return; }
+    const { t, x: turno } = E.porId[E.breteTurno];
+    $('devo-brete-info').textContent = `${fecha(turno.fecha)} · ${nombreTurno(t)} · ${rotuloBrete(b)}`
+      + (b.registro_completo ? '' : ' · registro incompleto: no entra en los promedios de fases');
+    const vacas = b.vacas;
+    const mayor = Math.max(60, ...vacas.flatMap(v => [v.entra_s, v.pezonera_s, v.retiro_s]).filter(v => v != null));
+    const ancho = anchoDe(caja, 260);
+    const izq = 70, der = 18, arriba = 6, fila = 17, abajo = 20;
+    // Tantos rótulos de tiempo como entren sin pisarse: en el celular, menos.
+    const huecos = Math.max(2, Math.floor((ancho - izq - der) / 38));
+    const paso = [60, 120, 300, 600, 900, 1800, 3600]
+      .find(p => p >= (mayor > 1200 ? 300 : mayor > 600 ? 120 : 60) && Math.ceil(mayor / p) <= huecos) || 3600;
+    const tope = Math.ceil(mayor / paso) * paso;
+    const alto = arriba + vacas.length * fila + abajo;
+    const x = s => izq + Math.max(0, s) / tope * (ancho - izq - der);
+    const punta = (s, y, forma) => forma === 'entra'
+      ? `<path class="devo-marca" d="M${x(s)} ${y - 5}L${x(s) + 5} ${y}L${x(s)} ${y + 5}L${x(s) - 5} ${y}Z"/>`
+      : forma === 'pezonera' ? `<rect class="devo-marca" x="${x(s) - 3.5}" y="${y - 3.5}" width="7" height="7"/>`
+      : `<path class="devo-marca" d="M${x(s)} ${y - 4.5}L${x(s) + 4.5} ${y + 3.5}L${x(s) - 4.5} ${y + 3.5}Z"/>`;
+    const claseSector = s => 'devo-s' + (!E.datos.sectores.length ? 1 : s && s <= 8 ? s : 0);
+    let svg = '';
+    const puestas = vacas.map(v => v.pezonera_s).filter(v => v != null && v >= 0);
+    const objetivo = E.datos.objetivos.colocacion_s;
+    if (puestas.length && objetivo != null) {
+      const desde = Math.min(...puestas);
+      svg += `<rect class="devo-banda" x="${x(desde)}" y="${arriba}" width="${x(Math.min(tope, desde + objetivo)) - x(desde)}"`
+        + ` height="${vacas.length * fila}"><title>Colocación en objetivo: ${mss(objetivo)} desde la primera pezonera</title></rect>`;
+    }
+    for (let s = 0; s <= tope; s += paso) {
+      svg += `<line class="devo-grilla" x1="${x(s)}" x2="${x(s)}" y1="${arriba}" y2="${alto - abajo}"/>`
+        + `<text class="devo-eje" x="${x(s)}" y="${alto - 6}" text-anchor="middle">${mss(s)}</text>`;
+    }
+    vacas.forEach((v, i) => {
+      const y = arriba + i * fila + fila / 2;
+      const rotulo = (v.puesto == null ? 'sin puesto' : `puesto ${v.puesto}`) + (v.suelta ? ' *' : '');
+      const puntos = [v.entra_s, v.pezonera_s, v.retiro_s].filter(s => s != null);
+      const texto = `${rotulo}${v.sector ? ` · sector ${v.sector}` : ''} · entra ${mss(v.entra_s)} · pezonera ${mss(v.pezonera_s)}`
+        + ` · retiro ${mss(v.retiro_s)}${v.sin_id ? ' · sin identificar' : ''}${v.suelta ? ' · suelta, de otra tanda' : ''}`
+        + (v.id_vieja && !v.sin_id ? ' · identificada más de 1 h antes de ordeñarse: esa hora no se toma' : '');
+      svg += `<g class="${claseSector(v.sector)}"><title>${escHtml(texto)}</title>`
+        + `<rect class="devo-toque" x="0" y="${y - fila / 2}" width="${ancho}" height="${fila}"/>`
+        + `<text class="devo-eje" x="${izq - 8}" y="${y + 3.5}" text-anchor="end">${escHtml(rotulo)}</text>`
+        + (puntos.length > 1 ? `<line class="devo-linea" x1="${x(Math.min(...puntos))}" x2="${x(Math.max(...puntos))}" y1="${y}" y2="${y}"/>` : '')
+        + (v.entra_s == null ? '' : punta(v.entra_s, y, 'entra'))
+        + (v.pezonera_s == null ? '' : punta(v.pezonera_s, y, 'pezonera'))
+        + (v.retiro_s == null ? '' : punta(v.retiro_s, y, 'retiro')) + '</g>';
+    });
+    caja.innerHTML = `<svg class="devo-svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" role="img"`
+      + ` aria-label="${escHtml(rotuloBrete(b))}">${svg}</svg>`;
+    const sectores = E.datos.sectores.map(([a, z], i) => `<span class="devo-s${i < 8 ? i + 1 : 0}"><span class="devo-punto"></span>`
+      + `Sector ${i + 1} (puestos ${a} a ${z})</span>`);
+    $('devo-brete-leyenda').innerHTML = ['◆ entra', '■ pezonera', '▲ retiro', ...sectores,
+      puestas.length && objetivo != null ? `${ficha('verde', '')} colocación en objetivo (${mss(objetivo)})` : '',
+      vacas.some(v => v.suelta) ? '* vaca de otra tanda' : '',
+      vacas.some(v => v.retiro_s == null) ? 'sin ▲: no hay retiro, o quedó registrado cuando ya había entrado el brete siguiente' : '',
+    ].filter(Boolean).join(' · ');
+  }
+
+  // ---------------------------------------------------------- las barras
+  function itemsDe(id) {
+    const o = E.datos.objetivos;
+    if (E.datos.sala === 'rotativa') {
+      return ((E.datos.detalle[id] || {}).vueltas || []).map((v, i) => ({
+        rotulo: i + 1, valor: v.duracion_s,
+        clase: v.duracion_s == null ? 'devo-b-nada' : o.vuelta_s == null ? 'devo-b-info'
+          : Math.round(v.duracion_s) <= o.vuelta_s ? 'devo-b-verde' : 'devo-b-rojo',
+        titulo: `Vuelta ${i + 1} · ${hora(v.hora)} · ${v.ordenos} ordeños · ${v.duracion_s == null ? 'sin duración' : mss(v.duracion_s)}`,
+        datos: '',
+      }));
+    }
+    const verde = o.brete_verde_s, rojo = o.brete_rojo_s;
+    return bretesDe(id).map(b => {
+      const s = b.completo_s == null ? null : Math.round(b.completo_s);
+      const clase = s == null ? 'devo-b-nada' : verde == null && rojo == null ? 'devo-b-info'
+        : verde != null && s <= verde ? 'devo-b-verde' : rojo != null && s > rojo ? 'devo-b-rojo' : 'devo-b-neutro';
+      return {
+        rotulo: b.n, valor: b.completo_s, clase: clase + (b.medible || s == null ? '' : ' devo-b-tenue'),
+        titulo: rotuloBrete(b) + (b.medible || s == null ? '' : ' · pocas vacas: no cuenta como rápido ni lento'),
+        datos: ` data-accion="brete" data-id="${escHtml(id)}" data-n="${b.n}"`,
+      };
+    });
+  }
+
+  function escalaDe(ids) {
+    const rotativa = E.datos.sala === 'rotativa';
+    const valores = ids.flatMap(id => itemsDe(id).map(i => i.valor)).filter(v => v != null);
+    const minimo = rotativa ? 600 : (E.datos.objetivos.brete_rojo_s || BRETE_ROJO_S);
+    const mayor = Math.min(rotativa ? 1800 : 2400, Math.max(minimo, ...valores));    // lo que pasa de acá se corta
+    const paso = rotativa && mayor <= 900 ? 120 : 300;
+    return { tope: Math.ceil(mayor / paso) * paso, paso };
+  }
+
+  function barras(caja, items, escala, linea) {
+    const izq = 34, der = 6, arriba = 14, abajo = 18, alto = 170, util_h = alto - arriba - abajo;
+    const ancho = anchoDe(caja, items.length * 13 + izq + der);
+    const paso = (ancho - izq - der) / Math.max(1, items.length);
+    const grosor = Math.max(3, Math.min(22, paso - 2));
+    const y = v => arriba + util_h - Math.min(v, escala.tope) / escala.tope * util_h;
+    let svg = '';
+    for (let v = 0; v <= escala.tope; v += escala.paso) {
+      svg += `<line class="devo-grilla" x1="${izq}" x2="${ancho - der}" y1="${y(v)}" y2="${y(v)}"/>`
+        + `<text class="devo-eje" x="${izq - 5}" y="${y(v) + 3.5}" text-anchor="end">${Math.round(v / 60)}′</text>`;
+    }
+    const cada = Math.max(1, Math.ceil(24 / paso));
+    items.forEach((it, i) => {
+      const centro = izq + i * paso + paso / 2;
+      const desde = it.valor == null ? arriba + util_h - 5 : y(it.valor);
+      svg += `<g class="devo-barra ${it.clase}"${it.datos}><title>${escHtml(it.titulo)}</title>`
+        + `<rect class="devo-toque" x="${izq + i * paso}" y="${arriba}" width="${paso}" height="${util_h}"/>`
+        + `<rect class="devo-cuerpo-barra" x="${centro - grosor / 2}" y="${desde}" width="${grosor}" height="${arriba + util_h - desde}" rx="2"/>`
+        + (it.valor > escala.tope ? `<text class="devo-eje" x="${centro}" y="${arriba - 3}" text-anchor="middle">+</text>` : '')
+        + '</g>';
+      if (i % cada === 0) svg += `<text class="devo-eje" x="${centro}" y="${alto - 5}" text-anchor="middle">${it.rotulo}</text>`;
+    });
+    if (linea != null && linea <= escala.tope) {
+      svg += `<line class="devo-objetivo" x1="${izq}" x2="${ancho - der}" y1="${y(linea)}" y2="${y(linea)}">`
+        + `<title>Objetivo: ${mss(linea)}</title></line>`;
+    }
+    caja.innerHTML = `<svg class="devo-svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}">${svg}</svg>`;
+  }
+
+  function dibujar() {
+    if (!E.datos) return;
+    E.sinMedir = false;
+    const cajas = document.querySelectorAll('#devo-cuerpo .devo-grafico[data-id]');
+    if (cajas.length) {
+      const escala = escalaDe(comparados());
+      const o = E.datos.objetivos;
+      const linea = E.datos.sala === 'rotativa' ? o.vuelta_s : o.brete_verde_s;
+      cajas.forEach(c => barras(c, itemsDe(c.dataset.id), escala, linea));
+    }
+    dibujarBrete();
+  }
+
+  function seccionComo(d) {
+    const flechas = `<li><b>Flechas</b>: contra la semana anterior; «casi igual» es menos de 2 vacas por hora, 1 punto o
+      5 segundos. Los colores se deciden sobre el número que se ve.</li>`;
+    const comunes = `<li><b>Qué turno es</b>: cada ordeño va a la fila de la hora a la que suele arrancar, sin importar el
+      número que le haya puesto DelPro.</li>
+      <li><b>Imprevisto</b>: se marca solo cuando el turno tiene menos del 90 % de los ordeños habituales; a mano se puede
+        marcar o sacar. No entra en los promedios.</li>
+      <li><b>Día de ordeño</b>: ${d.dia_arranca === '00:00' ? 'el turno que arranca cerca de la medianoche cuenta para el día que empieza.'
+        : `arranca a las ${escHtml(d.dia_arranca)}; lo anterior cuenta para el día anterior.`}</li>
+      <li><b>Identificación</b>: la que quedó anotada más de 1 hora antes de ordeñarse no se toma.</li>`;
+    const lista = d.sala === 'rotativa' ? `
+      <li><b>Turnos</b>: las sesiones de ordeño que registra la máquina; dos sesiones de un mismo ordeño se juntan.</li>${comunes}
+      <li><b>Vacas por hora</b>: ordeños con leche ÷ horas entre el primer inicio de leche y el último fin (las pausas
+        entre dos sesiones no se cuentan). La semana de cada turno es el promedio de sus días y el total, el promedio de
+        los turnos.</li>
+      <li><b>Vueltas</b>: cada una dura de su arranque al arranque de la siguiente; la última queda sin duración.</li>
+      <li><b>Identificación → pezonera</b>: promedio de los ordeños, sin los negativos ni los de más de 10 minutos. El
+        objetivo es llegar a ese tiempo, con 15 segundos de margen para cada lado.</li>
+      <li><b>Retiradas forzadas</b> y <b>sin identificar</b>: de cada 100 ordeños.</li>${flechas}`
+      : `
+      <li><b>Turnos</b>: se cortan cuando pasan más de 90 minutos sin que entre una vaca. Si dos quedaron pegados se
+        separan por la pausa más larga (tramos de más de 9 horas) o por el número de ordeño de DelPro; un ordeño cortado en
+        dos partes se vuelve a juntar.</li>${comunes}
+      <li><b>Vacas por hora</b>: ordeños ÷ horas entre la primera pezonera y el último retiro (si el turno quedó en dos
+        partes, la pausa del medio no se cuenta). La semana de cada turno es el promedio de sus días y el total, el
+        promedio de los turnos.</li>
+      <li><b>Brete</b>: las vacas del mismo lado y tanda; si entre dos entradas pasan más de 10 minutos, son dos. Unas
+        pocas vacas de otra tanda (hasta 1 de cada 10 puestos) se suman al brete de su lado.</li>
+      <li><b>Pezonera</b>: en esta sala no hay un registro aparte de la colocación: se toma el inicio del ordeño de cada vaca.</li>
+      <li><b>Fases</b>: ingreso, de la primera entrada a la última; hasta la 1ª pezonera, de la primera entrada a la primera
+        pezonera; colocación, de la primera a la última pezonera; ordeñe, de la primera pezonera al último retiro; salida,
+        del último retiro a la entrada del brete siguiente del mismo lado; brete completo, de su entrada a la del siguiente.
+        Un retiro anotado después de que entró el brete siguiente no se cuenta.</li>
+      <li><b>Promedios de fases</b>: solo bretes con registro completo (al menos 8 de cada 10 puestos, todas las vacas
+        identificadas y con retiro, ninguna pezonera anotada antes de entrar y con salida). Bretes rápidos y lentos: sobre
+        los que tienen duración y al menos 2 de cada 3 puestos.</li>${flechas}`;
+    return `<section class="card"><details class="devo-como"><summary>Cómo se mide</summary><ul>${lista}</ul>
+      <p>Otro informe puede dar tiempos de fase distintos si mide cada fase de otra manera.</p></details></section>`;
+  }
+
+  // ---------------------------------------------------------- marcar un imprevisto
+  function abrirEditor(id) {
+    const caja = $('devo-editor'), o = E.porId[id];
+    if (!caja || !o) return;
+    const { t, x } = o;
+    caja.innerHTML = `<div class="devo-editor">
+      <div><b>${fecha(x.fecha)} · ${escHtml(rotuloTurno(t))}</b>
+        <span class="aviso">${x.ordenos} ordeños · de ${hora(x.inicio)} a ${hora(x.fin)} · ${entero(x.vacas_h)} vacas/h${x.auto
+          ? ' · tiene pocas vacas para lo habitual' : ''}</span></div>
+      <label class="devo-tilde"><input type="checkbox" id="devo-imp"${x.imprevisto ? ' checked' : ''}>
+        Hubo un imprevisto (no entra en el promedio)</label>
+      <input type="text" id="devo-imp-nota" maxlength="200" placeholder="Qué pasó (se ve en esta pantalla)" value="${escHtml(x.nota)}">
+      <div class="controls">
+        <button type="button" data-accion="imp-guardar" data-id="${escHtml(id)}">Guardar</button>
+        <button type="button" class="secundario" data-accion="imp-auto" data-id="${escHtml(id)}">Volver a lo automático</button>
+        <button type="button" class="secundario" data-accion="imp-cerrar">Cerrar</button>
+        <span class="aviso" id="devo-imp-estado" role="status"></span>
+      </div></div>`;
+  }
+
+  async function guardarImprevisto(turno, imprevisto, nota) {
+    const estado = $('devo-imp-estado');
+    estado.textContent = 'Guardando…';
+    try {
+      await enviar(`/api/rutina/devolucion/imprevisto?tambo=${enc(E.tambo)}`, { turno, imprevisto, nota });
+      if ($('devo-editor')) $('devo-editor').innerHTML = '';     // si nada cambia no se repinta: quedaría «Guardando…»
+      pedir();
+    } catch (e) {
+      estado.textContent = e.message;
+    }
+  }
+
+  // ---------------------------------------------------------- lo que se toca
+  $('devo-cuerpo').addEventListener('click', ev => {
+    const el = ev.target.closest('[data-accion]');
+    if (!el) return;
+    const { accion, id } = el.dataset;
+    if (accion === 'turno') abrirEditor(id);
+    else if (accion === 'imp-cerrar') $('devo-editor').innerHTML = '';
+    else if (accion === 'imp-guardar') guardarImprevisto(id, $('devo-imp').checked, $('devo-imp-nota').value);
+    else if (accion === 'imp-auto') guardarImprevisto(id, null, '');
+    else if (accion === 'brete') {
+      Object.assign(E, { breteTurno: id, breteN: Number(el.dataset.n) });
+      const sel = document.querySelector('#devo-cuerpo select[data-brete="turno"]');
+      if (sel) sel.value = id;
+      pintarBrete();
+      $('devo-brete').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
+  $('devo-cuerpo').addEventListener('change', ev => {
+    const { turno, brete } = ev.target.dataset;
+    if (turno) { E[turno === 'A' ? 'turnoA' : 'turnoB'] = ev.target.value; pintarComparacion(); dibujar(); }
+    else if (brete === 'turno') { Object.assign(E, { breteTurno: ev.target.value, breteN: null }); pintarBrete(); }
+    else if (brete === 'n') { E.breteN = Number(ev.target.value); pintarBrete(); }
+  });
+  $('devo-info').addEventListener('click', ev => { if (ev.target.closest('[data-accion="reintentar"]')) pedir(); });
+
+  function irASemana(lunes) {
+    if (!lunes || !E.tambo) return;
+    limpiar();
+    E.semana = lunes;
+    $('devo-fecha').value = lunes;
+    pedir();
+  }
+  $('devo-ant').addEventListener('click', () => irASemana(E.semana && sumarDias(E.semana, -7)));
+  $('devo-sig').addEventListener('click', () => irASemana(E.semana && sumarDias(E.semana, 7)));
+  $('devo-fecha').addEventListener('change', ev => { if (ev.target.value) irASemana(lunesDe(ev.target.value)); });
+  $('devo-imprimir').addEventListener('click', () => window.print());
+
+  // Los gráficos se dibujan al ancho que tienen: se rehacen si cambia o si se habían dibujado sin estar a la vista.
+  new ResizeObserver(([entrada]) => {
+    const ancho = Math.round(entrada.contentRect.width);
+    if (!ancho || E.anchoFijo || (ancho === E.ancho && !E.sinMedir)) return;
+    E.ancho = ancho;
+    clearTimeout(E.redibujo);
+    E.redibujo = setTimeout(dibujar, 120);
+  }).observe($('devo-cuerpo'));
+
+  // Imprimir: solo la devolución, en tema claro y A4 apaisada. Al terminar todo vuelve como estaba.
+  let antes = null;
+  window.addEventListener('beforeprint', () => {
+    const panel = $('panel-devolucion');
+    if (!panel.offsetParent || !E.datos || antes) return;      // solo si es lo que se está mirando
+    const raiz = document.documentElement;
+    antes = { tema: raiz.getAttribute('data-theme'), abiertos: [], estilo: document.createElement('style') };
+    raiz.setAttribute('data-theme', 'light');
+    document.body.classList.add('imprime-devo');
+    panel.querySelectorAll('details').forEach(d => { if (!d.open) { d.open = true; antes.abiertos.push(d); } });
+    antes.estilo.textContent = '@page { size: A4 landscape; margin: 10mm; }';
+    document.head.appendChild(antes.estilo);
+    E.anchoFijo = 1000;
+    dibujar();
+  });
+  window.addEventListener('afterprint', () => {
+    if (!antes) return;
+    if (antes.tema == null) document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', antes.tema);
+    document.body.classList.remove('imprime-devo');
+    antes.abiertos.forEach(d => { d.open = false; });
+    antes.estilo.remove();
+    antes = null;
+    E.anchoFijo = null;
+    dibujar();
+  });
+
+  window.cargarDevolucion = cargar;
+})();
+</script>
+{% endraw %}
