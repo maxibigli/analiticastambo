@@ -327,6 +327,10 @@ _ALARMA_COLS = ["real_kg", "esperada_kg", "a_baja", "a_cond", "a_sangre", "a_ret
 
 # TTL corto para el modo "en vivo": se refresca casi en cada actualización.
 _VIVO_TTL_S = 10
+# La sesión completa (último ordeño, y la Simulación que parte de él) es una consulta muy pesada:
+# medida en la copia local tardó unos 7 minutos, y mientras corre frena a las demás (ver db.py).
+# Por eso se recalcula como mucho cada media hora.
+ORDENO_SESION_TTL_S = 30 * 60
 
 # KPIs del dashboard, en una sola consulta. Se busca el último día con datos
 # completos dentro de los últimos 60 días (el día en curso suele estar parcial).
@@ -521,6 +525,16 @@ def _refresh_kpis_async(tambo: str):
                 _refreshing.discard(key)
 
     threading.Thread(target=worker, daemon=True).start()
+
+
+def _kpis(tambo: str) -> dict | None:
+    """Los KPIs del tambo para una pantalla: lo guardado al instante, aunque haya vencido, y si venció
+    (o no hay nada) se recalculan en segundo plano. Sin esto quedaban los del arranque del proceso, y
+    de `fecha_dato` sale la fecha por defecto de la Rutina."""
+    kpis, fresco = _cache_get(_clave(tambo, "__kpis__"), allow_stale=True)
+    if not fresco:
+        _refresh_kpis_async(tambo)
+    return kpis
 
 
 def _calcular_resumen_animales(tambo: str) -> dict:
@@ -831,11 +845,14 @@ def api_tambos():
         # promedios los días INCOMPLETOS (ver `_dias_completos`).
         t["ordenos_dia"] = _cfg.get("ordenos_dia")
         # "Vacas en ordeñe" para indicadores de dotación (vacas por puesto,
-        # vacas por persona) -- se lee del caché de KPIs del dashboard, ya
-        # calculado y refrescado en segundo plano; si todavía no está tibio
-        # (recién arrancó el proceso) queda None y el frontend no muestra el
-        # indicador en vez de disparar una consulta nueva acá.
-        kpis, _ = _cache_get(_clave(t["id"], "__kpis__"), allow_stale=True)
+        # vacas por persona) -- se lee del caché de KPIs del dashboard; si todavía
+        # no está tibio (recién arrancó el proceso) queda None y el frontend no
+        # muestra el indicador. Solo se recalculan, en segundo plano, los que ya
+        # estaban y vencieron: esta lista la pide cualquier pantalla al abrir y no
+        # tiene que salir a consultar los tambos que nadie miró.
+        kpis, fresco = _cache_get(_clave(t["id"], "__kpis__"), allow_stale=True)
+        if kpis is not None and not fresco:
+            _refresh_kpis_async(t["id"])
         t["vacas_en_ordeno"] = (kpis or {}).get("vacas_en_ordeno")
     return jsonify({"tambos": lista, "default": tambos.DEFAULT_TAMBO})
 
@@ -1585,7 +1602,7 @@ def _valores_tablero(tambo: str) -> dict:
     # que son exactamente los que usa /api/rutina. Así el tablero muestra la
     # misma nota que la pantalla, sin recalcularla.
     try:
-        kpis, _ = _cache_get(_clave(tambo, "__kpis__"), allow_stale=True)
+        kpis = _kpis(tambo)
         fecha = str(kpis["fecha_dato"])[:10] if kpis and kpis.get("fecha_dato") else None
         if not fecha:
             poner("rutina_score", calculando=True,
@@ -1600,6 +1617,7 @@ def _valores_tablero(tambo: str) -> dict:
                 an = salas.de(tambo).analizar_dia(
                     tambo, data["columns"], data["rows"], fecha,
                     nombres=_nombres_grupos(tambo),
+                    umbral_prep_s=_umbral_prep_guardado(tambo),
                     identificacion_pct=_identificacion_pct_de(tambo, fecha, fecha, fecha)) or {}
                 # `analizar_dia` NO devuelve un resumen: devuelve una sesión por
                 # ordeño, cada una con su score y sus vacas. La nota del día es
@@ -2530,22 +2548,19 @@ def health():
 @auth.requiere_rol("admin")
 def dashboard():
     # El dashboard sirve exclusivamente desde el caché precalentado, así nunca
-    # queda bloqueado detrás de una consulta pesada. Si todavía no está listo,
-    # responde 202 y el frontend reintenta.
+    # queda bloqueado detrás de una consulta pesada. Lo vencido se sirve igual y
+    # se recalcula en segundo plano; lo que todavía no está responde 202 y el
+    # frontend reintenta.
     tambo = _tambo_del_request()
-    kpis, _ = _cache_get(_clave(tambo, "__kpis__"), allow_stale=True)
-    prod, _ = _cache_get(_clave(tambo, "produccion_30d"), allow_stale=True)
-    repro, _ = _cache_get(_clave(tambo, "estado_reproductivo"), allow_stale=True)
+    kpis = _kpis(tambo)
+    prod, prod_fresca = _cache_get(_clave(tambo, "produccion_30d"), allow_stale=True)
+    repro, repro_fresca = _cache_get(_clave(tambo, "estado_reproductivo"), allow_stale=True)
+    # También cubre lo que el warmup haya dejado sin cargar (p. ej. por un timeout).
+    if not prod_fresca:
+        _refresh_async(tambo, "produccion_30d")
+    if not repro_fresca:
+        _refresh_async(tambo, "estado_reproductivo")
     if kpis is None or prod is None or repro is None:
-        # Auto-reparación: si el warmup dejó alguna pieza sin cargar (p. ej. por
-        # un timeout), se dispara su cálculo en segundo plano y el frontend
-        # reintenta hasta tenerlas las tres.
-        if kpis is None:
-            _refresh_kpis_async(tambo)
-        if prod is None:
-            _refresh_async(tambo, "produccion_30d")
-        if repro is None:
-            _refresh_async(tambo, "estado_reproductivo")
         listos = sum(x is not None for x in (kpis, prod, repro))
         return jsonify({
             "calentando": True,
@@ -2672,7 +2687,7 @@ def api_resumen_duraciones():
             return jsonify({"error": data["error"]}), 502
         return jsonify(data)
 
-    kpis, _ = _cache_get(_clave(tambo, "__kpis__"), allow_stale=True)
+    kpis = _kpis(tambo)
     if not kpis or not kpis.get("fecha_dato"):
         return jsonify({"calentando": True, "mensaje": "Calculando fecha por defecto…"}), 202
     fecha_fin = datetime.datetime.strptime(str(kpis["fecha_dato"])[:10], "%Y-%m-%d")
@@ -4631,22 +4646,16 @@ def api_ordeno():
     consulta_id = "ordeno" if sim else ("ordeno_vivo" if vivo else "ordeno")
     key = _clave(tambo, consulta_id)
 
-    if vivo:
-        # Modo en vivo: se busca dato fresco (TTL corto); si venció, se refresca
-        # en segundo plano y se sirve lo último que haya para no bloquear.
-        data, fresh = _cache_get(key, allow_stale=True, ttl=_VIVO_TTL_S)
-        if data is None:
-            _refresh_async(tambo, consulta_id)
-            return jsonify({"calentando": True,
-                            "mensaje": "Cargando ordeño en vivo…"}), 202
-        if not fresh:
-            _refresh_async(tambo, consulta_id)
-    else:
-        data, _ = _cache_get(key, allow_stale=True)
-        if data is None:
-            _refresh_async(tambo, consulta_id)
-            return jsonify({"calentando": True,
-                            "mensaje": "Cargando datos del ordeño…"}), 202
+    # Se sirve lo último que haya, para no bloquear, y si venció (o no hay nada) se
+    # recalcula en segundo plano. En vivo vence enseguida; la sesión completa, no.
+    data, fresh = _cache_get(key, allow_stale=True,
+                             ttl=_VIVO_TTL_S if vivo else ORDENO_SESION_TTL_S)
+    if not fresh:
+        _refresh_async(tambo, consulta_id)
+    if data is None:
+        return jsonify({"calentando": True,
+                        "mensaje": "Cargando ordeño en vivo…" if vivo
+                        else "Cargando datos del ordeño…"}), 202
 
     alarmas_sim = None
     if sim:
@@ -4834,6 +4843,22 @@ def _grupos_pesos_de_request(tambo: str):
 UMBRAL_PREP_S_MIN, UMBRAL_PREP_S_MAX = 10, 600  # sanidad: rango razonable en segundos
 
 
+def _umbral_prep_valido(valor):
+    """El objetivo de colocación en segundos, metido en el rango razonable. Vacío o ilegible: None."""
+    if not valor:
+        return None
+    try:
+        return max(UMBRAL_PREP_S_MIN, min(UMBRAL_PREP_S_MAX, round(float(valor))))
+    except (TypeError, ValueError):
+        return None
+
+
+def _umbral_prep_guardado(tambo: str):
+    """El objetivo guardado en ⚙ Configuración. No mira el pedido web: es el que usa lo que puntúa solo
+    (el aviso de las horas fijas) y el Tablero, para dar la misma nota que la pantalla de Rutina."""
+    return _umbral_prep_valido((configuracion_tambo.config_de(tambo) or {}).get("umbral_prep_s"))
+
+
 def _umbral_prep_de_request(tambo: str | None = None):
     """Objetivo de colocación (segundos), en orden de prioridad: lo que pide la
     URL (el selector de "Configurar análisis", que es por sesión y por
@@ -4845,14 +4870,9 @@ def _umbral_prep_de_request(tambo: str | None = None):
     El de la URL le gana al guardado a propósito: sirve para probar "¿cómo
     quedaría con 240s?" sin pisarle la configuración al tambo."""
     valor = request.args.get("umbral_prep_s")
-    if not valor and tambo:
-        valor = (configuracion_tambo.config_de(tambo) or {}).get("umbral_prep_s")
-    if not valor:
-        return None
-    try:
-        return max(UMBRAL_PREP_S_MIN, min(UMBRAL_PREP_S_MAX, round(float(valor))))
-    except (TypeError, ValueError):
-        return None
+    if valor:
+        return _umbral_prep_valido(valor)
+    return _umbral_prep_guardado(tambo) if tambo else None
 
 
 @app.get("/api/rutina/camaras")
@@ -5067,7 +5087,7 @@ def api_rutina():
     umbral_prep_s = _umbral_prep_de_request(tambo)
     fecha = request.args.get("fecha")
     if not fecha:
-        kpis, _ = _cache_get(_clave(tambo, "__kpis__"), allow_stale=True)
+        kpis = _kpis(tambo)
         if not kpis or not kpis.get("fecha_dato"):
             return jsonify({"calentando": True,
                             "mensaje": "Calculando fecha por defecto…"}), 202
@@ -5153,7 +5173,7 @@ def api_rutina_evolucion():
             return jsonify({"error": str(exc)}), 400
         fecha_fin = datetime.datetime.strptime(hasta, "%Y-%m-%d")
     else:
-        kpis, _ = _cache_get(_clave(tambo, "__kpis__"), allow_stale=True)
+        kpis = _kpis(tambo)
         if not kpis or not kpis.get("fecha_dato"):
             return jsonify({"calentando": True,
                             "mensaje": "Calculando fecha por defecto…"}), 202
@@ -6000,7 +6020,9 @@ def api_reproduccion_preneces():
 
     key = f"{tambo}:preneces:{desde}:{hasta}:{tipo}:{herd}"
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
-    if data is None:
+    # Lo mismo en todas las pantallas de Reproducción: se muestra lo último que haya y, si venció (o no
+    # hay nada), se vuelve a calcular aparte. Solo se contesta «calculando» cuando no hay qué mostrar.
+    if not fresh:
         def worker(k=key):
             with _cache_lock:
                 if k in _refreshing:
@@ -6023,6 +6045,7 @@ def api_reproduccion_preneces():
 
             threading.Thread(target=run, daemon=True).start()
         worker()
+    if data is None:
         return jsonify({"calentando": True, "mensaje": "Calculando indicadores de preñez…"}), 202
 
     return jsonify({
@@ -6077,7 +6100,7 @@ def api_reproduccion_performance():
     key = (f"{tambo}:perf:{reporte}:{desde}:{hasta}:{herd}"
            f":{comp_desde if comparar else ''}:{comp_hasta if comparar else ''}")
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
-    if data is None:
+    if not fresh:
         with _cache_lock:
             arrancar = key not in _refreshing
             if arrancar:
@@ -6113,6 +6136,7 @@ def api_reproduccion_performance():
 
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
+    if data is None:
         return jsonify({"calentando": True, "mensaje": "Calculando performance…"}), 202
 
     base = {"desde": desde.isoformat(), "hasta": hasta.isoformat(),
@@ -6160,7 +6184,19 @@ def api_bajas_terneros():
     # tuvo baja" infla el número de partos "sanos" con casos que en realidad
     # todavía están en juego — misma trampa que la tasa de concepción censada
     # documentada en CLAUDE.md.
-    hasta = _ultimo_dia_datos(tambo, herd) - datetime.timedelta(days=riesgo_dias)
+    # El fin de la ventana se ancla en el último día completo con datos, que avanza: se vuelve a
+    # consultar al vencer. No se usa `_ultimo_dia_datos`, que se queda con el primero que vio.
+    def traer_ultimo_dia():
+        dias = db.run_query(conciliacion.sql_dias_animaldaily(herd), tambo=tambo, max_rows=60)
+        return {"fecha": conciliacion.ultimo_dia_completo(dias)["fecha"]}
+
+    try:
+        ultimo = _cache_o_traer(_clave(tambo, f"bajas_terneros_ancla:{herd}"),
+                                TABLERO_CACHE_TTL_S, traer_ultimo_dia)["fecha"]
+    except Exception:  # noqa: BLE001
+        ultimo = None
+    ancla = datetime.date.fromisoformat(ultimo) if ultimo else hoy
+    hasta = ancla - datetime.timedelta(days=riesgo_dias)
     desde = hasta - datetime.timedelta(days=30 * meses)
 
     try:
@@ -6210,7 +6246,7 @@ def api_partos_secados():
 
     key = f"{tambo}:partos_secados:{categoria}:{herd}"
     data, fresh = _cache_get(key, allow_stale=True, ttl=PROYECCION_CACHE_TTL_S)
-    if data is None:
+    if not fresh:
         with _cache_lock:
             arrancar = key not in _refreshing
             if arrancar:
@@ -6235,6 +6271,7 @@ def api_partos_secados():
 
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
+    if data is None:
         return jsonify({"calentando": True, "mensaje": "Proyectando partos y secados…"}), 202
 
     resultado = partos_secados.analizar(data["esperados"], data["descarte"], data["vo"],
@@ -6251,13 +6288,15 @@ def api_reproduccion_parametros():
     que son los que gobiernan todos los cálculos. Ver `parametros.py`."""
     tambo = _tambo_del_request()
     key = f"{tambo}:parametros_repro"
-    data, _ = _cache_get(key, allow_stale=True, ttl=1800)
+    data, fresh = _cache_get(key, allow_stale=True, ttl=1800)
     if data is None:
         try:
             data = db.run_query(parametros.SQL, tambo=tambo, max_rows=60)
             _cache_set(key, data)
         except Exception as exc:  # noqa: BLE001
             return jsonify({"error": str(exc)}), 502
+    elif not fresh:
+        _refresh_async(tambo, "parametros_repro", parametros.SQL)
     return jsonify({"parametros": parametros.listado(data, tambo), "tambo": tambo,
                     "tambo_nombre": tambos.TAMBOS.get(tambo, {}).get("nombre", tambo)})
 
@@ -6327,7 +6366,7 @@ def api_tasa_prenez():
 
     key = f"{tambo}:tasa_prenez:{desde}:{hasta}:{tipo}:{herd}"
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
-    if data is None:
+    if not fresh:
         with _cache_lock:
             arrancar = key not in _refreshing
             if arrancar:
@@ -6355,6 +6394,7 @@ def api_tasa_prenez():
 
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
+    if data is None:
         return jsonify({"calentando": True, "mensaje": "Calculando el embudo reproductivo…"}), 202
 
     return jsonify({
@@ -6400,7 +6440,7 @@ def api_reproduccion_gestacion():
 
     key = f"{tambo}:gestacion:{desde}:{hasta}:{herd}"
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
-    if data is None:
+    if not fresh:
         with _cache_lock:
             arrancar = key not in _refreshing
             if arrancar:
@@ -6423,6 +6463,7 @@ def api_reproduccion_gestacion():
 
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
+    if data is None:
         return jsonify({"calentando": True, "mensaje": "Analizando gestaciones…"}), 202
 
     resultado = gestacion.analizar(data["mes"], data["dist"],
@@ -6486,7 +6527,7 @@ def api_reproduccion_ith():
 
     key = f"{tambo}:ith:{desde}:{hasta}:{herd}"
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
-    if data is None:
+    if not fresh:
         with _cache_lock:
             arrancar = key not in _refreshing
             if arrancar:
@@ -6508,6 +6549,7 @@ def api_reproduccion_ith():
 
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
+    if data is None:
         return jsonify({"calentando": True, "mensaje": "Trayendo el clima y cruzándolo…"}), 202
 
     resultado = clima.armar(data["servicios"], data["diario"], hoy)
@@ -6522,13 +6564,15 @@ def api_reproduccion_rebanos():
     compartida con otros tambos: ver `rebano.py`."""
     tambo = _tambo_del_request()
     key = f"{tambo}:rebanos"
-    data, _ = _cache_get(key, allow_stale=True, ttl=3600)
+    data, fresh = _cache_get(key, allow_stale=True, ttl=3600)
     if data is None:
         try:
             data = db.run_query(rebano.SQL_LISTA, tambo=tambo, max_rows=20)
             _cache_set(key, data)
         except Exception as exc:  # noqa: BLE001
             return jsonify({"error": str(exc)}), 502
+    elif not fresh:
+        _refresh_async(tambo, "rebanos", rebano.SQL_LISTA)
     return jsonify({"rebanos": rebano.listar(data)})
 
 
@@ -7807,6 +7851,7 @@ def _scores_rutina_de_hoy(tambo: str) -> list:
         por_dia = _calcular_identificacion(tambo, hoy, hoy)
     resultado = sala.analizar_dia(tambo, data["columns"], data["rows"], hoy, _grupos_ordene(tambo),
                                   max_sesiones=_max_sesiones(tambo), nombres=_nombres_grupos(tambo),
+                                  umbral_prep_s=_umbral_prep_guardado(tambo),
                                   identificacion_pct=por_dia.get(hoy))
     return [s["score"] for s in resultado["sesiones"]]
 
