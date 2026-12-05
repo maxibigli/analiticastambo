@@ -439,6 +439,59 @@ def _clave(tambo: str, consulta_id: str) -> str:
     return f"{tambo}:{consulta_id}"
 
 
+# Lo que falla dos veces seguidas no se vuelve a probar desde una pantalla por este rato: el modo televisor pide
+# el Tablero cada 30 s, y una consulta que siempre vence (o un ingreso que la usina rechaza) se repetiría sin parar.
+ESPERA_TRAS_FALLO_S = 600
+_fallos: dict[str, tuple[int, float]] = {}      # clave -> (fallos seguidos, cuándo fue el último)
+
+
+def _anotar_resultado(key: str, anduvo: bool):
+    with _cache_lock:
+        if anduvo:
+            _fallos.pop(key, None)
+        else:
+            _fallos[key] = (_fallos.get(key, (0, 0))[0] + 1, time.time())
+
+
+def _en_espera(key: str) -> bool:
+    with _cache_lock:
+        veces, ultimo = _fallos.get(key, (0, 0))
+    return veces >= 2 and time.time() - ultimo < ESPERA_TRAS_FALLO_S
+
+
+def _recalcular(key: str, traer):
+    """Calcula `key` ACÁ (se espera) y lo guarda. Si ya lo está calculando otro hilo no se repite; si falla
+    queda lo anterior."""
+    with _cache_lock:
+        if key in _refreshing:
+            return
+        _refreshing.add(key)
+    try:
+        _cache_set(key, traer())
+        _anotar_resultado(key, True)
+        with _cache_lock:
+            _errores_tabla.pop(key, None)
+    except db.TablaNoDisponibleError as exc:
+        _anotar_resultado(key, False)
+        with _cache_lock:
+            _errores_tabla[key] = str(exc)
+    except Exception:  # noqa: BLE001
+        _anotar_resultado(key, False)
+    finally:
+        with _cache_lock:
+            _refreshing.discard(key)
+
+
+def _de_cuando(key: str, ttl: float = _CACHE_TTL_S) -> dict:
+    """{} si lo guardado en `key` está al día (o no hay nada). Si venció, {"vencido": True, "leido": cuándo se
+    calculó}: así una pantalla puede mostrarlo sin hacerlo pasar por un dato de ahora."""
+    with _cache_lock:
+        item = _cache.get(key)
+    if not item or time.time() - item[0] < ttl:
+        return {}
+    return {"vencido": True, "leido": datetime.datetime.fromtimestamp(item[0]).isoformat(timespec="seconds")}
+
+
 def _refresh_async(tambo: str, consulta_id: str, sql: str | None = None):
     """Refresca una consulta en segundo plano (una sola vez a la vez).
 
@@ -1017,9 +1070,15 @@ def _base_responde(tambo: str):
 
 _calentando_tablero = set()
 
+# De qué cálculo sale cada tarjeta del Tablero: lo usan la lectura (para decir cuál venció) y el recálculo.
+_TARJETAS_ALIMENTACION = ("costo_litro", "litros_libres_pct", "conversion")
+_TARJETAS_RENDIMIENTO = ("horas_ordeno", "horas_ordeno_total", "pct_identificacion", "ordenos_hora",
+                         "litros_hora", "vacas_puesto", "vacas_persona", "vueltas_hora", "mangadas_hora")
+_TARJETAS_RCS = ("rcs_altas", "rcs_cronicas")
 
-def _ultimo_dia_datos(tambo: str, herd=None) -> datetime.date:
-    """Último día COMPLETO de `AnimalDaily`, cacheado.
+
+def _ultimo_dia_datos(tambo: str, herd=None, *, al_dia: bool = False, consultar: bool = True) -> datetime.date:
+    """Último día COMPLETO de `AnimalDaily` del rebaño `herd`, guardado `TABLERO_CACHE_TTL_S`.
 
     El tablero tiene que anclar sus ventanas acá y NO en `date.today()`. La base
     viene atrasada varios días (medido el 30/07/2026: el último día completo era
@@ -1027,36 +1086,116 @@ def _ultimo_dia_datos(tambo: str, herd=None) -> datetime.date:
     hueco y las tarjetas de Rendimiento Sala salían vacías con la base andando
     perfecto. Es el mismo criterio que ya usan `salud.py` y las pantallas de
     alimentación — ver el `_ANCLA` de salud.py.
+
+    AVANZA cuando se cargan datos nuevos (antes quedaba el primero que se leyó,
+    hasta reiniciar). Vencido se sirve igual y se vuelve a consultar aparte;
+    `al_dia=True` (lo que corre solo) consulta ACÁ y espera. `consultar=False`
+    (base caída) no toca la base. Si la consulta falla queda el anterior, y sin
+    ninguno se devuelve hoy SIN guardarlo.
     """
-    k = _clave(tambo, "__ultimo_dia_datos__")
-    d, _ = _cache_get(k, allow_stale=True, ttl=TABLERO_CACHE_TTL_S)
-    if d and d.get("fecha"):
-        return datetime.date.fromisoformat(d["fecha"])
-    hoy = datetime.date.today()
-    try:
+    key = _clave(tambo, f"__ultimo_dia_datos__:{herd}")
+    guardado, fresco = _cache_get(key, allow_stale=True, ttl=TABLERO_CACHE_TTL_S)
+
+    def traer():
         data = db.run_query(conciliacion.sql_dias_animaldaily(herd), tambo=tambo, max_rows=60)
-        ultimo = conciliacion.ultimo_dia_completo(data)
-        fecha = (datetime.date.fromisoformat(ultimo["fecha"]) if ultimo["fecha"] else hoy)
-    except Exception:  # noqa: BLE001
-        fecha = hoy
-    _cache_set(k, {"fecha": fecha.isoformat()})
-    return fecha
+        fecha = conciliacion.ultimo_dia_completo(data)["fecha"]
+        if fecha:
+            return {"fecha": str(fecha)[:10]}
+        # La base respondió y no hay ningún día completo en el último mes.
+        return _cache_get(key, allow_stale=True)[0] or {"fecha": datetime.date.today().isoformat()}
+
+    if consultar and (guardado is None or (al_dia and not fresco)):
+        # Sin pasar por `_recalcular`: acá hay que esperar el dato aunque otro hilo ya lo esté pidiendo.
+        try:
+            _cache_set(key, traer())
+        except Exception:  # noqa: BLE001
+            pass
+        guardado, _ = _cache_get(key, allow_stale=True)
+    elif consultar and not fresco:
+        threading.Thread(target=_recalcular, args=(key, traer), daemon=True).start()
+    return datetime.date.fromisoformat(guardado["fecha"]) if guardado else datetime.date.today()
+
+
+def _poner_al_dia(tambo: str, claves: set, *, insistir: bool = False):
+    """Calcula ACÁ, de a una, lo que les falta o se les venció a las tarjetas `claves` del Tablero.
+
+    EN SERIE Y NO EN PARALELO, por el mismo motivo que `_warmup`: esta base
+    corre con poca memoria y nueve consultas pesadas a la vez la tumban. Solo se
+    calcula lo que de verdad falta o venció: si el tambo ya abrió Alimentación,
+    ese cálculo no se rehace.
+
+    Cada cálculo va aparte: el que falla deja lo anterior (que se sigue
+    mostrando como dato viejo) y no frena a los demás. El que ya está en marcha
+    en otro hilo no se repite ni se espera. El que viene fallando espera
+    `ESPERA_TRAS_FALLO_S`, salvo con `insistir` (lo que corre solo).
+    """
+    claves = set(claves)
+
+    def hace_falta(key, ttl=_CACHE_TTL_S):
+        return not _cache_get(key, ttl=ttl)[1] and (insistir or not _en_espera(key))
+
+    # 1. Lo que no sale de la base de DelPro.
+    usuario, password = os.environ.get("LASER_USUARIO"), os.environ.get("LASER_PASSWORD")
+    if "ufc" in claves and usuario and password and hace_falta("laser:actual", LASER_CACHE_TTL_S):
+        _recalcular("laser:actual", lambda: _laser_traer(usuario, password))
+    comida = f"{tambo}:tablero_comida"
+    if "retraso_comida" in claves and hace_falta(comida, TABLERO_COMIDA_TTL_S):
+        _recalcular(comida, lambda: alimentacion_dia.desde_el_proveedor(proveedores.de(tambo),
+                                                                        datetime.date.today()))
+    if _base_responde(tambo):
+        return                    # sin base no hay con qué: solo se acumularían timeouts
+    herd = rebano.por_defecto(tambo)
+
+    # 2. Rutina: los KPIs primero, de ahí sale qué día calcular.
+    if "rutina_score" in claves:
+        key = _clave(tambo, "__kpis__")
+        if hace_falta(key):
+            _recalcular(key, lambda: _calcular_kpis(tambo))
+        kpis, _ = _cache_get(key, allow_stale=True)
+        if kpis and kpis.get("fecha_dato"):
+            fecha = str(kpis["fecha_dato"])[:10]
+            key = _clave(tambo, f"rutina:{fecha}")
+            if hace_falta(key):
+                _recalcular(key, lambda: db.run_query(salas.de(tambo).sql_rutina(fecha), tambo=tambo,
+                                                      max_rows=rutina.MAX_FILAS_DIA))
+            key = _clave(tambo, f"identificacion:{fecha}:{fecha}")
+            if hace_falta(key):
+                _recalcular(key, lambda: _calcular_identificacion(tambo, fecha, fecha))
+
+    if claves & set(_TARJETAS_RCS):
+        key = _clave(tambo, "salud_rcs_grupo")
+        if hace_falta(key):
+            _recalcular(key, lambda: db.run_query(salud.sql_rcs_por_grupo(salas.de(tambo).sql_grupos()),
+                                                  tambo=tambo))
+
+    # 3. Rendimiento de sala, anclado en el último día con datos (que también se pone al día).
+    if claves & {*_TARJETAS_RENDIMIENTO, "mortandad_terneros"}:
+        ancla = _ultimo_dia_datos(tambo, herd, al_dia=True)
+        desde = ancla - datetime.timedelta(days=6)
+        key = f"{tambo}:rendimiento:{desde.isoformat()}:{ancla.isoformat()}"
+        if claves & set(_TARJETAS_RENDIMIENTO) and hace_falta(key, RENDIMIENTO_CACHE_TTL_S):
+            _recalcular(key, lambda: _traer_rendimiento(tambo, desde, ancla))
+
+    for clave, nombre, calcular in (("dias_abiertos", "__tablero_abiertos__", _tablero_dias_abiertos),
+                                    ("mortandad_terneros", "__tablero_mortandad__", _tablero_mortandad_terneros)):
+        key = _clave(tambo, nombre)
+        if clave in claves and hace_falta(key, TABLERO_CACHE_TTL_S):
+            _recalcular(key, lambda: calcular(tambo, herd))
+
+    # 4. Alimentación al final: es la más pesada (baja los consumos del mixer por HTTP además de consultar
+    #    la base). Se cuida sola de no correr dos veces.
+    if claves & set(_TARJETAS_ALIMENTACION) and hace_falta(
+            f"{tambo}:alim_conversion:{herd}:{alimentacion.DIAS_DEFECTO}", CONVERSION_CACHE_TTL_S):
+        _calentar_alimentacion(tambo, herd)
 
 
 def _calentar_tablero(tambo: str, faltan: set):
-    """Dispara los cálculos que le faltan al tablero, EN SERIE y en segundo plano.
+    """Calcula en segundo plano lo que le falta o se le venció al Tablero (ver `_poner_al_dia`), de a un
+    pedido por tambo.
 
     Sin esto el tablero solo LEE cachés: si nadie abría cada pantalla, las
-    tarjetas se quedaban en «calculando» para siempre y el reintento del
-    frontend giraba en falso. La pantalla prometía completarse sola y no podía.
-
-    EN SERIE Y NO EN PARALELO, por el mismo motivo que `_warmup`: esta base
-    corre con poca memoria y nueve consultas pesadas a la vez la tumban. Cada
-    `_refresh_*` además ya se protege de dispararse dos veces (`_refreshing`),
-    así que llamar de más no duplica trabajo.
-
-    Solo se calienta lo que de verdad falta: si el tambo ya abrió Alimentación,
-    ese cálculo no se rehace.
+    tarjetas se quedaban en «calculando» para siempre (o con el número de la
+    primera vez) y el reintento del frontend giraba en falso.
     """
     with _cache_lock:
         if tambo in _calentando_tablero:
@@ -1065,51 +1204,7 @@ def _calentar_tablero(tambo: str, faltan: set):
 
     def worker():
         try:
-            hoy = datetime.date.today()
-            herd = rebano.por_defecto(tambo)
-
-            # 1. KPIs primero: de ahí sale la fecha del último día con datos, que
-            #    es lo que necesita la rutina para saber qué día calcular.
-            if {"rutina_score"} & faltan:
-                try:
-                    _calcular_kpis(tambo)
-                except Exception:  # noqa: BLE001
-                    pass
-                try:
-                    kpis, _ = _cache_get(_clave(tambo, "__kpis__"), allow_stale=True)
-                    if kpis and kpis.get("fecha_dato"):
-                        _refresh_rutina_async(tambo, str(kpis["fecha_dato"])[:10])
-                except Exception:  # noqa: BLE001
-                    pass
-
-            if {"rcs_altas", "rcs_cronicas"} & faltan:
-                try:
-                    _refresh_async(tambo, "salud_rcs_grupo",
-                                    salud.sql_rcs_por_grupo(salas.de(tambo).sql_grupos()))
-                except Exception:  # noqa: BLE001
-                    pass
-
-            if {"horas_ordeno", "horas_ordeno_total", "pct_identificacion", "ordenos_hora",
-                "litros_hora", "vacas_puesto", "vacas_persona", "vueltas_hora", "mangadas_hora"} & faltan:
-                try:
-                    ancla = _ultimo_dia_datos(tambo, herd)
-                    _refresh_rendimiento_async(tambo, ancla - datetime.timedelta(days=6), ancla)
-                except Exception:  # noqa: BLE001
-                    pass
-
-            if {"ufc"} & faltan:
-                try:
-                    _refresh_laser_async()
-                except Exception:  # noqa: BLE001
-                    pass
-
-            # 2. Alimentación al final: es la más pesada (baja los consumos del
-            #    mixer por HTTP además de consultar la base).
-            if {"costo_litro", "litros_libres_pct", "conversion"} & faltan:
-                try:
-                    _calentar_alimentacion(tambo, herd)
-                except Exception:  # noqa: BLE001
-                    pass
+            _poner_al_dia(tambo, faltan)
         finally:
             with _cache_lock:
                 _calentando_tablero.discard(tambo)
@@ -1164,8 +1259,14 @@ def _calentar_alimentacion(tambo: str, herd):
             "grupos": db.run_query(conciliacion.sql_grupos(salas.grupos_subquery(tambo), herd),
                                    tambo=tambo, max_rows=500),
         })
+        _anotar_resultado(key, True)
     except Exception as exc:  # noqa: BLE001
-        _cache_set(key, {"error": str(exc)})
+        _anotar_resultado(key, False)
+        # El error se guarda solo si no hay nada bueno: un recálculo que falla (el mixer no responde) no puede
+        # reemplazar los últimos números, que la pantalla de Alimentación sigue mostrando.
+        anterior, _ = _cache_get(key, allow_stale=True)
+        if anterior is None or anterior.get("error"):
+            _cache_set(key, {"error": str(exc)})
     finally:
         with _cache_lock:
             _refreshing.discard(key)
@@ -1262,7 +1363,7 @@ def _clave_vueltas_tablero(tambo: str) -> str:
     return "vueltas_hora" if tambos.tipo_sala(tambo) == "rotativa" else "mangadas_hora"
 
 
-def _valores_tablero(tambo: str) -> dict:
+def _valores_tablero(tambo: str, al_dia=()) -> dict:
     """{clave: {"valor"|"falta"|"calculando"}} para cada indicador del tablero.
 
     CADA INDICADOR SALE DE LA MISMA FUENTE QUE SU PANTALLA. Donde la pantalla ya
@@ -1274,9 +1375,17 @@ def _valores_tablero(tambo: str) -> dict:
     NINGÚN INDICADOR PUEDE TIRAR ABAJO EL RESTO: cada uno va en su propio
     try/except y, si falla, la tarjeta explica qué falta en vez de mostrar un
     cero — que en un semáforo se pintaría de un color y se leería como medido.
+
+    LO VENCIDO SE DICE: el indicador que sale de un caché que pasó su plazo lleva
+    además `vencido` y `leido` (cuándo se calculó). `al_dia`: tarjetas que antes
+    de leerse se calculan ACÁ si les falta o se les venció — para el resumen que
+    corre solo, que no puede mandar la foto de otro momento.
     """
+    if al_dia:
+        _poner_al_dia(tambo, al_dia, insistir=True)
     herd = rebano.por_defecto(tambo)
     out = {}
+    marcas = {}     # tarjeta -> de cuándo es lo que se leyó, cuando estaba vencido
     # Si la base no responde, NINGUNA consulta va a andar: se saltean todas en
     # vez de pagar 11 segundos de timeout por cada una. Los indicadores que
     # salen de un caché ya calentado se sirven igual — no necesitan la base.
@@ -1286,12 +1395,18 @@ def _valores_tablero(tambo: str) -> dict:
         out[clave] = {"valor": valor, "falta": falta,
                       "calculando": calculando, "detalle": detalle, **extra}
 
+    # Se anota ANTES de mandar a refrescar nada: si no, podría contarse como al día lo viejo que ya se leyó.
+    def anotar(claves, marca):
+        if marca:
+            marcas.update(dict.fromkeys(claves, marca))
+
     # --- Alimentación: costo por litro, litros libres y conversión ----------
     # Misma clave de caché que /api/alimentacion/conversion con sus días por
     # defecto, que es como abre la pantalla.
     try:
         k = f"{tambo}:alim_conversion:{herd}:{alimentacion.DIAS_DEFECTO}"
         data, _ = _cache_get(k, allow_stale=True, ttl=CONVERSION_CACHE_TTL_S)
+        anotar(_TARJETAS_ALIMENTACION, _de_cuando(k, CONVERSION_CACHE_TTL_S))
         if data is None:
             for c in ("costo_litro", "litros_libres_pct", "conversion"):
                 poner(c, calculando=True,
@@ -1329,6 +1444,7 @@ def _valores_tablero(tambo: str) -> dict:
     try:
         k = f"{tambo}:tablero_comida"
         data, fresco = _cache_get(k, allow_stale=True, ttl=TABLERO_COMIDA_TTL_S)
+        anotar(("retraso_comida",), _de_cuando(k, TABLERO_COMIDA_TTL_S))
         if not fresco:
             _refrescar_comida_async(tambo)
         if data is None:
@@ -1344,12 +1460,13 @@ def _valores_tablero(tambo: str) -> dict:
     # --- Rendimiento de sala: horas de ordeño e identificación --------------
     # Mismo rango por defecto que /api/rutina/rendimiento (la última semana).
     try:
-        # La MISMA ventana que usa `_calentar_tablero`, anclada en el último día
+        # La MISMA ventana que usa `_poner_al_dia`, anclada en el último día
         # con datos: si difirieran, el lector miraría un caché que nadie llena.
-        ancla = _ultimo_dia_datos(tambo, herd)
+        ancla = _ultimo_dia_datos(tambo, herd, consultar=not caida)
         k = (f"{tambo}:rendimiento:{(ancla - datetime.timedelta(days=6)).isoformat()}"
              f":{ancla.isoformat()}")
         data, _ = _cache_get(k, allow_stale=True)
+        anotar(_TARJETAS_RENDIMIENTO, _de_cuando(k, RENDIMIENTO_CACHE_TTL_S))
         if data is None:
             for c in ("horas_ordeno", "horas_ordeno_total", "pct_identificacion",
                       _clave_vueltas_tablero(tambo)):
@@ -1534,6 +1651,7 @@ def _valores_tablero(tambo: str) -> dict:
     # --- RCS: vacas altas y crónicas ---------------------------------------
     try:
         data, _ = _cache_get(_clave(tambo, "salud_rcs_grupo"), allow_stale=True)
+        anotar(_TARJETAS_RCS, _de_cuando(_clave(tambo, "salud_rcs_grupo")))
         if data is None:
             for c in ("rcs_altas", "rcs_cronicas"):
                 poner(c, calculando=True,
@@ -1554,6 +1672,7 @@ def _valores_tablero(tambo: str) -> dict:
     # --- UFC: de la usina, NO de DelPro ------------------------------------
     try:
         data, _ = _cache_get("laser:actual", allow_stale=True, ttl=LASER_CACHE_TTL_S)
+        anotar(("ufc",), _de_cuando("laser:actual", LASER_CACHE_TTL_S))
         if data is None:
             poner("ufc", calculando=True,
                   falta="Todavía no se consultaron las entregas de la usina.")
@@ -1602,6 +1721,7 @@ def _valores_tablero(tambo: str) -> dict:
     # que son exactamente los que usa /api/rutina. Así el tablero muestra la
     # misma nota que la pantalla, sin recalcularla.
     try:
+        de_kpis = _de_cuando(_clave(tambo, "__kpis__"))   # antes de `_kpis`, que lo manda a recalcular
         kpis = _kpis(tambo)
         fecha = str(kpis["fecha_dato"])[:10] if kpis and kpis.get("fecha_dato") else None
         if not fecha:
@@ -1613,6 +1733,10 @@ def _valores_tablero(tambo: str) -> dict:
                 poner("rutina_score", calculando=True,
                       falta=f"La rutina del {fecha} todavía no se calculó.")
             else:
+                # La nota sale de tres cosas guardadas (el día, su rutina y la identificación): con una vieja, es vieja.
+                anotar(("rutina_score",),
+                       _de_cuando(_clave(tambo, f"rutina:{fecha}")) or de_kpis
+                       or _de_cuando(_clave(tambo, f"identificacion:{fecha}:{fecha}")))
                 # Mismo caso que rendimiento: el caché tiene la consulta cruda.
                 an = salas.de(tambo).analizar_dia(
                     tambo, data["columns"], data["rows"], fecha,
@@ -1645,10 +1769,12 @@ def _valores_tablero(tambo: str) -> dict:
 
     # Días abiertos: no hay un caché de pantalla con clave estable (la de
     # reproducción depende de dos rangos), así que se calcula con su propio
-    # caché de media hora. Es una sola consulta agregada, barata.
+    # caché de media hora. Es una sola consulta agregada, barata. Si falta se
+    # calcula acá; vencido se muestra y lo recalcula `_poner_al_dia`.
     try:
         k = _clave(tambo, "__tablero_abiertos__")
         extra, _ = _cache_get(k, allow_stale=True, ttl=TABLERO_CACHE_TTL_S)
+        anotar(("dias_abiertos",), _de_cuando(k, TABLERO_CACHE_TTL_S))
         if extra is None:
             if caida:
                 raise RuntimeError(caida)
@@ -1665,6 +1791,7 @@ def _valores_tablero(tambo: str) -> dict:
     try:
         k = _clave(tambo, "__tablero_mortandad__")
         extra, _ = _cache_get(k, allow_stale=True, ttl=TABLERO_CACHE_TTL_S)
+        anotar(("mortandad_terneros",), _de_cuando(k, TABLERO_CACHE_TTL_S))
         if extra is None:
             if caida:
                 raise RuntimeError(caida)
@@ -1676,6 +1803,9 @@ def _valores_tablero(tambo: str) -> dict:
     except Exception as exc:  # noqa: BLE001
         poner("mortandad_terneros", falta=f"Error al calcular: {exc}")
 
+    for clave, marca in marcas.items():
+        if clave in out:
+            out[clave].update(marca)
     return out
 
 
@@ -1787,19 +1917,22 @@ def api_tablero():
         pass            # no poder guardar el histórico no puede romper la respuesta
 
     caida = _base_responde(tambo)
-    # Lo que falta se manda a calcular en segundo plano. Sin esto el tablero
-    # solo leía cachés y las tarjetas se quedaban en «calculando» hasta que
-    # alguien abriera cada pantalla a mano. Con la base caída no se dispara
-    # nada: no hay con qué calcular y solo se acumularían timeouts.
+    # Lo que falta o venció se manda a calcular en segundo plano. Sin esto el
+    # tablero solo leía cachés: las tarjetas se quedaban en «calculando» hasta
+    # que alguien abriera cada pantalla a mano, o con el número de la primera
+    # vez. Las apagadas no se calculan. Con la base caída no se dispara nada:
+    # no hay con qué calcular y solo se acumularían timeouts.
+    config = tablero.config_de(tambo)
     faltan = {c for c, v in valores.items()
-              if v.get("valor") is None and v.get("calculando")}
+              if (config.get(c) or {}).get("activo") is not False
+              and (v.get("vencido") or (v.get("valor") is None and v.get("calculando")))}
     if faltan and not caida:
         try:
             _calentar_tablero(tambo, faltan)
         except Exception:  # noqa: BLE001
             pass
 
-    return jsonify(tablero.armar(valores, tablero.config_de(tambo),
+    return jsonify(tablero.armar(valores, config,
                                   lecturas=tablero.lecturas_de(tambo),
                                   base_caida=caida, sala=tambos.tipo_sala(tambo)))
 
@@ -5330,6 +5463,26 @@ def api_ordeno_incidentes_dia():
 RENDIMIENTO_CACHE_TTL_S = 900  # 15 min
 
 
+def _traer_rendimiento(tambo, desde, hasta) -> dict:
+    """Las consultas crudas de Rendimiento Sala: `{"visitas", "ident"}` (lo que se guarda en la caché)."""
+    data = db.run_query(salas.de(tambo).sql_rendimiento(desde.isoformat(), hasta.isoformat()),
+                        tambo=tambo, max_rows=rutina.MAX_FILAS_DIA * rutina.RANGO_RENDIMIENTO_MAX_DIAS)
+    # El % de identificación NO sale de `data`: `sql_rendimiento`
+    # descarta las visitas sin identificar (ver el docstring de
+    # rutina.sql_identificacion), así que va en su propia consulta
+    # agregada por día. En su propio try/except porque es un dato
+    # secundario: si falla, el resto de Rendimiento Sala igual sirve.
+    ident = None
+    sql_ident = salas.de(tambo).sql_identificacion(desde.isoformat(), hasta.isoformat())
+    if sql_ident:   # None = esta sala todavía no calcula identificación
+        try:
+            ident = db.run_query(sql_ident, tambo=tambo,
+                                 max_rows=rutina.RANGO_RENDIMIENTO_MAX_DIAS + 2)
+        except Exception:  # noqa: BLE001
+            ident = None
+    return {"visitas": data, "ident": ident}
+
+
 def _refresh_rendimiento_async(tambo, desde, hasta):
     key = f"{tambo}:rendimiento:{desde.isoformat()}:{hasta.isoformat()}"
     with _cache_lock:
@@ -5339,22 +5492,7 @@ def _refresh_rendimiento_async(tambo, desde, hasta):
 
     def worker():
         try:
-            data = db.run_query(salas.de(tambo).sql_rendimiento(desde.isoformat(), hasta.isoformat()),
-                                 tambo=tambo, max_rows=rutina.MAX_FILAS_DIA * rutina.RANGO_RENDIMIENTO_MAX_DIAS)
-            # El % de identificación NO sale de `data`: `sql_rendimiento`
-            # descarta las visitas sin identificar (ver el docstring de
-            # rutina.sql_identificacion), así que va en su propia consulta
-            # agregada por día. En su propio try/except porque es un dato
-            # secundario: si falla, el resto de Rendimiento Sala igual sirve.
-            ident = None
-            sql_ident = salas.de(tambo).sql_identificacion(desde.isoformat(), hasta.isoformat())
-            if sql_ident:   # None = esta sala todavía no calcula identificación
-                try:
-                    ident = db.run_query(sql_ident, tambo=tambo,
-                                         max_rows=rutina.RANGO_RENDIMIENTO_MAX_DIAS + 2)
-                except Exception:  # noqa: BLE001
-                    ident = None
-            _cache_set(key, {"visitas": data, "ident": ident})
+            _cache_set(key, _traer_rendimiento(tambo, desde, hasta))
         except Exception:  # noqa: BLE001
             pass
         finally:
@@ -6160,7 +6298,6 @@ def api_bajas_terneros():
     la lista trae cualquier salida temprana (puede incluir ventas/traslados) y
     las nacidas muertas."""
     tambo = _tambo_del_request()
-    hoy = datetime.date.today()
     try:
         meses = max(1, min(24, int(request.args.get("meses") or 6)))
         riesgo_dias = max(1, min(365, int(request.args.get("riesgo_dias")
@@ -6185,17 +6322,8 @@ def api_bajas_terneros():
     # todavía están en juego — misma trampa que la tasa de concepción censada
     # documentada en CLAUDE.md.
     # El fin de la ventana se ancla en el último día completo con datos, que avanza: se vuelve a
-    # consultar al vencer. No se usa `_ultimo_dia_datos`, que se queda con el primero que vio.
-    def traer_ultimo_dia():
-        dias = db.run_query(conciliacion.sql_dias_animaldaily(herd), tambo=tambo, max_rows=60)
-        return {"fecha": conciliacion.ultimo_dia_completo(dias)["fecha"]}
-
-    try:
-        ultimo = _cache_o_traer(_clave(tambo, f"bajas_terneros_ancla:{herd}"),
-                                TABLERO_CACHE_TTL_S, traer_ultimo_dia)["fecha"]
-    except Exception:  # noqa: BLE001
-        ultimo = None
-    ancla = datetime.date.fromisoformat(ultimo) if ultimo else hoy
+    # consultar al vencer.
+    ancla = _ultimo_dia_datos(tambo, herd, al_dia=True)
     hasta = ancla - datetime.timedelta(days=riesgo_dias)
     desde = hasta - datetime.timedelta(days=30 * meses)
 
@@ -7989,12 +8117,20 @@ def _lineas_vigilante_retenidos(tambo: str, registrar: bool) -> list:
     return [f"👁 Vigilat retuvo {len(lineas)} aviso(s) por el máximo de mensajes del día:"] + [f"• {l}" for l in lineas]
 
 
+def _claves_del_resumen(tambo: str) -> set:
+    """Las tarjetas del Tablero que el tambo tildó para el resumen periódico (y no apagó)."""
+    return {c for c, cfg in tablero.config_de(tambo).items()
+            if cfg.get("incluir_resumen") and cfg.get("activo") is not False}
+
+
 def _construir_mensaje_alertas(tambo: str, registrar: bool = False):
     """Arma UN solo mensaje con todo lo que haya para avisar, en vez de un
     envío por cada condición (ver comentario de más arriba). Orden pedido
     por el usuario: Tablero de Diagnóstico, alertas puntuales (CICLA/La
-    Serenísima/rutina/incidencias), Check-list. El Tablero sale de caché;
-    rutina e incidencias se consultan si lo guardado venció. Devuelve
+    Serenísima/rutina/incidencias), Check-list. Del Tablero, el ciclo real
+    (`registrar=True`) calcula antes de mandar lo que les falta o se les venció
+    a las tarjetas del resumen; «Probar» no espera y marca lo viejo como «dato
+    viejo». Rutina e incidencias se consultan si lo guardado venció. Devuelve
     (texto, html), o (None, None) si no hay nada que contar.
 
     Cada una de las tres SECCIONES va en su propio try/except, por la misma
@@ -8009,7 +8145,7 @@ def _construir_mensaje_alertas(tambo: str, registrar: bool = False):
     secciones_html = []
 
     try:
-        valores = _valores_tablero(tambo)
+        valores = _valores_tablero(tambo, al_dia=_claves_del_resumen(tambo) if registrar else ())
         armado = tablero.armar(valores, tablero.config_de(tambo), lecturas=tablero.lecturas_de(tambo),
                            sala=tambos.tipo_sala(tambo))
         texto_tablero = tablero.texto_resumen(armado, nombre_tambo=tambos.nombre_de(tambo))

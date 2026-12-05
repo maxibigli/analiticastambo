@@ -1,9 +1,9 @@
 """Lo calculado no puede quedar fijo desde la primera vez que se calculó (05/12/2026).
 
 El problema: las listas de «Tareas», las incidencias de la sala convencional, el aviso de rutina de ordeño, el Dashboard, la
-«última sesión» de Ordeño en vivo y las pantallas de Reproducción usaban lo que hubiera guardado en memoria, sin mirar de
-cuándo era. Podía ser la foto de cuando arrancó el servidor. De paso, el aviso de rutina y el Tablero puntúan con el mismo
-objetivo de colocación que la pantalla (⚙ Configuración).
+«última sesión» de Ordeño en vivo, las pantallas de Reproducción y el Tablero de Diagnóstico usaban lo que hubiera guardado
+en memoria, sin mirar de cuándo era. Podía ser la foto de cuando arrancó el servidor. De paso, el aviso de rutina y el Tablero
+puntúan con el mismo objetivo de colocación que la pantalla (⚙ Configuración).
 
 Sin red ni base de DelPro: la caché se siembra a mano y `app` se importa sin arrancar sus hilos (en la PC de desarrollo el
 tambo por defecto apunta a la base de producción).
@@ -12,6 +12,7 @@ tambo por defecto apunta a la base de producción).
 """
 import datetime
 import os
+import tempfile
 import threading
 import time
 import unittest
@@ -41,6 +42,7 @@ class Base(unittest.TestCase):
                      lambda tambo, desde, hasta: self.pedidos.append(f"identificacion:{desde}:{hasta}"))
         self.parchar(app.db, "run_query", self.base)
         self.parchar(app, "_refreshing", set())      # lo que una prueba deja «en marcha» no frena a la siguiente
+        self.parchar(app, "_fallos", {})             # ni lo que una dejó fallando
         cache = mock.patch.dict(app._cache, clear=True)
         cache.start()
         self.addCleanup(cache.stop)
@@ -473,6 +475,456 @@ class PantallasDeReproduccion(Base):
         """Envejece todo lo guardado, como si hubiera pasado ese rato."""
         for clave, (momento, valor) in list(app._cache.items()):
             app._cache[clave] = (momento - segundos, valor)
+
+
+# --- Tablero de Diagnóstico ----------------------------------------------------------------------------------------
+
+ANCLA = datetime.date(2026, 11, 20)                  # último día con datos de la base de mentira
+HERD = app.rebano.por_defecto(TAMBO)
+DIA = ANCLA.isoformat()
+SEMANA = f"{TAMBO}:rendimiento:{(ANCLA - datetime.timedelta(days=6)).isoformat()}:{DIA}"
+ALIM = f"{TAMBO}:alim_conversion:{HERD}:{app.alimentacion.DIAS_DEFECTO}"
+# De qué guardado sale cada grupo de tarjetas (lo que no sale de la base de DelPro: comida y UFC).
+FUENTES = {
+    "alimentación": (ALIM, {"costo_litro", "litros_libres_pct", "conversion"}),
+    "comida": (f"{TAMBO}:tablero_comida", {"retraso_comida"}),
+    "rendimiento": (SEMANA, {"pct_identificacion", "ordenos_hora", "litros_hora", "vueltas_hora", "horas_ordeno",
+                             "horas_ordeno_total", "vacas_puesto", "vacas_persona"}),
+    "rcs": (f"{TAMBO}:salud_rcs_grupo", {"rcs_altas", "rcs_cronicas"}),
+    "ufc": ("laser:actual", {"ufc"}),
+    "rutina": (f"{TAMBO}:rutina:{DIA}", {"rutina_score"}),
+    "días abiertos": (f"{TAMBO}:__tablero_abiertos__", {"dias_abiertos"}),
+    "mortandad": (f"{TAMBO}:__tablero_mortandad__", {"mortandad_terneros"}),
+}
+TODAS = set().union(*(tarjetas for _, tarjetas in FUENTES.values()))
+
+
+class TableroBase(Base):
+    """Todas las fuentes del Tablero sembradas a mano y sus análisis de mentira (acá importa DE CUÁNDO es cada número)."""
+
+    def setUp(self):
+        super().setUp()
+        carpeta = tempfile.TemporaryDirectory()
+        self.addCleanup(carpeta.cleanup)
+        self.parchar(app.tablero, "_RUTA", os.path.join(carpeta.name, "umbrales.json"))
+        self.parchar(app.tablero, "_RUTA_LECTURAS", os.path.join(carpeta.name, "lecturas.json"))
+        self.caida = None
+        self.parchar(app, "_base_responde", lambda tambo: self.caida)
+        self.parchar(app, "_refrescar_comida_async", lambda tambo: self.pedidos.append("comida"))
+        self.parchar(app, "_iot_alarmas_tablero", lambda: {"valor": None, "falta": "Sin sensores."})
+        self.parchar(app, "_grupos_ordene", lambda tambo: [1])
+        self.parchar(app, "_nombres_grupos", lambda tambo: {})
+        self.parchar(app, "_max_sesiones", lambda tambo: 3)
+        self.parchar(app.conciliacion, "lote_de_grupo", lambda tambo: {1: 1})
+        self.parchar(app.conciliacion, "grupos_de", lambda data: [])
+        self.parchar(app.alimentacion, "analizar", lambda *a, **k: {
+            "economia": {"costo_por_litro": 100.0, "pct_litros_libres": 40.0}, "resumen": {"conversion_tambo": 0.14}})
+        self.parchar(app.alimentacion_dia, "para_el_tablero", lambda comida: (15, "primera comida"))
+        self.parchar(app.rutina, "promedio_rotaciones_por_hora", lambda sesiones: (12.0, 1))
+        self.parchar(app.configuracion_tambo, "config_de",
+                     lambda tambo: {"personas": 5, "ordenos_dia": None, "arreo_min": 0, "umbral_prep_s": None})
+        sala = app.salas.de(TAMBO)
+        self.parchar(sala, "analizar_dia", lambda *a, **k: {"sesiones": [{"score": 80, "vacas": 100}]})
+        self.parchar(sala, "armar_identificacion",
+                     lambda columnas, filas: [{"fecha": DIA, "pct_identificacion": 98.0, "desconocidos": 20}])
+        self.parchar(sala, "analizar_rendimiento", lambda *a, **k: [{
+            "fecha": DIA, "ordenios_por_hora": 300, "kg_por_hora": 4000, "vacas_dia": 1500, "duracion_min": 280,
+            "grupos": [{"grupo": "Rodeo 1", "permanencia_min": 60}]}])
+        self.parchar(sala, "cantidad_puestos", lambda tambo: 80)
+
+    def sembrar(self, hace_s=0):
+        tabla = {"columns": [], "rows": []}
+        guardado = {
+            ALIM: {"ms": {}, "costo": {}, "precio_litro": 500, "diagnostico": {}, "prod_dia": tabla, "prod_vaca": tabla,
+                   "solidos": tabla, "grupos": tabla},
+            f"{TAMBO}:tablero_comida": {"comida": {"retraso": 15}},
+            SEMANA: {"visitas": tabla, "ident": tabla},
+            f"{TAMBO}:salud_rcs_grupo": {"columns": ["altas_ultimo", "cronicas"], "rows": [[90, 30]]},
+            "laser:actual": {"entregas": [{"ufc": 50, "fecha_entrega": "19/11/2026 10:00"}]},
+            f"{TAMBO}:__kpis__": {"fecha_dato": DIA},
+            f"{TAMBO}:rutina:{DIA}": {"columns": ["score"], "rows": [[80]]},
+            f"{TAMBO}:identificacion:{DIA}:{DIA}": {DIA: 98.0},
+            f"{TAMBO}:__tablero_abiertos__": {"dias_abiertos": 120.0, "detalle": "4000 lactancias"},
+            f"{TAMBO}:__tablero_mortandad__": {"mortandad": 8.0, "detalle": "116 de 1452 partos"},
+        }
+        for clave, valor in guardado.items():
+            app._cache[clave] = (time.time() - hace_s, valor)
+
+    def al_dia(self, clave, ttl=60):
+        return app._cache_get(clave, allow_stale=True, ttl=ttl)[1]
+
+
+class TableroEnPantalla(TableroBase):
+    """Lo vencido se muestra con la hora en que se calculó (no como «recién») y se manda a calcular aparte."""
+
+    def setUp(self):
+        super().setUp()
+        self.calentados = []
+        self.parchar(app, "_calentar_tablero", lambda tambo, faltan: self.calentados.append(set(faltan)))
+        self.parchar(app, "_ultimo_dia_datos", lambda tambo, herd=None, **opciones: ANCLA)
+        for nombre in ("_tablero_dias_abiertos", "_tablero_mortandad_terneros"):
+            self.parchar(app, nombre, mock.MagicMock(side_effect=AssertionError("la pantalla no puede esperar este cálculo")))
+
+    def tarjetas(self):
+        return {t["clave"]: t for t in self.pedir(f"/api/tablero?tambo={TAMBO}")["tarjetas"]}
+
+    def test_cada_fuente_vencida_se_muestra_con_su_hora_y_se_manda_a_calcular(self):
+        self.sembrar(hace_s=TRES_DIAS)
+        antes = datetime.datetime.now() - datetime.timedelta(seconds=TRES_DIAS - 60)
+        tarjetas = self.tarjetas()
+        for fuente, (_, claves) in FUENTES.items():
+            for clave in sorted(claves):
+                with self.subTest(fuente=fuente, tarjeta=clave):
+                    t = tarjetas[clave]
+                    self.assertIsNotNone(t["valor"], "mientras se recalcula se muestra lo último")
+                    self.assertTrue(t["viejo"], "tiene que decir que es un dato viejo")
+                    self.assertLess(datetime.datetime.fromisoformat(t["leido"]), antes, "la hora es la del cálculo")
+                    self.assertIn(clave, self.calentados[0])
+        self.assertEqual(len(self.calentados), 1)
+
+    def test_al_dia_no_se_manda_nada_a_calcular(self):
+        self.sembrar()
+        tarjetas = self.tarjetas()
+        self.assertEqual([c for c in sorted(TODAS) if tarjetas[c]["viejo"] or tarjetas[c]["valor"] is None], [])
+        self.assertEqual(self.calentados, [])
+
+    def test_vence_segun_el_plazo_de_cada_fuente(self):
+        self.sembrar(hace_s=20 * 60)                 # 20 min: vencen las de 10 y 15 min, no las de media hora
+        tarjetas = self.tarjetas()
+        viejas = {c for c in TODAS if tarjetas[c]["viejo"]}
+        de_media_hora = {"costo_litro", "litros_libres_pct", "conversion", "dias_abiertos", "mortandad_terneros"}
+        self.assertEqual(viejas, TODAS - de_media_hora)
+
+    def test_la_hora_que_queda_guardada_es_la_del_calculo(self):
+        self.sembrar(hace_s=TRES_DIAS)
+        antes = datetime.datetime.now() - datetime.timedelta(seconds=TRES_DIAS - 60)
+        self.tarjetas()
+        leido = app.tablero.lecturas_de(TAMBO)["dias_abiertos"]["leido"]
+        self.assertLess(datetime.datetime.fromisoformat(leido), antes)
+
+    def test_una_tarjeta_apagada_no_se_recalcula(self):
+        app.tablero.guardar(TAMBO, {"dias_abiertos": {"activo": False}})
+        self.sembrar(hace_s=TRES_DIAS)
+        self.tarjetas()
+        self.assertNotIn("dias_abiertos", self.calentados[0])
+        self.assertIn("mortandad_terneros", self.calentados[0])
+
+    def test_con_la_base_caida_se_muestra_lo_ultimo_y_no_se_manda_nada(self):
+        self.caida = "No hay conexión con el servidor de la base."
+        self.sembrar(hace_s=TRES_DIAS)
+        tarjetas = self.tarjetas()
+        self.assertEqual((tarjetas["dias_abiertos"]["valor"], tarjetas["dias_abiertos"]["viejo"]), (120.0, True))
+        self.assertEqual(self.calentados, [])
+
+
+class TableroCalcula(TableroBase):
+    """Lo que se manda a calcular se calcula de verdad: lo vencido o lo que falta, y solo de las tarjetas pedidas."""
+
+    def setUp(self):
+        super().setUp()
+        self.hechas = []
+        sala = app.salas.de(TAMBO)
+        self.parchar(app.conciliacion, "sql_dias_animaldaily", lambda herd=None, dias=30: "DIAS")
+        self.parchar(app.salud, "sql_rcs_por_grupo", lambda grupos: "RCS")
+        self.parchar(sala, "sql_grupos", lambda: "GRUPOS")
+        self.parchar(sala, "sql_rutina", lambda fecha: f"RUTINA {fecha}")
+        self.parchar(sala, "sql_rendimiento", lambda desde, hasta: f"RENDIMIENTO {desde} {hasta}")
+        self.parchar(sala, "sql_identificacion", lambda desde, hasta: f"IDENTIFICACION {desde} {hasta}")
+        self.parchar(app, "_calcular_kpis", self.kpis)
+        self.parchar(app, "_tablero_dias_abiertos", self.hacer("días abiertos", {"dias_abiertos": 130.0}))
+        self.parchar(app, "_tablero_mortandad_terneros", self.hacer("mortandad", {"mortandad": 7.0}))
+        self.parchar(app, "_calentar_alimentacion", lambda tambo, herd: self.hechas.append("alimentación"))
+        self.parchar(app, "_laser_traer", self.hacer("ufc", {"entregas": []}))
+        self.parchar(app.alimentacion_dia, "desde_el_proveedor", self.hacer("comida", {"comida": {"retraso": 5}}))
+        self.parchar(app.proveedores, "de", lambda tambo: object())
+        entorno = mock.patch.dict(os.environ, {"LASER_USUARIO": "prueba", "LASER_PASSWORD": "prueba"})
+        entorno.start()
+        self.addCleanup(entorno.stop)
+        self.base.side_effect = self.consultar
+        self.assertEqual(app._ultimo_dia_datos(TAMBO, HERD), ANCLA)
+
+    def consultar(self, sql, **opciones):
+        self.hechas.append(sql)
+        if sql == "DIAS":
+            return {"columns": ["fecha", "animales"], "rows": [[DIA, 1500]]}
+        return {"columns": ["fecha"], "rows": []}
+
+    def hacer(self, nombre, resultado):
+        def traer(*a, **k):
+            self.hechas.append(nombre)
+            return resultado
+        return traer
+
+    def kpis(self, tambo):
+        self.hechas.append("kpis")
+        app._cache_set(app._clave(tambo, "__kpis__"), {"fecha_dato": DIA})
+        return {"fecha_dato": DIA}
+
+    def envejecer(self):
+        for clave, (momento, valor) in list(app._cache.items()):
+            app._cache[clave] = (momento - TRES_DIAS, valor)
+
+    def esperado(self):
+        semana = (ANCLA - datetime.timedelta(days=6)).isoformat()
+        return sorted(["DIAS", "RCS", "alimentación", "comida", "días abiertos", f"IDENTIFICACION {DIA} {DIA}",
+                       f"IDENTIFICACION {semana} {DIA}", "kpis", "mortandad", f"RENDIMIENTO {semana} {DIA}",
+                       f"RUTINA {DIA}", "ufc"])
+
+    def test_todo_lo_vencido_se_vuelve_a_calcular(self):
+        self.sembrar()
+        self.envejecer()
+        self.hechas.clear()
+        app._poner_al_dia(TAMBO, TODAS)
+        self.assertEqual(sorted(self.hechas), self.esperado())
+        for fuente, (clave, _) in FUENTES.items():
+            if fuente != "alimentación":             # su cálculo está reemplazado: lo cubre `test_alimentacion_…`
+                with self.subTest(fuente=fuente):
+                    self.assertTrue(self.al_dia(clave))
+
+    def test_con_todo_al_dia_no_se_consulta_nada(self):
+        self.sembrar()
+        self.hechas.clear()
+        app._poner_al_dia(TAMBO, TODAS)
+        self.assertEqual(self.hechas, [])
+
+    def test_solo_lo_de_las_tarjetas_pedidas(self):
+        self.sembrar(hace_s=TRES_DIAS)
+        self.hechas.clear()
+        app._poner_al_dia(TAMBO, {"dias_abiertos", "rcs_cronicas"})
+        self.assertEqual(sorted(self.hechas), ["RCS", "días abiertos"])
+
+    def test_una_fuente_que_falla_conserva_lo_anterior_y_no_frena_a_las_demas(self):
+        self.parchar(app, "_tablero_dias_abiertos", mock.MagicMock(side_effect=RuntimeError("sin memoria")))
+        self.sembrar(hace_s=TRES_DIAS)
+        self.hechas.clear()
+        app._poner_al_dia(TAMBO, {"dias_abiertos", "mortandad_terneros"})
+        self.assertIn("mortandad", self.hechas)
+        valor, al_dia = app._cache_get(f"{TAMBO}:__tablero_abiertos__", allow_stale=True, ttl=60)
+        self.assertEqual((valor["dias_abiertos"], al_dia), (120.0, False))
+
+    def test_lo_que_falla_dos_veces_seguidas_espera_antes_de_volver_a_probar(self):
+        # El modo televisor pide el Tablero cada 30 s: una consulta que siempre vence tendría la base ocupada.
+        consulta = mock.MagicMock(side_effect=RuntimeError("se cortó por tiempo"))
+        self.parchar(app, "_tablero_dias_abiertos", consulta)
+        self.sembrar(hace_s=TRES_DIAS)
+        for _ in range(4):
+            app._poner_al_dia(TAMBO, {"dias_abiertos"})
+        self.assertEqual(consulta.call_count, 2, "un reintento, y después espera")
+        self.parchar(app, "ESPERA_TRAS_FALLO_S", 0)                # pasó el rato
+        app._poner_al_dia(TAMBO, {"dias_abiertos"})
+        self.assertEqual(consulta.call_count, 3)
+
+    def test_un_acierto_borra_los_fallos_anteriores(self):
+        mal = RuntimeError("sin memoria")
+        consulta = mock.MagicMock(side_effect=[mal, {"dias_abiertos": 130.0}, mal, mal])
+        self.parchar(app, "_tablero_dias_abiertos", consulta)
+        self.sembrar(hace_s=TRES_DIAS)
+        app._poner_al_dia(TAMBO, {"dias_abiertos"})
+        app._poner_al_dia(TAMBO, {"dias_abiertos"})
+        self.envejecer()
+        app._poner_al_dia(TAMBO, {"dias_abiertos"})
+        app._poner_al_dia(TAMBO, {"dias_abiertos"})
+        self.assertEqual(consulta.call_count, 4)
+
+    def test_el_resumen_que_se_manda_solo_prueba_igual(self):
+        consulta = mock.MagicMock(side_effect=RuntimeError("sin memoria"))
+        self.parchar(app, "_tablero_dias_abiertos", consulta)
+        self.sembrar(hace_s=TRES_DIAS)
+        for _ in range(3):
+            app._poner_al_dia(TAMBO, {"dias_abiertos"})
+        app._valores_tablero(TAMBO, al_dia={"dias_abiertos"})
+        self.assertEqual(consulta.call_count, 3)
+
+    def test_sin_usuario_de_la_usina_no_se_la_consulta(self):
+        self.sembrar(hace_s=TRES_DIAS)
+        self.hechas.clear()
+        del os.environ["LASER_USUARIO"]              # `mock.patch.dict` del setUp lo repone
+        app._poner_al_dia(TAMBO, {"ufc"})
+        self.assertEqual(self.hechas, [])
+
+    def test_sin_base_solo_se_calcula_lo_que_no_la_necesita(self):
+        self.sembrar(hace_s=TRES_DIAS)
+        self.hechas.clear()
+        self.caida = "sin conexión"
+        app._poner_al_dia(TAMBO, TODAS)
+        self.assertEqual(sorted(self.hechas), ["comida", "ufc"])
+
+    def test_lo_que_falta_se_calcula_en_segundo_plano_como_antes(self):
+        hilos = []
+
+        class Hilo:
+            def __init__(self, target=None, args=(), daemon=None):
+                self.target, self.args = target, args
+
+            def start(self):
+                hilos.append(self)
+
+        self.parchar(app.threading, "Thread", Hilo)
+        self.parchar(app, "_calentando_tablero", set())
+        app._calentar_tablero(TAMBO, {"dias_abiertos"})
+        app._calentar_tablero(TAMBO, {"dias_abiertos"})
+        self.assertEqual(len(hilos), 1, "una sola vez mientras está en marcha")
+        self.assertNotIn("días abiertos", self.hechas, "no se espera en el pedido de la pantalla")
+        hilos[0].target(*hilos[0].args)
+        self.assertIn("días abiertos", self.hechas)
+        self.assertEqual(app._calentando_tablero, set())
+
+
+class AlimentacionDelTablero(TableroBase):
+    """Si el recálculo falla (el mixer no responde) no puede reemplazar los últimos números buenos por un error."""
+
+    def setUp(self):
+        super().setUp()
+        self.base.side_effect = RuntimeError("el mixer no responde")
+
+    def test_un_fallo_conserva_lo_ultimo_bueno(self):
+        self.sembrar(hace_s=TRES_DIAS)
+        app._calentar_alimentacion(TAMBO, HERD)
+        valor, al_dia = app._cache_get(ALIM, allow_stale=True, ttl=60)
+        self.assertNotIn("error", valor)
+        self.assertFalse(al_dia)
+
+    def test_si_sigue_fallando_no_se_reintenta_sin_parar(self):
+        self.sembrar(hace_s=TRES_DIAS)
+        for _ in range(4):
+            app._poner_al_dia(TAMBO, {"costo_litro"})
+        self.assertEqual(self.base.call_count, 2)
+
+    def test_sin_nada_bueno_deja_el_error_para_mostrarlo(self):
+        for anterior in (None, {"error": "uno de antes"}):
+            with self.subTest(anterior=anterior):
+                app._cache.clear()
+                if anterior:
+                    app._cache[ALIM] = (time.time() - TRES_DIAS, anterior)
+                app._calentar_alimentacion(TAMBO, HERD)
+                self.assertIn("el mixer no responde", app._cache_get(ALIM, allow_stale=True)[0]["error"])
+
+
+class ResumenDelTablero(TableroBase):
+    """El resumen de las horas fijas corre solo: calcula lo vencido antes de mandar. «Probar» no espera, pero lo dice."""
+
+    def setUp(self):
+        super().setUp()
+        self.calculos = []
+        self.parchar(app, "_ultimo_dia_datos", lambda tambo, herd=None, **opciones: ANCLA)
+        self.parchar(app, "_lineas_alertas_puntuales", lambda *a, **k: [])
+        self.parchar(app, "_lineas_vigilante_retenidos", lambda *a, **k: [])
+        self.parchar(app.config_alertas, "checklist_resumen_activo", lambda: False)
+        self.parchar(app, "_tablero_dias_abiertos", self.dias_abiertos)
+        self.parchar(app, "_tablero_mortandad_terneros",
+                     lambda tambo, herd: self.calculos.append("mortandad") or {"mortandad": 7.0})
+        app.tablero.guardar(TAMBO, {"dias_abiertos": {"incluir_resumen": True}})
+        self.sembrar(hace_s=TRES_DIAS)
+        self.falla = None
+
+    def dias_abiertos(self, tambo, herd):
+        self.calculos.append("días abiertos")
+        if self.falla:
+            raise RuntimeError(self.falla)
+        return {"dias_abiertos": 130.0}
+
+    def linea(self, registrar):
+        texto, _ = app._construir_mensaje_alertas(TAMBO, registrar=registrar)
+        return next(x for x in texto.splitlines() if "Días abiertos" in x)
+
+    def test_el_de_las_horas_fijas_calcula_antes_de_mandar(self):
+        linea = self.linea(registrar=True)
+        self.assertIn("130", linea)
+        self.assertNotIn("dato viejo", linea)
+        self.assertEqual(self.calculos, ["días abiertos"], "solo lo que va en el resumen")
+
+    def test_si_no_puede_calcular_manda_lo_ultimo_diciendo_que_es_viejo(self):
+        self.falla = "sin memoria"
+        linea = self.linea(registrar=True)
+        self.assertIn("120", linea)
+        self.assertIn("dato viejo", linea)
+
+    def test_probar_el_ciclo_no_espera_y_dice_que_es_viejo(self):
+        linea = self.linea(registrar=False)
+        self.assertIn("120", linea)
+        self.assertIn("dato viejo", linea)
+        self.assertEqual(self.calculos, [])
+
+    def test_probar_el_resumen_dice_que_es_viejo(self):
+        enviados = []
+        self.parchar(app, "_enviar_resumen_a_canales_activos", lambda texto, html: enviados.append(texto))
+        r = self.cliente.post("/api/tablero/config/probar_resumen", json={"tambo": TAMBO})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True)[:300])
+        self.assertIn("dato viejo", enviados[0])
+
+
+class AnclaDelTablero(Base):
+    """El último día con datos avanza (se cargó un backup nuevo): quedaba el primero que vio, hasta reiniciar."""
+
+    def setUp(self):
+        super().setUp()
+        self.ultimo = DIA
+        self.parchar(app.conciliacion, "sql_dias_animaldaily", lambda herd=None, dias=30: f"DIAS {herd}")
+        self.base.side_effect = lambda sql, **k: {"columns": ["fecha", "animales"], "rows": [[self.ultimo, 1500]]}
+        self.hilos = []
+        hilos = self.hilos
+
+        class Hilo:
+            def __init__(self, target=None, args=(), daemon=None):
+                self.target, self.args = target, args
+
+            def start(self):
+                hilos.append(self)
+
+        self.parchar(app.threading, "Thread", Hilo)
+
+    def pedir_ancla(self, **opciones):
+        return app._ultimo_dia_datos(TAMBO, 1, **opciones).isoformat()
+
+    def envejecer(self):
+        for clave, (momento, valor) in list(app._cache.items()):
+            app._cache[clave] = (momento - TRES_DIAS, valor)
+
+    def test_vencido_se_sirve_y_se_vuelve_a_consultar_aparte(self):
+        self.assertEqual(self.pedir_ancla(), DIA)
+        self.ultimo = "2026-11-25"
+        self.envejecer()
+        self.assertEqual(self.pedir_ancla(), DIA, "la pantalla no espera")
+        self.assertEqual(len(self.hilos), 1)
+        self.hilos[0].target(*self.hilos[0].args)
+        self.assertEqual(self.pedir_ancla(), "2026-11-25")
+
+    def test_para_lo_que_corre_solo_se_consulta_en_el_momento(self):
+        self.pedir_ancla()
+        self.ultimo = "2026-11-25"
+        self.envejecer()
+        self.assertEqual(self.pedir_ancla(al_dia=True), "2026-11-25")
+
+    def test_si_falla_queda_el_anterior(self):
+        self.pedir_ancla()
+        self.envejecer()
+        self.base.side_effect = RuntimeError("sin base")
+        self.assertEqual(self.pedir_ancla(al_dia=True), DIA)
+
+    def test_si_falla_sin_nada_guardado_no_se_queda_con_hoy(self):
+        responder = self.base.side_effect
+        self.base.side_effect = RuntimeError("sin base")
+        self.assertEqual(self.pedir_ancla(), datetime.date.today().isoformat())
+        self.base.side_effect = responder
+        self.assertEqual(self.pedir_ancla(), DIA)
+
+    def test_si_otro_hilo_la_esta_consultando_no_se_conforma_con_hoy(self):
+        app._refreshing.add(app._clave(TAMBO, "__ultimo_dia_datos__:1"))     # en cola detrás de una consulta pesada
+        self.assertEqual(self.pedir_ancla(), DIA)
+
+    def test_cada_rebano_tiene_el_suyo(self):
+        self.pedir_ancla()
+        self.ultimo = "2026-11-25"
+        self.assertEqual(app._ultimo_dia_datos(TAMBO, 6).isoformat(), "2026-11-25")
+        self.assertEqual(self.pedir_ancla(), DIA)
+
+    def test_sin_base_no_se_consulta(self):
+        self.pedir_ancla()
+        self.envejecer()
+        self.base.reset_mock()
+        self.assertEqual(self.pedir_ancla(consultar=False), DIA)
+        self.base.assert_not_called()
+        self.assertEqual(self.hilos, [])
 
 
 if __name__ == "__main__":

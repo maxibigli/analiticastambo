@@ -419,7 +419,8 @@ def armar(valores: dict, config: dict = None, lecturas: dict = None,
     """Las tarjetas del tablero, listas para pintar.
 
     `valores`: {clave: {"valor": x} | {"falta": "por qué"}} — lo resuelve app.py
-        leyendo los cachés de cada pantalla.
+        leyendo los cachés de cada pantalla. Si lo leído estaba vencido trae
+        además `vencido` y `leido` (cuándo se calculó).
     `config`: {clave: {"verde", "rojo", "activo", "orden"}} del tambo.
     `lecturas`: la última lectura buena de cada indicador (ver `lecturas_de`).
     `base_caida`: si la base no responde, el motivo — para explicar de una vez
@@ -455,6 +456,10 @@ def armar(valores: dict, config: dict = None, lecturas: dict = None,
                 leido = prev.get("leido")
                 hace, _ = _antiguedad(leido)
                 viejo = True
+        elif dato.get("vencido"):
+            leido = dato.get("leido")
+            hace, _ = _antiguedad(leido)
+            viejo = True
         else:
             leido = datetime.datetime.now().isoformat(timespec="seconds")
             hace = "recién"
@@ -661,7 +666,8 @@ def guardar_lecturas(tambo_id: str, valores: dict) -> dict:
     """Guarda los indicadores que SÍ tienen valor, con su fecha y hora.
 
     Solo los que tienen valor: si se guardara un None se pisaría la última
-    lectura buena justo cuando más falta hace.
+    lectura buena justo cuando más falta hace. Un valor que salió de algo
+    vencido queda con la hora en que se calculó (`leido`), no con la de ahora.
     """
     ahora = datetime.datetime.now().isoformat(timespec="seconds")
     with _lock:
@@ -670,7 +676,7 @@ def guardar_lecturas(tambo_id: str, valores: dict) -> dict:
         for clave, d in (valores or {}).items():
             if (d or {}).get("valor") is None:
                 continue
-            del_tambo[clave] = {"valor": d["valor"], "leido": ahora,
+            del_tambo[clave] = {"valor": d["valor"], "leido": d.get("leido") or ahora,
                                 "detalle": d.get("detalle")}
         todo[tambo_id] = del_tambo
         try:

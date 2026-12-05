@@ -958,8 +958,8 @@ indicador ya tenía `activo` (se ve en el tablero); se le sumó
 Ninguno viene tildado por defecto: el tambo elige qué mandar.
 
 `tablero.texto_resumen(armado, nombre_tambo)` arma el mensaje a partir del
-`armar()` que YA se calculaba para /api/tablero — no dispara una consulta
-nueva. Agrupa por `grupo` (Economía/Alimentación/Ordeño/Reproducción/
+`armar()` que YA se calculaba para /api/tablero (no consulta nada por su
+cuenta). Agrupa por `grupo` (Economía/Alimentación/Ordeño/Reproducción/
 Sanidad/Instalación), con el mismo emoji de semáforo que el color CSS
 (`bien`→🟢, `atencion`→🟠, `mal`→🔴, sin dato→⚪), y aclara "(dato viejo)"
 cuando corresponde. Devuelve `None` si no hay nada tildado, para que el
@@ -976,6 +976,17 @@ Botón "Probar resumen ahora" en ⚙ Configuración › Tablero
 (`/api/tablero/config/probar_resumen`): guarda lo tildado en la tabla antes
 de mandar (si no, probaría la config vieja) y lo manda ya mismo, mismo
 criterio que "Probar envío" de Alertas.
+
+**Lo vencido (05/12/2026).** Antes el Tablero solo calculaba lo que faltaba:
+lo ya calculado quedaba fijo. Ahora `_valores_tablero` marca cada número que
+pasó su plazo (`vencido` y `leido`; la tarjeta dice «⏳ última lectura») y
+`_poner_al_dia` lo recalcula aparte, de a uno. La ventana de Rendimiento
+Sala avanza cuando entran datos nuevos (`_ultimo_dia_datos`). Lo que falla
+dos veces seguidas espera 10 minutos (`ESPERA_TRAS_FALLO_S`) antes de que
+una pantalla lo vuelva a probar: el modo televisor pide el Tablero cada
+30 s. El resumen de las horas fijas calcula ANTES de mandar lo que les falta
+o se les venció a las tarjetas tildadas, aunque venga fallando; «Probar» no
+espera y dice «dato viejo».
 
 ## Rutina de ordeño: "Vacas identificadas" siempre 100%, y curva de score (20/08/2026)
 
