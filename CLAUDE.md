@@ -522,6 +522,12 @@ El service worker tiene scope `/checklist/`, **no la raíz**: con scope `/`
 también interceptaría la app principal y un caché viejo ahí se ve exactamente
 como "el deploy no subió". La plantilla no se cachea nunca.
 
+**El enlace al manifest lleva `crossorigin="use-credentials"` (04/12/2026).** El
+manifest pide sesión y el navegador, sin ese atributo, lo pide sin ella: recibía
+la pantalla de ingreso y NO se podía instalar como app (comprobado con Chrome,
+también en la Bitácora). Una pantalla instalable nueva tiene que hacer lo mismo
+(`tests/test_app_instalable.py`). Falta probar la instalación en un celular real.
+
 ## Antes (01/08/2026)
 
 **Rendimiento Sala tenía un error de fondo, ya corregido**: la consulta que

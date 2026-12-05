@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
-<link rel="manifest" href="/checklist/manifest.webmanifest">
+<!-- use-credentials: sin eso el navegador pide el manifest sin la sesión, recibe el ingreso y no deja instalar la app -->
+<link rel="manifest" href="/checklist/manifest.webmanifest" crossorigin="use-credentials">
 <title>Check-list — La Ponderosa</title>
 <style>
   /* Pantalla de mano: se usa parado en la sala, con guantes y de apuro. Todo
