@@ -211,7 +211,8 @@ def _select_tail(src, alias):
       av.accion AS aviso_accion,
       av.diagnostico AS aviso_diag,
       av.tratamiento_nombre AS aviso_trat,
-      CAST(av.DumpMilkEndDate AS date) AS aviso_fin_retiro
+      CAST(av.DumpMilkEndDate AS date) AS aviso_fin_retiro,
+      {alias}.visita AS visita
     FROM {src} {alias}
     JOIN BasicAnimal b ON b.OID = {alias}.Animal
     LEFT JOIN AnimalReproductionInfo r ON r.Animal = {alias}.Animal AND r.GCRecord IS NULL
@@ -226,35 +227,28 @@ def _select_tail(src, alias):
 """
 
 
-# --- Alarmas del ordeño por puesto (consulta APARTE, cacheada). Usa los flags
-# oficiales de DeLaval en CMSMilkYield + producción real vs esperada. Es la vaca
-# ACTUAL de cada puesto (última visita en la vuelta). Se pega al ordeño por puesto.
+# --- Producción y alarmas de cada ordeño TERMINADO (consulta APARTE, cacheada
+# pocos segundos). Usa los flags oficiales de DeLaval en CMSMilkYield y la
+# producción real vs esperada. DelPro guarda ese registro cuando la vaca termina:
+# mientras se ordeña no hay fila. Trae todas las visitas recientes que ya lo
+# tienen, cada una con su número de visita: a la vaca se le pegan por VISITA,
+# nunca por puesto (el puesto cambia de vaca en cada vuelta). De la misma lista
+# salen las «recién terminadas» del centro de la rueda.
 ORDENO_ALARMAS_SQL = f"""
-    WITH fin AS (SELECT MAX(CreationTime) AS f FROM MilkingDeviceVisit),
-    plat AS (
-      SELECT v.OID AS visita_oid, v.Animal, v.Place,
-             ROW_NUMBER() OVER (PARTITION BY v.Place ORDER BY v.CreationTime DESC) rn
-      FROM MilkingDeviceVisit v CROSS JOIN fin
-      WHERE v.Place BETWEEN 1 AND {PUESTOS}
-        AND v.CreationTime >= DATEADD(minute, -{VIVO_VENTANA_MIN}, fin.f)
-    ),
-    cms AS (
-      SELECT y.MilkingDeviceVisit, y.LowYieldAlarm, y.ConductivityAlarm, y.BloodAlarm,
-             y.ForcedRetract, s.TotalYield, s.ExpectedYield
-      FROM CMSMilkYield y CROSS JOIN fin
-      JOIN SessionMilkYield s ON s.OID = y.OID
-      WHERE y.MilkConfirmTime >= DATEADD(hour, -{DIA_HORAS}, fin.f)
-    )
-    SELECT plat.Place AS posicion, b.Number AS rp,
-           c.TotalYield AS real_kg, c.ExpectedYield AS esperada_kg,
-           ISNULL(c.LowYieldAlarm, 0)      AS a_baja,
-           ISNULL(c.ConductivityAlarm, 0)  AS a_cond,
-           ISNULL(c.BloodAlarm, 0)         AS a_sangre,
-           ISNULL(c.ForcedRetract, 0)      AS a_retirada
-    FROM plat
-    JOIN BasicAnimal b ON b.OID = plat.Animal
-    LEFT JOIN cms c ON c.MilkingDeviceVisit = plat.visita_oid
-    WHERE plat.rn = 1
+    WITH fin AS (SELECT MAX(CreationTime) AS f FROM MilkingDeviceVisit)
+    SELECT v.OID AS visita, v.Place AS posicion, b.Number AS rp,
+           CONVERT(varchar(19), y.MilkConfirmTime, 120) AS terminado,
+           s.TotalYield AS real_kg, s.ExpectedYield AS esperada_kg,
+           ISNULL(y.LowYieldAlarm, 0)      AS a_baja,
+           ISNULL(y.ConductivityAlarm, 0)  AS a_cond,
+           ISNULL(y.BloodAlarm, 0)         AS a_sangre,
+           ISNULL(y.ForcedRetract, 0)      AS a_retirada
+    FROM MilkingDeviceVisit v CROSS JOIN fin
+    JOIN CMSMilkYield y ON y.MilkingDeviceVisit = v.OID
+    JOIN SessionMilkYield s ON s.OID = y.OID
+    JOIN BasicAnimal b ON b.OID = v.Animal
+    WHERE v.Place BETWEEN 1 AND {PUESTOS}
+      AND v.CreationTime >= DATEADD(minute, -{VIVO_VENTANA_MIN}, fin.f)
     OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
 """
 
@@ -263,7 +257,7 @@ ORDENO_ALARMAS_SQL = f"""
 ORDENO_SQL = f"""
     WITH fin AS (SELECT MAX(CreationTime) AS f FROM MilkingDeviceVisit),
     visitas AS (
-      SELECT v.Animal, v.Place, v.IsAnimalFlaggedDoNotMilk, v.IsAnimalFlaggedDumpMilk,
+      SELECT v.OID AS visita, v.Animal, v.Place, v.IsAnimalFlaggedDoNotMilk, v.IsAnimalFlaggedDumpMilk,
              v.SecondLap, v.CreationTime,
              ROW_NUMBER() OVER (PARTITION BY v.Animal ORDER BY v.CreationTime DESC) rn
       FROM MilkingDeviceVisit v CROSS JOIN fin
@@ -287,7 +281,7 @@ ORDENO_SQL = f"""
 ORDENO_VIVO_SQL = f"""
     WITH fin AS (SELECT MAX(CreationTime) AS f FROM MilkingDeviceVisit),
     plataforma AS (
-      SELECT v.Animal, v.Place, v.IsAnimalFlaggedDoNotMilk, v.IsAnimalFlaggedDumpMilk,
+      SELECT v.OID AS visita, v.Animal, v.Place, v.IsAnimalFlaggedDoNotMilk, v.IsAnimalFlaggedDumpMilk,
              v.SecondLap, v.CreationTime,
              ROW_NUMBER() OVER (PARTITION BY v.Place ORDER BY v.CreationTime DESC) rn
       FROM MilkingDeviceVisit v CROSS JOIN fin

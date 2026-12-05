@@ -15,6 +15,7 @@ import time
 PUESTOS = 80
 VUELTA_S = 8 * 60                  # una vuelta completa de la plataforma
 ENTRADA_S = VUELTA_S / PUESTOS     # sube una vaca cada 6 s
+TERMINADAS = 5                     # cuántas «recién terminadas» muestra la rueda
 
 # Mismas columnas que ORDENO_ALARMAS_SQL (deben coincidir con _ALARMA_COLS de app.py).
 ALARMA_COLS = ["real_kg", "esperada_kg", "a_baja", "a_cond", "a_sangre", "a_retirada"]
@@ -46,11 +47,13 @@ def _es_lenta(fila, idx):
 
 
 def simular(tambo: str, columns, rows):
-    """Devuelve (columns_sin_momento, filas_en_plataforma, alarmas_por_fila).
+    """Devuelve (columns_sin_momento, filas_en_plataforma, alarmas_por_fila, terminadas).
 
     Cada fila es una vaca arriba de la plataforma en este instante, con su
     posición y producción simuladas. alarmas_por_fila trae los valores de
     ALARMA_COLS alineados fila a fila (reemplazan a la consulta de alarmas).
+    terminadas son las últimas que ya se bajaron (la más reciente primero), con
+    la misma forma que las «recién terminadas» de /api/ordeno.
     """
     if tambo not in _inicio:
         reiniciar(tambo)
@@ -63,7 +66,7 @@ def simular(tambo: str, columns, rows):
         base = [r[1:] for r in base]
     idx = {c: i for i, c in enumerate(cols)}
     if not base:
-        return cols, [], []
+        return cols, [], [], []
 
     # Orden de subida realista: por grupo y RP (los grupos entran juntos).
     # Los valores vienen con tipos mezclados (int/str/None): se normalizan a str.
@@ -106,5 +109,24 @@ def simular(tambo: str, columns, rows):
             0,                                   # a_retirada
         ])
 
+    # Las que ya dieron la vuelta: producción completa.
+    terminadas = []
+    for j in range(j_min - 1, max(j_min - 1 - TERMINADAS, -1), -1):
+        vaca = base[j % len(base)]
+        total, lenta = _total_kg(vaca, idx), _es_lenta(vaca, idx)
+        cond = vaca[idx["conductividad"]] if "conductividad" in idx else None
+        bajada = _inicio[tambo] + j * ENTRADA_S + VUELTA_S
+        terminadas.append({
+            "posicion": (j % PUESTOS) + 1,
+            "rp": vaca[idx["rp"]],
+            "terminado": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(bajada)),
+            "real_kg": round(total * (0.6 if lenta else 1.0), 1),
+            "esperada_kg": round(total, 1),
+            "a_baja": 1 if lenta else 0,
+            "a_cond": 1 if (cond or 0) > 115 else 0,
+            "a_sangre": 1 if j % 97 == 13 else 0,
+            "a_retirada": 0,
+        })
+
     orden = sorted(range(len(filas)), key=lambda i: filas[i][idx["posicion"]])
-    return cols, [filas[i] for i in orden], [alarmas[i] for i in orden]
+    return cols, [filas[i] for i in orden], [alarmas[i] for i in orden], terminadas

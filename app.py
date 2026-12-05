@@ -481,6 +481,19 @@ def _run_consulta(consulta_id: str, tambo: str, sql: str | None = None) -> dict:
     return data
 
 
+def _consulta_al_dia(consulta_id: str, tambo: str) -> dict:
+    """La consulta con datos de no más de `_CACHE_TTL_S`: si lo guardado venció (o no
+    hay nada) se consulta ACÁ y se espera. Es para lo que corre solo y no puede
+    decidir con una foto vieja (el aviso de las horas fijas); las pantallas usan
+    `_cache_get` + `_refresh_async`, que no esperan."""
+    key = _clave(tambo, consulta_id)
+    data, _ = _cache_get(key)
+    if data is None:
+        data = db.run_query(_SQL[consulta_id], tambo=tambo)
+        _cache_set(key, data)
+    return data
+
+
 def _calcular_kpis(tambo: str) -> dict:
     kpis = db.run_query(KPIS_SQL, validate=False, tambo=tambo)
     fila = dict(zip(kpis["columns"], kpis["rows"][0])) if kpis["rows"] else {}
@@ -4544,13 +4557,14 @@ def api_tareas():
     # operario de cada sesión tenga una lista puntual de puestos a revisar
     # (deslizamiento/bloqueo por encima del umbral crítico de la rotativa).
     key = _clave(tambo, "ordeno_inc")
-    data, _ = _cache_get(key, allow_stale=True)
+    data, fresca = _cache_get(key, allow_stale=True)
+    if not fresca:
+        _refresh_async(tambo, "ordeno_inc")   # vencida o sin calcular: se muestra lo último y se recalcula aparte
     desc_unid = ("Puestos con deslizamiento > %d%% o bloqueo > %d%% de los ordeños del día "
                  "(umbrales críticos de la rotativa)." % (UMBRAL_DESLIZ_PCT, UMBRAL_BLOQ_PCT))
     cols_unid = ["posicion", "ordenos_dia", "deslizamiento_pct", "bloqueo_pct",
                  "patadas", "recolocaciones", "retiradas", "prod_relativa_pct"]
     if data is None:
-        _refresh_async(tambo, "ordeno_inc")
         salida.append({"id": "unidades", "titulo": "Unidades de ordeño a revisar",
                        "descripcion": desc_unid, "calculando": True})
     else:
@@ -4630,7 +4644,7 @@ def api_ordeno():
         # con producción creciendo durante la vuelta. Solo en memoria.
         if request.args.get("reiniciar"):
             simulador.reiniciar(tambo)
-        columns, rows, alarmas_sim = simulador.simular(
+        columns, rows, alarmas_sim, terminadas = simulador.simular(
             tambo, data["columns"], data["rows"])
         momento = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     else:
@@ -4643,31 +4657,33 @@ def api_ordeno():
             columns = columns[1:]
             rows = [r[1:] for r in rows]
 
-    # Pegar datos por puesto desde consultas aparte cacheadas (incidencias del día
-    # y alarmas de la vaca actual). Si aún no están listas, se dispara su cálculo
-    # y se completa con valores por defecto.
-    ip = columns.index("posicion") if "posicion" in columns else 0
-
-    def _pegar(cache_id, cols, defecto):
+    # Pegar las consultas aparte cacheadas. Las incidencias van por PUESTO (son del
+    # equipo); la producción y las alarmas, por VISITA (son de esa vaca en ese
+    # ordeño: el puesto cambia de vaca en cada vuelta). Vencidas, se sirve lo último
+    # y se vuelven a pedir; sin calcular todavía, valores por defecto.
+    def _pegar(cache_id, cols, defecto, clave, ttl):
         nonlocal columns, rows
-        d, _f = _cache_get(_clave(tambo, cache_id), allow_stale=True)
-        if d is None:
+        d, fresca = _cache_get(_clave(tambo, cache_id), allow_stale=True, ttl=ttl)
+        if not fresca:
             _refresh_async(tambo, cache_id)
         mapa = {}
         if d:
             di = {c: i for i, c in enumerate(d["columns"])}
             for r in d["rows"]:
-                mapa[r[di["posicion"]]] = [r[di[c]] for c in cols]
+                mapa[r[di[clave]]] = [_si_no_a_numero(r[di[c]]) for c in cols]
+        ik = columns.index(clave)
         columns = columns + cols
-        rows = [r + (mapa.get(r[ip]) or list(defecto)) for r in rows]
+        rows = [r + (mapa.get(r[ik]) or list(defecto)) for r in rows]
+        return d
 
-    _pegar("ordeno_inc", _INC_COLS, [0] * len(_INC_COLS))
+    _pegar("ordeno_inc", _INC_COLS, [0] * len(_INC_COLS), "posicion", _CACHE_TTL_S)
     if sim:
         # Las alarmas simuladas vienen alineadas fila a fila del simulador.
         columns = columns + _ALARMA_COLS
         rows = [r + a for r, a in zip(rows, alarmas_sim)]
     else:
-        _pegar("ordeno_alarmas", _ALARMA_COLS, [None, None, 0, 0, 0, 0])
+        alarmas = _pegar("ordeno_alarmas", _ALARMA_COLS, [None, None, 0, 0, 0, 0], "visita", _VIVO_TTL_S)
+        terminadas = _recien_terminadas(alarmas)
 
     en_vivo, hace, ordenando = False, "", False
     if sim:
@@ -4688,8 +4704,26 @@ def api_ordeno():
         "momento": momento, "en_vivo": en_vivo, "hace": hace,
         "ordenando": ordenando,
         "vacas": len(rows), "columns": columns, "rows": rows,
+        "terminadas": terminadas,
         "truncated": data.get("truncated", False),
     })
+
+
+def _si_no_a_numero(valor):
+    """La base entrega los sí/no como booleanos y las pantallas comparan contra 0 y 1."""
+    return int(valor) if isinstance(valor, bool) else valor
+
+
+def _recien_terminadas(data) -> list:
+    """Las últimas vacas con su producción ya guardada, de la más reciente a la más
+    vieja, sigan o no en la plataforma (salen de la consulta de alarmas)."""
+    if not data:
+        return []
+    i = {c: n for n, c in enumerate(data["columns"])}
+    con_leche = [r for r in data["rows"] if r[i["real_kg"]] is not None]
+    con_leche.sort(key=lambda r: (r[i["terminado"]] or "", r[i["visita"]]), reverse=True)
+    return [{c: _si_no_a_numero(r[i[c]]) for c in ["posicion", "rp", "terminado"] + _ALARMA_COLS}
+            for r in con_leche[:simulador.TERMINADAS]]
 
 
 def _nombres_grupos(tambo: str) -> dict:
@@ -7828,7 +7862,7 @@ def _lineas_alertas_puntuales(tambo: str, registrar: bool = False) -> list:
         lineas.append(f"⚠️ Rutina de ordeño: no se pudo evaluar ({exc}).")
 
     try:
-        data, _fresh = _cache_get(_clave(tambo, "ordeno_inc"), allow_stale=True)
+        data = _consulta_al_dia("ordeno_inc", tambo)
         if data and data.get("rows"):
             idx = {c: i for i, c in enumerate(data["columns"])}
             totales = [
