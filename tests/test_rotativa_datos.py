@@ -157,7 +157,7 @@ class AvisoDeIncidencias(Base):
         for parche in (mock.patch.object(app.cicla, "credenciales", lambda: (None, None)),
                        mock.patch.dict(os.environ, sin_laser, clear=True),
                        mock.patch.object(app, "_lineas_alerta_balance", lambda *a, **k: []),
-                       mock.patch.object(app, "_refresh_rutina_async", lambda *a, **k: None),
+                       mock.patch.object(app, "_scores_rutina_de_hoy", lambda tambo: []),
                        mock.patch.object(app.bitacora, "abiertos_por_puesto", lambda tambo: {})):
             parche.start()
             self.addCleanup(parche.stop)

@@ -481,15 +481,17 @@ def _run_consulta(consulta_id: str, tambo: str, sql: str | None = None) -> dict:
     return data
 
 
-def _consulta_al_dia(consulta_id: str, tambo: str) -> dict:
+def _consulta_al_dia(consulta_id: str, tambo: str, sql: str | None = None, **opciones) -> dict:
     """La consulta con datos de no más de `_CACHE_TTL_S`: si lo guardado venció (o no
     hay nada) se consulta ACÁ y se espera. Es para lo que corre solo y no puede
     decidir con una foto vieja (el aviso de las horas fijas); las pantallas usan
-    `_cache_get` + `_refresh_async`, que no esperan."""
+    `_cache_get` + `_refresh_async`, que no esperan.
+
+    `sql`: como en `_refresh_async`. `opciones`: lo demás que reciba `db.run_query`."""
     key = _clave(tambo, consulta_id)
     data, _ = _cache_get(key)
     if data is None:
-        data = db.run_query(_SQL[consulta_id], tambo=tambo)
+        data = db.run_query(sql if sql is not None else _SQL[consulta_id], tambo=tambo, **opciones)
         _cache_set(key, data)
     return data
 
@@ -668,11 +670,7 @@ def _refresh_identificacion_async(tambo: str, desde: str, hasta: str):
 
     def worker():
         try:
-            sala = salas.de(tambo)
-            data = db.run_query(sala.sql_identificacion(desde, hasta), tambo=tambo)
-            por_dia = {d["fecha"]: d["pct_identificacion"] for d in sala.armar_identificacion(
-                data["columns"], data["rows"])}
-            _cache_set(key, por_dia)
+            _calcular_identificacion(tambo, desde, hasta)
         except Exception:  # noqa: BLE001
             pass
         finally:
@@ -680,6 +678,16 @@ def _refresh_identificacion_async(tambo: str, desde: str, hasta: str):
                 _refreshing.discard(key)
 
     threading.Thread(target=worker, daemon=True).start()
+
+
+def _calcular_identificacion(tambo: str, desde: str, hasta: str) -> dict:
+    """{día: % real de identificación} del rango, y lo deja guardado."""
+    sala = salas.de(tambo)
+    data = db.run_query(sala.sql_identificacion(desde, hasta), tambo=tambo)
+    por_dia = {d["fecha"]: d["pct_identificacion"] for d in sala.armar_identificacion(
+        data["columns"], data["rows"])}
+    _cache_set(_clave(tambo, f"identificacion:{desde}:{hasta}"), por_dia)
+    return por_dia
 
 
 def _identificacion_pct_de(tambo: str, desde: str, hasta: str, fecha: str) -> float | None:
@@ -4518,9 +4526,10 @@ def api_tareas():
     salida = []
     for tid, meta in TAREAS.items():
         key = _clave(tambo, f"tarea:{tid}")
-        data, _ = _cache_get(key, allow_stale=True)
+        data, fresca = _cache_get(key, allow_stale=True)
+        if not fresca:
+            _refresh_async(tambo, f"tarea:{tid}")   # vencida o sin calcular: se muestra lo último y se recalcula aparte
         if data is None:
-            _refresh_async(tambo, f"tarea:{tid}")
             salida.append({"id": tid, "titulo": meta["titulo"],
                            "descripcion": meta["descripcion"], "calculando": True})
         else:
@@ -4533,10 +4542,11 @@ def api_tareas():
     # duplica la consulta). Acá solo entran los contadores que ya llegaron o
     # están por llegar a su tope (>=85%), como en la tarjeta de Ordeño en vivo.
     key = _clave(tambo, "mantenimiento")
-    data, _ = _cache_get(key, allow_stale=True)
+    data, fresca = _cache_get(key, allow_stale=True)
     desc_mant = "Contadores de tubos, pezoneras, lubricadores… que llegaron o están por llegar a su tope (≥85%)."
-    if data is None:
+    if not fresca:
         _refresh_async(tambo, "mantenimiento")
+    if data is None:
         salida.append({"id": "mantenimiento", "titulo": "Mantenimiento preventivo",
                        "descripcion": desc_mant, "calculando": True})
     else:
@@ -7669,10 +7679,10 @@ def api_whatsapp_ia_guardar():
 # manda TODO junto en UN solo mensaje por ciclo (pedido explícito del
 # usuario: antes cada carga de CICLA fuera de rango, cada puesto con
 # incidencias, etc. mandaba su propio WhatsApp/mail por separado, y un día
-# con varios problemas eran decenas de avisos sueltos). No dispara consultas
-# SQL pesadas nuevas: para rutina/incidencias lee la misma caché que ya usa
-# el dashboard (si no está lista, la dispara para el próximo ciclo en vez de
-# forzarla ahora).
+# con varios problemas eran decenas de avisos sueltos). Rutina e incidencias
+# usan la misma caché que las pantallas, pero si lo guardado venció se
+# consultan acá y se espera (ver `_consulta_al_dia`): el aviso no decide con
+# datos viejos.
 # ---------------------------------------------------------------------------
 ALERTA_TEMP_CICLA_C = 5.0         # temperatura del caudalímetro (más estricta que la visual de 4°C)
 ALERTA_UFC_LASER = 40.0           # U.F.C. de La Serenísima
@@ -7784,6 +7794,23 @@ def _lineas_alerta_balance(tambo: str, registrar: bool = False) -> list:
         return [f"⚠️ Balance de leche: no se pudo revisar ({exc})."]
 
 
+def _scores_rutina_de_hoy(tambo: str) -> list:
+    """El score de cada sesión de ordeño de HOY, para el aviso. Corre solo, así que la rutina y el % de identificación
+    se consultan acá si lo guardado venció (ver `_consulta_al_dia`); si no se puede, la excepción sube y el aviso lo
+    dice, en vez de puntuar con la foto de cuando alguien abrió la pantalla. Puede incluir un ordeño en marcha: medido
+    en La Ponderosa (19/11/2026), a medio hacer puntúa casi igual que entero (con 20 vacas o más, ±3 puntos)."""
+    hoy = datetime.date.today().strftime("%Y-%m-%d")
+    sala = salas.de(tambo)
+    data = _consulta_al_dia(f"rutina:{hoy}", tambo, sala.sql_rutina(hoy), max_rows=rutina.MAX_FILAS_DIA)
+    por_dia, _ = _cache_get(_clave(tambo, f"identificacion:{hoy}:{hoy}"))
+    if por_dia is None:
+        por_dia = _calcular_identificacion(tambo, hoy, hoy)
+    resultado = sala.analizar_dia(tambo, data["columns"], data["rows"], hoy, _grupos_ordene(tambo),
+                                  max_sesiones=_max_sesiones(tambo), nombres=_nombres_grupos(tambo),
+                                  identificacion_pct=por_dia.get(hoy))
+    return [s["score"] for s in resultado["sesiones"]]
+
+
 def _lineas_alertas_puntuales(tambo: str, registrar: bool = False) -> list:
     """Una línea de texto por tipo de alerta puntual que tenga algo que
     contar HOY (temperatura CICLA, U.F.C. de La Serenísima, score de
@@ -7844,20 +7871,11 @@ def _lineas_alertas_puntuales(tambo: str, registrar: bool = False) -> list:
     lineas += _lineas_alerta_balance(tambo, registrar)   # ya resiliente: ver ahí
 
     try:
-        hoy_str = datetime.date.today().strftime("%Y-%m-%d")
-        data, _fresh = _cache_get(_clave(tambo, f"rutina:{hoy_str}"), allow_stale=True)
-        if data is None:
-            _refresh_rutina_async(tambo, hoy_str)
-        else:
-            grupos = _grupos_ordene(tambo)
-            resultado = salas.de(tambo).analizar_dia(tambo, data["columns"], data["rows"], hoy_str, grupos,
-                                                     max_sesiones=_max_sesiones(tambo),
-                                                     nombres=_nombres_grupos(tambo),
-                                                     identificacion_pct=_identificacion_pct_de(tambo, hoy_str, hoy_str, hoy_str))
-            bajas = [s["score"] for s in resultado["sesiones"] if s["score"] < ALERTA_RUTINA_SCORE_MIN]
-            if bajas:
-                lineas.append(f"⏱️ Rutina de ordeño: {len(bajas)} sesión(es) hoy con score bajo "
-                              f"({_rango(bajas)}%, umbral {ALERTA_RUTINA_SCORE_MIN}%).")
+        # Una sesión que la sala no permite calificar viene sin score (None): no es baja y no tapa a las demás.
+        bajas = [s for s in _scores_rutina_de_hoy(tambo) if s is not None and s < ALERTA_RUTINA_SCORE_MIN]
+        if bajas:
+            lineas.append(f"⏱️ Rutina de ordeño: {len(bajas)} sesión(es) hoy con score bajo "
+                          f"({_rango(bajas)}%, umbral {ALERTA_RUTINA_SCORE_MIN}%).")
     except Exception as exc:  # noqa: BLE001
         lineas.append(f"⚠️ Rutina de ordeño: no se pudo evaluar ({exc}).")
 
@@ -7930,9 +7948,9 @@ def _construir_mensaje_alertas(tambo: str, registrar: bool = False):
     """Arma UN solo mensaje con todo lo que haya para avisar, en vez de un
     envío por cada condición (ver comentario de más arriba). Orden pedido
     por el usuario: Tablero de Diagnóstico, alertas puntuales (CICLA/La
-    Serenísima/rutina/incidencias), Check-list. No dispara consultas
-    pesadas nuevas -- todo sale de caché. Devuelve (texto, html), o
-    (None, None) si no hay nada que contar.
+    Serenísima/rutina/incidencias), Check-list. El Tablero sale de caché;
+    rutina e incidencias se consultan si lo guardado venció. Devuelve
+    (texto, html), o (None, None) si no hay nada que contar.
 
     Cada una de las tres SECCIONES va en su propio try/except, por la misma
     razón que _lineas_alertas_puntuales aísla sus cuatro chequeos: que el
@@ -9017,9 +9035,9 @@ def api_sala():
 
     # Incidencias del equipo por puesto: consulta aparte, TTL largo (cambian
     # de a poco), se pegan por (lado, puesto).
-    inc_data, _ = _cache_get(_clave(tambo, "sala_inc"), allow_stale=True)
-    if inc_data is None:
-        _refresh_sala_inc_async(tambo)
+    inc_data, inc_fresca = _cache_get(_clave(tambo, "sala_inc"), allow_stale=True)
+    if not inc_fresca:
+        _refresh_sala_inc_async(tambo)   # vencidas o sin calcular: se muestran las últimas y se recalculan aparte
     mapa_inc = {}
     if inc_data:
         di = {c: i for i, c in enumerate(inc_data["columns"])}

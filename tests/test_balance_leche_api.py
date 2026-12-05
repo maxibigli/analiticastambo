@@ -289,7 +289,7 @@ class TestAlerta(Base):
                  "2026-11-03": {"venta": 72000, "total": 74500}}
         self.balance = balance_leche.calcular(kg, milky, None, 1.05)    # el 02/11 da +3,2 %
         for objeto, nombre, valor in ((app, "_balance_leche", lambda *a, **k: self.balance),
-                                      (app, "_refresh_rutina_async", lambda *a, **k: None),
+                                      (app, "_scores_rutina_de_hoy", lambda tambo: []),
                                       (app.laserenisima, "obtener_entregas", lambda *a, **k: [])):
             p = mock.patch.object(objeto, nombre, valor)
             p.start()
