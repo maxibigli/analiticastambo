@@ -17,10 +17,15 @@
 <link rel="manifest" href="/rotativa/{{ pantalla }}/manifest.webmanifest" crossorigin="use-credentials">
 <meta name="theme-color" content="#0b1016">
 <link rel="stylesheet" href="/static/css/lactia-tokens.css?v={{ v }}">
+<link rel="stylesheet" href="/static/css/historial_vaca.css?v={{ v }}">
+{% if not sin_rotativa %}
+{# Los gráficos de la ficha de la vaca (los mismos de la web). Sin internet no se bajan y la ficha sale sin ellos: por eso no frena la pantalla. #}
+<script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+{% endif %}
 <style>
   :root { color-scheme: dark; }
   :root[data-theme="light"] { color-scheme: light; }
-  /* Los mismos nombres de color que la web: rotativa_dibujo.js y las tarjetas los usan. */
+  /* Los mismos nombres de color que la web: rotativa_dibujo.js, las tarjetas y la ficha de la vaca los usan. */
   :root {
     --surface-1: var(--lac-surface); --page: var(--lac-bg);
     --text-primary: var(--lac-fg); --text-secondary: var(--lac-fg-muted); --muted: var(--lac-fg-subtle);
@@ -35,23 +40,40 @@
     border-bottom: 1px solid var(--border); }
   header img { width: 26px; height: 26px; }
   h1 { margin: 0; font-size: 19px; font-family: var(--lac-font-display); }
+  .tambo { font-size: 15px; font-weight: 650; color: var(--accent); display: inline-flex; align-items: center; gap: 6px; }
   #estado { flex: 1 1 240px; font-size: 15px; color: var(--text-secondary); }
   #estado.vivo { color: var(--good); font-weight: 600; }
   #estado.sim { color: var(--accent); font-weight: 600; }
   #estado.mal { color: var(--critical); font-weight: 600; }
-  button, a.boton { font: inherit; font-size: 15px; min-height: 40px; padding: 6px 14px; border-radius: 8px;
+  button, a.boton, select { font: inherit; font-size: 15px; min-height: 40px; padding: 6px 14px; border-radius: 8px;
     border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer;
     text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+  select { padding: 6px 10px; }
+  /* Sin la espera del doble toque: una vaca se abre apenas se la toca. */
+  button, a.boton, select, [data-p] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   main { padding: 10px 14px 20px; }
 
-  /* Palco: la rueda lo más grande que entre. */
+  /* La rueda lo más grande que entre, con las vacas para revisar al lado (debajo si la pantalla es angosta). */
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (min-width: 900px) {
+    .panel { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); }
+    .col-lista { max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); overflow-y: auto; padding-right: 2px; }
+  }
   #rot-leyenda { text-align: center; font-size: 15px; color: var(--text-secondary); }
   .leyenda-punto { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin: 0 4px 0 10px;
     vertical-align: middle; }
   #rueda { display: flex; justify-content: center; }
-  #rueda svg { width: min(100%, calc(100vh - 120px)); width: min(100%, calc(100dvh - 120px)); height: auto; }
+  #rueda svg { width: min(100%, calc(100vh - 150px)); width: min(100%, calc(100dvh - 150px)); height: auto; }
+  /* Lo que se toca abre la ficha de la vaca. */
+  #rueda path[data-p], #rueda circle[data-p], .puesto-card[data-p] { cursor: pointer; }
+  .puesto-card[data-p]:active { border-color: var(--accent); }
 
-  /* Las tarjetas: las de la web, más grandes. */
+  /* Las vacas para revisar: una tarjeta por vaca, las de la web más grandes. */
+  #resumen { font-weight: 650; }
+  .ayuda { font-size: 14px; color: var(--text-secondary); margin: 2px 0 8px; }
+  #lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 10px;
+    align-items: start; }
+  .nada { color: var(--text-secondary); }
   .puesto-card { display: grid; grid-template-columns: 52px 1fr; gap: 2px 10px; align-items: start;
     background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
   .puesto-card.alerta { border: 2px solid var(--critical); }
@@ -77,32 +99,27 @@
   .trat-drogas b { color: var(--warning); }
   .alarmas { margin-top: 6px; font-size: 14.5px; font-weight: 600; color: var(--critical); }
 
-  /* Revisión: tantas columnas como entren. */
-  #resumen { font-weight: 650; margin-bottom: 8px; }
-  #lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 10px;
-    align-items: start; }
-  .nada { color: var(--text-secondary); }
-
-  /* Un puesto: el número bien grande, su ficha y la grilla para elegir. */
-  .selector { display: flex; justify-content: center; align-items: center; gap: 18px; }
-  .selector button { width: 84px; min-height: 72px; font-size: 40px; }
-  .numero { min-width: 130px; text-align: center; }
-  .numero span { display: block; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-  #numero { font-size: 64px; font-weight: 800; line-height: 1.05; letter-spacing: 0; color: var(--text-primary); }
-  #detalle { max-width: 760px; margin: 12px auto; }
-  #detalle .puesto-card .prp { font-size: 30px; }
-  #detalle .puesto-card .pmeta, #detalle .trat-det, #detalle .alarmas { font-size: 18px; }
-  #detalle .aviso-trat, #detalle .trat-titulo, #detalle .trat-drogas { font-size: 20px; }
-  #grilla { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; max-width: 900px; margin: 0 auto; }
-  #grilla button { min-width: 0; padding: 0; font-size: 14px; font-weight: 700; }
-  #grilla button.elegido { border-color: var(--text-primary); outline: 3px solid var(--text-primary); }
-  @media (max-width: 700px) { #grilla { grid-template-columns: repeat(10, 1fr); } }
+  /* La ficha de la vaca (historial_vaca.css) usa estas dos clases de la web. */
+  .aviso { color: var(--text-secondary); font-size: 13px; }
+  .tabla-scroll { max-height: 380px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; }
+  .hv-fondo { padding: 12px 8px; }
+  .hv-cerrar { width: 44px; height: 44px; font-size: 18px; }
 </style>
 </head>
 <body>
 <header>
   <img src="/static/img/logo.svg" alt="">
   <h1>{{ titulo }}</h1>
+  {% if tambos_rotativa|length > 1 %}
+  <label class="tambo">Tambo
+    <select id="tambo" aria-label="Tambo">
+      {% for t in tambos_rotativa %}<option value="{{ t.id }}"{{ ' selected' if t.id == config.tambo }}>{{ t.nombre }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% else %}
+  <span class="tambo">{{ nombre_tambo }}</span>
+  {% endif %}
   <div id="estado" role="status">{{ '' if sin_rotativa else 'Cargando…' }}</div>
   {% if not sin_rotativa %}<button type="button" id="completa">⛶ Pantalla completa</button>{% endif %}
   {% if config.salir %}
@@ -114,25 +131,25 @@
 <main>
 {% if sin_rotativa %}
   <p>Este tambo no tiene rotativa: esta pantalla es para una sala rotativa.</p>
-{% elif pantalla == 'palco' %}
-  <div id="rot-leyenda"></div>
-  <div id="rueda"></div>
-{% elif pantalla == 'revision' %}
-  <div id="resumen"></div>
-  <div id="lista"></div>
 {% else %}
-  <div class="selector">
-    <button type="button" id="menos" aria-label="Puesto anterior">−</button>
-    <div class="numero"><span>Puesto</span><span id="numero">1</span></div>
-    <button type="button" id="mas" aria-label="Puesto siguiente">+</button>
+  <div class="panel">
+    <section class="col-rueda" aria-label="Rueda de la rotativa">
+      <div id="rot-leyenda"></div>
+      <div id="rueda"></div>
+    </section>
+    <section class="col-lista" aria-label="Vacas para revisar">
+      <div id="resumen"></div>
+      <div class="ayuda">Tocá una vaca para ver su historial</div>
+      <div id="lista"></div>
+    </section>
   </div>
-  <div id="detalle"></div>
-  <div id="grilla"></div>
 {% endif %}
 </main>
 {% if not sin_rotativa %}
+{% include '_historial_vaca.html' %}
 <script>window.CONFIG_TABLET = {{ config|tojson }};</script>
 <script src="/static/js/rotativa_dibujo.js?v={{ v }}"></script>
+<script src="/static/js/historial_vaca.js?v={{ v }}"></script>
 <script src="/static/js/rotativa_tablet.js?v={{ v }}"></script>
 {% endif %}
 </body>

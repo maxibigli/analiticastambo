@@ -11,8 +11,9 @@ Roles:
   "operario"  -- ve Ordeño, Rutina, Tareas y Consultas. NO ve Dashboard (alertas,
                  integraciones CICLA/La Serenísima) ni Evolución.
   "checklist" -- solo el check-list del celular (ver `app._PANTALLAS_SOLO_CHECKLIST`).
-  "palco", "revision", "puesto" -- las tablets de la rotativa: cada una abre solo su pantalla (/rotativa/<nivel>;
-                 ver `app._NIVELES_RESTRINGIDOS`).
+  "revision"  -- la tablet de la rotativa: abre solo su pantalla (/rotativa/revision; ver `app._NIVELES_RESTRINGIDOS`).
+                 Hasta el 06/12/2026 eran tres niveles («palco», «revision» y «puesto»): los usuarios que ya estaban
+                 guardados con los otros dos valen como «revision» (ver `ROLES_ANTIGUOS_DE_TABLET`).
 
 Cada usuario es {"password_hash", "rol", "activo", "sello"}. El `sello` cambia al
 cambiar la contraseña o al darlo de baja, y con eso se cortan las sesiones que
@@ -33,11 +34,15 @@ from werkzeug.security import check_password_hash, generate_password_hash
 _RUTA_USUARIOS = os.path.join(os.path.dirname(__file__), "usuarios.json")
 
 ROL_CHECKLIST = "checklist"
-ROLES_DE_TABLET = ("palco", "revision", "puesto")      # el mismo nombre que su pantalla
-ROLES = ("admin", "operario", ROL_CHECKLIST) + ROLES_DE_TABLET
+ROL_TABLET = "revision"                                 # el mismo nombre que su pantalla (/rotativa/revision)
+ROLES_DE_TABLET = (ROL_TABLET,)
+# Los dos niveles de tablet que hubo el 05/12/2026 y se unificaron en «revision». No se pueden elegir (no están en ROLES),
+# pero un usuario guardado con ellos sigue entrando y se lo trata como «revision» (ver `_con_niveles_vigentes`).
+ROLES_ANTIGUOS_DE_TABLET = ("palco", "puesto")
+ROLES = ("admin", "operario", ROL_CHECKLIST, ROL_TABLET)
 # Cómo se llaman en pantalla, del que menos puede al que más.
-NIVELES = ((ROL_CHECKLIST, "Solo check-list"), ("palco", "Tablet: rueda del palco"), ("revision", "Tablet: revisión"),
-           ("puesto", "Tablet: un puesto"), ("operario", "Operario"), ("admin", "Administrador"))
+NIVELES = ((ROL_CHECKLIST, "Solo check-list"), (ROL_TABLET, "Tablet: revisión"), ("operario", "Operario"),
+           ("admin", "Administrador"))
 
 # Para las contraseñas que se ponen desde la web (la app está publicada en internet).
 MIN_CONTRASENA = 8
@@ -74,13 +79,24 @@ PAGINAS_POR_ROL = {
 }
 
 
+def _con_niveles_vigentes(usuarios):
+    """Los usuarios con los niveles de tablet de antes (`ROLES_ANTIGUOS_DE_TABLET`) como el de ahora. Se aplica al leer, así
+    que todo lo demás (entrar, la lista del panel, el nivel de una sesión abierta) ve un solo nivel; el archivo se actualiza
+    solo la próxima vez que se guarda algo."""
+    if isinstance(usuarios, dict):
+        for datos in usuarios.values():
+            if isinstance(datos, dict) and datos.get("rol") in ROLES_ANTIGUOS_DE_TABLET:
+                datos["rol"] = ROL_TABLET
+    return usuarios
+
+
 def _leer_estricto() -> dict:
     """Los usuarios guardados. Un archivo que existe y no se puede leer es un error, no una lista vacía: con él no se
     pisa nada ni se saca a nadie."""
     with _usuarios_lock:
         try:
             with open(_RUTA_USUARIOS, "r", encoding="utf-8") as f:
-                return json.load(f)
+                return _con_niveles_vigentes(json.load(f))
         except FileNotFoundError:
             return {}
 

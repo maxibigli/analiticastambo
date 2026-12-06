@@ -1,5 +1,5 @@
-/* El dibujo de la rotativa y la tarjeta de cada puesto. Lo comparten la web (templates/index.html) y las tablets del
-   palco (templates/rotativa_tablet.html), para que digan lo mismo de la misma manera: cambiando acá, cambia en los dos.
+/* El dibujo de la rotativa y la tarjeta de cada puesto. Lo comparten la web (templates/index.html) y la tablet de la
+   rotativa (templates/rotativa_tablet.html), para que digan lo mismo de la misma manera: cambiando acá, cambia en los dos.
    Usa lo que pone cada página: `fmt`, `escHtml` y `ordenoData` (la última respuesta de /api/ordeno). */
 
 // Orientación del dibujo de la rotativa (para que coincida con la real):

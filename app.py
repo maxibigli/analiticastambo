@@ -175,9 +175,10 @@ _PANTALLAS_SOLO_CHECKLIST = frozenset({
 # Niveles que abren solo unas pocas rutas: rol -> (lo que puede, a dónde se lo manda si pide otra cosa, qué se le dice).
 _NIVELES_RESTRINGIDOS = {
     auth.ROL_CHECKLIST: (_PANTALLAS_SOLO_CHECKLIST, "checklist_pagina", "Tu usuario es solo para el check-list."),
-    # Las tablets de la rotativa (05/12/2026): cada una abre su pantalla, los datos en vivo y salir.
-    **{rol: (frozenset({f"rotativa_{rol}", "rotativa_manifest", "api_ordeno", "logout"}), f"rotativa_{rol}",
-             "Tu usuario es solo para la tablet de la rotativa.") for rol in auth.ROLES_DE_TABLET},
+    # La tablet de la rotativa (05/12/2026; un solo nivel desde el 06/12): su pantalla, los datos en vivo, la ficha de la vaca
+    # que se toca (el historial: `api_animal_historico`) y salir.
+    auth.ROL_TABLET: (frozenset({"rotativa_revision", "rotativa_manifest", "api_ordeno", "api_animal_historico", "logout"}),
+                      "rotativa_revision", "Tu usuario es solo para la tablet de la rotativa."),
 }
 
 
@@ -242,7 +243,7 @@ def login():
             session["rol"] = rol
             session["sello"] = auth.sello_de(usuario)
             if rol in auth.ROLES_DE_TABLET:
-                siguiente = url_for(f"rotativa_{rol}")
+                siguiente = url_for("rotativa_revision")
             elif rol == auth.ROL_CHECKLIST and not para_checklist:
                 siguiente = url_for("checklist_pagina")
             return redirect(siguiente or url_for("index"))
@@ -257,7 +258,7 @@ def logout():
     session.clear()
     # El que tiene una sola pantalla vuelve al ingreso de esa pantalla.
     if rol in auth.ROLES_DE_TABLET:
-        return redirect(url_for("login", siguiente=url_for(f"rotativa_{rol}")))
+        return redirect(url_for("login", siguiente=url_for("rotativa_revision")))
     return redirect(url_for("login", siguiente="/checklist/") if rol == auth.ROL_CHECKLIST else url_for("login"))
 
 
@@ -2112,38 +2113,38 @@ def api_guardar_configuracion():
                     **_estado_archivos(tambo)})
 
 
-# --- Las tablets de la rotativa (05/12/2026) ---------------------------------
-# Tres pantallas, cada una para una tablet con su usuario (niveles «palco», «revision» y «puesto»): la rueda, las vacas
-# para revisar y la ficha de un puesto. Los datos salen de /api/ordeno, como la rotativa de la web.
-_PANTALLAS_ROTATIVA = {"palco": ("Rueda del palco", "Palco"), "revision": ("Vacas para revisar", "Revisión"),
-                       "puesto": ("Un puesto", "Puesto")}                    # (título, nombre corto del ícono)
-
-
-def _pantalla_rotativa(pantalla: str):
-    tambo = _tambo_del_request()
-    es_tablet = session.get("rol") in auth.ROLES_DE_TABLET
-    return render_template(
-        "rotativa_tablet.html", pantalla=pantalla, titulo=_PANTALLAS_ROTATIVA[pantalla][0],
-        sin_rotativa=tambos.tipo_sala(tambo) != "rotativa", v=_version_estaticos(),
-        # `salir`: la tablet cierra su sesión; el que entró con su usuario de la web vuelve a LactIA. La simulación es para
-        # probarlas desde la web sin ordeño en curso.
-        config={"pantalla": pantalla, "tambo": tambo, "puestos": 80, "salir": es_tablet,
-                "simulacion": request.args.get("sim") == "1" and not es_tablet})
-
-
-@app.get("/rotativa/palco")
-def rotativa_palco():
-    return _pantalla_rotativa("palco")
+# --- La tablet de la rotativa (05/12/2026; una sola pantalla desde el 06/12) ----------------------------------------------
+# Para una tablet o una pantalla táctil: la rueda de la rotativa con las vacas para revisar al lado y, tocando una vaca, su
+# ficha (el historial, el mismo de la web). Tiene su nivel de usuario («revision») y la web la ofrece al lado del selector de
+# tambo. Los datos salen de /api/ordeno, como la rotativa de la web. Antes eran tres pantallas (palco, revisión y puesto):
+# las direcciones de esas dos primeras llevan a esta.
+_PANTALLAS_ROTATIVA = {"revision": ("Rotativa del tambo", "Rotativa")}          # (título, nombre corto del ícono)
 
 
 @app.get("/rotativa/revision")
 def rotativa_revision():
-    return _pantalla_rotativa("revision")
+    tambo = _tambo_del_request()
+    es_tablet = session.get("rol") in auth.ROLES_DE_TABLET
+    # Para cambiar de tambo desde la pantalla: los que tienen rotativa y el que se pidió (aunque no la tenga, para que el
+    # selector diga dónde está parada la pantalla).
+    con_rotativa = [{"id": t["id"], "nombre": t["nombre"]} for t in tambos.lista()
+                    if t["sala"] == "rotativa" or t["id"] == tambo]
+    return render_template(
+        "rotativa_tablet.html", pantalla="revision", titulo=_PANTALLAS_ROTATIVA["revision"][0],
+        sin_rotativa=tambos.tipo_sala(tambo) != "rotativa", v=_version_estaticos(),
+        tambos_rotativa=con_rotativa, nombre_tambo=tambos.nombre_de(tambo),
+        # `salir`: la tablet cierra su sesión; el que entró con su usuario de la web vuelve a LactIA. La simulación es para
+        # probarla desde la web sin ordeño en curso.
+        config={"pantalla": "revision", "tambo": tambo, "puestos": 80, "salir": es_tablet,
+                "simulacion": request.args.get("sim") == "1" and not es_tablet})
 
 
+@app.get("/rotativa/palco")
 @app.get("/rotativa/puesto")
-def rotativa_puesto():
-    return _pantalla_rotativa("puesto")
+def rotativa_antigua():
+    """Las pantallas de antes del 06/12/2026 (palco y puesto): ahora es una sola. Solo se pasa el tambo y la simulación."""
+    parametros = {k: valor for k, valor in request.args.items() if k in ("tambo", "sim")}
+    return redirect(url_for("rotativa_revision", **parametros))
 
 
 @app.get("/rotativa/<pantalla>/manifest.webmanifest")

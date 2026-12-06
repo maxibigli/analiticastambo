@@ -1,15 +1,19 @@
-/* Las tres pantallas de las tablets de la rotativa (templates/rotativa_tablet.html): la rueda para el palco, las vacas para
-   revisar y la ficha de un puesto. El dibujo y las tarjetas son los de la web (rotativa_dibujo.js, que se carga antes);
-   acá van los datos, el cartel de estado y lo propio de cada pantalla. */
+/* La pantalla de la tablet de la rotativa (templates/rotativa_tablet.html): la rueda con sus 80 puestos, al lado las vacas
+   para revisar y, al tocar una vaca (en la rueda o en la lista), su ficha completa, la misma de la web. El dibujo y las
+   tarjetas son los de la web (rotativa_dibujo.js) y la ficha también (historial_vaca.js): los dos se cargan antes que este
+   guion y usan lo que se declara acá (ordenoData, tamboActual, fmt, escHtml, css, hoyISO, menosDias, pedirJSON).
+   Acá van los datos en vivo, el cartel de estado y la lista. */
 
 const CONFIG = window.CONFIG_TABLET;                 // {pantalla, tambo, simulacion, puestos, salir}
 const PUESTOS = CONFIG.puestos;
 // Cada cuánto se vuelve a preguntar, según lo último que contestó el servidor.
 const CADA_MS = { ordenando: 8000, quieto: 60000, calentando: 3000, sinRespuesta: 10000 };
-const CLAVE_PUESTO = 'lactia-tablet-puesto';
 let ordenoData = null;                               // la última respuesta de /api/ordeno
+const tamboActual = CONFIG.tambo;                    // de qué tambo se pide la ficha de una vaca
 
-// `fmt` y `escHtml` son las de la web (templates/index.html): rotativa_dibujo.js las espera.
+// --- Lo mismo que hace la web (templates/index.html), escrito igual para que diga lo mismo ---------------------------
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
 function fmt(n) {
   return typeof n === 'number' ? n.toLocaleString('es-AR', {maximumFractionDigits: 1}) : (n ?? '');
 }
@@ -17,6 +21,31 @@ function fmt(n) {
 function escHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// AAAA-MM-DD en la hora de la tablet (`toISOString()` la da en UTC: en Argentina, de 21:00 a 23:59, es la del día siguiente).
+function isoLocal(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function hoyISO() { return isoLocal(new Date()); }
+function menosDias(fechaISO, n) {
+  const d = new Date(fechaISO + 'T00:00:00'); d.setDate(d.getDate() - n);
+  return isoLocal(d);
+}
+
+// Como la de la web, sin su cartel de procesos. Una base ocupada no se espera para siempre: la ficha avisa y se vuelve a tocar.
+async function pedirJSON(url) {
+  let r;
+  try {
+    r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined });
+  } catch (e) {
+    throw new Error(e && (e.name === 'TimeoutError' || e.name === 'AbortError')
+      ? 'La base tardó demasiado en contestar, probá de nuevo.' : 'Sin conexión con el servidor.');
+  }
+  const j = await r.json().catch(() => ({ error: `Respuesta inválida del servidor (código ${r.status})` }));
+  if (r.status === 202) { const e = new Error(j.mensaje || 'calentando'); e.calentando = true; e.info = j; throw e; }
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
 }
 
 // --- El cartel de arriba -----------------------------------------------------
@@ -43,7 +72,7 @@ function estadoDe(d) {
   return estado('No hay ordeño en curso' + ultimo, 'quieto');
 }
 
-// --- Las pantallas -----------------------------------------------------------
+// --- La rueda y las vacas para revisar ---------------------------------------
 // Qué tan urgente es ir a mirar a la vaca (0, lo primero); null si no hay nada que mirarle.
 function urgencia(f, idx) {
   const aviso = avisoDe(f, idx), accion = aviso && aviso.accion;
@@ -61,11 +90,7 @@ function fichaDe(p, f, idx) {
   return tarjetaPuesto(p, f, idx, false, alarmas.length ? `<div class="alarmas">⚠ ${alarmas.join(' · ')}</div>` : '');
 }
 
-function pintarPalco(porPuesto, idx) {
-  document.getElementById('rueda').innerHTML = dibujoRueda(porPuesto, idx);
-}
-
-function pintarRevision(porPuesto, idx) {
+function pintarLista(porPuesto, idx) {
   const vacas = [];
   for (let p = 1; p <= PUESTOS; p++) {
     const u = porPuesto[p] ? urgencia(porPuesto[p], idx) : null;
@@ -79,39 +104,13 @@ function pintarRevision(porPuesto, idx) {
     : '<div class="nada">Ninguna vaca de la rueda para revisar ✔</div>';
 }
 
-// El puesto elegido queda guardado en la tablet.
-let puesto = 1;
-try {
-  const guardado = Number(localStorage.getItem(CLAVE_PUESTO));
-  if (Number.isInteger(guardado) && guardado >= 1 && guardado <= PUESTOS) puesto = guardado;
-} catch (e) { /* sin almacenamiento: empieza en el 1 */ }
-
-function pintarPuesto(porPuesto, idx) {
-  document.getElementById('numero').textContent = String(puesto);
-  const f = porPuesto[puesto];
-  document.getElementById('detalle').innerHTML = !ordenoData ? '' : f ? fichaDe(puesto, f, idx)
-    : `<div class="puesto-card vacio"><div class="pnum">${puesto}</div><div class="prp">Puesto ${puesto}: vacío</div></div>`;
-  let botones = '';
-  for (let p = 1; p <= PUESTOS; p++) {
-    const color = ordenoData ? colorPlaza(porPuesto[p], idx) : null;
-    botones += `<button type="button" data-puesto="${p}"${p === puesto ? ' class="elegido" aria-pressed="true"' : ''}` +
-      `${color ? ` style="background:${color.fill};color:${color.txt}"` : ''}>${p}</button>`;
-  }
-  document.getElementById('grilla').innerHTML = botones;
-}
-
-function elegirPuesto(n) {
-  puesto = (n - 1 + PUESTOS) % PUESTOS + 1;          // después del 80 viene el 1
-  try { localStorage.setItem(CLAVE_PUESTO, String(puesto)); } catch (e) { /* sin almacenamiento: no se recuerda */ }
-  pintar();
-}
-
 function pintar() {
-  const idx = ordenoData ? Object.fromEntries(ordenoData.columns.map((c, i) => [c, i])) : {};
+  if (!ordenoData) return;
+  const idx = Object.fromEntries(ordenoData.columns.map((c, i) => [c, i]));
   const porPuesto = {};
-  if (ordenoData) ordenoData.rows.forEach(r => { porPuesto[r[idx.posicion]] = r; });
-  if (CONFIG.pantalla === 'puesto') pintarPuesto(porPuesto, idx);
-  else if (ordenoData) (CONFIG.pantalla === 'palco' ? pintarPalco : pintarRevision)(porPuesto, idx);
+  ordenoData.rows.forEach(r => { porPuesto[r[idx.posicion]] = r; });
+  document.getElementById('rueda').innerHTML = dibujoRueda(porPuesto, idx);
+  pintarLista(porPuesto, idx);
 }
 
 // --- Los datos ---------------------------------------------------------------
@@ -127,7 +126,8 @@ async function leer() {
     // La sesión se cortó (venció, dieron de baja al usuario o le cambiaron la contraseña): a entrar de nuevo y volver acá.
     if (r.status === 401) {
       saliendo = true;
-      location.replace('/login?siguiente=' + encodeURIComponent('/rotativa/' + CONFIG.pantalla));
+      location.replace('/login?siguiente=' +
+        encodeURIComponent('/rotativa/' + CONFIG.pantalla + '?tambo=' + encodeURIComponent(CONFIG.tambo)));
       return 0;
     }
     // Le cambiaron el nivel: al recargar, el servidor lo manda a donde le toca.
@@ -173,14 +173,16 @@ botonCompleta.addEventListener('click', () => {
   else document.documentElement.requestFullscreen().catch(() => {});
 });
 
-if (CONFIG.pantalla === 'palco') pintarLeyendaRotativa();
-if (CONFIG.pantalla === 'puesto') {
-  document.getElementById('menos').addEventListener('click', () => elegirPuesto(puesto - 1));
-  document.getElementById('mas').addEventListener('click', () => elegirPuesto(puesto + 1));
-  document.getElementById('grilla').addEventListener('click', ev => {
-    const boton = ev.target.closest('button[data-puesto]');
-    if (boton) elegirPuesto(Number(boton.dataset.puesto));
+// Elegir otro tambo vuelve a abrir la pantalla con ese tambo: cada uno tiene su rueda, sus vacas y su ficha.
+const selectorTambo = document.getElementById('tambo');
+if (selectorTambo) {
+  selectorTambo.addEventListener('change', () => {
+    location.assign('/rotativa/' + CONFIG.pantalla + '?tambo=' + encodeURIComponent(selectorTambo.value) +
+      (CONFIG.simulacion ? '&sim=1' : ''));
   });
 }
+
+pintarLeyendaRotativa();
+hvEnlazar('#rueda [data-p], #lista [data-p]');       // tocar una vaca abre su ficha (historial_vaca.js)
 pintar();
 actualizar();
