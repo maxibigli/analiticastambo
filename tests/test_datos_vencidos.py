@@ -486,7 +486,7 @@ SEMANA = f"{TAMBO}:rendimiento:{(ANCLA - datetime.timedelta(days=6)).isoformat()
 ALIM = f"{TAMBO}:alim_conversion:{HERD}:{app.alimentacion.DIAS_DEFECTO}"
 # De qué guardado sale cada grupo de tarjetas (lo que no sale de la base de DelPro: comida y UFC).
 FUENTES = {
-    "alimentación": (ALIM, {"costo_litro", "litros_libres_pct", "conversion"}),
+    "alimentación": (ALIM, {"costo_litro", "litros_libres_pct", "conversion", "conversion_lce"}),
     "comida": (f"{TAMBO}:tablero_comida", {"retraso_comida"}),
     "rendimiento": (SEMANA, {"pct_identificacion", "ordenos_hora", "litros_hora", "vueltas_hora", "horas_ordeno",
                              "horas_ordeno_total", "vacas_puesto", "vacas_persona"}),
@@ -518,7 +518,8 @@ class TableroBase(Base):
         self.parchar(app.conciliacion, "lote_de_grupo", lambda tambo: {1: 1})
         self.parchar(app.conciliacion, "grupos_de", lambda data: [])
         self.parchar(app.alimentacion, "analizar", lambda *a, **k: {
-            "economia": {"costo_por_litro": 100.0, "pct_litros_libres": 40.0}, "resumen": {"conversion_tambo": 0.14}})
+            "economia": {"costo_por_litro": 100.0, "pct_litros_libres": 40.0},
+            "resumen": {"conversion_tambo": 0.14, "conversion_lce_tambo": 1.65, "pct_lactosa_medida": 0}})
         self.parchar(app.alimentacion_dia, "para_el_tablero", lambda comida: (15, "primera comida"))
         self.parchar(app.rutina, "promedio_rotaciones_por_hora", lambda sesiones: (12.0, 1))
         self.parchar(app.configuracion_tambo, "config_de",
@@ -588,11 +589,26 @@ class TableroEnPantalla(TableroBase):
         self.assertEqual([c for c in sorted(TODAS) if tarjetas[c]["viejo"] or tarjetas[c]["valor"] is None], [])
         self.assertEqual(self.calentados, [])
 
+    def test_la_tarjeta_de_energia_sin_lactosa_medida_lo_dice(self):
+        """Sin lactosa medida el número no es «con lactosa»: el detalle lo dice (el análisis de mentira trae 0 %)."""
+        self.sembrar()
+        self.assertIn("sin lactosa medida (se supone 4,61 %)", self.tarjetas()["conversion_lce"]["detalle"])
+
+    def test_la_tarjeta_de_energia_con_lactosa_parcial_usa_coma_decimal(self):
+        self.parchar(app.alimentacion, "analizar", lambda *a, **k: {
+            "economia": {"costo_por_litro": 100.0, "pct_litros_libres": 40.0},
+            "resumen": {"conversion_tambo": 0.14, "conversion_lce_tambo": 1.65, "pct_lactosa_medida": 93.4}})
+        self.sembrar()
+        detalle = self.tarjetas()["conversion_lce"]["detalle"]
+        self.assertIn("lactosa medida en el 93,4 % de la leche", detalle)
+        self.assertNotIn("93.4", detalle)
+
     def test_vence_segun_el_plazo_de_cada_fuente(self):
         self.sembrar(hace_s=20 * 60)                 # 20 min: vencen las de 10 y 15 min, no las de media hora
         tarjetas = self.tarjetas()
         viejas = {c for c in TODAS if tarjetas[c]["viejo"]}
-        de_media_hora = {"costo_litro", "litros_libres_pct", "conversion", "dias_abiertos", "mortandad_terneros"}
+        de_media_hora = {"costo_litro", "litros_libres_pct", "conversion", "conversion_lce", "dias_abiertos",
+                         "mortandad_terneros"}
         self.assertEqual(viejas, TODAS - de_media_hora)
 
     def test_la_hora_que_queda_guardada_es_la_del_calculo(self):

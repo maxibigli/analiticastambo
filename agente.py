@@ -313,11 +313,17 @@ _TOOLS = [
     {
         "name": "alimentacion_conversion",
         "description": (
-            "Eficiencia de conversión (kg de sólidos por kg de materia seca) por grupo de "
-            "alimentación, para los últimos N días (28 por defecto). Es una medida de GRUPO, "
-            "no de vaca individual — sin comederos individuales, ordenar por conversión "
-            "dentro de un grupo es ordenar por sólidos con otro nombre. Para '¿qué rodeo "
-            "convierte mejor/peor?'."
+            "Eficiencia de conversión por grupo de alimentación, para los últimos N días (28 "
+            "por defecto), en dos versiones: kg de SÓLIDOS (grasa + proteína) por kg de materia "
+            "seca (`conversion`, `conversion_tambo`) y kg de LECHE CORREGIDA POR ENERGÍA "
+            "(LCE: grasa + proteína + lactosa, llevada a una leche de 3.140 kJ/kg) por kg de "
+            "materia seca (`conversion_lce`, `conversion_lce_tambo`). Son unidades distintas: no "
+            "se comparan entre sí ni van en el mismo eje de un gráfico. La lactosa no se mide en "
+            "todos los tambos: `pct_lactosa_medida` dice qué parte de la leche la tuvo, y el "
+            "resto usa la ecuación sin lactosa (supone 4,61 %); si es 0 o bajo, decilo. Es una "
+            "medida de GRUPO, no de vaca individual — sin comederos individuales, ordenar por "
+            "conversión dentro de un grupo es ordenar por sólidos (o por leche corregida) con "
+            "otro nombre. Para '¿qué rodeo convierte mejor/peor?'."
         ),
         "input_schema": {
             "type": "object",

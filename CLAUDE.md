@@ -335,6 +335,59 @@ punteado en el eje derecho (80 a 120 %); ⚠ = alertas del mixer de ESE rodeo ES
 (`dia`: «rodeo sin alimentar» se detecta al día siguiente pero es del día que faltó; la variación de consumo trae su `date`), y el
 rodeo de «kg modificados» sale de `before`/`after` (no viene arriba).
 
+## Alimentación › eficiencia corregida por la energía de la leche: grasa, proteína y lactosa (06/12/2026)
+
+Pedido del tambo (dom 06/12/2026, sobre la tarjeta «Índice de conversión de alimento» del Tablero): una conversión que cuente la
+energía de la leche —grasa, proteína **y lactosa**— y no solo los sólidos. Es **un segundo índice al lado del de sólidos, que no se
+tocó**: kg de **leche corregida por energía (LCE, «ECM» en inglés)** por kg de materia seca. Otra unidad (≈1,6 a 1,8 con la MS real,
+contra ≈0,14 de sólidos): **no van en el mismo eje ni se comparan entre sí**.
+
+**La cuenta** (`alimentacion.energia_leche_kj_kg` y `factor_lce`): `LCE = leche × (38,3·g + 24,2·p + 16,54·l + 20,7) / 3140`, con
+grasa, proteína y lactosa en **g/kg** (3,8 % = 38). Es la ecuación de Sjaunja et al. (1990), tomada de las tablas de alimentación de
+Luke (Finlandia); 3.140 kJ/kg = 0,7505 Mcal/kg (÷ 4.184). **No se usaron los coeficientes en Mcal del NRC 2001**: no se pudieron
+verificar contra la fuente (la consulta del PDF falló) y un coeficiente de memoria no se pone. La fuente no dice con qué
+composición de leche se define el 3.140: la LCE es relativa a esa referencia (`lce_referencia_kj_kg` en el resumen).
+
+**La lactosa NO está medida en todos los tambos** (`MilkTest.Lactose`, 0 = no se midió; copias del 20/11/2026):
+  * **La Ponderosa: 0 de ~14.500 controles** desde 11/2025 (0 de 1.836 vacas del último período). Hoy da SIEMPRE la ecuación sin lactosa.
+  * **San José: ≈93 % de las vacas**, casi todas entre 4,8 y 5,3 % (mediana 5,01 %). Puede venir como monohidrato (sin verificar): si
+    es así, el coeficiente de 16,54 kJ/g es de lactosa anhidra y la energía queda ≈ 1,3 % de más.
+  * **La Martina**: sin controles en `MilkTest`.
+Por eso se decide **por vaca**: con lactosa medida va la ecuación completa; sin ella, la **ecuación sin lactosa publicada**
+(`38,3·g + 24,2·p + 783,2`; 783,2 = 16,54 × 46,1 + 20,7, o sea que supone 4,61 % de lactosa). **Nunca se inventa una lactosa por
+vaca.** `pct_lactosa_medida` dice qué % de la leche es de vacas con lactosa medida; la pantalla lo avisa (chip rojo «Sin lactosa
+medida» si es 0 %, ámbar si es parcial) y la tarjeta del Tablero lo dice en el detalle. Con 0 % la corrección **da otro peso a la
+grasa y la proteína, pero no mide la lactosa del rodeo**; para que entre hay que cargarla en el control lechero de DelPro.
+
+**Dónde se ve:**
+  * **Tablero de Diagnóstico › «Eficiencia de alimento corregida por energía»** (`tablero.py`, clave `conversion_lce`, grupo Alimentación;
+    sale del mismo cálculo de `/api/alimentacion/conversion`: `app._TARJETAS_ALIMENTACION`). **Viene SIN límites** (`verde`/`rojo` en
+    `None`): no hay meta del tambo ni un número de referencia verificado para esta unidad, y un semáforo con límites inventados se
+    lee como un diagnóstico (misma regla que los umbrales de retirada). Se ve el número sin color (`nivel: "sin_dato"`,
+    `posicion: None`) hasta que el tambo carga los suyos en ⚙ Configuración › 🚦 Tablero. **`tablero.guardar` acepta límites vacíos
+    SOLO en los indicadores cuyo valor de fábrica es `None`** y exige los dos o ninguno («cargá los dos límites (verde y rojo) o
+    ninguno»); el formulario manda `null` si el campo está vacío (antes `Number('')` guardaba 0).
+  * **Alimentación › Eficiencia de conversión**: tarjeta «Eficiencia corregida por energía», el aviso de cobertura de lactosa, un segundo
+    gráfico por grupo (kg LCE/kg MS) y, en las tablas de grupos y de vacas, las columnas de lactosa, energía (Mcal/kg), kg LCE/día y
+    LCE/MS. Los números de esa función pasaron a `fmtDec` (coma decimal; antes se mezclaba `0.131` con `1,77`).
+  * **Alimentación › Conversión histórica**: por control lechero, el gráfico «leche corregida por energía por kg de MS» con la lactosa del
+    control en el eje derecho (se corta donde no se midió: `spanGaps: false`), la tarjeta «Energía (LCE) por kg de MS» y las columnas
+    `lactosa`/`kg_lce`/`conversion_lce`. `conversion_historica.sql_solidos_por_control` trae la lactosa (sin exigirla en el WHERE); un
+    caché viejo sin esa columna sigue andando y usa la ecuación sin lactosa.
+  * **Agente de IA** (`agente.py`, herramienta `alimentacion_conversion`): la descripción cuenta las dos medidas y que no se comparan.
+
+**Es una medida de GRUPO, igual que la de sólidos** (la MS de cada vaca es la del corral, ver «Después: costo de alimentación…»): solo
+cuentan los grupos de ordeñe con MS «confiable» (`MS_MIN_PLAUSIBLE` 10 a `MS_MAX_PLAUSIBLE` 35 kg).
+
+**Medido con MS de MENTIRA** (23 kg por vaca y día: las copias locales no tienen proveedor de alimentación), así que sirve para la
+forma de los números y no para su valor: La Ponderosa → sólidos/MS 0,131 y LCE/MS 1,77 (sin lactosa, factor LCE/leche ≈ 0,996);
+San José → 0,115 y 1,57 (lactosa medida en el 93 % de la leche, factor ≈ 0,921). Con la MS real (MixerOne informa 1,80 kg de
+leche por kg de MS) se espera entre 1,6 y 1,8. **Falta verlo en SERVER-DELPRO con la MS real.**
+
+Pruebas: `tests/test_conversion_energia.py` (33: la ecuación, el grupo, la consulta de sólidos con lactosa, la historia y la tarjeta sin
+límites) y `tests/test_datos_vencidos.py` (la tarjeta nueva se calcula con las otras de Alimentación y entra en las de media hora).
+Deploy: cambian `.py` (reiniciar con `actualizar.bat` como Administrador, ver arriba) e `index.html`.
+
 ## Usuarios y niveles de acceso: ⚙ Configuración › 👥 Usuarios (04/12/2026)
 
 Tres niveles: **Solo check-list** (rol `checklist`), **Operario** y **Administrador**. El panel es solo para admin

@@ -59,7 +59,9 @@ _lock = threading.Lock()
 #   unidad      sufijo del valor ("$/litro", "vacas", "%"...)
 #   decimales   con cuántos se muestra
 #   direccion   "alto_mejor" | "bajo_mejor"
-#   verde/rojo  umbrales POR DEFECTO; el tambo los pisa desde Configuración
+#   verde/rojo  umbrales POR DEFECTO; el tambo los pisa desde Configuración.
+#               Los dos en None = «sin límites de fábrica»: la tarjeta muestra el número
+#               sin color hasta que el tambo carga los suyos (no se inventan umbrales)
 #   fuente      de dónde sale el valor (ver `_FUENTES` en app.py)
 #   pagina      a qué sección salta el clic
 #   destino     texto de "ver el detalle"
@@ -98,6 +100,22 @@ INDICADORES = [
         "grupo": "Alimentación",
         "ayuda": ("Kg de sólidos producidos por kg de materia seca consumida. Es "
                   "una relación física: no depende de los precios."),
+    },
+    {
+        "clave": "conversion_lce",
+        "nombre": "Eficiencia de alimento corregida por energía",
+        "unidad": "kg LCE/kg MS", "decimales": 2,
+        # SIN LÍMITES DE FÁBRICA, a propósito (06/12/2026): no hay una meta propia del tambo ni un número de
+        # referencia verificado para esta unidad, y un semáforo con límites inventados se lee como un diagnóstico.
+        # La tarjeta muestra el número sin color hasta que el tambo carga los suyos en ⚙ Configuración › Tablero.
+        "direccion": "alto_mejor", "verde": None, "rojo": None,
+        "fuente": "alimentacion", "pagina": "alimentacion", "tab": "conversion",
+        "destino": "Alimentación › Eficiencia de conversión",
+        "grupo": "Alimentación",
+        "ayuda": ("Kg de leche corregida por energía (LCE, «ECM» en inglés) por kg de materia seca consumida. La LCE "
+                  "cuenta la energía de la leche —grasa, proteína y lactosa— y no solo los sólidos. Es el mismo "
+                  "cálculo del Índice de conversión, con otra forma de medir la leche. Sin colores hasta que se "
+                  "carguen los límites en Configuración."),
     },
     {
         "clave": "retraso_comida",
@@ -761,23 +779,33 @@ def guardar(tambo_id: str, datos: dict) -> dict:
             if campo in v:
                 n = _num(v[campo])
                 if n is None:
-                    raise ValueError(f"{ind['nombre']}: «{campo}» tiene que ser un número.")
+                    # Un campo vacío solo vale en los indicadores que vienen SIN límites de fábrica
+                    # (`verde`/`rojo` en None): ahí «vacío» es «todavía no los definí». En los demás
+                    # un vacío es un error de carga, y sigue rechazándose como siempre.
+                    if not (ind[campo] is None and v[campo] in (None, "")):
+                        raise ValueError(f"{ind['nombre']}: «{campo}» tiene que ser un número.")
                 actual[campo] = n
         verde = actual.get("verde", ind["verde"])
         rojo = actual.get("rojo", ind["rojo"])
-        if verde == rojo:
-            raise ValueError(f"{ind['nombre']}: verde y rojo no pueden ser iguales "
-                             f"(no habría escala).")
-        if ind["direccion"] == "bajo_mejor" and verde > rojo:
-            raise ValueError(
-                f"{ind['nombre']}: en este indicador MÁS BAJO ES MEJOR, así que el "
-                f"valor verde ({verde:g}) tiene que ser menor que el rojo ({rojo:g}). "
-                f"Como está, el tablero pintaría de verde lo que hay que mirar.")
-        if ind["direccion"] == "alto_mejor" and verde < rojo:
-            raise ValueError(
-                f"{ind['nombre']}: en este indicador MÁS ALTO ES MEJOR, así que el "
-                f"valor verde ({verde:g}) tiene que ser mayor que el rojo ({rojo:g}). "
-                f"Como está, el tablero pintaría de verde lo que hay que mirar.")
+        if verde is None and rojo is None:
+            pass                           # sin límites: la tarjeta se ve sin color
+        elif verde is None or rojo is None:
+            raise ValueError(f"{ind['nombre']}: cargá los dos límites (verde y rojo) o ninguno. "
+                             f"Con uno solo no hay escala.")
+        else:
+            if verde == rojo:
+                raise ValueError(f"{ind['nombre']}: verde y rojo no pueden ser iguales "
+                                 f"(no habría escala).")
+            if ind["direccion"] == "bajo_mejor" and verde > rojo:
+                raise ValueError(
+                    f"{ind['nombre']}: en este indicador MÁS BAJO ES MEJOR, así que el "
+                    f"valor verde ({verde:g}) tiene que ser menor que el rojo ({rojo:g}). "
+                    f"Como está, el tablero pintaría de verde lo que hay que mirar.")
+            if ind["direccion"] == "alto_mejor" and verde < rojo:
+                raise ValueError(
+                    f"{ind['nombre']}: en este indicador MÁS ALTO ES MEJOR, así que el "
+                    f"valor verde ({verde:g}) tiene que ser mayor que el rojo ({rojo:g}). "
+                    f"Como está, el tablero pintaría de verde lo que hay que mirar.")
         actual["verde"], actual["rojo"] = verde, rojo
         if "activo" in v:
             actual["activo"] = bool(v["activo"])

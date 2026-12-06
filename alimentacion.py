@@ -67,6 +67,33 @@ el promedio de los otros ni se lo cuenta como cero: las dos cosas darían un
 costo que parece completo y no lo es, y con eso alguien decide. Se informa qué
 proporción de los kg de cada receta tiene precio (`cobertura_precios`) y las
 recetas por debajo de `COBERTURA_MIN` no reportan costo.
+
+LA MISMA CONVERSIÓN, CORREGIDA POR LA ENERGÍA DE LA LECHE (06/12/2026). Los kg de
+sólidos cuentan grasa y proteína y nada más; la leche también lleva lactosa, y un
+kg de leche de 4,2 % de grasa no vale lo que uno de 3,2. La leche corregida por
+energía (LCE, «ECM» en inglés) lleva la leche medida a una leche de referencia de
+3.140 kJ/kg con la ecuación de Sjaunja et al. (1990), tal como la publican las
+tablas de alimentos de Luke (Finlandia), con los componentes en g/kg:
+
+    LCE (kg) = leche (kg) × (38,3·grasa + 24,2·proteína + 16,54·lactosa + 20,7) / 3140
+    sin lactosa medida:  × (38,3·grasa + 24,2·proteína + 783,2) / 3140
+
+    eficiencia corregida por energía = kg de LCE / kg de materia seca consumida
+
+Son kJ por gramo de cada componente (16,54 kJ/g = 3,95 kcal/g, la misma lactosa del
+NRC 2001). La constante 783,2 = 16,54 × 46,1 + 20,7: la ecuación sin lactosa SUPONE
+una lactosa de 4,61 %, y es la que la propia fuente da para cuando no se la midió.
+
+LA LACTOSA SALE DEL CONTROL LECHERO (`MilkTest.Lactose`) Y NO EN TODOS LOS TAMBOS LA
+CARGAN. Medido el 06/12/2026 en las copias locales: La Ponderosa 0 de ~14.500
+controles desde noviembre de 2025 (la ecuación sin lactosa); San José casi todos
+(la mayoría entre 4,8 y 5,3 %); La Martina no tiene ningún control. Por eso se calcula POR VACA: la que tiene lactosa usa la
+ecuación completa y la que no, la otra, y la pantalla dice qué parte de la leche
+tuvo la lactosa medida (`pct_lactosa_medida`). Nunca se inventa una lactosa.
+
+Es la misma medida de GRUPO que la de sólidos (misma materia seca repartida, mismos
+grupos confiables, mismo peso de la leche de cada vaca): sólo cambia cómo se
+cuenta lo producido. La de sólidos no se toca.
 """
 import collections
 import datetime
@@ -78,6 +105,48 @@ import rebano
 # no quede huérfano en la pantalla. No son metas del tambo: son un contexto.
 CONVERSION_BAJA = 0.13
 CONVERSION_BUENA = 0.16
+
+# --- Energía de la leche (leche corregida por energía) --------------------------
+# Sjaunja et al. (1990), de las tablas de alimentos de Luke. Coeficientes en kJ por
+# gramo de cada componente; con el porcentaje (g/kg ÷ 10) la cuenta es 383, 242 y 165,4.
+KJ_GRASA, KJ_PROTEINA, KJ_LACTOSA = 38.3, 24.2, 16.54
+KJ_OTROS = 20.7                      # kJ/kg del resto de la leche (minerales y demás)
+KJ_SIN_LACTOSA = 783.2               # 16,54 × 46,1 + 20,7: la constante de la ecuación sin lactosa
+KJ_LECHE_REFERENCIA = 3140.0         # kJ/kg a los que se lleva la leche para ser «corregida»
+KJ_POR_MCAL = 4184.0
+
+
+def energia_leche_kj_kg(grasa_pct, proteina_pct, lactosa_pct=None) -> float:
+    """kJ por kg de leche, de su % de grasa, proteína y (si se midió) lactosa.
+
+    Una lactosa en None o en 0 es una lactosa que FALTA —DelPro guarda 0 donde no hubo
+    medición—, no una leche sin lactosa: se usa la ecuación sin lactosa de la misma fuente.
+    """
+    g, p = float(grasa_pct) * 10.0, float(proteina_pct) * 10.0           # % → g/kg
+    if lactosa_pct is None or float(lactosa_pct) <= 0:
+        return KJ_GRASA * g + KJ_PROTEINA * p + KJ_SIN_LACTOSA
+    return KJ_GRASA * g + KJ_PROTEINA * p + KJ_LACTOSA * float(lactosa_pct) * 10.0 + KJ_OTROS
+
+
+def factor_lce(grasa_pct, proteina_pct, lactosa_pct=None) -> float:
+    """Cuántos kg de leche corregida por energía vale 1 kg de esta leche."""
+    return energia_leche_kj_kg(grasa_pct, proteina_pct, lactosa_pct) / KJ_LECHE_REFERENCIA
+
+
+def kj_a_mcal(kj: float) -> float:
+    return kj / KJ_POR_MCAL
+
+
+def _lactosa_de(control):
+    """La lactosa medida de una vaca (None si no tiene).
+
+    `.get` y no `["lactosa"]`: lo que ya está guardado en memoria al actualizar la aplicación
+    (los cálculos de conversión se guardan media hora) es de antes y no trae la columna."""
+    try:
+        v = float((control or {}).get("lactosa"))
+    except (TypeError, ValueError):
+        return None
+    return v if v > 0 else None
 
 # Banda de consumo físicamente posible para una vaca EN ORDEÑE, en kg de materia
 # seca por día. Fuera de esta banda el problema no es la vaca: son las descargas
@@ -298,12 +367,18 @@ DIAS_CONTROL_ATRAS = 45
 
 
 def sql_solidos_vaca(desde, hasta, herd=None) -> str:
-    """Grasa y proteína promedio de cada vaca, de sus controles lecheros."""
+    """Grasa, proteína y lactosa promedio de cada vaca, de sus controles lecheros.
+
+    La lactosa se promedia SOLO entre los controles que la traen (DelPro guarda 0 donde no se midió) y no
+    se exige en el WHERE: un tambo que no la carga tiene que seguir trayendo grasa y proteína.
+    """
     return f"""
         SELECT b.Number AS rp,
                COUNT(*) AS controles,
                AVG(mt.Fat) AS grasa,
                AVG(mt.Protein) AS proteina,
+               AVG(CASE WHEN mt.Lactose > 0 THEN mt.Lactose END) AS lactosa,
+               SUM(CASE WHEN mt.Lactose > 0 THEN 1 ELSE 0 END) AS controles_lactosa,
                MAX(CAST(h.DateAndTime AS date)) AS ultimo
         FROM MilkTest mt
         JOIN AnimalHistoricalData h ON h.OID = mt.OID
@@ -398,6 +473,10 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
     prod = _filas(prod_vaca)
     leche_grupo = collections.defaultdict(float)
     solidos_grupo = collections.defaultdict(float)
+    # Lo mismo con la energía: kJ = kg de leche de la vaca × kJ/kg de SU composición, y cuánta de esa
+    # leche es de vacas con la lactosa medida (el resto se calculó con la ecuación sin lactosa).
+    energia_grupo = collections.defaultdict(float)
+    leche_lactosa_grupo = collections.defaultdict(float)
     for p in prod:
         oid = int(p["grupo"]) if p["grupo"] is not None else None
         s = sol_vaca.get(int(p["rp"]))
@@ -406,8 +485,13 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         kg = float(p["kg_leche"] or 0)
         leche_grupo[oid] += kg
         solidos_grupo[oid] += kg * (float(s["grasa"]) + float(s["proteina"])) / 100.0
+        lactosa = _lactosa_de(s)
+        energia_grupo[oid] += kg * energia_leche_kj_kg(s["grasa"], s["proteina"], lactosa)
+        if lactosa is not None:
+            leche_lactosa_grupo[oid] += kg
 
     filas_grupo, tot_ms, tot_sol = [], 0.0, 0.0
+    tot_lce, tot_leche_comp, tot_leche_lactosa = 0.0, 0.0, 0.0
     tot_costo, tot_leche_costo = 0.0, 0.0
     for oid, a in acum.items():
         g = info[oid]
@@ -418,6 +502,12 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         ms_vaca = a["ms"] / a["vacas_dia"]
         leche_vaca = a["leche"] / a["vacas_dia"]
         sol_vaca_dia = leche_vaca * pct
+        # La leche corregida por energía del grupo: la leche por el factor de SU composición (kJ/kg del grupo
+        # sobre los 3.140 de la leche de referencia), igual que los sólidos usan su % de grupo.
+        kj_kg = energia_grupo[oid] / leche_grupo[oid]
+        factor_grupo = kj_kg / KJ_LECHE_REFERENCIA
+        lce_vaca_dia = leche_vaca * factor_grupo
+        pct_lactosa = leche_lactosa_grupo[oid] / leche_grupo[oid]
 
         # Costo por vaca y por día. El denominador son las vacas-día DE LOS DÍAS
         # VALORIZADOS, no del período entero: si se valorizaron 20 de 28 días,
@@ -444,6 +534,9 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         if confiable:
             tot_ms += a["ms"]
             tot_sol += a["leche"] * pct
+            tot_lce += a["leche"] * factor_grupo
+            tot_leche_comp += a["leche"]
+            tot_leche_lactosa += a["leche"] * pct_lactosa
             if costo_vaca is not None:
                 tot_costo += a["costo"]
                 # Litros del mismo subconjunto de días que el costo, para que el
@@ -459,6 +552,11 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             "pct_solidos": round(100 * pct, 2),
             "kg_solidos_vaca_dia": round(sol_vaca_dia, 2),
             "conversion": round(sol_vaca_dia / ms_vaca, 3) if ms_vaca else None,
+            # La misma conversión con la leche corregida por energía (grasa + proteína + lactosa).
+            "energia_mcal_kg": round(kj_a_mcal(kj_kg), 3),
+            "kg_lce_vaca_dia": round(lce_vaca_dia, 2),
+            "conversion_lce": round(lce_vaca_dia / ms_vaca, 3) if ms_vaca else None,
+            "pct_lactosa_medida": round(100 * pct_lactosa, 1),
             "dias_con_costo": a["dias_costo"],
             "costo_vaca_dia": round(costo_vaca, 2) if costo_vaca is not None else None,
             "costo_por_litro": (round(costo_vaca / leche_vaca, 2)
@@ -507,6 +605,9 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         pct = ((float(s["grasa"]) + float(s["proteina"])) / 100.0) if s else None
         ms_dia = ms_de_grupo.get(oid)
         sol_dia = leche_dia * pct if pct is not None else None
+        # Su leche corregida por energía, con SU composición (y su lactosa si se la midieron).
+        lactosa_vaca = _lactosa_de(s) if s else None
+        lce_dia = (leche_dia * factor_lce(s["grasa"], s["proteina"], lactosa_vaca)) if s else None
         costo_dia = costo_de_grupo.get(oid)
         libres = (leche_dia - costo_dia / precio_litro
                   if costo_dia is not None and precio_litro else None)
@@ -520,9 +621,14 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             "proteina": round(float(s["proteina"]), 2) if s else None,
             "controles": int(s["controles"]) if s else 0,
             "kg_solidos_dia": round(sol_dia, 2) if sol_dia is not None else None,
+            "lactosa": round(lactosa_vaca, 2) if lactosa_vaca is not None else None,
+            "lactosa_medida": lactosa_vaca is not None,
+            "kg_lce_dia": round(lce_dia, 2) if lce_dia is not None else None,
             "kg_ms_dia": ms_dia,
             "conversion": (round(sol_dia / ms_dia, 3)
                            if (sol_dia is not None and ms_dia) else None),
+            "conversion_lce": (round(lce_dia / ms_dia, 3)
+                               if (lce_dia is not None and ms_dia) else None),
             "costo_vaca_dia": costo_dia,
             "litros_libres": round(libres, 1) if libres is not None else None,
             "pct_litros_libres": (round(100 * libres / leche_dia, 1)
@@ -618,6 +724,13 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             "conversion_tambo": round(tot_sol / tot_ms, 3) if tot_ms else None,
             "kg_ms_total": round(tot_ms),
             "kg_solidos_total": round(tot_sol),
+            # Corregida por energía. `pct_lactosa_medida`: de la leche que entró al cálculo, cuánta es de vacas
+            # con la lactosa medida; el resto usó la ecuación sin lactosa (que supone 4,61 %).
+            "conversion_lce_tambo": round(tot_lce / tot_ms, 3) if tot_ms else None,
+            "kg_lce_total": round(tot_lce),
+            "pct_lactosa_medida": (round(100 * tot_leche_lactosa / tot_leche_comp, 1)
+                                   if tot_leche_comp else None),
+            "lce_referencia_kj_kg": KJ_LECHE_REFERENCIA,
             "vacas": len(filas_vaca),
             "vacas_sin_control": sin_control,
             "grupos": len(filas_grupo),

@@ -19,6 +19,9 @@ económicamente, así que se muestran los dos por separado en vez de mezclarlos:
      Es el que importa: al tambo le pagan por kilos de grasa y proteína, no
      por litros. Pero la grasa y la proteína se miden UNA VEZ POR MES, el día
      del control (verificado: un solo día por mes, ~1.100-1.400 vacas).
+     El mismo mes trae también la LECHE CORREGIDA POR ENERGÍA por kg de MS
+     (`conversion_lce`, con la lactosa del control si la trae; ver `alimentacion.py`):
+     cae en el mismo punto mensual y por la misma razón.
 
 NO se calcula una conversión de sólidos semanal o diaria arrastrando el último
 control. Sería inventar variación: lo único que se movería es la leche,
@@ -77,17 +80,21 @@ VACAS_DIA_MIN_LOTE = 50
 
 
 def sql_solidos_por_control(desde, hasta, herd=None) -> str:
-    """Grasa y proteína promedio de cada fecha de control lechero.
+    """Grasa, proteína y lactosa promedio de cada fecha de control lechero.
 
     El control es mensual y se hace en un solo día, así que cada fila de esto
     es un punto real medido — no hay interpolación en el medio. Cuentan también
     las vacas que se fueron después (`rebano.filtro_del_animal`).
+
+    La lactosa se promedia entre los controles que la traen (0 = no se midió) y NO
+    se exige en el WHERE: un tambo que no la carga sigue trayendo su grasa y su proteína.
     """
     return f"""
         SELECT CAST(h.DateAndTime AS date) AS fecha,
                COUNT(*) AS vacas,
                AVG(mt.Fat) AS grasa,
-               AVG(mt.Protein) AS proteina
+               AVG(mt.Protein) AS proteina,
+               AVG(CASE WHEN mt.Lactose > 0 THEN mt.Lactose END) AS lactosa
         FROM MilkTest mt
         JOIN AnimalHistoricalData h ON h.OID = mt.OID
         JOIN BasicAnimal b ON b.OID = h.BasicAnimal
@@ -648,13 +655,28 @@ def armar(prod_dia, ms_lote_dia: dict, lote_de_grupo: dict,
         prote = float(c["proteina"] or 0)
         pct = (grasa + prote) / 100.0
         kg_sol = datos["kg_leche"] * pct
+        # Corregida por energía. Acá la composición es el promedio de ese control (no la de cada vaca), y la
+        # ecuación es lineal, así que el promedio de las energías es la energía del promedio. `.get`: un guardado
+        # de antes de sumar la lactosa no trae la columna. Sin lactosa medida, la ecuación sin lactosa.
+        try:
+            lactosa = float(c.get("lactosa"))
+        except (TypeError, ValueError):
+            lactosa = None
+        if lactosa is not None and lactosa <= 0:
+            lactosa = None
+        kj_kg = alimentacion.energia_leche_kj_kg(grasa, prote, lactosa)
+        kg_lce = datos["kg_leche"] * kj_kg / alimentacion.KJ_LECHE_REFERENCIA
         meses.append({
             "mes": m, "control": f.isoformat(), "vacas_control": int(c["vacas"] or 0),
             "grasa": round(grasa, 2), "proteina": round(prote, 2),
+            "lactosa": round(lactosa, 2) if lactosa is not None else None,
             "kg_leche": round(datos["kg_leche"]),
             "kg_solidos": round(kg_sol),
+            "kg_lce": round(kg_lce),
+            "energia_mcal_kg": round(alimentacion.kj_a_mcal(kj_kg), 3),
             "kg_ms": round(datos["kg_ms"]),
             "conversion_solidos": round(kg_sol / datos["kg_ms"], 4) if datos["kg_ms"] else None,
+            "conversion_lce": round(kg_lce / datos["kg_ms"], 3) if datos["kg_ms"] else None,
             "conversion_leche": round(datos["kg_leche"] / datos["kg_ms"], 3) if datos["kg_ms"] else None,
             "cobertura": (round(100 * datos["vacas_dia"] / datos["vacas_dia_total"], 1)
                           if datos["vacas_dia_total"] else None),

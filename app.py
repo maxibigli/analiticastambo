@@ -1095,7 +1095,7 @@ def _base_responde(tambo: str):
 _calentando_tablero = set()
 
 # De qué cálculo sale cada tarjeta del Tablero: lo usan la lectura (para decir cuál venció) y el recálculo.
-_TARJETAS_ALIMENTACION = ("costo_litro", "litros_libres_pct", "conversion")
+_TARJETAS_ALIMENTACION = ("costo_litro", "litros_libres_pct", "conversion", "conversion_lce")
 _TARJETAS_RENDIMIENTO = ("horas_ordeno", "horas_ordeno_total", "pct_identificacion", "ordenos_hora",
                          "litros_hora", "vacas_puesto", "vacas_persona", "vueltas_hora", "mangadas_hora")
 _TARJETAS_RCS = ("rcs_altas", "rcs_cronicas")
@@ -1439,11 +1439,11 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
         data, _ = _cache_get(k, allow_stale=True, ttl=CONVERSION_CACHE_TTL_S)
         anotar(_TARJETAS_ALIMENTACION, _de_cuando(k, CONVERSION_CACHE_TTL_S))
         if data is None:
-            for c in ("costo_litro", "litros_libres_pct", "conversion"):
+            for c in _TARJETAS_ALIMENTACION:
                 poner(c, calculando=True,
                       falta="La pantalla de Alimentación todavía no se calculó.")
         elif data.get("error"):
-            for c in ("costo_litro", "litros_libres_pct", "conversion"):
+            for c in _TARJETAS_ALIMENTACION:
                 poner(c, falta=data["error"])
         else:
             mapeo = conciliacion.lote_de_grupo(tambo)
@@ -1465,8 +1465,16 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
             poner("conversion", res.get("conversion_tambo"),
                   falta="Sin grupos con materia seca y sólidos en el período.",
                   detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables")
+            # La misma conversión con la leche corregida por energía. El detalle dice de dónde salió la lactosa:
+            # sin eso el número parece medido con ella cuando en muchos tambos es la ecuación sin lactosa.
+            pct_lac = res.get("pct_lactosa_medida")
+            txt_lac = ("sin lactosa medida (se supone 4,61 %)" if not pct_lac
+                       else f"lactosa medida en el {pct_lac:g} % de la leche".replace(".", ","))
+            poner("conversion_lce", res.get("conversion_lce_tambo"),
+                  falta="Sin grupos con materia seca y composición de la leche en el período.",
+                  detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables · {txt_lac}")
     except Exception as exc:  # noqa: BLE001
-        for c in ("costo_litro", "litros_libres_pct", "conversion"):
+        for c in _TARJETAS_ALIMENTACION:
             poner(c, falta=f"Error al leer Alimentación: {exc}")
 
     # --- Alimentación: hora de la primera comida (MixerOne) -----------------
@@ -9331,9 +9339,11 @@ def _traer_conversion_historica(tambo: str, herd, desde: datetime.date) -> dict:
 @app.get("/api/alimentacion/conversion")
 @auth.requiere_rol("admin")
 def api_alimentacion_conversion():
-    """Eficiencia de conversión: kg de sólidos por kg de materia seca, por grupo
-    y por vaca. Ver `alimentacion.py` — es una medida de GRUPO, la materia seca
-    por vaca es un reparto del corral."""
+    """Eficiencia de conversión: kg de sólidos por kg de materia seca, y kg de leche
+    corregida por energía (grasa + proteína + lactosa) por kg de materia seca, por
+    grupo y por vaca. Ver `alimentacion.py` — es una medida de GRUPO, la materia seca
+    por vaca es un reparto del corral, y la lactosa no está medida en todos los tambos
+    (`pct_lactosa_medida` dice cuánto)."""
     tambo = _tambo_del_request()
     herd = rebano.por_defecto(tambo)
     try:
