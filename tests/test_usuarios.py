@@ -267,7 +267,8 @@ class TestPanel(Base):
                          [("jefe", "admin", True), ("peon", "checklist", True), ("tambero", "operario", True)])
         self.assertEqual(d["yo"], "jefe")
         self.assertEqual(d["enlace_checklist"], "https://tambo.ejemplo.invalid/checklist/")
-        self.assertEqual([n["id"] for n in d["niveles"]], ["checklist", "operario", "admin"])
+        self.assertEqual([n["id"] for n in d["niveles"]],
+                         ["checklist", "palco", "revision", "puesto", "operario", "admin"])
         self.assertNotRegex(json.dumps(d), "password|hash|scrypt|pbkdf2|sello")
 
     def test_crear_un_usuario_que_despues_entra(self):

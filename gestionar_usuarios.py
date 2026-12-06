@@ -5,7 +5,7 @@ Lo mismo se hace desde la web, en ⚙ Configuración › 👥 Usuarios. Esto que
 el primer administrador, o por si nadie puede entrar.
 
 Uso:
-    python gestionar_usuarios.py crear <usuario> <admin|operario|checklist>
+    python gestionar_usuarios.py crear <usuario> <admin|operario|checklist|palco|revision|puesto>
     python gestionar_usuarios.py eliminar <usuario>
     python gestionar_usuarios.py listar
 
@@ -26,7 +26,7 @@ def main():
 
     if accion == "crear":
         if len(sys.argv) != 4:
-            print("Uso: python gestionar_usuarios.py crear <usuario> <admin|operario|checklist>")
+            print("Uso: python gestionar_usuarios.py crear <usuario> <admin|operario|checklist|palco|revision|puesto>")
             return
         usuario, rol = sys.argv[2], sys.argv[3]
         if rol not in auth.ROLES:

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LactIA — {{ 'Check-list' if para_checklist else 'Ingresar' }}</title>
+<title>LactIA — {{ 'Check-list' if para_checklist else 'Rotativa' if para_tablet else 'Ingresar' }}</title>
 <link rel="icon" type="image/svg+xml" href="/static/img/logo.svg">
 <style>
   :root {
@@ -60,9 +60,9 @@
 </head>
 <body>
   <form class="caja" method="post">
-    {# Quien llega desde el check-list (el enlace que se le pasa al operario, una etiqueta) ve que está entrando ahí. #}
-    <div class="marca"><img src="/static/img/logo.svg" alt=""><h1>{{ 'Check-list del tambo' if para_checklist else 'LactIA' }}</h1></div>
-    <div class="sub">{{ 'Ingresá con tu usuario y contraseña.' if para_checklist else 'Iniciá sesión para continuar.' }}</div>
+    {# Quien llega desde el check-list (el enlace que se le pasa al operario, una etiqueta) o desde una tablet de la rotativa ve que está entrando ahí. #}
+    <div class="marca"><img src="/static/img/logo.svg" alt=""><h1>{{ 'Check-list del tambo' if para_checklist else 'Rotativa del tambo' if para_tablet else 'LactIA' }}</h1></div>
+    <div class="sub">{{ 'Ingresá con tu usuario y contraseña.' if para_checklist or para_tablet else 'Iniciá sesión para continuar.' }}</div>
     <label for="usuario">Usuario</label>
     <input type="text" id="usuario" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off"
            spellcheck="false" autofocus required>

@@ -3,7 +3,7 @@
 Visto el viernes 04/12/2026: la leyenda decía «ordeñando» en azul y «apartar» en violeta mientras el anillo pintaba verde y
 amarillo, y nombraba unos bordes de «incidencias del día» que no se dibujan en ningún lado.
 
-El JavaScript REAL de `templates/index.html` se ejecuta con Node sobre un DOM de mentira.
+El JavaScript REAL (`static/js/rotativa_dibujo.js`, que carga `templates/index.html`) se ejecuta con Node sobre un DOM de mentira.
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_rotativa_leyenda -v
 """
@@ -33,8 +33,12 @@ PUESTOS = {
 
 
 def leer() -> str:
-    with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
-        return f.read()
+    """El dibujo compartido seguido de la página, como los junta el navegador."""
+    partes = []
+    for ruta in (("static", "js", "rotativa_dibujo.js"), ("templates", "index.html")):
+        with open(os.path.join(RAIZ, *ruta), encoding="utf-8") as f:
+            partes.append(f.read())
+    return "\n".join(partes)
 
 
 def funcion(html: str, cabecera: str) -> str:

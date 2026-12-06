@@ -172,6 +172,14 @@ _PANTALLAS_SOLO_CHECKLIST = frozenset({
     "checklist_pagina", "checklist_manifest", "checklist_sw", "api_checklist_plantilla", "api_checklist_guardar",
     "checklist_lugar_pagina", "api_checklist_lugar", "api_checklist_visita", "logout"})
 
+# Niveles que abren solo unas pocas rutas: rol -> (lo que puede, a dónde se lo manda si pide otra cosa, qué se le dice).
+_NIVELES_RESTRINGIDOS = {
+    auth.ROL_CHECKLIST: (_PANTALLAS_SOLO_CHECKLIST, "checklist_pagina", "Tu usuario es solo para el check-list."),
+    # Las tablets de la rotativa (05/12/2026): cada una abre su pantalla, los datos en vivo y salir.
+    **{rol: (frozenset({f"rotativa_{rol}", "rotativa_manifest", "api_ordeno", "logout"}), f"rotativa_{rol}",
+             "Tu usuario es solo para la tablet de la rotativa.") for rol in auth.ROLES_DE_TABLET},
+}
+
 
 @app.before_request
 def _requerir_login():
@@ -190,10 +198,11 @@ def _requerir_login():
         if request.path.startswith("/api/"):
             return jsonify({"error": "No autenticado"}), 401
         return redirect(url_for("login", siguiente=request.path))
-    if session.get("rol") == auth.ROL_CHECKLIST and request.endpoint not in _PANTALLAS_SOLO_CHECKLIST:
+    restringido = _NIVELES_RESTRINGIDOS.get(session.get("rol"))
+    if restringido and request.endpoint not in restringido[0]:
         if request.path.startswith("/api/"):
-            return jsonify({"error": "Tu usuario es solo para el check-list."}), 403
-        return redirect(url_for("checklist_pagina"))
+            return jsonify({"error": restringido[2]}), 403
+        return redirect(url_for(restringido[1]))
     return None
 
 
@@ -212,9 +221,11 @@ def _motivo_legible_por_el_tunel(respuesta):
 def login():
     siguiente = auth.destino_propio(request.args.get("siguiente"))
     para_checklist = (siguiente or "").startswith("/checklist/")
+    para_tablet = (siguiente or "").startswith("/rotativa/")
 
     def pantalla(error, codigo=200):
-        return render_template("login.html", error=error, para_checklist=para_checklist), codigo
+        return render_template("login.html", error=error, para_checklist=para_checklist,
+                               para_tablet=para_tablet), codigo
 
     if request.method == "POST":
         ip = auth.ip_cliente()
@@ -230,7 +241,9 @@ def login():
             session["usuario"] = usuario
             session["rol"] = rol
             session["sello"] = auth.sello_de(usuario)
-            if rol == auth.ROL_CHECKLIST and not para_checklist:
+            if rol in auth.ROLES_DE_TABLET:
+                siguiente = url_for(f"rotativa_{rol}")
+            elif rol == auth.ROL_CHECKLIST and not para_checklist:
                 siguiente = url_for("checklist_pagina")
             return redirect(siguiente or url_for("index"))
         auth.registrar_intento_fallido(ip)
@@ -240,9 +253,12 @@ def login():
 
 @app.get("/logout")
 def logout():
-    solo_checklist = session.get("rol") == auth.ROL_CHECKLIST
+    rol = session.get("rol")
     session.clear()
-    return redirect(url_for("login", siguiente="/checklist/") if solo_checklist else url_for("login"))
+    # El que tiene una sola pantalla vuelve al ingreso de esa pantalla.
+    if rol in auth.ROLES_DE_TABLET:
+        return redirect(url_for("login", siguiente=url_for(f"rotativa_{rol}")))
+    return redirect(url_for("login", siguiente="/checklist/") if rol == auth.ROL_CHECKLIST else url_for("login"))
 
 
 # --- Usuarios (⚙ Configuración › 👥 Usuarios) --------------------------------
@@ -252,7 +268,9 @@ def _usuarios_para_el_panel() -> dict:
     base = os.environ.get("LACTIA_URL_PUBLICA", "https://www.analiticastambo.com").rstrip("/")
     return {"usuarios": auth.listar(), "yo": auth.usuario_actual(),
             "niveles": [{"id": i, "nombre": n} for i, n in auth.NIVELES],
-            "min_contrasena": auth.MIN_CONTRASENA, "enlace_checklist": f"{base}/checklist/"}
+            "min_contrasena": auth.MIN_CONTRASENA, "enlace_checklist": f"{base}/checklist/",
+            "enlaces_tablets": [{"rol": r, "nombre": n, "url": f"{base}/rotativa/{r}"}
+                                for r, n in auth.NIVELES if r in auth.ROLES_DE_TABLET]}
 
 
 @app.get("/api/usuarios")
@@ -2094,6 +2112,54 @@ def api_guardar_configuracion():
                     **_estado_archivos(tambo)})
 
 
+# --- Las tablets de la rotativa (05/12/2026) ---------------------------------
+# Tres pantallas, cada una para una tablet con su usuario (niveles «palco», «revision» y «puesto»): la rueda, las vacas
+# para revisar y la ficha de un puesto. Los datos salen de /api/ordeno, como la rotativa de la web.
+_PANTALLAS_ROTATIVA = {"palco": ("Rueda del palco", "Palco"), "revision": ("Vacas para revisar", "Revisión"),
+                       "puesto": ("Un puesto", "Puesto")}                    # (título, nombre corto del ícono)
+
+
+def _pantalla_rotativa(pantalla: str):
+    tambo = _tambo_del_request()
+    es_tablet = session.get("rol") in auth.ROLES_DE_TABLET
+    return render_template(
+        "rotativa_tablet.html", pantalla=pantalla, titulo=_PANTALLAS_ROTATIVA[pantalla][0],
+        sin_rotativa=tambos.tipo_sala(tambo) != "rotativa", v=_version_estaticos(),
+        # `salir`: la tablet cierra su sesión; el que entró con su usuario de la web vuelve a LactIA. La simulación es para
+        # probarlas desde la web sin ordeño en curso.
+        config={"pantalla": pantalla, "tambo": tambo, "puestos": 80, "salir": es_tablet,
+                "simulacion": request.args.get("sim") == "1" and not es_tablet})
+
+
+@app.get("/rotativa/palco")
+def rotativa_palco():
+    return _pantalla_rotativa("palco")
+
+
+@app.get("/rotativa/revision")
+def rotativa_revision():
+    return _pantalla_rotativa("revision")
+
+
+@app.get("/rotativa/puesto")
+def rotativa_puesto():
+    return _pantalla_rotativa("puesto")
+
+
+@app.get("/rotativa/<pantalla>/manifest.webmanifest")
+def rotativa_manifest(pantalla):
+    """Para instalar cada pantalla en su tablet como una app (ver `checklist_manifest`)."""
+    if pantalla not in _PANTALLAS_ROTATIVA:
+        return jsonify({"error": "No existe esa pantalla."}), 404
+    titulo, corto = _PANTALLAS_ROTATIVA[pantalla]
+    return jsonify({
+        "name": titulo, "short_name": corto,
+        "start_url": f"/rotativa/{pantalla}", "scope": f"/rotativa/{pantalla}",
+        "display": "standalone", "background_color": "#0b1016", "theme_color": "#0b1016",
+        "icons": [{"src": "/static/img/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}],
+    })
+
+
 # --- Check-list de control (la mini app del celular) ------------------------
 # Es una PANTALLA APARTE, no una sección de index.html: la usa el operario en
 # la sala, con el celular, y no tiene por qué ver el resto de la analítica.
@@ -3745,8 +3811,8 @@ def api_iot_pantalla_voz():
     via_tunel = _pedido_via_tunel()
     if via_tunel and "usuario" not in session:
         return jsonify({"error": "Iniciá sesión para usar comandos de voz"}), 401
-    if via_tunel and session.get("rol") == auth.ROL_CHECKLIST:
-        return jsonify({"error": "Tu usuario es solo para el check-list."}), 403
+    if via_tunel and session.get("rol") in _NIVELES_RESTRINGIDOS:
+        return jsonify({"error": _NIVELES_RESTRINGIDOS[session["rol"]][2]}), 403
     audio = request.get_data()
     try:
         texto = voz_stt.transcribir(audio)
@@ -4788,6 +4854,10 @@ def api_ordeno():
     tambo = _tambo_del_request()
     sim = request.args.get("modo") == "simulacion"
     vivo = request.args.get("modo") == "vivo"
+    # Una tablet de la rotativa solo mira el ordeño en vivo: la sesión entera es una consulta de minutos (y la simulación
+    # parte de ella), así que no la dispara.
+    if session.get("rol") in auth.ROLES_DE_TABLET:
+        sim, vivo = False, True
     consulta_id = "ordeno" if sim else ("ordeno_vivo" if vivo else "ordeno")
     key = _clave(tambo, consulta_id)
 
@@ -4870,6 +4940,8 @@ def api_ordeno():
         "vacas": len(rows), "columns": columns, "rows": rows,
         "terminadas": terminadas,
         "truncated": data.get("truncated", False),
+        # Si lo que se muestra tiene más de tres minutos, de cuándo es (lo usan las tablets).
+        **(_de_cuando(key, 180) if vivo else {}),
     })
 
 

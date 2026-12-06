@@ -3,7 +3,8 @@
 Pedido del sábado 05/12/2026 («quisiera ver mejor los numeros grandes y la produccion en progreso y esperada», propuesta A y
 «me gustaria mas azul en los tonos de delaval»).
 
-El JavaScript REAL de `templates/index.html` se ejecuta con Node sobre un DOM de mentira y se mira el dibujo (SVG) que arma.
+El JavaScript REAL (`static/js/rotativa_dibujo.js`, que comparten la web y las tablets, y lo propio de `templates/index.html`)
+se ejecuta con Node sobre un DOM de mentira y se mira el dibujo (SVG) que arma.
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_rotativa_dibujo -v
 """
@@ -29,6 +30,11 @@ COLUMNAS = ["posicion", "rp", "permiso", "tratamiento", "apartar", "conductivida
 
 def leer() -> str:
     with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
+        return f.read()
+
+
+def compartido() -> str:
+    with open(os.path.join(RAIZ, "static", "js", "rotativa_dibujo.js"), encoding="utf-8") as f:
         return f.read()
 
 
@@ -79,11 +85,9 @@ class Pantalla(unittest.TestCase):
     def correr(self, vacas, terminadas=(), ordenando=True, tema="dark", despues=""):
         html = leer()
         for marca in ("function paletaRueda(", "function centroRueda("):
-            self.assertTrue(marca in html, f"falta el dibujo nuevo de la rueda ({marca})")
+            self.assertTrue(marca in compartido(), f"falta el dibujo nuevo de la rueda ({marca})")
         datos = {"columns": COLUMNAS, "rows": [[v[c] for c in COLUMNAS] for v in vacas], "terminadas": list(terminadas),
                  "modo": "vivo", "simulacion": False, "ordenando": ordenando}
-        inicio = re.search(r"const ROT_INICIO_DEG = (\d+);", html).group(1)
-        sentido = re.search(r"const ROT_SENTIDO = (-?\d+);", html).group(1)
         codigo = "\n".join([
             "const els = {};",
             "const elemento = () => ({ innerHTML: '', value: '', checked: false, handlers: {}, querySelectorAll: () => [],",
@@ -95,13 +99,13 @@ class Pantalla(unittest.TestCase):
             "document.getElementById('rot-desde').value = '60';",
             "document.getElementById('rot-hasta').value = '70';",
             f"let ordenoData = {json.dumps(datos)};",
-            f"const ROT_INICIO_DEG = {inicio}, ROT_SENTIDO = {sentido};",
             "function calcularUmbrales() { return {}; }",
             "function pintarResumenIncidencias() {}",
             "function renderRotativaDetalle() {}",
             funcion(html, "function rangoRotativa("), funcion(html, "function fmt("), funcion(html, "function escHtml("),
-            html[html.index("// Producción baja"):html.index("function diasHasta(")],
+            compartido(), funcion(html, "function renderRotativa("),
             "function pintarPanelAlarmas() {}",
+            "pintarLeyendaRotativa();",
             "renderRotativa();",
             despues,
             "console.log(JSON.stringify({ svg: els['rotativa'].innerHTML, leyenda: els['rot-leyenda'].innerHTML,",
@@ -267,7 +271,7 @@ class Tema(Pantalla):
     def test_la_tabla_no_muestra_el_numero_de_visita(self):
         html = leer()
         r = self.correr([vaca(5, 3456)], despues="\n".join([
-            constante(html, "COLS_DETALLE"), funcion(html, "function filaConAlerta("), funcion(html, "function renderTabla("),
+            constante(html, "COLS_DETALLE"), funcion(html, "function renderTabla("),
             "renderTabla();",
         ]))
         self.assertIn("<th>rp</th>", r["tabla"])

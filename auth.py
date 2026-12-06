@@ -11,6 +11,8 @@ Roles:
   "operario"  -- ve Ordeño, Rutina, Tareas y Consultas. NO ve Dashboard (alertas,
                  integraciones CICLA/La Serenísima) ni Evolución.
   "checklist" -- solo el check-list del celular (ver `app._PANTALLAS_SOLO_CHECKLIST`).
+  "palco", "revision", "puesto" -- las tablets de la rotativa: cada una abre solo su pantalla (/rotativa/<nivel>;
+                 ver `app._NIVELES_RESTRINGIDOS`).
 
 Cada usuario es {"password_hash", "rol", "activo", "sello"}. El `sello` cambia al
 cambiar la contraseña o al darlo de baja, y con eso se cortan las sesiones que
@@ -31,9 +33,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 _RUTA_USUARIOS = os.path.join(os.path.dirname(__file__), "usuarios.json")
 
 ROL_CHECKLIST = "checklist"
-ROLES = ("admin", "operario", ROL_CHECKLIST)
+ROLES_DE_TABLET = ("palco", "revision", "puesto")      # el mismo nombre que su pantalla
+ROLES = ("admin", "operario", ROL_CHECKLIST) + ROLES_DE_TABLET
 # Cómo se llaman en pantalla, del que menos puede al que más.
-NIVELES = ((ROL_CHECKLIST, "Solo check-list"), ("operario", "Operario"), ("admin", "Administrador"))
+NIVELES = ((ROL_CHECKLIST, "Solo check-list"), ("palco", "Tablet: rueda del palco"), ("revision", "Tablet: revisión"),
+           ("puesto", "Tablet: un puesto"), ("operario", "Operario"), ("admin", "Administrador"))
 
 # Para las contraseñas que se ponen desde la web (la app está publicada en internet).
 MIN_CONTRASENA = 8
