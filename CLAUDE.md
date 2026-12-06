@@ -4896,6 +4896,19 @@ impresa. **Solo administrador** (muestra desempeño por persona). Solo lectura s
     vacas entran en orden de puesto (el último sector termina último aunque coloque igual de rápido). **Los nombres de personas quedan solo en ese archivo**: nunca en git, pruebas ni documentos.
   * **Un retiro registrado después de que ya entró el brete siguiente** no cuenta como último retiro y en el gráfico vaca por vaca sale sin ▲. En La Martina pasa en 10 a 12 % de los bretes completos
     (mediana ~2 minutos después). Esos bretes siguen contando: sacarlos movería la salida ~6 s y «hasta el último retiro» 1 a 11 s.
+  * **Las vacas sin identificar pesan en la devolución (06/12/2026, pedido del usuario: son algo que el operario debe controlar y evitar, y puede corregirlo a mano).** «Sin identificar» = `BasicAnimal.Number` 0 o
+    nulo (`comodin`), lo mismo que cuenta DelPro, de dos clases: **nunca se leyó el collar** (no hay hora de identificación: `sin_lectura`, **sin hora de entrada, y no se inventa una**; en el gráfico va sin ◆ y se ordena por su
+    pezonera) y el collar leído que no es de ninguna vaca. Una vaca con su número aunque no tenga hora de lectura cuenta como identificada (antes figuraba como sin identificar: 399 contra los 369 de DelPro en la
+    semana del 16/11/2026). Se mide: % de ordeños de la semana (`pct_sin_id`, con flecha contra la anterior; **sin objetivo de arranque, así que no se pinta color** hasta que se cargue en ⚙ Configuración › 📅 Devolución semanal),
+    por día (`sin_id`), por turno (`bretes_con_sin_id`), por brete (`sin_identificar`, con las sueltas) y **por operario, sobre todos sus bretes y no solo los completos**: una sola saca a su brete de los tiempos, y si se contara
+    solo entre los completos, el operario que más las tiene sería al que menos se le verían (columnas «Sin identificar» y «Bretes X de Y»; una fila de operario existe aunque no tenga ningún brete completo).
+  * **«Un brete, vaca por vaca»** (`detalle_turno`): las sin identificar van en el magenta del gráfico de ordeño (`--sinid`), los puestos sin ningún ordeño anotado quedan como hueco (`huecos`: el puesto 30 del brete 33 del
+    16/11 no tiene visita y antes no se notaba) y un brete que queda afuera de los promedios dice por qué (`motivos`: pocas vacas, sin identificar, sin hora de retiro, pezonera antes de entrar, último brete de su lado…).
+  * **Medido en La Martina (copia local, 21 turnos de cada semana): las sin identificar se juntan en el ÚLTIMO PUESTO de cada lado.** Semana del 09/11/2026: 835 de 19.718 ordeños (4,2 %), 88 % en los puestos 21 a 30 (y 51 a 60);
+    el puesto 30 (y el 60) tiene sin identificar al 47 % de sus vacas, el 29 al 28 %, el 28 al 16 %, y del 1 al 20 ronda el 0,6 a 0,9 %. Semana del 16/11: 293 de 20.705 (1,4 %), 80 % en el último sector y 21 % de las vacas
+    del puesto 30, contra 4 % o menos en los demás. Casi todas son «nunca se leyó el collar» (1.046 de 1.069 y 339 de 369, contando los días vecinos que trae la consulta). **Causa sin determinar** (¿el lector de las últimas vacas
+    que entran?, ¿se cierra la entrada antes de leer?), y es un reparto por lugar: el operario del último sector queda con el número más alto sin que sea necesariamente por él. Conviene mirar el equipo antes de reclamar.
+    El bajón entre las dos semanas (4,2 a 1,4 %) no se explica con los datos.
   * **No coincide con el informe de la consultora en las fases** (en vacas/h sí: 19 de 21 turnos a 2 o menos): ver «Cotejo» en el diseño. Falta saber cómo mide ella.
   * Objetivos de arranque solo para La Martina (los del informe); en otro tambo se cargan en la pantalla y sin ellos no se pinta nada.
   * Lectura de una semana en las copias locales: La Martina ~24.000 filas en 1,1 s; La Ponderosa ~43.000 en 2,0 s. **Sin probar en SERVER-DELPRO.**
@@ -4927,16 +4940,3 @@ Cada unidad con sus incidentes, flujos, leche y conductividad: un puntaje de 100
   * Se guarda 15 minutos el armado por día, unidad y puesto (ventana de al menos 14 días hasta el «hasta») y el puntaje se calcula en cada pedido: cambiar un peso, o el «desde» dentro de esas dos semanas, no vuelve a
     la base. Copias locales, 28 días: La Martina ~80.000 filas y La Ponderosa ~143.000; consulta 2 a 4 s y armado 2 a 6 s según lo ocupada que esté la PC. **Sin probar en SERVER-DELPRO** (confirmar ahí que La Martina está cargada con 30 puestos por lado).
   * Pruebas: `tests/test_unidades.py`, `tests/test_unidades_sql.py`, `tests/test_unidades_config.py`, `tests/test_unidades_api.py` y `tests/test_unidades_js.py` (corre el JavaScript de la pantalla con Node).
-  * **Las vacas sin identificar pesan en la devolución (06/12/2026, pedido del usuario: son algo que el operario debe controlar y evitar, y puede corregirlo a mano).** «Sin identificar» = `BasicAnimal.Number` 0 o
-    nulo (`comodin`), lo mismo que cuenta DelPro, de dos clases: **nunca se leyó el collar** (no hay hora de identificación: `sin_lectura`, **sin hora de entrada, y no se inventa una**; en el gráfico va sin ◆ y se ordena por su
-    pezonera) y el collar leído que no es de ninguna vaca. Una vaca con su número aunque no tenga hora de lectura cuenta como identificada (antes figuraba como sin identificar: 399 contra los 369 de DelPro en la
-    semana del 16/11/2026). Se mide: % de ordeños de la semana (`pct_sin_id`, con flecha contra la anterior; **sin objetivo de arranque, así que no se pinta color** hasta que se cargue en ⚙ Configuración › 📅 Devolución semanal),
-    por día (`sin_id`), por turno (`bretes_con_sin_id`), por brete (`sin_identificar`, con las sueltas) y **por operario, sobre todos sus bretes y no solo los completos**: una sola saca a su brete de los tiempos, y si se contara
-    solo entre los completos, el operario que más las tiene sería al que menos se le verían (columnas «Sin identificar» y «Bretes X de Y»; una fila de operario existe aunque no tenga ningún brete completo).
-  * **«Un brete, vaca por vaca»** (`detalle_turno`): las sin identificar van en el magenta del gráfico de ordeño (`--sinid`), los puestos sin ningún ordeño anotado quedan como hueco (`huecos`: el puesto 30 del brete 33 del
-    16/11 no tiene visita y antes no se notaba) y un brete que queda afuera de los promedios dice por qué (`motivos`: pocas vacas, sin identificar, sin hora de retiro, pezonera antes de entrar, último brete de su lado…).
-  * **Medido en La Martina (copia local, 21 turnos de cada semana): las sin identificar se juntan en el ÚLTIMO PUESTO de cada lado.** Semana del 09/11/2026: 835 de 19.718 ordeños (4,2 %), 88 % en los puestos 21 a 30 (y 51 a 60);
-    el puesto 30 (y el 60) tiene sin identificar al 47 % de sus vacas, el 29 al 28 %, el 28 al 16 %, y del 1 al 20 ronda el 0,6 a 0,9 %. Semana del 16/11: 293 de 20.705 (1,4 %), 80 % en el último sector y 21 % de las vacas
-    del puesto 30, contra 4 % o menos en los demás. Casi todas son «nunca se leyó el collar» (1.046 de 1.069 y 339 de 369, contando los días vecinos que trae la consulta). **Causa sin determinar** (¿el lector de las últimas vacas
-    que entran?, ¿se cierra la entrada antes de leer?), y es un reparto por lugar: el operario del último sector queda con el número más alto sin que sea necesariamente por él. Conviene mirar el equipo antes de reclamar.
-    El bajón entre las dos semanas (4,2 a 1,4 %) no se explica con los datos.
