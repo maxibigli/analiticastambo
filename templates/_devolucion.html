@@ -8,7 +8,8 @@
   <style>
     #panel-devolucion { -webkit-print-color-adjust: exact; print-color-adjust: exact;
       --devo-s0: var(--muted); --devo-s1: #3987e5; --devo-s2: #d95926; --devo-s3: #199e70; --devo-s4: #c98500;
-      --devo-s5: #d55181; --devo-s6: #0ca30c; --devo-s7: #9085e9; --devo-s8: #e66767; }
+      --devo-s5: #d55181; --devo-s6: #0ca30c; --devo-s7: #9085e9; --devo-s8: #e66767;
+      --devo-sinid: var(--sinid, #ff33cc); }      /* el magenta del gráfico de ordeño para «sin identificar» */
     :root[data-theme="light"] #panel-devolucion { --devo-s1: #2a78d6; --devo-s2: #eb6834; --devo-s3: #1baf7a;
       --devo-s4: #eda100; --devo-s5: #e87ba4; --devo-s6: #008300; --devo-s7: #6250d6; --devo-s8: #e34948; }
     #panel-devolucion .devo-s0 { --c: var(--devo-s0); } #panel-devolucion .devo-s1 { --c: var(--devo-s1); }
@@ -70,6 +71,14 @@
     #panel-devolucion .devo-marca { fill: var(--c); }
     #panel-devolucion .devo-linea { stroke: var(--c); stroke-width: 2; opacity: .55; }
     #panel-devolucion .devo-banda { fill: color-mix(in srgb, var(--good) 18%, transparent); }
+    #panel-devolucion .devo-sinid { --c: var(--devo-sinid); }
+    #panel-devolucion .devo-sinid-banda { fill: color-mix(in srgb, var(--devo-sinid) 20%, transparent); }
+    #panel-devolucion .devo-sinid-rotulo { fill: var(--devo-sinid); font-weight: 700; }
+    #panel-devolucion .devo-sinid-txt { color: var(--devo-sinid); font-weight: 700; }
+    #panel-devolucion .devo-punto-sinid { background: var(--devo-sinid); }
+    #panel-devolucion .devo-hueco-rotulo { font-style: italic; }
+    #panel-devolucion .devo-hueco-linea { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 2 4; opacity: .7; }
+    #panel-devolucion .devo-b-sinid .devo-cuerpo-barra { stroke: var(--devo-sinid); stroke-width: 2px; }
     #panel-devolucion .devo-solo-impresion { display: none; }
     @media print {
       body.imprime-devo header, body.imprime-devo #procesos-caja, body.imprime-devo .devo-no-impresion,
@@ -251,7 +260,8 @@
   }
 
   const detalleCorto = x => `${fecha(x.fecha)} · ${x.ordenos} ordeños · de ${hora(x.inicio)} a ${hora(x.fin)}`
-    + pausa(x) + (x.imprevisto ? ' · con imprevisto' : '') + (x.nota ? ` · ${x.nota}` : '');
+    + pausa(x) + (x.sin_id ? ` · ${x.sin_id} sin identificar` : '')
+    + (x.imprevisto ? ' · con imprevisto' : '') + (x.nota ? ` · ${x.nota}` : '');
 
   function leyendaVacas(o) {
     const v = o.vacas_h_verde, r = o.vacas_h_rojo;
@@ -324,11 +334,13 @@
   }
 
   function seccionPuntaje(d) {
-    const claves = d.sala === 'rotativa' ? d.metricas.map(m => m.clave) : ['vacas_h', 'retiro_s', 'pct_rapidos', 'pct_lentos'];
+    const claves = d.sala === 'rotativa' ? d.metricas.map(m => m.clave)
+      : ['vacas_h', 'retiro_s', 'pct_rapidos', 'pct_lentos', 'pct_sin_id'];
     const o = d.objetivos;
     const aclaracion = {
       pct_rapidos: ` <span class="aviso">(de hasta ${minutos(o.brete_verde_s || BRETE_VERDE_S)})</span>`,
       pct_lentos: ` <span class="aviso">(de más de ${minutos(o.brete_rojo_s || BRETE_ROJO_S)})</span>`,
+      pct_sin_id: ' <span class="aviso">(de cada 100 ordeños)</span>',
     };
     const filas = claves.map(clave => {
       const m = d.metricas.find(x => x.clave === clave) || { clave, texto: clave, objetivo: null };
@@ -379,6 +391,15 @@
   const bretesDe = id => ((E.datos.detalle[id] || {}).bretes || []);
   const rotuloBrete = b => `Brete ${b.n} · ${hora(b.hora)} · lado ${b.lado} · `
     + `${Array.isArray(b.vacas) ? b.vacas.length : b.vacas} vacas · ` + (b.completo_s == null ? 'sin duración' : mss(b.completo_s));
+  // Lo que se agrega al rótulo en las listas y en los títulos: que se vea de entrada qué bretes tienen vacas sin identificar.
+  const marcaSinId = b => b.sin_identificar ? ` · ⚠ ${b.sin_identificar} sin identificar` : '';
+  // Los puestos sueltos de una lista, juntando los que van seguidos: [13, 14, 15, 30] → [[13, 15], [30, 30]].
+  const corridasDe = puestos => [...puestos].sort((a, b) => a - b).reduce((res, p) => {
+    const ultima = res[res.length - 1];
+    if (ultima && p === ultima[1] + 1) ultima[1] = p; else res.push([p, p]);
+    return res;
+  }, []);
+  const textoCorridas = corridas => corridas.map(([a, z]) => a === z ? `${a}` : `${a} a ${z}`).join(', ');
 
   function seccionTurnos(d) {
     const espina = d.sala !== 'rotativa';
@@ -408,9 +429,14 @@
     const verde = d.objetivos.brete_verde_s || BRETE_VERDE_S, rojo = d.objetivos.brete_rojo_s || BRETE_ROJO_S;
     const medibles = bretesDe(id).filter(b => b.medible).map(b => Math.round(b.completo_s));
     const rapidos = medibles.filter(v => v <= verde).length, lentos = medibles.filter(v => v > rojo).length;
+    const conSinId = bretesDe(id).filter(b => b.sin_identificar);
+    const sinId = conSinId.reduce((suma, b) => suma + b.sin_identificar, 0);
     return texto + `<br><span class="aviso">Bretes de hasta ${minutos(verde)}: <b>${rapidos}</b>`
       + ` · de ${minutos(verde)} a ${minutos(rojo)}: <b>${medibles.length - rapidos - lentos}</b>`
-      + ` · de más de ${minutos(rojo)}: <b>${lentos}</b> (de ${medibles.length} que se pueden medir)</span>`;
+      + ` · de más de ${minutos(rojo)}: <b>${lentos}</b> (de ${medibles.length} que se pueden medir)</span>`
+      + (sinId ? `<br><span class="devo-sinid-txt">${sinId} ${sinId === 1 ? 'vaca sin identificar' : 'vacas sin identificar'}`
+        + ` en ${conSinId.length} ${conSinId.length === 1 ? 'brete' : 'bretes'}</span>`
+        + ` <span class="aviso">de ${bretesDe(id).length}: esos bretes no entran en los promedios de fases</span>` : '');
   }
 
   function leyendaBarras() {
@@ -425,8 +451,10 @@
     if (verde != null) partes.push(`${ficha('verde', '')} hasta ${minutos(verde)}`);
     if (verde != null && rojo != null && rojo > verde) partes.push(`${ficha('neutro', '')} de ${minutos(verde)} a ${minutos(rojo)}`);
     if (rojo != null) partes.push(`${ficha('rojo', '')} más de ${minutos(rojo)}`);
+    const hayUnaSinId = comparados().some(id => bretesDe(id).some(b => b.sin_identificar));
     return '<p class="aviso devo-leyenda">' + (partes.length ? `${partes.join(' · ')}.` : 'Sin objetivo de duración del brete: no se pinta.')
       + ' Más claro: brete con pocas vacas. Gris: sin duración (el último de cada lado). «+»: se sale del gráfico.'
+      + (hayUnaSinId ? ' <span class="devo-sinid-txt">Contorno magenta</span>: brete con vacas sin identificar.' : '')
       + '<span class="devo-no-impresion"> Tocá una barra para verlo vaca por vaca.</span></p>';
   }
 
@@ -485,7 +513,8 @@
         return `<td class="devo-num">${ficha(s.color, mss(s.valor) + contra)} ${flecha(s.flecha)}
           <div class="devo-antes">antes ${mss(t.anterior[clave])}</div></td>`;
       }).join('') + '</tr>').join('');
-    const base = d.turnos.map(t => `${escHtml(nombreTurno(t))}: ${t.bretes_completos} de ${t.bretes_total}`).join(' · ');
+    const base = d.turnos.map(t => `${escHtml(nombreTurno(t))}: ${t.bretes_completos} de ${t.bretes_total}`
+      + (t.bretes_con_sin_id ? ` (<span class="devo-sinid-txt">${t.bretes_con_sin_id}</span> con vacas sin identificar)` : '')).join(' · ');
     return `<section class="card"><h2>Fases del brete contra la rutina</h2>
       <span class="aviso">Promedio de cada turno en la semana, sin los imprevistos.</span>
       <div class="devo-tabla"><table>
@@ -507,21 +536,29 @@
         const filas = d.operarios.filter(o => o.numero === t.numero);
         if (!filas.length) return '';
         const cabeza = ['Puestos', 'Arranca', 'Coloca sus puestos', 'Termina', 'Terminó último', 'Recolocó', 'Deslizó',
-                        'Patadas', 'Bretes'].map(c => `<th class="devo-num">${c}</th>`).join('');
+                        'Patadas', 'Sin identificar', 'Bretes'].map(c => `<th class="devo-num">${c}</th>`).join('');
+        // Las sin identificar se cuentan en todos los bretes del operario; lo demás, solo en los de registro completo.
+        const sinIdentificar = o => !o.ordenos ? '—' : `<span class="${o.sin_id ? 'devo-sinid-txt' : ''}">${pctFino(o.pct_sin_id)}</span>`
+          + ` <small class="aviso">(${o.sin_id} de ${o.ordenos})</small>`;
         return `<h3>${escHtml(rotuloTurno(t))}</h3>
           <div class="devo-tabla"><table><thead><tr><th>Operario</th>${cabeza}</tr></thead><tbody>` + filas.map(o => `<tr>
             <th scope="row"><span class="devo-punto devo-s${o.sector <= 8 ? o.sector : 0}"></span>${escHtml(o.etiqueta)}
               ${o.persona ? `<span class="aviso">sector ${o.sector}</span>` : ''}
               ${o.reemplazo ? `<span class="aviso">· reemplazo ${o.fechas.map(fecha).join(', ')}</span>` : ''}</th>`
           + [puestosDe(o.puestos), mss(o.arranca_s), mss(o.coloca_s), mss(o.termina_s), pct(o.pct_ultimo),
-             pctFino(o.pct_recoloc), pctFino(o.pct_desliz), pctFino(o.pct_patadas), o.bretes]
+             pctFino(o.pct_recoloc), pctFino(o.pct_desliz), pctFino(o.pct_patadas), sinIdentificar(o),
+             `${o.bretes} de ${o.bretes_total}`]
             .map(v => `<td class="devo-num">${v}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
       }).join('') + `<p class="explica" style="margin-top:12px">Valor del medio (mediana) de los bretes con registro completo,
         sin los turnos con imprevisto. <b>Arranca</b>: de la entrada de la primera vaca del brete a la primera pezonera del
         sector. <b>Coloca sus puestos</b>: de su primera a su última pezonera. <b>Termina</b>: hasta su última pezonera.
         <b>Terminó último</b>: en cuántos bretes la última pezonera del brete fue de ese sector. <b>Recolocó, deslizó,
         patadas</b>: de cada 100 vacas del sector, cuántas tuvieron al menos una. Cada operario suma los puestos de los dos
-        lados de la sala.<br>Las vacas entran en orden de puesto: el
+        lados de la sala.<br><b>Sin identificar</b>: las vacas de sus puestos que DelPro no reconoció (no se leyó el collar,
+        o el que se leyó no es de ninguna vaca), en todos los bretes que atendió, estén o no completos: el operario puede
+        evitarlas o corregirlas a mano. Un brete con una sola ya queda afuera de los tiempos, y por eso no se puede mirar
+        solo entre los completos. <b>Bretes</b>: los de registro completo (los que entran en los tiempos) de los que atendió.
+        <br>Las vacas entran en orden de puesto: el
         último sector recibe las suyas más tarde y suele terminar último; para comparar velocidad, mirá «coloca sus puestos».
         Las recolocaciones, los deslizamientos y las patadas pueden deberse al equipo de esos puestos.</p>`;
     }
@@ -531,12 +568,14 @@
   // ---------------------------------------------------------- un brete, vaca por vaca (solo espina)
   function seccionBrete() {
     return `<section class="card"><h2>Un brete, vaca por vaca</h2>
-      <span class="aviso">Cuándo entra cada vaca, cuándo le ponen la pezonera y cuándo se le retira, desde la primera entrada.</span>
+      <span class="aviso">Cuándo entra cada vaca, cuándo le ponen la pezonera y cuándo se le retira, desde la primera entrada.
+        Las que DelPro no reconoció van en <span class="devo-sinid-txt">magenta</span>.</span>
       <div class="controls devo-no-impresion" style="margin-top:10px">
         <label class="aviso">Turno <select data-brete="turno">${opciones(E.breteTurno)}</select></label>
         <label class="aviso">Brete <select data-brete="n"></select></label>
       </div>
       <div id="devo-brete-info" class="aviso" style="margin-top:8px"></div>
+      <div id="devo-brete-nota" class="aviso" style="margin-top:4px"></div>
       <div id="devo-brete" class="devo-grafico"></div>
       <div id="devo-brete-leyenda" class="aviso devo-leyenda"></div></section>`;
   }
@@ -550,9 +589,11 @@
       const primero = lista.find(b => b.registro_completo) || lista[0];
       E.breteN = primero ? primero.n : null;
     }
-    sel.innerHTML = lista.map(b => `<option value="${b.n}"${b.n === E.breteN ? ' selected' : ''}>${escHtml(rotuloBrete(b))}</option>`).join('');
+    sel.innerHTML = lista.map(b => `<option value="${b.n}"${b.n === E.breteN ? ' selected' : ''}>`
+      + `${escHtml(rotuloBrete(b) + marcaSinId(b))}</option>`).join('');
     if (E.detalles[E.breteTurno]) { dibujarBrete(); return; }
     $('devo-brete').innerHTML = '';
+    $('devo-brete-nota').innerHTML = '';
     $('devo-brete-leyenda').innerHTML = '';
     pedirBrete(E.breteTurno);
   }
@@ -578,16 +619,39 @@
     return Math.max(caja.clientWidth || 700, minimo);
   }
 
+  // Lo que le pasa al brete que se mira: por qué queda afuera de los promedios de fases, las vacas sin identificar y los
+  // puestos del lado en los que no hay ningún ordeño anotado.
+  function notaDelBrete(b, sinOrdeno) {
+    const partes = [];
+    const motivo = texto => escHtml(texto).replace(/\d+ vacas? sin identificar/, m => `<span class="devo-sinid-txt">${m}</span>`);
+    if (!b.registro_completo) {
+      const motivos = b.motivos || [];
+      partes.push(motivos.length
+        ? `<b>Registro incompleto, no entra en los promedios de fases:</b> ${motivos.map(motivo).join('; ')}.`
+        : '<b>Registro incompleto: no entra en los promedios de fases.</b>');
+    } else if (b.sin_identificar) {
+      partes.push(`<span class="devo-sinid-txt">${b.sin_identificar} ${b.sin_identificar === 1 ? 'vaca sin identificar' : 'vacas sin identificar'}</span>`
+        + ' entre las sueltas (de otra tanda): el brete cuenta igual.');
+    }
+    if (sinOrdeno.length) {
+      const uno = sinOrdeno.length === 1 && sinOrdeno[0][0] === sinOrdeno[0][1];
+      partes.push(`Ningún ordeño anotado en ${uno ? 'el puesto' : 'los puestos'} ${textoCorridas(sinOrdeno)}`
+        + ' (estaba vacío, o no quedó registrado).');
+    }
+    return partes.join(' ');
+  }
+
   function dibujarBrete() {
     const caja = $('devo-brete');
     const lista = E.detalles[E.breteTurno];
     if (!caja || !lista) return;
     const b = lista.find(x => x.n === E.breteN);
-    if (!b) { caja.innerHTML = ''; $('devo-brete-info').textContent = ''; return; }
+    if (!b) { caja.innerHTML = ''; $('devo-brete-info').textContent = ''; $('devo-brete-nota').innerHTML = ''; return; }
     const { t, x: turno } = E.porId[E.breteTurno];
-    $('devo-brete-info').textContent = `${fecha(turno.fecha)} · ${nombreTurno(t)} · ${rotuloBrete(b)}`
-      + (b.registro_completo ? '' : ' · registro incompleto: no entra en los promedios de fases');
     const vacas = b.vacas;
+    const sinOrdeno = corridasDe(b.huecos || []);
+    $('devo-brete-info').textContent = `${fecha(turno.fecha)} · ${nombreTurno(t)} · ${rotuloBrete(b)}`;
+    $('devo-brete-nota').innerHTML = notaDelBrete(b, sinOrdeno);
     const mayor = Math.max(60, ...vacas.flatMap(v => [v.entra_s, v.pezonera_s, v.retiro_s]).filter(v => v != null));
     const ancho = anchoDe(caja, 260);
     const izq = 70, der = 18, arriba = 6, fila = 17, abajo = 20;
@@ -596,7 +660,7 @@
     const paso = [60, 120, 300, 600, 900, 1800, 3600]
       .find(p => p >= (mayor > 1200 ? 300 : mayor > 600 ? 120 : 60) && Math.ceil(mayor / p) <= huecos) || 3600;
     const tope = Math.ceil(mayor / paso) * paso;
-    const alto = arriba + vacas.length * fila + abajo;
+    const alto = arriba + (vacas.length + sinOrdeno.length) * fila + abajo;
     const x = s => izq + Math.max(0, s) / tope * (ancho - izq - der);
     const punta = (s, y, forma) => forma === 'entra'
       ? `<path class="devo-marca" d="M${x(s)} ${y - 5}L${x(s) + 5} ${y}L${x(s)} ${y + 5}L${x(s) - 5} ${y}Z"/>`
@@ -619,22 +683,42 @@
       const y = arriba + i * fila + fila / 2;
       const rotulo = (v.puesto == null ? 'sin puesto' : `puesto ${v.puesto}`) + (v.suelta ? ' *' : '');
       const puntos = [v.entra_s, v.pezonera_s, v.retiro_s].filter(s => s != null);
-      const texto = `${rotulo}${v.sector ? ` · sector ${v.sector}` : ''} · entra ${mss(v.entra_s)} · pezonera ${mss(v.pezonera_s)}`
-        + ` · retiro ${mss(v.retiro_s)}${v.sin_id ? ' · sin identificar' : ''}${v.suelta ? ' · suelta, de otra tanda' : ''}`
+      // La que DelPro no reconoció va toda en magenta, como en el gráfico de ordeño; el sector sigue en el tooltip.
+      const quien = !v.sin_id ? '' : ` · SIN IDENTIFICAR (${v.sin_lectura ? 'no se leyó el collar' : 'el collar leído no es de ninguna vaca'})`;
+      const texto = `${rotulo}${v.sector ? ` · sector ${v.sector}` : ''}${v.entra_s == null ? '' : ` · entra ${mss(v.entra_s)}`}`
+        + ` · pezonera ${mss(v.pezonera_s)} · retiro ${mss(v.retiro_s)}${quien}${v.suelta ? ' · suelta, de otra tanda' : ''}`
         + (v.id_vieja && !v.sin_id ? ' · identificada más de 1 h antes de ordeñarse: esa hora no se toma' : '');
-      svg += `<g class="${claseSector(v.sector)}"><title>${escHtml(texto)}</title>`
+      svg += `<g class="${v.sin_id ? 'devo-sinid' : claseSector(v.sector)}"><title>${escHtml(texto)}</title>`
+        + (v.sin_id ? `<rect class="devo-sinid-banda" x="0" y="${y - fila / 2}" width="${ancho}" height="${fila}"/>` : '')
         + `<rect class="devo-toque" x="0" y="${y - fila / 2}" width="${ancho}" height="${fila}"/>`
-        + `<text class="devo-eje" x="${izq - 8}" y="${y + 3.5}" text-anchor="end">${escHtml(rotulo)}</text>`
+        + `<text class="devo-eje${v.sin_id ? ' devo-sinid-rotulo' : ''}" x="${izq - 8}" y="${y + 3.5}" text-anchor="end">${escHtml(rotulo)}</text>`
         + (puntos.length > 1 ? `<line class="devo-linea" x1="${x(Math.min(...puntos))}" x2="${x(Math.max(...puntos))}" y1="${y}" y2="${y}"/>` : '')
         + (v.entra_s == null ? '' : punta(v.entra_s, y, 'entra'))
         + (v.pezonera_s == null ? '' : punta(v.pezonera_s, y, 'pezonera'))
         + (v.retiro_s == null ? '' : punta(v.retiro_s, y, 'retiro')) + '</g>';
     });
+    // Los puestos del lado sin ningún ordeño, debajo de las vacas: una fila por tramo de puestos seguidos.
+    sinOrdeno.forEach(([a, z], k) => {
+      const y = arriba + (vacas.length + k) * fila + fila / 2;
+      const rotulo = a === z ? `puesto ${a}` : `${a} a ${z}`;
+      const aviso = a === z ? 'sin ordeño anotado' : 'puestos sin ordeño anotado';
+      const desde = izq + 6 + (a === z ? 112 : 142);
+      svg += `<g><title>${escHtml(`${a === z ? 'Puesto' : 'Puestos'} ${a === z ? a : `${a} a ${z}`}: ningún ordeño anotado en este brete`
+          + ' (estaba vacío, o no quedó registrado)')}</title>`
+        + `<rect class="devo-toque" x="0" y="${y - fila / 2}" width="${ancho}" height="${fila}"/>`
+        + `<text class="devo-eje" x="${izq - 8}" y="${y + 3.5}" text-anchor="end">${escHtml(rotulo)}</text>`
+        + `<text class="devo-eje devo-hueco-rotulo" x="${izq + 6}" y="${y + 3.5}">${aviso}</text>`
+        + (ancho - der - desde > 24 ? `<line class="devo-hueco-linea" x1="${desde}" x2="${ancho - der}" y1="${y}" y2="${y}"/>` : '')
+        + '</g>';
+    });
     caja.innerHTML = `<svg class="devo-svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" role="img"`
-      + ` aria-label="${escHtml(rotuloBrete(b))}">${svg}</svg>`;
+      + ` aria-label="${escHtml(rotuloBrete(b) + marcaSinId(b))}">${svg}</svg>`;
     const sectores = E.datos.sectores.map((tramos, i) => `<span class="devo-s${i < 8 ? i + 1 : 0}"><span class="devo-punto"></span>`
       + `Sector ${i + 1} (puestos ${puestosDe(tramos)})</span>`);
     $('devo-brete-leyenda').innerHTML = ['◆ entra', '■ pezonera', '▲ retiro', ...sectores,
+      vacas.some(v => v.sin_id) ? '<span class="devo-sinid-txt"><span class="devo-punto devo-punto-sinid"></span>sin identificar</span>' : '',
+      vacas.some(v => v.sin_lectura) ? 'sin ◆: no se leyó el collar' : '',
+      sinOrdeno.length ? '┄ puesto sin ordeño anotado' : '',
       puestas.length && objetivo != null ? `${ficha('verde', '')} colocación en objetivo (${mss(objetivo)})` : '',
       vacas.some(v => v.suelta) ? '* vaca de otra tanda' : '',
       vacas.some(v => v.retiro_s == null) ? 'sin ▲: no hay retiro, o quedó registrado cuando ya había entrado el brete siguiente' : '',
@@ -659,8 +743,9 @@
       const clase = s == null ? 'devo-b-nada' : verde == null && rojo == null ? 'devo-b-info'
         : verde != null && s <= verde ? 'devo-b-verde' : rojo != null && s > rojo ? 'devo-b-rojo' : 'devo-b-neutro';
       return {
-        rotulo: b.n, valor: b.completo_s, clase: clase + (b.medible || s == null ? '' : ' devo-b-tenue'),
-        titulo: rotuloBrete(b) + (b.medible || s == null ? '' : ' · pocas vacas: no cuenta como rápido ni lento'),
+        rotulo: b.n, valor: b.completo_s,
+        clase: clase + (b.medible || s == null ? '' : ' devo-b-tenue') + (b.sin_identificar ? ' devo-b-sinid' : ''),
+        titulo: rotuloBrete(b) + marcaSinId(b) + (b.medible || s == null ? '' : ' · pocas vacas: no cuenta como rápido ni lento'),
         datos: ` data-accion="brete" data-id="${escHtml(id)}" data-n="${b.n}"`,
       };
     });
@@ -752,7 +837,16 @@
         Un retiro anotado después de que entró el brete siguiente no se cuenta.</li>
       <li><b>Promedios de fases</b>: solo bretes con registro completo (al menos 8 de cada 10 puestos, todas las vacas
         identificadas y con retiro, ninguna pezonera anotada antes de entrar y con salida). Bretes rápidos y lentos: sobre
-        los que tienen duración y al menos 2 de cada 3 puestos.</li>${flechas}`;
+        los que tienen duración y al menos 2 de cada 3 puestos. En «Un brete, vaca por vaca» cada brete dice por qué
+        quedó afuera, si es el caso.</li>
+      <li><b>Sin identificar</b>: la vaca que DelPro no reconoció, porque no se leyó su collar o el que se leyó no es de
+        ninguna vaca. Es algo que el operario puede evitar y corregir a mano en el puesto, así que pesa en la devolución:
+        se mide por turno (de cada 100 ordeños, contra la semana anterior y contra el objetivo que se cargue), por brete y
+        por operario, y un brete con una sola queda afuera de los promedios de fases. En el gráfico de cada brete van en
+        magenta; la que no se leyó no tiene hora de entrada, y no se inventa una. Una vaca que figura con su número cuenta
+        como identificada aunque no tenga hora de lectura, igual que en DelPro.</li>
+      <li><b>Puestos sin ordeño anotado</b>: en el gráfico de un brete, los puestos de ese lado que no tienen ninguna vaca
+        anotada: estaban vacíos o el ordeño no quedó registrado. No se cuentan en ninguna medida.</li>${flechas}`;
     return `<section class="card"><details class="devo-como"><summary>Cómo se mide</summary><ul>${lista}</ul>
       <p>Otro informe puede dar tiempos de fase distintos si mide cada fase de otra manera.</p></details></section>`;
   }

@@ -410,6 +410,7 @@ def bretes(visitas_turno: list, por_lado: int) -> list:
             "ordene_s": _seg(primera, retiro), "salida_s": salida, "retiro_s": _seg(entrada, retiro),
             "completo_s": completo, "registro_completo": registro,
             "medible": completo is not None and len(vacas) >= minimo_medible(por_lado),
+            "sin_identificar": sum(1 for v in vacas + g["sueltas"] if v["comodin"]),
             "visitas": vacas, "sueltas": g["sueltas"], "siguiente": siguiente,
         })
     return res
@@ -502,59 +503,130 @@ _FASES_DE_UN_BRETE = ("ingreso_s", "primera_s", "colocacion_s", "ordene_s", "sal
 def _resumen_brete(b: dict) -> dict:
     return {"n": b["n"], "lado": b["lado"], "hora": _iso(b["hora"]), "vacas": b["vacas"],
             "registro_completo": b["registro_completo"], "medible": b["medible"],
+            "sin_identificar": b["sin_identificar"],
             **{k: _redondo(b[k]) for k in _FASES_DE_UN_BRETE}}
+
+
+def _vacas_texto(cantidad: int) -> str:
+    return f"{cantidad} vaca" if cantidad == 1 else f"{cantidad} vacas"
+
+
+def _motivos_registro(b: dict, por_lado: int) -> list:
+    """Por qué un brete no tiene registro completo y queda afuera de los promedios de fases (vacío si lo tiene): una frase
+    por causa, con cuántas vacas toca. Son las mismas condiciones de `bretes`."""
+    if b["registro_completo"]:
+        return []
+    vacas = b["visitas"]
+    motivos = []
+    minimo = minimo_completo(por_lado)
+    if len(vacas) < minimo:
+        motivos.append(f"tiene {_vacas_texto(len(vacas))}{' (sin contar las sueltas)' if b['sueltas'] else ''} "
+                       f"y hacen falta al menos {minimo}")
+    for cuantas, que in ((sum(1 for v in vacas if v["comodin"]), "sin identificar"),
+                         (sum(1 for v in vacas if not v["comodin"] and not v["hora_id"]), "sin hora de identificación"),
+                         (sum(1 for v in vacas if not v["fin"]), "sin hora de retiro"),
+                         (sum(1 for v in vacas if v["roto"]), "con la pezonera anotada antes de entrar")):
+        if cuantas:
+            motivos.append(f"{_vacas_texto(cuantas)} {que}")
+    if b["salida_s"] is None:
+        if b["siguiente"] is None:
+            motivos.append("es el último brete de su lado y no hay otro después para medir la salida")
+        elif any(v["fin"] for v in vacas):
+            motivos.append("los retiros quedaron anotados cuando ya había entrado el brete siguiente")
+    return motivos
+
+
+def _primer_puesto_de_cada_lado(visitas: list, por_lado: int) -> dict:
+    """{lado: primer puesto de ese lado}: los `por_lado` puestos siguientes son los del lado. Se parte del más bajo que se
+    usó en el turno, llevado al comienzo de su bloque: así vale con el lado 2 siguiendo la numeración del 1 (31 a 60) y
+    con el que empieza otra vez en 1, y un puesto sin usar todo el turno no lo corre."""
+    if por_lado <= 0:
+        return {}
+    menores = {}
+    for v in visitas:
+        if v["lado"] is not None and v["puesto"]:
+            menores[v["lado"]] = min(menores.get(v["lado"], v["puesto"]), v["puesto"])
+    return {lado: (p - 1) // por_lado * por_lado + 1 for lado, p in menores.items()}
+
+
+def _huecos_del_brete(b: dict, por_lado: int, primeros: dict) -> list:
+    """Los puestos del lado del brete en los que no hay ningún ordeño anotado: vacíos, o sin registro. Nada si no se sabe
+    en qué puesto estuvo cada vaca."""
+    desde = primeros.get(b["lado"])
+    if desde is None:
+        return []
+    ocupados = {v["puesto"] for v in b["visitas"] + b["sueltas"] if v["puesto"]}
+    return [p for p in range(desde, desde + por_lado) if p not in ocupados]
 
 
 def detalle_turno(turno: dict, por_lado: int, cantidad_sectores: int) -> list:
     """Cada brete del turno con sus vacas: a los cuántos segundos de la primera entrada entra, le ponen la pezonera y se
-    retira cada una. El puesto es el número que tiene en la sala (el lado 2 va del 31 al 60 con 30 por lado)."""
+    retira cada una. El puesto es el número que tiene en la sala (el lado 2 va del 31 al 60 con 30 por lado).
+
+    La que DelPro no reconoció (`sin_id`) se ve aparte: si ni siquiera se leyó el collar (`sin_lectura`) no hay hora de
+    entrada, y no se inventa una (la fila trae la de la pezonera). Además, los puestos del lado sin ningún ordeño
+    (`huecos`) y por qué el brete queda afuera de los promedios de fases (`motivos`)."""
     rangos = sectores(por_lado, cantidad_sectores)
+    primeros = _primer_puesto_de_cada_lado(turno["visitas"], por_lado)
     res = []
     for b in _bretes_del_turno(turno, por_lado):
-        vacas = []
+        filas = []
         for v, suelta in [(v, False) for v in b["visitas"]] + [(v, True) for v in b["sueltas"]]:
             posible = v["fin"] and (b["siguiente"] is None or v["fin"] <= b["siguiente"])
-            vacas.append({
+            sin_lectura = v["comodin"] and v["hora_id"] is None
+            entra = _redondo(_seg(b["hora"], v["entrada"]))
+            filas.append(((suelta, entra, v["puesto"] or 0), {
                 "puesto": v["puesto"] or None,
                 "sector": _sector_de(v["puesto"], por_lado, rangos) if v["puesto"] else None,
-                "entra_s": _redondo(_seg(b["hora"], v["entrada"])),
+                "entra_s": None if sin_lectura else entra,
                 "pezonera_s": _redondo(_seg(b["hora"], v["pezonera"])),
                 "retiro_s": _redondo(_seg(b["hora"], v["fin"])) if posible else None,
-                "sin_id": v["comodin"] or (v["hora_id"] is None and not v["id_vieja"]), "id_vieja": v["id_vieja"],
+                "sin_id": v["comodin"], "sin_lectura": sin_lectura, "id_vieja": v["id_vieja"],
                 "suelta": suelta,
-            })
-        vacas.sort(key=lambda x: (x["suelta"], x["entra_s"], x["puesto"] or 0))
-        res.append({**_resumen_brete(b), "vacas": vacas})
+            }))
+        vacas = [vaca for _, vaca in sorted(filas, key=lambda f: f[0])]
+        res.append({**_resumen_brete(b), "vacas": vacas, "huecos": _huecos_del_brete(b, por_lado, primeros),
+                    "motivos": _motivos_registro(b, por_lado)})
     return res
 
 
 def _operarios(turnos_semana: list, cfg: dict, por_lado: int, rangos: list, tramos: list) -> list:
-    """Por turno y sector, sobre los bretes con registro completo de los turnos sin imprevisto. Las vacas de un sector
-    son de quien figure en ese turno (o en el reemplazo de ese día). `tramos`: los puestos de cada sector en la sala."""
+    """Por turno y sector, en los turnos sin imprevisto. Los tiempos salen de los bretes con registro completo. Las vacas
+    sin identificar, en cambio, se cuentan en TODOS los bretes: una vaca que no se identifica saca a su brete de los
+    tiempos, y si solo se contaran los completos, el operario que más las tiene sería al que menos se le verían. Las
+    vacas de un sector son de quien figure en ese turno (o en el reemplazo de ese día). `tramos`: los puestos de cada
+    sector en la sala."""
     filas = {}
     for t in turnos_semana:
         if t["imprevisto"]:
             continue
         nombres = (cfg.get("turnos", {}).get(str(t["numero"])) or {}).get("sectores") or []
         for b in t["bretes"]:
-            if not b["registro_completo"]:
-                continue
-            ultima_del_brete = max(v["pezonera"] for v in b["visitas"] if v["pezonera"])
-            por_sector = {}
+            ultima_del_brete = max((v["pezonera"] for v in b["visitas"] if v["pezonera"]), default=None)
+            del_sector, con_pezonera = {}, {}
+            for v in b["visitas"] + b["sueltas"]:
+                if v["puesto"]:
+                    del_sector.setdefault(_sector_de(v["puesto"], por_lado, rangos), []).append(v)
             for v in b["visitas"]:
                 if v["puesto"] and v["pezonera"]:
-                    por_sector.setdefault(_sector_de(v["puesto"], por_lado, rangos), []).append(v)
+                    con_pezonera.setdefault(_sector_de(v["puesto"], por_lado, rangos), []).append(v)
             for i, (a, z) in enumerate(rangos, 1):
-                vacas = por_sector.get(i, [])
-                if 2 * len(vacas) < z - a + 1:
+                en_el_sector = del_sector.get(i, [])
+                if 2 * len(en_el_sector) < z - a + 1:
                     continue
                 reemplazo = cfg.get("reemplazos", {}).get(f"{t['fecha'].isoformat()}|{t['numero']}|{i}")
                 persona = reemplazo or (nombres[i - 1] if i <= len(nombres) else "")
                 fila = filas.setdefault((t["numero"], i, persona), {
                     "reemplazo": bool(reemplazo), "fechas": set(), "arranca": [], "coloca": [], "termina": [],
-                    "ultimo": [], "vacas": []})
-                puestas = [v["pezonera"] for v in vacas]
+                    "ultimo": [], "vacas": [], "bretes_total": 0, "ordenos": 0, "sin_id": 0})
                 fila["fechas"].add(t["fecha"].isoformat())
+                fila["bretes_total"] += 1
+                fila["ordenos"] += len(en_el_sector)
+                fila["sin_id"] += sum(1 for v in en_el_sector if v["comodin"])
+                vacas = con_pezonera.get(i, [])
+                if not b["registro_completo"] or 2 * len(vacas) < z - a + 1:
+                    continue
+                puestas = [v["pezonera"] for v in vacas]
                 fila["arranca"].append(_seg(b["hora"], min(puestas)))
                 fila["coloca"].append(_seg(min(puestas), max(puestas)))
                 fila["termina"].append(_seg(b["hora"], max(puestas)))
@@ -562,16 +634,18 @@ def _operarios(turnos_semana: list, cfg: dict, por_lado: int, rangos: list, tram
                 fila["vacas"].extend(vacas)
     res = []
     for (numero, i, persona), f in filas.items():
-        pct = lambda campo: _redondo(100 * sum(1 for v in f["vacas"] if v[campo] > 0) / len(f["vacas"]))
+        mediana = lambda valores: _redondo(statistics.median(valores)) if valores else None
+        pct = lambda campo: (_redondo(100 * sum(1 for v in f["vacas"] if v[campo] > 0) / len(f["vacas"]))
+                             if f["vacas"] else None)
         res.append({
             "numero": numero, "sector": i, "puestos": tramos[i - 1], "persona": persona,
             "etiqueta": persona or f"Sector {i} (puestos {_texto_puestos(tramos[i - 1])})", "reemplazo": f["reemplazo"],
-            "fechas": sorted(f["fechas"]), "bretes": len(f["arranca"]),
-            "arranca_s": _redondo(statistics.median(f["arranca"])),
-            "coloca_s": _redondo(statistics.median(f["coloca"])),
-            "termina_s": _redondo(statistics.median(f["termina"])),
-            "pct_ultimo": _redondo(100 * sum(f["ultimo"]) / len(f["ultimo"])),
+            "fechas": sorted(f["fechas"]), "bretes": len(f["arranca"]), "bretes_total": f["bretes_total"],
+            "arranca_s": mediana(f["arranca"]), "coloca_s": mediana(f["coloca"]), "termina_s": mediana(f["termina"]),
+            "pct_ultimo": _redondo(100 * sum(f["ultimo"]) / len(f["ultimo"])) if f["ultimo"] else None,
             "pct_recoloc": pct("recoloc"), "pct_desliz": pct("desliz"), "pct_patadas": pct("patada"),
+            "ordenos": f["ordenos"], "sin_id": f["sin_id"],
+            "pct_sin_id": _redondo(100 * f["sin_id"] / f["ordenos"]) if f["ordenos"] else None,
         })
     return sorted(res, key=lambda o: (o["numero"], o["sector"], o["reemplazo"], o["persona"]))
 
@@ -587,7 +661,7 @@ ORDENOS_NORMALES = 0.9                       # menos de esto de lo habitual del 
 MEJOR = {
     "convencional": {"vacas_h": "sube", "completo_s": "baja", "salida_s": "baja", "retiro_s": "baja",
                      "ingreso_s": "baja", "primera_s": "baja", "colocacion_s": "baja", "ordene_s": "baja",
-                     "pct_rapidos": "sube", "pct_lentos": "baja"},
+                     "pct_rapidos": "sube", "pct_lentos": "baja", "pct_sin_id": "baja"},
     "rotativa": {"vacas_h": "sube", "vueltas": None, "vuelta_s": "baja", "id_pezonera_s": "cerca",
                  "ordene_s": None, "pct_forzadas": "baja", "pct_sin_id": "baja"},
 }
@@ -670,7 +744,8 @@ def _arranques_y_retiros(visitas: list, sala: str):
 def _resumen_turno(t: dict, sala: str) -> None:
     """Ordeños, primera pezonera, último retiro y vacas/h de un turno (se guardan en el mismo turno). Si quedó en
     partes, el tiempo es el que cubren las partes: `pausa_s` es lo que quedó en el medio."""
-    t["ordenos"] = sum(1 for v in t["visitas"] if v["leche"]) if sala == "rotativa" else len(t["visitas"])
+    contados = [v for v in t["visitas"] if v["leche"]] if sala == "rotativa" else t["visitas"]
+    t["ordenos"], t["sin_id"] = len(contados), sum(1 for v in contados if v["comodin"])
     partes = [_arranques_y_retiros(pieza, sala) for pieza in t["piezas"]]
     t["desde"] = min((x for arranques, _ in partes for x in arranques), default=None)
     t["hasta"] = max((x for _, retiros in partes for x in retiros), default=None)
@@ -707,6 +782,8 @@ def _valores(turnos_validos: list, sala: str, objetivos: dict) -> dict:
     total = len(duraciones)
     res["pct_rapidos"] = 100 * sum(d <= rapido for d in duraciones) / total if total else None
     res["pct_lentos"] = 100 * sum(d > lento for d in duraciones) / total if total else None
+    ordenos = sum(t["ordenos"] for t in turnos_validos)
+    res["pct_sin_id"] = 100 * sum(t["sin_id"] for t in turnos_validos) / ordenos if ordenos else None
     return res
 
 
@@ -786,7 +863,7 @@ def analizar_semana(visitas: list, visitas_anterior: list, lunes: datetime.date,
         for i in range(7):
             t = por_fecha.get(lunes + datetime.timedelta(days=i))
             dias.append(t and {
-                "fecha": t["fecha"].isoformat(), "id": t["id"], "ordenos": t["ordenos"],
+                "fecha": t["fecha"].isoformat(), "id": t["id"], "ordenos": t["ordenos"], "sin_id": t["sin_id"],
                 "vacas_h": _redondo(t["vacas_h"]), "inicio": _iso(t["desde"]), "fin": _iso(t["hasta"]),
                 "pausa_s": _redondo(t["pausa_s"]),
                 "imprevisto": t["imprevisto"], "auto": t["auto"], "nota": t["nota"],
@@ -805,6 +882,7 @@ def analizar_semana(visitas: list, visitas_anterior: list, lunes: datetime.date,
             "anterior": {clave: _redondo(previo[clave]) for clave in mejores},
             "bretes_completos": sum(b["registro_completo"] for t in validos for b in t.get("bretes", [])),
             "bretes_total": sum(len(t.get("bretes", [])) for t in validos),
+            "bretes_con_sin_id": sum(1 for t in validos for b in t.get("bretes", []) if b["sin_identificar"]),
             "mejor_dia": max(con_ritmo, key=lambda t: t["vacas_h"])["fecha"].isoformat() if con_ritmo else None,
         })
 

@@ -534,6 +534,158 @@ class Bretes(unittest.TestCase):
                          [13, 11, 1])
 
 
+def sin_identificar(fila_, leida=True):
+    """La misma fila como un ordeño de una vaca que DelPro no reconoció: `leida` si se leyó un collar que no es de
+    ninguna vaca, y si no, si nunca se leyó nada (no hay hora de identificación)."""
+    fila_ = columna(fila_, "comodin", 1)
+    return fila_ if leida else columna(fila_, "hora_id", None)
+
+
+def cambiar(filas, *lugares, con):
+    """Las filas que están en esos lugares de la lista, cambiadas con `con`; el resto, igual."""
+    return [con(f) if i in lugares else f for i, f in enumerate(filas)]
+
+
+def sacar(filas, *lugares):
+    return [f for i, f in enumerate(filas) if i not in lugares]
+
+
+def detalle_de(filas, por_lado=4, sectores=0):
+    (turno,) = devolucion.turnos(visitas(*filas), "convencional", "06:00")
+    return devolucion.detalle_turno(turno, por_lado, sectores)
+
+
+# `turno_espina(0)`: cuatro bretes de cuatro vacas, uno tras otro. Las vacas de cada brete ocupan 4 lugares seguidos de la
+# lista: el brete 1 (lado 1, puestos 1 a 4) los lugares 0 a 3; el 2 (lado 2, puestos 5 a 8) del 4 al 7; el 3 (lado 1) del 8
+# al 11 y el 4 (lado 2) del 12 al 15. Los dos últimos son los últimos de su lado: no tienen brete siguiente.
+class VacasSinIdentificar(unittest.TestCase):
+    """La vaca que DelPro no reconoció tiene que verse y pesar: es algo que el operario puede evitar o corregir a mano."""
+
+    def test_se_distingue_la_que_no_se_leyo_de_la_del_collar_desconocido_y_de_la_que_tiene_dueno(self):
+        filas = cambiar(turno_espina(0), 0, con=sin_identificar)                          # collar que no es de ninguna vaca
+        filas = cambiar(filas, 1, con=lambda f: sin_identificar(f, leida=False))          # no se leyó nada
+        filas = cambiar(filas, 2, con=lambda f: columna(f, "hora_id", None))              # tiene dueño, sin hora de lectura
+        detalle = detalle_de(filas)
+        por_puesto = {v["puesto"]: v for v in detalle[0]["vacas"]}
+        self.assertEqual([(p, por_puesto[p]["sin_id"], por_puesto[p]["sin_lectura"]) for p in (1, 2, 3, 4)],
+                         [(1, True, False), (2, True, True), (3, False, False), (4, False, False)])
+        self.assertEqual([b["sin_identificar"] for b in detalle], [2, 0, 0, 0])
+        # Sin lectura no hay hora de entrada: no se inventa una (la fila trae la de la pezonera).
+        self.assertIsNone(por_puesto[2]["entra_s"])
+        self.assertEqual([por_puesto[p]["entra_s"] is None for p in (1, 3, 4)], [False] * 3)
+        json.dumps(detalle)
+
+    def test_el_orden_de_las_vacas_no_depende_de_que_una_no_tenga_hora_de_entrada(self):
+        filas = cambiar(turno_espina(0), 1, con=lambda f: sin_identificar(f, leida=False))
+        self.assertEqual([v["puesto"] for v in detalle_de(filas)[0]["vacas"]], [1, 2, 3, 4])
+
+    def test_los_puestos_sin_ordeno_quedan_como_hueco(self):
+        filas = sacar(turno_espina(0), 2, 7)       # al brete 1 le falta el puesto 3 y al 2 (puestos 5 a 8), el 8
+        b = detalle_de(filas)
+        self.assertEqual([(x["lado"], x["huecos"], len(x["vacas"])) for x in b],
+                         [(1, [3], 3), (2, [8], 3), (1, [], 4), (2, [], 4)])
+
+    def test_un_lado_numerado_desde_uno_tambien_tiene_sus_huecos(self):
+        # El lado 2 empieza en el puesto 1 (no sigue el del lado 1): los huecos se buscan entre sus propios puestos.
+        filas = lado_de_cuatro(0, 1, 10) + lado_de_cuatro(450, 2, 11, base_puesto=0) + lado_de_cuatro(900, 1, 12)
+        self.assertEqual([x["huecos"] for x in detalle_de(sacar(filas, 1, 5))], [[2], [2], []])
+
+    def test_sin_numero_de_puesto_no_se_inventan_huecos(self):
+        filas = [columna(f, "puesto", None) for f in turno_espina(0)]
+        self.assertEqual([x["huecos"] for x in detalle_de(filas)], [[]] * 4)
+
+    def test_dice_por_que_un_brete_no_entra_en_los_promedios(self):
+        filas = cambiar(turno_espina(0), 0, con=sin_identificar)                          # brete 1: una sin identificar
+        filas = cambiar(filas, 4, con=lambda f: columna(f, "hora_fin", None))             # brete 2: una sin retiro
+        b = detalle_de(sacar(filas, 3))                                                   # brete 1: y le falta una vaca
+        ultimo = "es el último brete de su lado y no hay otro después para medir la salida"
+        self.assertEqual([x["motivos"] for x in b],
+                         [["tiene 3 vacas y hacen falta al menos 4", "1 vaca sin identificar"],
+                          ["1 vaca sin hora de retiro"], [ultimo], [ultimo]])
+
+    def test_un_brete_completo_no_trae_motivos(self):
+        b = detalle_de(turno_espina(0))
+        self.assertEqual([(x["registro_completo"], x["motivos"]) for x in b[:2]], [(True, []), (True, [])])
+
+    def test_los_motivos_cuentan_cada_causa(self):
+        filas = cambiar(turno_espina(0), 0, con=sin_identificar)
+        filas = cambiar(filas, 1, con=lambda f: sin_identificar(f, leida=False))
+        filas = cambiar(filas, 2, con=lambda f: columna(f, "hora_id", None))
+        filas = cambiar(filas, 3, con=lambda f: columna(f, "hora_pezonera", f[0] - datetime.timedelta(seconds=30)))
+        self.assertEqual(detalle_de(filas)[0]["motivos"],
+                         ["2 vacas sin identificar", "1 vaca sin hora de identificación",
+                          "1 vaca con la pezonera anotada antes de entrar"])
+
+    def test_el_resumen_de_la_semana_lleva_cuantas_sin_identificar_tiene_cada_brete(self):
+        r = analizar(cambiar(turno_espina(0), 0, con=sin_identificar))
+        b1, *otros = r["detalle"]["2026-11-23|1"]["bretes"]
+        self.assertEqual((b1["sin_identificar"], [b["sin_identificar"] for b in otros]), (1, [0, 0, 0]))
+        self.assertNotIn("huecos", b1)                 # el detalle por vaca se pide aparte, de a un turno
+        self.assertNotIn("motivos", b1)
+
+    def test_la_semana_mide_el_porcentaje_de_ordenos_sin_identificar(self):
+        filas = cambiar(turno_espina(0, n=4), 0, con=sin_identificar)                    # 16 ordeños, 2 sin identificar
+        filas = cambiar(filas, 4, con=lambda f: sin_identificar(f, leida=False))
+        r = analizar(filas, turno_espina(-7, n=4))
+        (t,) = r["turnos"]
+        self.assertEqual(t["semana"]["pct_sin_id"]["valor"], 12.5)
+        self.assertEqual(t["anterior"]["pct_sin_id"], 0)
+        self.assertEqual(t["semana"]["pct_sin_id"]["flecha"], "▼")          # 13 contra 0: empeoró
+        self.assertEqual(t["dias"][0]["sin_id"], 2)
+        self.assertEqual((t["bretes_con_sin_id"], t["bretes_total"]), (2, 4))
+        self.assertEqual(next(m for m in r["metricas"] if m["clave"] == "pct_sin_id"),
+                         {"clave": "pct_sin_id", "texto": "Sin identificar", "unidad": "%", "mejor": "baja",
+                          "objetivo": None})
+        json.dumps(r)
+
+    def test_sin_objetivo_no_hay_color_y_con_objetivo_si(self):
+        filas = cambiar(turno_espina(0), 0, con=sin_identificar)                          # 1 de 16: 6,25 %, se ve 6 %
+        semana = lambda **objetivos: analizar(filas, cfg=config(objetivos=objetivos))["turnos"][0]["semana"]["pct_sin_id"]
+        self.assertEqual((semana()["valor"], semana()["color"]), (6.2, None))
+        self.assertEqual([semana(pct_sin_id=o)["color"] for o in (5, 6, 10)], ["rojo", "verde", "verde"])
+
+    def test_los_turnos_con_imprevisto_no_cuentan(self):
+        filas = cambiar(turno_espina(0), 0, con=sin_identificar) + turno_espina(1)
+        (t,) = analizar(filas, cfg=config(imprevistos={"2026-11-23|1": {"imprevisto": True}}))["turnos"]
+        self.assertEqual(t["semana"]["pct_sin_id"]["valor"], 0)
+
+
+class OperariosYSinIdentificar(unittest.TestCase):
+    """Las vacas sin identificar sacan al brete de los promedios de fases, pero no pueden sacar al operario de la cuenta.
+    Con dos sectores, el 1 atiende los puestos 1-2 y 5-6 y el 2, los puestos 3-4 y 7-8."""
+
+    def operarios(self, filas, **kw):
+        return analizar(filas, cfg=config(sectores=2, **kw))["operarios"]
+
+    def test_cuenta_las_del_sector_en_todos_los_bretes_aunque_queden_afuera_de_las_fases(self):
+        filas = cambiar(turno_espina(0), 2, con=sin_identificar)          # el puesto 3 del brete 1: sector 2
+        uno, dos = self.operarios(filas)
+        self.assertEqual((uno["sector"], uno["sin_id"], uno["ordenos"], uno["pct_sin_id"]), (1, 0, 8, 0))
+        self.assertEqual((dos["sector"], dos["sin_id"], dos["ordenos"], dos["pct_sin_id"]), (2, 1, 8, 12.5))
+        # Los tiempos siguen saliendo solo de los bretes con registro completo: ahora, el 2.
+        self.assertEqual((uno["bretes"], uno["bretes_total"]), (1, 4))
+        self.assertEqual((dos["bretes"], dos["bretes_total"]), (1, 4))
+        json.dumps(analizar(filas, cfg=config(sectores=2)))
+
+    def test_un_operario_con_todos_sus_bretes_incompletos_sigue_en_la_tabla(self):
+        filas = cambiar(turno_espina(0), 2, con=sin_identificar)          # brete 1
+        filas = cambiar(filas, 6, con=lambda f: sin_identificar(f, leida=False))     # brete 2: no queda ninguno completo
+        uno, dos = self.operarios(filas)
+        self.assertEqual((dos["sin_id"], dos["bretes"], dos["bretes_total"]), (2, 0, 4))
+        self.assertEqual((uno["sin_id"], uno["bretes"], uno["bretes_total"]), (0, 0, 4))
+        for o in (uno, dos):
+            self.assertEqual([o[k] for k in ("arranca_s", "coloca_s", "termina_s", "pct_ultimo", "pct_recoloc",
+                                             "pct_desliz", "pct_patadas")], [None] * 7)
+
+    def test_no_cuenta_los_turnos_con_imprevisto(self):
+        filas = cambiar(turno_espina(0), 2, con=sin_identificar) + turno_espina(1)
+        _, dos = self.operarios(filas, imprevistos={"2026-11-23|1": {"imprevisto": True}})
+        self.assertEqual((dos["sin_id"], dos["ordenos"], dos["fechas"]), (0, 8, ["2026-11-24"]))
+
+    def test_sin_sectores_no_hay_tabla(self):
+        self.assertEqual(analizar(cambiar(turno_espina(0), 2, con=sin_identificar))["operarios"], [])
+
+
 class Vueltas(unittest.TestCase):
     def test_cada_vuelta_dura_hasta_que_arranca_la_siguiente(self):
         filas = [fila(hora(0, 10, 0, 10 * i), vuelta=5, lado=None, tanda=None) for i in range(3)]
