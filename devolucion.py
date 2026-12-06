@@ -473,6 +473,21 @@ def _sector_de(puesto: int, por_lado: int, rangos: list):
     return next((i for i, (a, z) in enumerate(rangos, 1) if a <= en_el_lado <= z), None)
 
 
+def tramos_de_sector(rango: tuple, por_lado: int, lados: int) -> list:
+    """Los números de puesto de un sector en cada lado: el operario del 1 al 10 atiende también del 31 al 40."""
+    a, z = rango
+    return [[a + k * por_lado, z + k * por_lado] for k in range(lados)]
+
+
+def _lados_con_puestos(visitas: list, por_lado: int) -> int:
+    """Cuántos lados muestran los números de puesto: en espina el lado 2 sigue la numeración del 1."""
+    return 2 if any((v["puesto"] or 0) > por_lado for v in visitas) else 1
+
+
+def _texto_puestos(tramos: list) -> str:
+    return " y ".join(f"{a}–{z}" for a, z in tramos)
+
+
 def _redondo(x):
     return None if x is None else round(x, 1)
 
@@ -492,7 +507,7 @@ def _resumen_brete(b: dict) -> dict:
 
 def detalle_turno(turno: dict, por_lado: int, cantidad_sectores: int) -> list:
     """Cada brete del turno con sus vacas: a los cuántos segundos de la primera entrada entra, le ponen la pezonera y se
-    retira cada una."""
+    retira cada una. El puesto es el número que tiene en la sala (el lado 2 va del 31 al 60 con 30 por lado)."""
     rangos = sectores(por_lado, cantidad_sectores)
     res = []
     for b in _bretes_del_turno(turno, por_lado):
@@ -500,7 +515,7 @@ def detalle_turno(turno: dict, por_lado: int, cantidad_sectores: int) -> list:
         for v, suelta in [(v, False) for v in b["visitas"]] + [(v, True) for v in b["sueltas"]]:
             posible = v["fin"] and (b["siguiente"] is None or v["fin"] <= b["siguiente"])
             vacas.append({
-                "puesto": _puesto_del_lado(v["puesto"], por_lado) if v["puesto"] else None,
+                "puesto": v["puesto"] or None,
                 "sector": _sector_de(v["puesto"], por_lado, rangos) if v["puesto"] else None,
                 "entra_s": _redondo(_seg(b["hora"], v["entrada"])),
                 "pezonera_s": _redondo(_seg(b["hora"], v["pezonera"])),
@@ -513,9 +528,9 @@ def detalle_turno(turno: dict, por_lado: int, cantidad_sectores: int) -> list:
     return res
 
 
-def _operarios(turnos_semana: list, cfg: dict, por_lado: int, rangos: list) -> list:
+def _operarios(turnos_semana: list, cfg: dict, por_lado: int, rangos: list, tramos: list) -> list:
     """Por turno y sector, sobre los bretes con registro completo de los turnos sin imprevisto. Las vacas de un sector
-    son de quien figure en ese turno (o en el reemplazo de ese día)."""
+    son de quien figure en ese turno (o en el reemplazo de ese día). `tramos`: los puestos de cada sector en la sala."""
     filas = {}
     for t in turnos_semana:
         if t["imprevisto"]:
@@ -547,11 +562,10 @@ def _operarios(turnos_semana: list, cfg: dict, por_lado: int, rangos: list) -> l
                 fila["vacas"].extend(vacas)
     res = []
     for (numero, i, persona), f in filas.items():
-        a, z = rangos[i - 1]
         pct = lambda campo: _redondo(100 * sum(1 for v in f["vacas"] if v[campo] > 0) / len(f["vacas"]))
         res.append({
-            "numero": numero, "sector": i, "puestos": [a, z], "persona": persona,
-            "etiqueta": persona or f"Sector {i} (puestos {a}–{z})", "reemplazo": f["reemplazo"],
+            "numero": numero, "sector": i, "puestos": tramos[i - 1], "persona": persona,
+            "etiqueta": persona or f"Sector {i} (puestos {_texto_puestos(tramos[i - 1])})", "reemplazo": f["reemplazo"],
             "fechas": sorted(f["fechas"]), "bretes": len(f["arranca"]),
             "arranca_s": _redondo(statistics.median(f["arranca"])),
             "coloca_s": _redondo(statistics.median(f["coloca"])),
@@ -802,6 +816,8 @@ def analizar_semana(visitas: list, visitas_anterior: list, lunes: datetime.date,
     actual, previo = total(semana), total(anterior)
     rangos = [] if sala == "rotativa" else sectores(por_lado, cfg.get("sectores") or 0)
     visitas_semana = [v for t in semana for v in t["visitas"]]
+    lados = _lados_con_puestos(visitas_semana, por_lado)
+    tramos = [tramos_de_sector(r, por_lado, lados) for r in rangos]
     todas = visitas + visitas_anterior
     datos_hasta = max((v["entrada"] for v in todas), default=None)
     if sala == "rotativa":
@@ -824,8 +840,8 @@ def analizar_semana(visitas: list, visitas_anterior: list, lunes: datetime.date,
                      for clave, mejor in mejores.items()],
         "objetivos": objetivos,
         "detalle": detalle,
-        "operarios": _operarios(semana, cfg, por_lado, rangos) if rangos else [],
-        "sectores": [list(r) for r in rangos],
+        "operarios": _operarios(semana, cfg, por_lado, rangos, tramos) if rangos else [],
+        "sectores": tramos,
         "avisos": _avisos(visitas_semana, datos_hasta,
                           any(t["fecha"] >= lunes + datetime.timedelta(days=7) for t in numerados),
                           sala, por_lado, cortada),

@@ -160,7 +160,8 @@ class Rutas(unittest.TestCase):
         self.assertIsNone(datos["problema_config"])
         self.assertEqual(datos["total"]["vacas_h"], datos["total"]["vacas_h_anterior"])
         self.assertEqual(len(datos["turnos"][0]["dias"]), 7)
-        self.assertEqual(datos["sectores"], [[1, 2], [3, 3], [4, 4]])    # La Martina arranca con 3 sectores
+        # La Martina arranca con 3 sectores, y cada uno junta sus puestos de los dos lados.
+        self.assertEqual(datos["sectores"], [[[1, 2], [5, 6]], [[3, 3], [7, 7]], [[4, 4], [8, 8]]])
         self.assertEqual(len(self.base.semanas), 2)                      # lo guardado se reusa
 
     def test_sin_semana_toma_la_ultima_completa(self):
@@ -211,7 +212,7 @@ class Rutas(unittest.TestCase):
         martes = datos["turnos"][0]["dias"][1]
         self.assertEqual((martes["imprevisto"], martes["nota"]), (True, "corte de luz"))
         self.assertEqual(datos["turnos"][0]["nombre"], "Turno uno")
-        self.assertEqual({o["etiqueta"] for o in datos["operarios"]}, {"Persona uno", "Sector 2 (puestos 3–4)"})
+        self.assertEqual({o["etiqueta"] for o in datos["operarios"]}, {"Persona uno", "Sector 2 (puestos 3–4 y 7–8)"})
         r = c.post(f"/api/rutina/devolucion/config?tambo={TAMBO}", json={"cambios": {"sectores": 99}})
         self.assertEqual(r.status_code, 400)
         r = c.post(f"/api/rutina/devolucion/imprevisto?tambo={TAMBO}", json={"turno": "mal", "imprevisto": True})

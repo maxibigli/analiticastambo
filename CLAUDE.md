@@ -4838,8 +4838,9 @@ impresa. **Solo administrador** (muestra desempeño por persona). Solo lectura s
   * **La pantalla se vuelve a pedir sola mientras el servidor avise `actualizando`** (lo guardado está vencido): repinta solo si algo cambió y nunca encima del editor de un turno. Al volver a
     «Rutina» vuelve a preguntar.
   * **Turno con imprevisto**: se marca automáticamente si tiene menos del 90 % de los ordeños habituales de ese turno, y también se puede marcar o desmarcar a mano con una nota. No entra en los promedios.
-  * **Operarios de fosa**: DelPro no guarda quién ordeñó; se cargan en la configuración por turno y sector. Sin nombre sale «Sector N (puestos a–b)». Al leerlo: las vacas entran en orden de puesto (el
-    último sector termina último aunque coloque igual de rápido). **Los nombres de personas quedan solo en ese archivo**: nunca en git, pruebas ni documentos.
+  * **Operarios de fosa**: DelPro no guarda quién ordeñó; se cargan en la configuración por turno y sector. El reparto es el mismo en todos los turnos (confirmado por el usuario el 05/12/2026): los puestos de un lado
+    en partes iguales y cada operario atiende los mismos de los dos lados (con 30 por lado y 3 operarios: 1–10 y 31–40, 11–20 y 41–50, 21–30 y 51–60). Sin nombre sale «Sector N (puestos a–b y c–d)». Al leerlo: las
+    vacas entran en orden de puesto (el último sector termina último aunque coloque igual de rápido). **Los nombres de personas quedan solo en ese archivo**: nunca en git, pruebas ni documentos.
   * **Un retiro registrado después de que ya entró el brete siguiente** no cuenta como último retiro y en el gráfico vaca por vaca sale sin ▲. En La Martina pasa en 10 a 12 % de los bretes completos
     (mediana ~2 minutos después). Esos bretes siguen contando: sacarlos movería la salida ~6 s y «hasta el último retiro» 1 a 11 s.
   * **No coincide con el informe de la consultora en las fases** (en vacas/h sí: 19 de 21 turnos a 2 o menos): ver «Cotejo» en el diseño. Falta saber cómo mide ella.

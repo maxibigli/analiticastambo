@@ -105,6 +105,7 @@
     const cfg = r.config;
     M = {
       tambo, sala: r.sala === 'rotativa' ? 'rotativa' : 'convencional', porLado: r.por_lado || 0, sucio: false, ediciones: 0,
+      lados: 2,                              // la espina tiene dos; la lectura de la semana lo confirma
       arranca: cfg.dia_arranca || '00:00', sectores: cfg.sectores || 0, turnos: new Map(), problema: r.problema,
       reemplazos: Object.entries(cfg.reemplazos || {}).map(([k, nombre]) => {
         const [fecha, turno, sector] = k.split('|');
@@ -135,6 +136,7 @@
         && !M.reemplazos.some(x => x.turno === n);
       M.turnos.forEach((t, n) => { if (sobra(t, n)) M.turnos.delete(n); });
       d.turnos.forEach(t => { turnoDe(t.numero).etiqueta = t.etiqueta; });
+      if (d.sectores && d.sectores.length) M.lados = d.sectores[0].length;
       redibujarTablas();
     } catch (e) {
       if (mio === pedido && e.calentando && intentos > 0) reintento = setTimeout(() => buscarTurnos(tambo, mio, intentos - 1), 3000);
@@ -154,9 +156,10 @@
           imprevistos y reemplazos ya cargados: quedan anotados por día y turno.</span>
       </div>
       ${espina ? `<div class="devo-fila">
-        <label>Sectores de la fosa <input type="number" class="devo-corto" min="0" max="${MAX_SECTORES}" step="1"
+        <label>Operarios en la fosa (sectores) <input type="number" class="devo-corto" min="0" max="${MAX_SECTORES}" step="1"
           data-campo="sectores" value="${M.sectores}"></label>
-        <span class="aviso">Cuántos operarios se reparten los ${M.porLado} puestos de un lado. Con 0 no se analiza por operario.</span>
+        <span class="aviso">Los ${M.porLado} puestos de un lado se reparten en partes iguales y cada operario atiende los mismos
+          de los dos lados (el 1 y el ${M.porLado + 1}), en todos los turnos. Con 0 no se analiza por operario.</span>
       </div>` : ''}
       <h3>${espina ? 'Turnos y quién está en cada sector' : 'Nombre de cada turno'}</h3>
       <div class="devo-tabla" id="devocfg-turnos"></div>
@@ -183,7 +186,8 @@
             value="${escHtml(t.sectores[i] || '')}" aria-label="Turno ${n}, sector ${i + 1}"></td>`).join('')}</tr>`;
     }).join('');
     caja.innerHTML = `<table><thead><tr><th>Turno</th><th>Nombre del turno</th>
-      ${sect.map(([a, z], i) => `<th>Sector ${i + 1} · puestos ${a} a ${z}</th>`).join('')}</tr></thead><tbody>${filas}</tbody></table>`;
+      ${sect.map(([a, z], i) => `<th>Sector ${i + 1} · puestos ${a} a ${z}${M.lados > 1
+        ? ` y ${a + M.porLado} a ${z + M.porLado}` : ''}</th>`).join('')}</tr></thead><tbody>${filas}</tbody></table>`;
   }
 
   function pintarReemplazos() {

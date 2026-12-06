@@ -378,6 +378,18 @@ class Operarios(unittest.TestCase):
         self.assertEqual(devolucion.sectores(16, 3), [(1, 6), (7, 11), (12, 16)])
         self.assertEqual(devolucion.sectores(30, 0), [])
 
+    def test_cada_sector_junta_los_dos_lados(self):
+        # Espina de 30 puestos por lado y 3 operarios: el 1 toma 1–10 y 31–40; el 2, 11–20 y 41–50; el 3, 21–30 y 51–60.
+        rangos = devolucion.sectores(30, 3)
+        self.assertEqual([devolucion.tramos_de_sector(r, 30, 2) for r in rangos],
+                         [[[1, 10], [31, 40]], [[11, 20], [41, 50]], [[21, 30], [51, 60]]])
+        self.assertEqual([devolucion._sector_de(p, 30, rangos) for p in (1, 10, 31, 40, 11, 50, 21, 60)],
+                         [1, 1, 1, 1, 2, 2, 3, 3])
+
+    def test_si_solo_hay_puestos_de_un_lado_no_inventa_el_otro(self):
+        r = analizar(lado_de_cuatro(0, 1, 10, base_puesto=0), cfg=config(sectores=2))
+        self.assertEqual(r["sectores"], [[[1, 2]], [[3, 4]]])
+
     def test_por_sector_con_nombre_reemplazo_y_los_dos_lados(self):
         filas = turno_espina(0) + turno_espina(1)
         # Una recolocación en el puesto 3 de cada lado (el 7 es el puesto 3 del lado 2).
@@ -386,13 +398,14 @@ class Operarios(unittest.TestCase):
         cfg = config(sectores=2, turnos={"1": {"nombre": "", "sectores": ["Persona uno", ""]}},
                      reemplazos={"2026-11-24|1|1": "Persona dos"})
         r = analizar(filas, cfg=cfg)
-        self.assertEqual(r["sectores"], [[1, 2], [3, 4]])
+        self.assertEqual(r["sectores"], [[[1, 2], [5, 6]], [[3, 4], [7, 8]]])
+        self.assertEqual(r["operarios"][-1]["puestos"], [[3, 4], [7, 8]])
         resumen = [(o["sector"], o["etiqueta"], o["reemplazo"], o["bretes"], o["arranca_s"], o["coloca_s"],
                     o["termina_s"], o["pct_ultimo"], o["pct_recoloc"], o["pct_desliz"]) for o in r["operarios"]]
         self.assertEqual(resumen, [
             (1, "Persona uno", False, 2, 100, 10, 110, 0, 0, 0),
             (1, "Persona dos", True, 2, 100, 10, 110, 0, 0, 0),
-            (2, "Sector 2 (puestos 3–4)", False, 4, 120, 10, 130, 100, 50, 0),
+            (2, "Sector 2 (puestos 3–4 y 7–8)", False, 4, 120, 10, 130, 100, 50, 0),
         ])
         self.assertEqual(r["operarios"][1]["fechas"], ["2026-11-24"])
 
@@ -403,10 +416,11 @@ class Operarios(unittest.TestCase):
         (turno,) = devolucion.turnos(visitas(*turno_espina(0)), "convencional", "06:00")
         b = devolucion.detalle_turno(turno, 4, 2)
         self.assertEqual(len(b), 4)
+        # El brete del lado 2 muestra el número de puesto de la sala (5 a 8) y el sector que le toca a ese puesto.
         self.assertEqual([(v["puesto"], v["sector"], v["entra_s"], v["pezonera_s"], v["retiro_s"], v["sin_id"])
                           for v in b[1]["vacas"]],
-                         [(1, 1, 0, 100, 600, False), (2, 1, 10, 110, 610, False),
-                          (3, 2, 20, 120, 620, False), (4, 2, 30, 130, 630, False)])
+                         [(5, 1, 0, 100, 600, False), (6, 1, 10, 110, 610, False),
+                          (7, 2, 20, 120, 620, False), (8, 2, 30, 130, 630, False)])
         self.assertEqual((b[1]["n"], b[1]["lado"], b[1]["completo_s"]), (2, 2, 900))
         json.dumps(b)
 

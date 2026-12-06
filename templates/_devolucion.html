@@ -152,6 +152,8 @@
 
   const nombreTurno = t => t.nombre || `Turno ${t.numero}`;
   const rotuloTurno = t => `${nombreTurno(t)} · ${t.etiqueta}`;
+  // Los puestos de un sector en cada lado de la sala: «1 a 10 y 31 a 40».
+  const puestosDe = tramos => tramos.map(([a, z]) => `${a} a ${z}`).join(' y ');
   const ficha = (color, texto, extra = '') => `<span class="devo-ficha devo-${color || 'sin'} ${extra}">${texto}</span>`;
   const flecha = f => {
     if (f == null) return '';
@@ -511,14 +513,15 @@
             <th scope="row"><span class="devo-punto devo-s${o.sector <= 8 ? o.sector : 0}"></span>${escHtml(o.etiqueta)}
               ${o.persona ? `<span class="aviso">sector ${o.sector}</span>` : ''}
               ${o.reemplazo ? `<span class="aviso">· reemplazo ${o.fechas.map(fecha).join(', ')}</span>` : ''}</th>`
-          + [`${o.puestos[0]} a ${o.puestos[1]}`, mss(o.arranca_s), mss(o.coloca_s), mss(o.termina_s), pct(o.pct_ultimo),
+          + [puestosDe(o.puestos), mss(o.arranca_s), mss(o.coloca_s), mss(o.termina_s), pct(o.pct_ultimo),
              pctFino(o.pct_recoloc), pctFino(o.pct_desliz), pctFino(o.pct_patadas), o.bretes]
             .map(v => `<td class="devo-num">${v}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
       }).join('') + `<p class="explica" style="margin-top:12px">Valor del medio (mediana) de los bretes con registro completo,
         sin los turnos con imprevisto. <b>Arranca</b>: de la entrada de la primera vaca del brete a la primera pezonera del
         sector. <b>Coloca sus puestos</b>: de su primera a su última pezonera. <b>Termina</b>: hasta su última pezonera.
         <b>Terminó último</b>: en cuántos bretes la última pezonera del brete fue de ese sector. <b>Recolocó, deslizó,
-        patadas</b>: de cada 100 vacas del sector, cuántas tuvieron al menos una.<br>Las vacas entran en orden de puesto: el
+        patadas</b>: de cada 100 vacas del sector, cuántas tuvieron al menos una. Cada operario suma los puestos de los dos
+        lados de la sala.<br>Las vacas entran en orden de puesto: el
         último sector recibe las suyas más tarde y suele terminar último; para comparar velocidad, mirá «coloca sus puestos».
         Las recolocaciones, los deslizamientos y las patadas pueden deberse al equipo de esos puestos.</p>`;
     }
@@ -629,8 +632,8 @@
     });
     caja.innerHTML = `<svg class="devo-svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" role="img"`
       + ` aria-label="${escHtml(rotuloBrete(b))}">${svg}</svg>`;
-    const sectores = E.datos.sectores.map(([a, z], i) => `<span class="devo-s${i < 8 ? i + 1 : 0}"><span class="devo-punto"></span>`
-      + `Sector ${i + 1} (puestos ${a} a ${z})</span>`);
+    const sectores = E.datos.sectores.map((tramos, i) => `<span class="devo-s${i < 8 ? i + 1 : 0}"><span class="devo-punto"></span>`
+      + `Sector ${i + 1} (puestos ${puestosDe(tramos)})</span>`);
     $('devo-brete-leyenda').innerHTML = ['◆ entra', '■ pezonera', '▲ retiro', ...sectores,
       puestas.length && objetivo != null ? `${ficha('verde', '')} colocación en objetivo (${mss(objetivo)})` : '',
       vacas.some(v => v.suelta) ? '* vaca de otra tanda' : '',
