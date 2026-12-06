@@ -927,5 +927,112 @@ class AnclaDelTablero(Base):
         self.assertEqual(self.hilos, [])
 
 
+# --- Pantallas de conversión (Alimentación) ------------------------------------------------------------------------
+
+
+class PantallaDeConversion(Base):
+    """«Eficiencia de conversión» y «Litros libres»: lo calculado quedaba fijo, errores incluidos, hasta reiniciar."""
+
+    RUTA = f"/api/alimentacion/conversion?tambo={TAMBO}"
+    CLAVE = ALIM
+
+    def setUp(self):
+        super().setUp()
+        self.parchar(app.threading.Thread, "start", lambda hilo: hilo.run())      # lo «de fondo», en el acto
+        self.lectura = 0                         # cambia en cada cálculo: así se ve cuál se está mostrando
+        self.rota = None                         # con un texto, la base falla con ese mensaje
+
+        def base(sql, **kwargs):
+            if self.rota:
+                raise RuntimeError(self.rota)
+            self.lectura += 1
+            return {"columns": ["n"], "rows": [[self.lectura]]}
+
+        self.base.side_effect = base
+        self.parchar(app.conciliacion, "lote_de_grupo", lambda tambo: {1: 1})
+        self.parchar(app.conciliacion, "grupos_de", lambda data: [])
+        self.parchar(app.conciliacion, "ultimo_dia_completo", lambda data: {"fecha": DIA})
+        self.parchar(app.proveedores, "de", lambda tambo: mock.Mock(consumos=lambda desde, hasta: []))
+        self.parchar(app.alimentacion, "ms_por_lote_dia", lambda consumos: ({}, {}))
+        self.parchar(app, "_precios_del_tambo", lambda tambo: {})
+        self.parchar(app.precios_alimentos, "resumen", lambda *a, **k: {})
+        self.parchar(app.alimentacion, "analizar", lambda prod_dia, *a, **k: {"marca": prod_dia["rows"][0][0]})
+        self.parchar(app.conversion_historica, "armar", lambda prod_dia, *a, **k: {"marca": prod_dia["rows"][0][0]})
+        self.parchar(app.conversion_historica, "lactancia", lambda *a: {})
+        self.parchar(app.conversion_historica, "RANGO_MAX_DIAS", 100_000)       # la clave no depende del día de hoy
+
+    def abrir(self, estado=200):
+        r = self.cliente.get(self.RUTA)
+        self.assertEqual(r.status_code, estado, r.get_data(as_text=True)[:300])
+        return r.get_json()
+
+    def envejecer(self):
+        momento, valor = app._cache[self.CLAVE]
+        app._cache[self.CLAVE] = (momento - TRES_DIAS, valor)
+
+    def test_la_primera_vez_calcula_y_despues_lo_muestra(self):
+        self.assertTrue(self.abrir(202)["calentando"])
+        d = self.abrir()
+        self.assertGreater(d["marca"], 0)
+        self.assertNotIn("vencido", d)
+
+    def test_al_dia_no_se_vuelve_a_calcular(self):
+        self.abrir(202)
+        antes, consultas = self.abrir(), self.base.call_count
+        self.assertEqual(self.abrir(), antes)
+        self.assertEqual(self.base.call_count, consultas)
+
+    def test_lo_vencido_se_muestra_con_su_hora_y_se_calcula_de_nuevo(self):
+        self.abrir(202)
+        vieja = self.abrir()["marca"]
+        self.envejecer()
+        limite = datetime.datetime.now() - datetime.timedelta(seconds=TRES_DIAS - 60)
+        d = self.abrir()
+        self.assertEqual((d["marca"], d["vencido"], d["recalculando"]), (vieja, True, True))
+        self.assertLess(datetime.datetime.fromisoformat(d["leido"]), limite, "la hora es la del cálculo")
+        d = self.abrir()
+        self.assertGreater(d["marca"], vieja)
+        self.assertNotIn("vencido", d)
+
+    def test_si_el_recalculo_falla_queda_lo_ultimo_y_deja_de_insistir(self):
+        self.abrir(202)
+        vieja = self.abrir()["marca"]
+        self.envejecer()
+        self.rota = "el mixer no responde"
+        self.base.reset_mock()
+        respuestas = [self.abrir() for _ in range(4)]
+        self.assertEqual([d["marca"] for d in respuestas], [vieja] * 4)
+        self.assertEqual([d["recalculando"] for d in respuestas], [True, True, False, False])
+        self.assertEqual(self.base.call_count, 2)
+
+    def test_un_error_no_queda_fijo(self):
+        self.rota = "el mixer no responde"
+        self.abrir(202)
+        self.rota = None
+        self.abrir(202)                        # estaba guardado el error: se vuelve a probar
+        self.assertGreater(self.abrir()["marca"], 0)
+
+    def test_si_sigue_fallando_muestra_el_error_y_despues_vuelve_a_probar(self):
+        self.rota = "el mixer no responde"
+        self.abrir(202)
+        self.abrir(202)
+        for _ in range(3):
+            self.assertIn("el mixer no responde", self.abrir(502)["error"])
+        self.assertEqual(self.base.call_count, 2)
+        self.rota = None
+        clave = self.CLAVE
+        veces, ultimo = app._fallos[clave]
+        app._fallos[clave] = (veces, ultimo - app.ESPERA_TRAS_FALLO_S - 1)     # ya pasó la espera
+        self.abrir(202)
+        self.assertGreater(self.abrir()["marca"], 0)
+
+
+class PantallaDeConversionHistorica(PantallaDeConversion):
+    """«Conversión histórica»: el mismo problema en la pestaña hermana."""
+
+    RUTA = f"/api/alimentacion/conversion-historica?tambo={TAMBO}"
+    CLAVE = f"{TAMBO}:alim_conv_hist:{HERD}:{app.conversion_historica.INICIO_ALIMENTACION}"
+
+
 if __name__ == "__main__":
     unittest.main()

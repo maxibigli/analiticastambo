@@ -1217,64 +1217,71 @@ def _calentar_tablero(tambo: str, faltan: set):
     threading.Thread(target=worker, daemon=True).start()
 
 
+def _traer_conversion(tambo: str, herd, dias: int) -> dict:
+    """Lo que se guarda para «Eficiencia de conversión» y «Litros libres»: consumos del mixer y leche de DelPro."""
+    # El período termina en el último día COMPLETO de AnimalDaily, no en hoy: los últimos días vienen a medio cargar y
+    # hundirían los promedios (ver `conciliacion.ultimo_dia_completo`).
+    d_dias = db.run_query(conciliacion.sql_dias_animaldaily(herd), tambo=tambo, max_rows=60)
+    ultimo = conciliacion.ultimo_dia_completo(d_dias)
+    hasta = (datetime.date.fromisoformat(ultimo["fecha"]) if ultimo["fecha"]
+             else datetime.date.today())
+    desde = hasta - datetime.timedelta(days=dias - 1)
+    consumos = proveedores.de(tambo).consumos(desde, hasta)
+    ms, diag = alimentacion.ms_por_lote_dia(consumos)
+    # Valorización: en su propio try/except porque depende de una planilla que el tambo mantiene a mano. Si falta o está
+    # mal, la conversión (que es física y no necesita precios) tiene que seguir saliendo igual.
+    costo, diag_costo, precio_litro = {}, {}, None
+    try:
+        pr = _precios_del_tambo(tambo)
+        if pr.get("precios"):
+            costo, diag_costo = alimentacion.costo_por_lote_dia(consumos, pr["precios"])
+        precio_litro = pr.get("precio_litro")
+        diag_costo["precios"] = precios_alimentos.resumen(
+            configuracion_tambo.ruta_precios(tambo),
+            estimados_en_uso=diag_costo.get("ingredientes_estimados"))
+    except Exception as exc:  # noqa: BLE001
+        diag_costo = {"precios": {"error": str(exc)}}
+    return {
+        "desde": desde.isoformat(), "hasta": hasta.isoformat(),
+        "ms": {f"{l}|{f.isoformat()}": v for (l, f), v in ms.items()},
+        "costo": {f"{l}|{f.isoformat()}": v for (l, f), v in costo.items()},
+        "precio_litro": precio_litro,
+        "diagnostico": {**diag, **diag_costo},
+        "prod_dia": db.run_query(alimentacion.sql_produccion_grupo_dia(desde, hasta, herd),
+                                 tambo=tambo, max_rows=4000),
+        "prod_vaca": db.run_query(alimentacion.sql_produccion_vaca(desde, hasta, herd),
+                                  tambo=tambo, max_rows=5000),
+        "solidos": db.run_query(alimentacion.sql_solidos_vaca(desde, hasta, herd),
+                                tambo=tambo, max_rows=5000),
+        "grupos": db.run_query(conciliacion.sql_grupos(salas.grupos_subquery(tambo), herd),
+                               tambo=tambo, max_rows=500),
+    }
+
+
+def _recalcular_conversion(key: str, traer):
+    """`_recalcular` para las pantallas de conversión. Un fallo (el mixer no responde) no reemplaza los últimos números
+    buenos; solo si no hay ninguno queda guardado el error, para mostrarlo."""
+    def probar():
+        try:
+            return traer()
+        except Exception as exc:  # noqa: BLE001
+            anterior, _ = _cache_get(key, allow_stale=True)
+            if anterior is None or anterior.get("error"):
+                _cache_set(key, {"error": str(exc)})
+            raise
+
+    _recalcular(key, probar)
+
+
 def _calentar_alimentacion(tambo: str, herd):
     """Llena el caché de /api/alimentacion/conversion con sus días por defecto.
 
     Se arma con las MISMAS piezas y la MISMA clave que el endpoint, para que la
     pantalla de Alimentación encuentre el trabajo ya hecho en vez de rehacerlo.
     """
-    key = f"{tambo}:alim_conversion:{herd}:{alimentacion.DIAS_DEFECTO}"
-    with _cache_lock:
-        if key in _refreshing:
-            return
-        _refreshing.add(key)
-    try:
-        if not conciliacion.lote_de_grupo(tambo):
-            return                     # sin mapeo de lotes no hay nada que calcular
-        d_dias = db.run_query(conciliacion.sql_dias_animaldaily(herd), tambo=tambo, max_rows=60)
-        ultimo = conciliacion.ultimo_dia_completo(d_dias)
-        hasta = (datetime.date.fromisoformat(ultimo["fecha"]) if ultimo["fecha"]
-                 else datetime.date.today())
-        desde = hasta - datetime.timedelta(days=alimentacion.DIAS_DEFECTO - 1)
-        consumos = proveedores.de(tambo).consumos(desde, hasta)
-        ms, diag = alimentacion.ms_por_lote_dia(consumos)
-        costo, diag_costo, precio_litro = {}, {}, None
-        try:
-            pr = _precios_del_tambo(tambo)
-            if pr.get("precios"):
-                costo, diag_costo = alimentacion.costo_por_lote_dia(consumos, pr["precios"])
-            precio_litro = pr.get("precio_litro")
-            diag_costo["precios"] = precios_alimentos.resumen(
-                configuracion_tambo.ruta_precios(tambo),
-                estimados_en_uso=diag_costo.get("ingredientes_estimados"))
-        except Exception as exc:  # noqa: BLE001
-            diag_costo = {"precios": {"error": str(exc)}}
-        _cache_set(key, {
-            "desde": desde.isoformat(), "hasta": hasta.isoformat(),
-            "ms": {f"{l}|{f.isoformat()}": v for (l, f), v in ms.items()},
-            "costo": {f"{l}|{f.isoformat()}": v for (l, f), v in costo.items()},
-            "precio_litro": precio_litro,
-            "diagnostico": {**diag, **diag_costo},
-            "prod_dia": db.run_query(alimentacion.sql_produccion_grupo_dia(desde, hasta, herd),
-                                     tambo=tambo, max_rows=4000),
-            "prod_vaca": db.run_query(alimentacion.sql_produccion_vaca(desde, hasta, herd),
-                                      tambo=tambo, max_rows=5000),
-            "solidos": db.run_query(alimentacion.sql_solidos_vaca(desde, hasta, herd),
-                                    tambo=tambo, max_rows=5000),
-            "grupos": db.run_query(conciliacion.sql_grupos(salas.grupos_subquery(tambo), herd),
-                                   tambo=tambo, max_rows=500),
-        })
-        _anotar_resultado(key, True)
-    except Exception as exc:  # noqa: BLE001
-        _anotar_resultado(key, False)
-        # El error se guarda solo si no hay nada bueno: un recálculo que falla (el mixer no responde) no puede
-        # reemplazar los últimos números, que la pantalla de Alimentación sigue mostrando.
-        anterior, _ = _cache_get(key, allow_stale=True)
-        if anterior is None or anterior.get("error"):
-            _cache_set(key, {"error": str(exc)})
-    finally:
-        with _cache_lock:
-            _refreshing.discard(key)
+    if conciliacion.lote_de_grupo(tambo):          # sin mapeo de lotes no hay nada que calcular
+        _recalcular_conversion(f"{tambo}:alim_conversion:{herd}:{alimentacion.DIAS_DEFECTO}",
+                               lambda: _traer_conversion(tambo, herd, alimentacion.DIAS_DEFECTO))
 
 
 TABLERO_COMIDA_TTL_S = 600
@@ -9190,6 +9197,64 @@ def api_alimentacion_guardar_conciliacion():
 CONVERSION_CACHE_TTL_S = 1800
 
 
+def _pedir_conversion(key: str, traer):
+    """Lo guardado para una pantalla de conversión. Lo que falta, venció o falló se manda a calcular aparte; después de
+    dos fallos seguidos espera `ESPERA_TRAS_FALLO_S`.
+
+    Devuelve (lo guardado o None, si quedó calculándose, y —solo si venció— de cuándo es lo que se muestra)."""
+    data, fresco = _cache_get(key, allow_stale=True, ttl=CONVERSION_CACHE_TTL_S)
+    lectura = _de_cuando(key, CONVERSION_CACHE_TTL_S)      # antes de mandar a calcular: habla de lo que se leyó
+    calcular = data is None or ((data.get("error") or not fresco) and not _en_espera(key))
+    if calcular:                                           # si ya hay otro calculándolo, este hilo no hace nada
+        threading.Thread(target=_recalcular_conversion, args=(key, traer), daemon=True).start()
+    if lectura:
+        lectura["recalculando"] = calcular
+    return data, calcular, lectura
+
+
+def _traer_conversion_historica(tambo: str, herd, desde: datetime.date) -> dict:
+    """Lo que se guarda para «Conversión histórica», desde la fecha pedida."""
+    # Se corta en el último día COMPLETO de AnimalDaily. Los dos sistemas no van al día parejo —DelPro queda unos cinco
+    # días atrás y Haasten tiene lo de hoy—, así que la última semana sale calculada contra dos días de leche y da una
+    # barra que no significa nada.
+    d_dias = db.run_query(conciliacion.sql_dias_animaldaily(herd), tambo=tambo, max_rows=60)
+    ultimo = conciliacion.ultimo_dia_completo(d_dias)
+    hasta = (datetime.date.fromisoformat(ultimo["fecha"]) if ultimo["fecha"]
+             else datetime.date.today())
+    consumos = proveedores.de(tambo).consumos(desde, hasta)
+    ms, _diag = alimentacion.ms_por_lote_dia(consumos)
+    # Valorización: en su propio try/except, como en la pestaña de conversión. La serie física no puede caerse porque
+    # falte una planilla que el tambo mantiene a mano.
+    costo, precio_litro, res_precios = {}, None, {}
+    try:
+        pr = _precios_del_tambo(tambo)
+        _dc = {}
+        if pr.get("precios"):
+            costo, _dc = alimentacion.costo_por_lote_dia(consumos, pr["precios"])
+        precio_litro = pr.get("precio_litro")
+        res_precios = precios_alimentos.resumen(
+            configuracion_tambo.ruta_precios(tambo),
+            estimados_en_uso=_dc.get("ingredientes_estimados"))
+    except Exception as exc:  # noqa: BLE001
+        res_precios = {"error": str(exc)}
+    return {
+        "desde": desde.isoformat(), "hasta": hasta.isoformat(),
+        "ms": {f"{l}|{f.isoformat()}": v for (l, f), v in ms.items()},
+        "costo": {f"{l}|{f.isoformat()}": v for (l, f), v in costo.items()},
+        "precio_litro": precio_litro,
+        "precios": res_precios,
+        "prod_dia": db.run_query(alimentacion.sql_produccion_grupo_dia(desde, hasta, herd),
+                                 tambo=tambo, max_rows=20000),
+        "solidos": db.run_query(conversion_historica.sql_solidos_por_control(desde, hasta, herd),
+                                tambo=tambo, max_rows=200),
+        "ordene": db.run_query(conversion_historica.sql_grupos_ordene(salas.grupos_subquery(tambo), herd),
+                               tambo=tambo, max_rows=200),
+        "lactancia": db.run_query(
+            conversion_historica.sql_produccion_por_lactancia(salas.grupos_subquery(tambo), desde, hasta, herd),
+            tambo=tambo, max_rows=20000),
+    }
+
+
 @app.get("/api/alimentacion/conversion")
 @auth.requiere_rol("admin")
 def api_alimentacion_conversion():
@@ -9210,69 +9275,9 @@ def api_alimentacion_conversion():
                                  "Definí el mapeo en la pestaña «Conciliación de grupos» "
                                  "y volvé acá."}), 409
 
-    key = f"{tambo}:alim_conversion:{herd}:{dias}"
-    data, _ = _cache_get(key, allow_stale=True, ttl=CONVERSION_CACHE_TTL_S)
-    if data is None:
-        with _cache_lock:
-            arrancar = key not in _refreshing
-            if arrancar:
-                _refreshing.add(key)
-
-        def run(k=key):
-            try:
-                # El período termina en el último día COMPLETO de AnimalDaily, no
-                # en hoy: los últimos días vienen a medio cargar y hundirían los
-                # promedios (ver `conciliacion.ultimo_dia_completo`).
-                d_dias = db.run_query(conciliacion.sql_dias_animaldaily(herd),
-                                      tambo=tambo, max_rows=60)
-                ultimo = conciliacion.ultimo_dia_completo(d_dias)
-                hasta = (datetime.date.fromisoformat(ultimo["fecha"]) if ultimo["fecha"]
-                         else datetime.date.today())
-                desde = hasta - datetime.timedelta(days=dias - 1)
-                consumos = proveedores.de(tambo).consumos(desde, hasta)
-                ms, diag = alimentacion.ms_por_lote_dia(consumos)
-                # Valorización: en su propio try/except porque depende de una
-                # planilla que el tambo mantiene a mano. Si falta o está mal, la
-                # conversión (que es física y no necesita precios) tiene que
-                # seguir saliendo igual.
-                costo, diag_costo, precio_litro = {}, {}, None
-                try:
-                    pr = _precios_del_tambo(tambo)
-                    if pr.get("precios"):
-                        costo, diag_costo = alimentacion.costo_por_lote_dia(
-                            consumos, pr["precios"])
-                    precio_litro = pr.get("precio_litro")
-                    diag_costo["precios"] = precios_alimentos.resumen(
-                        configuracion_tambo.ruta_precios(tambo),
-                        estimados_en_uso=diag_costo.get("ingredientes_estimados"))
-                except Exception as exc:  # noqa: BLE001
-                    diag_costo = {"precios": {"error": str(exc)}}
-                _cache_set(k, {
-                    "desde": desde.isoformat(), "hasta": hasta.isoformat(),
-                    "ms": {f"{l}|{f.isoformat()}": v for (l, f), v in ms.items()},
-                    "costo": {f"{l}|{f.isoformat()}": v for (l, f), v in costo.items()},
-                    "precio_litro": precio_litro,
-                    "diagnostico": {**diag, **diag_costo},
-                    "prod_dia": db.run_query(
-                        alimentacion.sql_produccion_grupo_dia(desde, hasta, herd),
-                        tambo=tambo, max_rows=4000),
-                    "prod_vaca": db.run_query(
-                        alimentacion.sql_produccion_vaca(desde, hasta, herd),
-                        tambo=tambo, max_rows=5000),
-                    "solidos": db.run_query(
-                        alimentacion.sql_solidos_vaca(desde, hasta, herd),
-                        tambo=tambo, max_rows=5000),
-                    "grupos": db.run_query(conciliacion.sql_grupos(salas.grupos_subquery(tambo), herd),
-                                           tambo=tambo, max_rows=500),
-                })
-            except Exception as exc:  # noqa: BLE001
-                _cache_set(k, {"error": str(exc)})
-            finally:
-                with _cache_lock:
-                    _refreshing.discard(k)
-
-        if arrancar:
-            threading.Thread(target=run, daemon=True).start()
+    data, calculando, lectura = _pedir_conversion(f"{tambo}:alim_conversion:{herd}:{dias}",
+                                                  lambda: _traer_conversion(tambo, herd, dias))
+    if data is None or (data.get("error") and calculando):
         return jsonify({"calentando": True,
                         "mensaje": "Calculando la conversión (leche, sólidos y "
                                    "materia seca de las últimas semanas)…"}), 202
@@ -9294,7 +9299,7 @@ def api_alimentacion_conversion():
         conciliacion.grupos_de(data["grupos"]), mapeo, data["diagnostico"],
         costo_lote_dia=_por_lote_fecha(data.get("costo")),
         precio_litro=data.get("precio_litro"))
-    salida.update({"desde": data["desde"], "hasta": data["hasta"], "dias": dias})
+    salida.update({"desde": data["desde"], "hasta": data["hasta"], "dias": dias, **lectura})
     return jsonify(salida)
 
 
@@ -9327,71 +9332,9 @@ def api_alimentacion_conversion_historica():
                                  "Definí el mapeo en la pestaña «Conciliación de grupos» "
                                  "y volvé acá."}), 409
 
-    key = f"{tambo}:alim_conv_hist:{herd}:{desde.isoformat()}"
-    data, _ = _cache_get(key, allow_stale=True, ttl=CONVERSION_CACHE_TTL_S)
-    if data is None:
-        with _cache_lock:
-            arrancar = key not in _refreshing
-            if arrancar:
-                _refreshing.add(key)
-
-        def run(k=key):
-            try:
-                # Se corta en el último día COMPLETO de AnimalDaily. Los dos
-                # sistemas no van al día parejo —DelPro queda unos cinco días
-                # atrás y Haasten tiene lo de hoy—, así que la última semana
-                # sale calculada contra dos días de leche y da una barra que no
-                # significa nada.
-                d_dias = db.run_query(conciliacion.sql_dias_animaldaily(herd),
-                                      tambo=tambo, max_rows=60)
-                ultimo = conciliacion.ultimo_dia_completo(d_dias)
-                hasta = (datetime.date.fromisoformat(ultimo["fecha"]) if ultimo["fecha"]
-                         else hoy)
-                consumos = proveedores.de(tambo).consumos(desde, hasta)
-                ms, _diag = alimentacion.ms_por_lote_dia(consumos)
-                # Valorización: en su propio try/except, como en la pestaña de
-                # conversión. La serie física no puede caerse porque falte una
-                # planilla que el tambo mantiene a mano.
-                costo, precio_litro, res_precios = {}, None, {}
-                try:
-                    pr = _precios_del_tambo(tambo)
-                    _dc = {}
-                    if pr.get("precios"):
-                        costo, _dc = alimentacion.costo_por_lote_dia(consumos, pr["precios"])
-                    precio_litro = pr.get("precio_litro")
-                    res_precios = precios_alimentos.resumen(
-                        configuracion_tambo.ruta_precios(tambo),
-                        estimados_en_uso=_dc.get("ingredientes_estimados"))
-                except Exception as exc:  # noqa: BLE001
-                    res_precios = {"error": str(exc)}
-                _cache_set(k, {
-                    "desde": desde.isoformat(), "hasta": hasta.isoformat(),
-                    "ms": {f"{l}|{f.isoformat()}": v for (l, f), v in ms.items()},
-                    "costo": {f"{l}|{f.isoformat()}": v for (l, f), v in costo.items()},
-                    "precio_litro": precio_litro,
-                    "precios": res_precios,
-                    "prod_dia": db.run_query(
-                        alimentacion.sql_produccion_grupo_dia(desde, hasta, herd),
-                        tambo=tambo, max_rows=20000),
-                    "solidos": db.run_query(
-                        conversion_historica.sql_solidos_por_control(desde, hasta, herd),
-                        tambo=tambo, max_rows=200),
-                    "ordene": db.run_query(
-                        conversion_historica.sql_grupos_ordene(salas.grupos_subquery(tambo), herd),
-                        tambo=tambo, max_rows=200),
-                    "lactancia": db.run_query(
-                        conversion_historica.sql_produccion_por_lactancia(
-                            salas.grupos_subquery(tambo), desde, hasta, herd),
-                        tambo=tambo, max_rows=20000),
-                })
-            except Exception as exc:  # noqa: BLE001
-                _cache_set(k, {"error": str(exc)})
-            finally:
-                with _cache_lock:
-                    _refreshing.discard(k)
-
-        if arrancar:
-            threading.Thread(target=run, daemon=True).start()
+    data, calculando, lectura = _pedir_conversion(f"{tambo}:alim_conv_hist:{herd}:{desde.isoformat()}",
+                                                  lambda: _traer_conversion_historica(tambo, herd, desde))
+    if data is None or (data.get("error") and calculando):
         return jsonify({"calentando": True,
                         "mensaje": "Reconstruyendo la historia de conversión "
                                    "(leche diaria y descargas de mixer)…"}), 202
@@ -9415,7 +9358,7 @@ def api_alimentacion_conversion_historica():
     salida["por_lactancia"] = conversion_historica.lactancia(
         data["lactancia"], datetime.date.fromisoformat(data["hasta"]))
     salida.update({"desde": data["desde"], "hasta": data["hasta"],
-                   "precios": data.get("precios") or {}})
+                   "precios": data.get("precios") or {}, **lectura})
     return jsonify(salida)
 
 
