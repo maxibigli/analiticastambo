@@ -4846,3 +4846,30 @@ impresa. **Solo administrador** (muestra desempeño por persona). Solo lectura s
   * Objetivos de arranque solo para La Martina (los del informe); en otro tambo se cargan en la pantalla y sin ellos no se pinta nada.
   * Lectura de una semana en las copias locales: La Martina ~24.000 filas en 1,1 s; La Ponderosa ~43.000 en 2,0 s. **Sin probar en SERVER-DELPRO.**
   * Pruebas: `tests/test_devolucion.py`, `tests/test_devolucion_config.py`, `tests/test_devolucion_api.py`.
+
+## Rutina de ordeño › «🔧 Unidades»: puntaje por unidad de ordeño (05/12/2026)
+
+Diseño: `docs/superpowers/specs/2026-12-05-analisis-unidades-design.md`. Plan: `docs/superpowers/plans/2026-12-05-analisis-unidades.md`.
+Cada unidad con sus incidentes, flujos, leche y conductividad: un puntaje de 100 para abajo con lo que restó, el detalle contra la sala, un mapa unidad × día y, en la espina, cada puesto.
+**Solo administrador**, solo lectura sobre DDM. Por defecto los últimos 7 días; hasta 28.
+
+  * **Piezas**: `unidades.py` (cálculo puro), `unidades_config.py` (`unidades_config.json`, por tambo, **en `.gitignore`**; deja `.anterior` y un archivo dañado no se pisa), `sql_unidades` de cada sala (un renglón por
+    ordeño, columnas `unidades.COLUMNAS`), `/api/rutina/unidades` y `/api/rutina/unidades/config`, `templates/_unidades.html`.
+  * **Unidad**: rotativa = puesto (`MilkingDeviceVisit.Place`); espina = ((`MPCNo` − 1) mód. puestos por lado) + 1 (la 1 atiende el puesto 1 y el 31). Si los ordeños no entran en la sala cargada en
+    ⚙ Configuración, **o el lado que anota DelPro (`SideNo`) no cae entero en una tanda de esos puestos** (2×29 en una sala de 2×30 juntaría puestos que no comparten unidad), no calcula y dice qué corregir.
+    Medido en La Martina: el puesto del lado 2 que menos se superpone en el tiempo con el k es el k + 30. Se listan todas las unidades (rotativa: las 80), también las que no tuvieron ordeños, con un aviso.
+  * **Lo esperado NO es «la misma vaca en las otras unidades»** (una unidad rota le ensucia el promedio a sus vacas y hace quedar mal a las sanas): `unidades._esperador` alterna vacas y unidades contra la unidad
+    del medio. **«Se esperaba» se muestra al nivel del período** (lo esperado de la ventana + lo que se apartó la unidad del medio), que es contra lo que se puntúa: si no, cuando la sala entera mejora o empeora
+    el número que se lee no es el que resta.
+  * **Puntaje**: 100 − puntos perdidos. Cada factor empieza a restar pasada la tolerancia (la mayor entre el piso y 2 × 1,4826 × la desviación mediana entre unidades) y llega a su peso a 3 tolerancias. Con menos
+    de 50 ordeños no hay puntaje. Pesos y pisos se cambian en la misma pestaña. No es un semáforo: un solo color que se intensifica.
+  * **El factor de leche tiene dos medidas y cuenta la peor**: % de lo previsto y **ordeños casi sin leche** (nada, o menos del 20 % de lo previsto; sin esto una unidad que no saca leche sacaba 100). Con el peso de
+    fábrica, una unidad que no saca nada queda en 80. **Un suceso (bloqueo, patada, casi sin leche…) resta recién desde 3 ordeños** (`MIN_SUCESOS`): dos de casualidad con 50 ordeños restaban 55 puntos.
+  * Si no se puede actualizar desde la base, se muestra lo último leído con su fecha y hora; tras dos fallas seguidas espera 10 minutos (`ESPERA_TRAS_FALLO_S`, como el Tablero). «Reintentar» aparece solo
+    cuando no había nada para mostrar: no espera.
+  * **Si las unidades difieren mucho entre sí, la tolerancia se agranda** y algunas fallas se ven pero no restan: en La Martina (06/11 a 03/12/2026) la leche de las unidades 22 y 23 (93-94 % de lo previsto contra
+    100 %) queda dentro de la tolerancia de 7,8 puntos. Bajar el piso en los ajustes no cambia eso (manda la variación).
+  * En la espina DelPro no registra «segundos de flujo bajo al arrancar» sino el **% del ordeño con flujo bajo**, y no avisa error del medidor.
+  * Se guarda 15 minutos el armado por día, unidad y puesto (ventana de al menos 14 días hasta el «hasta») y el puntaje se calcula en cada pedido: cambiar un peso, o el «desde» dentro de esas dos semanas, no vuelve a
+    la base. Copias locales, 28 días: La Martina ~80.000 filas y La Ponderosa ~143.000; consulta 2 a 4 s y armado 2 a 6 s según lo ocupada que esté la PC. **Sin probar en SERVER-DELPRO** (confirmar ahí que La Martina está cargada con 30 puestos por lado).
+  * Pruebas: `tests/test_unidades.py`, `tests/test_unidades_sql.py`, `tests/test_unidades_config.py`, `tests/test_unidades_api.py` y `tests/test_unidades_js.py` (corre el JavaScript de la pantalla con Node).

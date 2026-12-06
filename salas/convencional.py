@@ -1049,6 +1049,37 @@ def sql_devolucion(desde: str, hasta: str) -> str:
     """
 
 
+def sql_unidades(desde: str, hasta: str) -> str:
+    """Un renglón por ordeño con lo que registró el puesto (las columnas de `unidades.COLUMNAS`), para el análisis por
+    unidad de ordeño. `puesto` es `MPCNo` (de 1 a lados × puestos por lado): quién comparte unidad lo decide el cálculo.
+    Los tramos de flujo vienen ×100 y se pasan a kg/min. Acá no hay aviso de error del medidor, y el «flujo bajo» es el
+    porcentaje del ordeño (`LowMilkFlowPercentage`), no los segundos al arrancar de la rotativa."""
+    desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
+    return f"""
+        SELECT DATEDIFF(day, '{desde}', y.BeginTime) AS dia, ex.MPCNo AS puesto, ex.SideNo AS lado,
+               y.BasicAnimal AS animal,
+               CASE WHEN b.Number = 0 OR b.Number IS NULL THEN 1 ELSE 0 END AS comodin,
+               y.TotalYield AS kg, y.ExpectedYield AS esperado,
+               y.RelativeConductivity AS conductividad, 1 AS cond_valida,
+               ex.AverageFlow AS flujo_medio, ex.PeakFlow AS flujo_pico,
+               ex.FlowZerotoFifteen * 0.01 AS flujo_0_15, ex.FlowFifteentoThirty * 0.01 AS flujo_15_30,
+               ex.FlowThirtyToSixty * 0.01 AS flujo_30_60, ex.FlowSixtyTo120 * 0.01 AS flujo_60_120,
+               ex.TakeOffFlow AS flujo_retiro, ex.LowMilkFlowPercentage AS bajo_arranque,
+               {_DUR_SEG} AS duracion_s,
+               ex.Blocks AS bloqueos, ex.Slips AS deslizamientos, ex.KickOffs AS patadas,
+               ex.NoOfReattaches AS recolocaciones,
+               CAST(ex.ForcedRetract AS int) AS forzada, CAST(ex.ManualDetach AS int) AS retiro_manual,
+               CAST(ex.ManualMode AS int) AS modo_manual, NULL AS error_medidor,
+               CAST(ex.BlockOverride AS int) AS sobre_bloqueo, CAST(ex.LowYield AS int) AS alarma_baja,
+               CAST(ex.ConductivityAlarm AS int) AS alarma_conductividad, CAST(ex.BloodAlarm AS int) AS alarma_sangre
+        FROM SessionMilkYield y
+        JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
+        LEFT JOIN BasicAnimal b ON b.OID = y.BasicAnimal
+        WHERE y.BeginTime >= '{desde}' AND y.BeginTime < DATEADD(day, 1, '{hasta}')
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
+    """
+
+
 def sql_identificacion(desde: str, hasta: str) -> str:
     """Ordeños que la sala no logró atribuir a una vaca, por día.
 

@@ -104,6 +104,8 @@ import sensehub
 import simulador
 import tablero
 import tambos
+import unidades
+import unidades_config
 import ups_registro
 import informes_catalogo
 import informes_delpro
@@ -123,6 +125,7 @@ from ordeno import (ORDENO_SQL, ORDENO_VIVO_SQL, ORDENO_INC_SQL,
                     ORDENO_ALARMAS_SQL, VIVO_LIMITE_MIN,
                     UMBRAL_DESLIZ_PCT, UMBRAL_BLOQ_PCT,
                     sql_incidentes_diarios)
+from ordeno import PUESTOS as PUESTOS_ROTATIVA
 from tareas import TAREAS
 
 app = Flask(__name__)
@@ -5770,6 +5773,160 @@ def api_rutina_devolucion_imprevisto():
     """Marca o saca a mano el imprevisto de un turno (`imprevisto` null: vuelve a lo automático)."""
     return _guardar_en_devolucion(lambda tambo, c: devolucion_config.marcar_imprevisto(
         tambo, c.get("turno"), c.get("imprevisto"), c.get("nota") or ""))
+
+
+# --- Análisis por unidad de ordeño ------------------------------------------
+# El cálculo es `unidades.py` (puro) y lo que se ajusta, `unidades_config.py`. Se guarda el armado por día, unidad y
+# puesto de una ventana de al menos dos semanas, y el puntaje se calcula en cada pedido: así otras fechas dentro de esa
+# ventana, o un peso recién cambiado, no vuelven a la base.
+UNIDADES_CACHE_TTL_S = 900
+UNIDADES_DIAS = 7                  # lo que se muestra sin pedir fechas
+UNIDADES_VENTANA_MIN = 14          # lo que se trae como mínimo
+UNIDADES_MAX_DIAS = 28
+UNIDADES_MAX_FILAS = 400_000       # 28 días de la rotativa son ~145.000 ordeños
+UNIDADES_GUARDADOS = 3             # armados por tambo
+_errores_unidades: dict[str, str] = {}   # por qué falló la última lectura de cada clave (se borra cuando una sale bien)
+
+
+def _fecha_y_hora(momento: float) -> str:
+    """«jue 03/12 a las 14:20»: con el día y la fecha, nunca «hoy» ni «ayer»."""
+    t = datetime.datetime.fromtimestamp(momento)
+    return f"{('lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom')[t.weekday()]} {t:%d/%m} a las {t:%H:%M}"
+
+
+def _fechas_unidades(tambo: str) -> tuple:
+    """`(desde, hasta)` pedidos; sin pedirlos, los últimos `UNIDADES_DIAS` días completos."""
+    textos = request.args.get("desde", ""), request.args.get("hasta", "")
+    try:
+        desde, hasta = (datetime.date.fromisoformat(t) if t else None for t in textos)
+    except ValueError:
+        raise ValueError("Fecha inválida (se espera AAAA-MM-DD).") from None
+    # Antes de hacer cuentas con ellas: una fecha del año 1 se sale del calendario al restarle días.
+    if any(d is not None and not 2000 <= d.year <= 2100 for d in (desde, hasta)):
+        raise ValueError("Fecha fuera de rango.")
+    hasta = hasta or _ultimo_dia_devolucion(tambo)
+    desde = desde or hasta - datetime.timedelta(days=UNIDADES_DIAS - 1)
+    if desde > hasta:
+        raise ValueError("La fecha de inicio es posterior a la de fin.")
+    if (hasta - desde).days >= UNIDADES_MAX_DIAS:
+        raise ValueError(f"Se pueden ver hasta {UNIDADES_MAX_DIAS} días por vez.")
+    return desde, hasta
+
+
+def _forma_unidades(tambo: str, sala: str) -> tuple:
+    """`(lados, puestos por lado)`; la rotativa no tiene lados."""
+    if sala != "convencional":
+        return 1, 0
+    cfg = sala_convencional.configuracion(tambo)
+    return cfg["lados"], cfg["puestos_por_lado"]
+
+
+def _refrescar_unidades(tambo: str, clave: str, ventana_desde: datetime.date, hasta: datetime.date, sala: str,
+                        lados: int, por_lado: int, compartidas: bool):
+    with _cache_lock:
+        if clave in _refreshing:
+            return
+        _refreshing.add(clave)
+
+    def worker():
+        try:
+            data = db.run_query(salas.de(tambo).sql_unidades(ventana_desde.isoformat(), hasta.isoformat()),
+                                tambo=tambo, max_rows=UNIDADES_MAX_FILAS)
+            agregado = unidades.agregar(data["columns"], data["rows"], sala, (hasta - ventana_desde).days + 1, lados,
+                                        por_lado, compartidas, PUESTOS_ROTATIVA if sala == "rotativa" else 0)
+            _cache_set(clave, {"agregado": agregado, "truncado": bool(data.get("truncated")), "leido": time.time()})
+            _anotar_resultado(clave, True)
+            prefijo = f"{tambo}:unidades:"
+            with _cache_lock:
+                _errores_unidades.pop(clave, None)
+                guardados = sorted((k for k in _cache if k.startswith(prefijo)), key=lambda k: _cache[k][0])
+                for k in [k for k in guardados if k != clave][:max(0, len(guardados) - UNIDADES_GUARDADOS)]:
+                    del _cache[k]
+                    _errores_unidades.pop(k, None)
+                    _fallos.pop(k, None)
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(clave, False)
+            with _cache_lock:
+                _errores_unidades[clave] = str(exc)
+        finally:
+            with _cache_lock:
+                _refreshing.discard(clave)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+@app.get("/api/rutina/unidades")
+@auth.requiere_rol("admin")
+def api_rutina_unidades():
+    """«Unidades»: puntaje de cada unidad de ordeño (incidentes, flujos y leche, contra la unidad típica y por vaca), el
+    detalle de cada una, el mapa por día y, en la espina, cada lado (ver `unidades.analizar`)."""
+    tambo = _tambo_del_request()
+    try:
+        desde, hasta = _fechas_unidades(tambo)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    sala = tambos.tipo_sala(tambo)
+    cfg, problema = unidades_config.leer(tambo, sala)
+    lados, por_lado = _forma_unidades(tambo, sala)
+    ventana_desde = min(desde, hasta - datetime.timedelta(days=UNIDADES_VENTANA_MIN - 1))
+    clave = f"{tambo}:unidades:{ventana_desde}:{hasta}:{sala}:{lados}x{por_lado}:{int(cfg['compartidas'])}"
+    if request.args.get("reintentar"):                    # lo pidió una persona: no espera
+        with _cache_lock:
+            _fallos.pop(clave, None)
+            _errores_unidades.pop(clave, None)
+    datos, fresca = _cache_get(clave, allow_stale=True, ttl=UNIDADES_CACHE_TTL_S)
+    esperar = _en_espera(clave)                           # falló dos veces seguidas: no se insiste por un rato
+    if datos is None:
+        with _cache_lock:
+            error = _errores_unidades.get(clave) if esperar else _errores_unidades.pop(clave, None)
+        if error or esperar:
+            motivo = (error or "la lectura falló").rstrip(". ")
+            luego = " Se vuelve a probar en unos minutos." if esperar else ""
+            return jsonify({"error": f"No se pudo leer la base de datos: {motivo}.{luego}"}), 502
+    if (datos is None or not fresca) and not esperar:
+        _refrescar_unidades(tambo, clave, ventana_desde, hasta, sala, lados, por_lado, cfg["compartidas"])
+    fechas = {"desde": desde.isoformat(), "hasta": hasta.isoformat()}
+    if datos is None:
+        return jsonify({"calentando": True, **fechas, "mensaje": "Leyendo los ordeños de esos días…"}), 202
+    resultado = unidades.analizar(datos["agregado"], ventana_desde, desde, hasta, cfg)
+    if datos["truncado"]:
+        resultado["avisos"].append("La base devolvió demasiadas filas: faltan ordeños en el análisis. Pedí menos días.")
+    with _cache_lock:
+        fallo = clave in _errores_unidades
+    if fallo:
+        resultado["avisos"].append("No se pudo actualizar desde la base: lo que se ve se leyó el "
+                                   f"{_fecha_y_hora(datos['leido'])}.")
+    return jsonify({**resultado, **fechas, "problema_config": problema,
+                    "actualizando": not fresca and not _en_espera(clave)})
+
+
+@app.get("/api/rutina/unidades/config")
+@auth.requiere_rol("admin")
+def api_rutina_unidades_config():
+    tambo = _tambo_del_request()
+    sala = tambos.tipo_sala(tambo)
+    cfg, problema = unidades_config.leer(tambo, sala)
+    lados, por_lado = _forma_unidades(tambo, sala)
+    return jsonify({"config": cfg, "problema": problema, "sala": sala, "lados": lados, "por_lado": por_lado,
+                    "factores": unidades.factores_de(sala), "medidas": unidades.medidas_de(sala),
+                    "min_ordenos_fabrica": unidades.MIN_ORDENOS})
+
+
+@app.post("/api/rutina/unidades/config")
+@auth.requiere_rol("admin")
+def api_rutina_unidades_config_guardar():
+    """Guarda pesos, tolerancias, mínimo de ordeños o si la espina comparte unidades (solo cuerpo JSON)."""
+    cuerpo = _cuerpo_json_o_400()
+    if cuerpo is None:
+        return jsonify({"error": "Se espera un cuerpo JSON."}), 400
+    tambo = _tambo_del_request()
+    try:
+        cfg = unidades_config.guardar(tambo, tambos.tipo_sala(tambo), cuerpo.get("cambios"))
+    except unidades_config.ArchivoDanado as exc:
+        return jsonify({"error": str(exc)}), 409
+    except unidades_config.ConfigError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"config": cfg})
 
 
 # --- Análisis de flujos de ordeño -------------------------------------------

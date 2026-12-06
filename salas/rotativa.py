@@ -181,6 +181,37 @@ def sql_devolucion(desde: str, hasta: str) -> str:
     """
 
 
+def sql_unidades(desde: str, hasta: str) -> str:
+    """Un renglón por ordeño con lo que registró la unidad (las columnas de `unidades.COLUMNAS`), para el análisis por
+    unidad de ordeño. En la rotativa la unidad es el puesto de la plataforma (`MilkingDeviceVisit.Place`)."""
+    desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
+    return f"""
+        SELECT DATEDIFF(day, '{desde}', s.BeginTime) AS dia, v.Place AS puesto, NULL AS lado,
+               s.BasicAnimal AS animal,
+               CASE WHEN b.Number = 0 OR b.Number IS NULL THEN 1 ELSE 0 END AS comodin,
+               s.TotalYield AS kg, s.ExpectedYield AS esperado,
+               s.RelativeConductivity AS conductividad, CAST(y.IsValidConductivity AS int) AS cond_valida,
+               y.AverageFlow AS flujo_medio, y.PeakFlow AS flujo_pico,
+               y.Flow0To15 AS flujo_0_15, y.Flow15To30 AS flujo_15_30,
+               y.Flow30To60 AS flujo_30_60, y.Flow60To120 AS flujo_60_120,
+               y.TakeOffFlow AS flujo_retiro, y.LowFlowDurationInSec AS bajo_arranque,
+               CASE WHEN s.EndTime > s.BeginTime THEN DATEDIFF(second, s.BeginTime, s.EndTime) END AS duracion_s,
+               y.Blocks AS bloqueos, y.Slips AS deslizamientos, y.KickOffs AS patadas,
+               y.NoOfReattaches AS recolocaciones,
+               CAST(y.ForcedRetract AS int) AS forzada, CAST(y.ManualDetach AS int) AS retiro_manual,
+               CAST(y.ManualMode AS int) AS modo_manual, CAST(y.PossibleMilkMeterError AS int) AS error_medidor,
+               CAST(y.BlockOverride AS int) AS sobre_bloqueo, CAST(y.LowYieldAlarm AS int) AS alarma_baja,
+               CAST(y.ConductivityAlarm AS int) AS alarma_conductividad, CAST(y.BloodAlarm AS int) AS alarma_sangre
+        FROM SessionMilkYield s
+        JOIN CMSMilkYield y ON y.OID = s.OID
+        JOIN MilkingDeviceVisit v ON v.OID = y.MilkingDeviceVisit
+        LEFT JOIN BasicAnimal b ON b.OID = s.BasicAnimal
+        WHERE s.BeginTime >= '{desde}' AND s.BeginTime < DATEADD(day, 1, '{hasta}')
+          AND v.GCRecord IS NULL AND v.Place >= 1
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
+    """
+
+
 def sql_identificacion(desde: str, hasta: str) -> str:
     return rutina.sql_identificacion(desde, hasta)
 

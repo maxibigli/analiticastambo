@@ -1,0 +1,572 @@
+{# «Rutina de ordeño» › 🔧 Unidades: el puntaje de cada unidad de ordeño, su detalle y el mapa por día. Va incluida dentro
+   de #page-rutina en index.html (así los cambios se aplican sin reiniciar). El script va entero dentro de una función y
+   usa `pedirJSON`, `escHtml` y `tamboActual` del script principal recién cuando se abre la pestaña. El cálculo está en
+   `unidades.py`. Diseño: docs/superpowers/specs/2026-12-05-analisis-unidades-design.md #}
+{% raw %}
+<div id="panel-unidades" hidden>
+  <style>
+    /* Un solo color que se intensifica con lo que se perdió: no es un semáforo (no hay un corte «bien/mal» confirmado). */
+    #panel-unidades { --uni-calor: #d95926; }
+    :root[data-theme="light"] #panel-unidades { --uni-calor: #eb6834; }
+    #panel-unidades h3 { margin: 16px 0 6px; font-size: 13px; color: var(--text-secondary); }
+    #panel-unidades input[type=date] { padding: 7px 8px; }
+    #panel-unidades input[type=text] { width: 76px; padding: 5px 8px; }
+    #panel-unidades select { max-width: 100%; padding: 6px 8px; }
+    #panel-unidades .controls label { min-width: 0; max-width: 100%; }
+    #panel-unidades .uni-aviso { margin-top: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13px;
+      background: color-mix(in srgb, var(--warning) 16%, transparent); }
+    #panel-unidades .uni-mal { color: var(--critical); }
+    #panel-unidades .uni-lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+    #panel-unidades button.uni-fila { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left;
+      background: transparent; color: var(--text-primary); border: 1px solid var(--grid); border-radius: 10px;
+      padding: 8px 10px; }
+    #panel-unidades button.uni-chica { background: transparent; color: var(--text-primary);
+      border: 1px solid var(--grid); border-radius: 6px; padding: 3px 9px; font-size: 12.5px;
+      font-variant-numeric: tabular-nums; }
+    #panel-unidades button[data-unidad][aria-pressed="true"] { border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent); }
+    #panel-unidades .uni-nota { flex: 0 0 52px; display: inline-block; text-align: center; font-size: 20px; font-weight: 700;
+      border-radius: 8px; padding: 4px 0; min-width: 52px; font-variant-numeric: tabular-nums;
+      border: 1px solid var(--grid); }
+    #panel-unidades .uni-quien { flex: 1 1 auto; min-width: 0; }
+    #panel-unidades .uni-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+    #panel-unidades .uni-chip { font-size: 12.5px; padding: 2px 8px; border-radius: 6px;
+      background: color-mix(in srgb, var(--text-secondary) 12%, var(--surface-1)); }
+    #panel-unidades .uni-sueltas { display: flex; flex-wrap: wrap; gap: 5px; }
+    #panel-unidades .uni-total { margin: 4px 0 0; font-size: 14px; }
+    #panel-unidades .uni-donde { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+    #panel-unidades .uni-tabla { overflow-x: auto; max-width: 100%; }
+    #panel-unidades .uni-tabla tbody th { position: sticky; left: 0; top: auto; z-index: 1; color: var(--text-primary);
+      font-weight: 400; }
+    /* En el celular las tablas se deslizan de costado: la primera columna queda fija, también su encabezado. */
+    #panel-unidades .uni-tabla thead th:first-child { left: 0; z-index: 2; }
+    #panel-unidades .uni-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    #panel-unidades td small, #panel-unidades th small { display: block; color: var(--muted); font-size: 11px;
+      font-weight: 400; }
+    #panel-unidades td small.uni-ojo { color: var(--text-primary); }
+    #panel-unidades tr.uni-con-resta th, #panel-unidades tr.uni-con-resta td {
+      background: color-mix(in srgb, var(--uni-calor) 14%, var(--surface-1)); }
+    #panel-unidades tr.uni-grupo th { position: static; color: var(--text-secondary); font-weight: 600; padding-top: 14px; }
+    #panel-unidades tr.uni-grupo th span { position: sticky; left: 10px; }
+    #panel-unidades .uni-mapa { width: auto; }
+    #panel-unidades .uni-mapa th, #panel-unidades .uni-mapa td { padding: 3px 6px; text-align: center; font-size: 12px;
+      line-height: 1.25; min-width: 34px; font-variant-numeric: tabular-nums; border: 1px solid var(--surface-1); }
+    #panel-unidades .uni-mapa td.uni-vacia { color: var(--muted); }
+    #panel-unidades .uni-columnas { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: flex-start; }
+    #panel-unidades .uni-columnas table { width: auto; }
+    #panel-unidades .uni-tilde { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+    #panel-unidades .uni-campo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px;
+      font-size: 13px; }
+    #panel-unidades summary { cursor: pointer; }
+    #panel-unidades details ul { margin: 8px 0; padding-left: 18px; line-height: 1.5; }
+  </style>
+
+  <section class="card">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">Unidades de ordeño</h2>
+      <span class="aviso">Incidentes, flujos y leche de cada unidad, contra la unidad típica de la sala.</span>
+      <div class="controls" style="margin-left:auto">
+        <label class="aviso">Desde <input type="date" id="uni-desde"></label>
+        <label class="aviso">Hasta <input type="date" id="uni-hasta"></label>
+        <button type="button" class="secundario" id="uni-ver">Ver</button>
+      </div>
+    </div>
+    <div class="aviso" id="uni-info" role="status" style="margin-top:8px"></div>
+    <div id="uni-avisos"></div>
+  </section>
+
+  <div id="uni-cuerpo"></div>
+
+  <section class="card">
+    <details id="uni-ajustes">
+      <summary>⚙ Ajustar el puntaje</summary>
+      <div id="uni-form"></div>
+    </details>
+  </section>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const enc = encodeURIComponent;
+  const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  // De estas, además del porcentaje se dice cuántas veces pasó (o en cuántos ordeños).
+  const VECES = new Set(['bloqueos', 'deslizamientos', 'patadas', 'recolocaciones']);
+  const SI_NO = new Set(['forzada', 'manual', 'error_medidor', 'sobre_bloqueo', 'alarma_sangre', 'alarma_conductividad',
+                         'alarma_baja', 'sin_leche']);
+  const VUELTAS = 24;                 // veces que se vuelve a preguntar mientras lo vencido se lee (2 minutos)
+
+  const E = {
+    tambo: null, elegidas: null, fijadas: null, puestas: {}, datos: null, huella: null, factor: {}, cobertura: {},
+    unidad: null, mapa: 'puntaje', pedido: 0, esperas: 0, enVuelo: false, reintento: null, cfg: null, cfgTambo: null,
+    cfgPedido: 0,
+  };
+
+  // ---------------------------------------------------------- fechas y formatos
+  const dos = n => String(n).padStart(2, '0');
+  const aFecha = iso => new Date(iso + 'T00:00');
+  const diaSemana = iso => DIAS[aFecha(iso).getDay()];
+  const diaMes = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const fecha = iso => `${diaSemana(iso)} ${diaMes(iso)}`;
+  const num = (v, dec) => v.toLocaleString('es-AR', { maximumFractionDigits: dec });
+  const entero = v => num(v, 0);
+  const mss = s => `${Math.floor(Math.round(s) / 60)}:${dos(Math.round(s) % 60)}`;
+  const cuantos = (n, uno, varios) => `${entero(n)} ${n === 1 ? uno : varios}`;
+
+  // `corto`: sin la unidad y con menos decimales, para las celdas del mapa. Entre el número y la unidad va un espacio
+  // que no se corta.
+  function valor(medida, v, corto) {
+    if (v == null) return '—';
+    const u = (E.datos.medidas[medida] || {}).unidad || '';
+    if (u === '%') { const t = num(v, Math.abs(v) < 10 ? 1 : 0); return corto ? t : `${t} %`; }
+    if (u === 'kg/min') return corto ? num(v, 1) : `${num(v, 2)} kg/min`;
+    if (u === 'kg') return corto ? num(v, 1) : `${num(v, 1)} kg`;
+    if (u === 's') {
+      if (medida === 'duracion') return mss(v);
+      const t = num(v, corto || v >= 10 ? 0 : 1);
+      return corto ? t : `${t} s`;
+    }
+    return num(v, corto ? 0 : 1);
+  }
+
+  const calor = parte => parte > 0
+    ? ` style="background:color-mix(in srgb, var(--uni-calor) ${Math.round(14 + 48 * Math.min(1, parte))}%, var(--surface-1))"`
+    : '';
+  const calorNota = puntaje => calor((100 - puntaje) / 40);       // 40 puntos perdidos o más: el color entero
+
+  const nombreMedida = m => (E.datos.medidas[m] || {}).nombre || m;
+  const puestosTexto = u => u.puestos.length > 1 ? `puestos ${u.puestos.join(' y ')}` : '';
+  const conLado = (u, p) => u.puestos.length > 1 ? `${p} (lado ${u.puestos.indexOf(p) + 1})` : `${p}`;
+
+  // En la espina: si un problema se ve en los dos puestos de la unidad o en uno solo.
+  function donde(u, factor, largo) {
+    const d = u.donde && u.donde[factor];
+    if (!d) return '';
+    if (d === 'ambos') return largo ? 'se ve en los dos puestos: mirar la unidad.' : 'en los dos puestos';
+    if (d === 'opuestos') {
+      return largo ? 'los dos puestos se apartan, uno para arriba y el otro para abajo: mirar cada puesto por separado.'
+        : 'un puesto para arriba y el otro para abajo';
+    }
+    if (d === 'repartido') {
+      return largo ? 'ningún puesto solo se pasa: la diferencia está repartida entre los dos.' : 'repartido entre los dos';
+    }
+    const varios = d.length > 1;
+    return largo
+      ? `${varios ? 'en los puestos' : 'solo en el puesto'} ${d.map(p => conLado(u, p)).join(' y ')}: mirar ${varios ? 'esos puestos' : 'ese puesto'}.`
+      : `${varios ? 'puestos' : 'solo el puesto'} ${d.join(' y ')}`;
+  }
+
+  function chip(u, p) {
+    const f = E.factor[p.factor];
+    // De la leche no hace falta decir cuál de sus dos medidas fue: «de lo previsto» ya lo dice.
+    const que = f.medidas.length > 1 && p.medida !== 'leche' ? `${nombreMedida(p.medida).toLowerCase()} ` : '';
+    const previsto = p.medida === 'leche' ? ' de lo previsto' : '';
+    const lugar = donde(u, p.factor, false);
+    return `<span class="uni-chip">${escHtml(f.nombre)} <b>−${p.puntos}</b> · ${que}${valor(p.medida, p.obs)}${previsto}`
+      + ` (se esperaba ${valor(p.medida, p.esp)})${lugar ? ` · ${lugar}` : ''}</span>`;
+  }
+
+  // ---------------------------------------------------------- pedir los datos
+  function limpiar() {
+    clearTimeout(E.reintento);
+    Object.assign(E, { datos: null, huella: null, esperas: 0 });
+    $('uni-cuerpo').innerHTML = '';
+    $('uni-avisos').innerHTML = '';
+    $('uni-info').textContent = '';
+  }
+
+  function cargar() {
+    const panel = $('panel-unidades');
+    if (!panel || panel.hidden || !tamboActual) return;
+    if (E.tambo !== tamboActual) {
+      E.pedido++;                                        // lo que esté en camino es del otro tambo
+      limpiar();
+      Object.assign(E, { tambo: tamboActual, elegidas: null, fijadas: null, puestas: {}, unidad: null, mapa: 'puntaje',
+                         enVuelo: false, cfg: null, cfgTambo: null });
+      $('uni-desde').value = $('uni-hasta').value = '';
+      $('uni-ajustes').open = false;
+      $('uni-form').innerHTML = '';
+    }
+    if (!E.enVuelo) pedir();
+  }
+
+  // Sin fechas elegidas se piden las últimas con datos; mientras se leen o se actualizan, se sigue pidiendo lo mismo.
+  function periodo(auto) {
+    return E.elegidas || E.fijadas || (auto && E.datos ? { desde: E.datos.desde, hasta: E.datos.hasta } : {});
+  }
+
+  function ponerFechas(p) {
+    ['desde', 'hasta'].forEach(k => {
+      const campo = $(`uni-${k}`);
+      if (campo.value === (E.puestas[k] || '')) campo.value = p[k];      // lo que la persona está cambiando no se pisa
+      E.puestas[k] = p[k];
+    });
+  }
+
+  // `auto`: lo vuelve a pedir la pantalla sola, para cambiar lo vencido por lo recién leído.
+  // `ya`: lo pidió una persona después de un error; el servidor prueba aunque venga fallando.
+  async function pedir(auto, ya) {
+    clearTimeout(E.reintento);
+    if (!auto) E.esperas = 0;
+    const mio = ++E.pedido;
+    E.enVuelo = true;
+    if (!E.datos) $('uni-info').textContent = 'Leyendo…';
+    const p = periodo(auto);
+    const fechas = ['desde', 'hasta'].filter(k => p[k]).map(k => `&${k}=${enc(p[k])}`).join('');
+    try {
+      const d = await pedirJSON(`/api/rutina/unidades?tambo=${enc(E.tambo)}${fechas}${ya ? '&reintentar=1' : ''}`);
+      if (mio !== E.pedido) return;
+      mostrar(d);
+    } catch (e) {
+      if (mio !== E.pedido) return;
+      if (e.calentando) {
+        if (e.info && e.info.desde) {
+          E.fijadas = { desde: e.info.desde, hasta: e.info.hasta };
+          ponerFechas(e.info);
+        }
+        $('uni-info').textContent = `${e.message} La primera vez de cada período tarda un rato.`;
+        E.reintento = setTimeout(() => pedir(auto), 3000);
+        return;
+      }
+      if (auto) {                                        // lo que ya se ve queda como está
+        otraVuelta();
+        return;
+      }
+      E.huella = null;
+      $('uni-info').innerHTML = `<span class="uni-mal">${escHtml(e.message)}</span> `
+        + '<button type="button" class="secundario" data-accion="reintentar">Reintentar</button>';
+    } finally {
+      if (mio === E.pedido) E.enVuelo = false;
+    }
+  }
+
+  function otraVuelta() {
+    if (E.esperas++ < VUELTAS) E.reintento = setTimeout(() => pedir(true), 5000);
+    else pintarInfo();
+  }
+
+  // Lo guardado puede estar vencido: se muestra igual y se vuelve a pedir hasta que llegue lo nuevo (2 minutos como mucho).
+  function mostrar(d) {
+    E.fijadas = null;
+    ponerFechas(d);
+    const huella = JSON.stringify({ ...d, actualizando: undefined });
+    const cambio = huella !== E.huella;
+    Object.assign(E, { datos: d, huella });
+    if (cambio) pintar();
+    pintarInfo();
+    if (d.actualizando) otraVuelta();
+  }
+
+  // ---------------------------------------------------------- pintar
+  function pintarInfo() {
+    const d = E.datos, n = d.dias.length;
+    const partes = [`Del ${fecha(d.desde)} al ${fecha(d.hasta)} (${cuantos(n, 'día', 'días')})`];
+    if (d.unidades.length) {
+      partes.push(cuantos(d.unidades.length, 'unidad', 'unidades') + (d.compartidas ? ', cada una en dos puestos' : ''));
+    }
+    if (d.actualizando) {
+      partes.push(E.esperas < VUELTAS ? 'actualizando…'
+        : 'se sigue leyendo en segundo plano: volvé a esta pestaña en unos minutos');
+    }
+    $('uni-info').textContent = partes.join(' · ');
+  }
+
+  function pintar() {
+    const d = E.datos;
+    E.factor = Object.fromEntries(d.factores.map(f => [f.clave, f]));
+    const avisos = [d.problema_sala, ...(d.avisos || []), d.problema_config].filter(Boolean);
+    $('uni-avisos').innerHTML = avisos.map(a => `<div class="uni-aviso">⚠ ${escHtml(a)}</div>`).join('');
+    if (d.problema_sala) { $('uni-cuerpo').innerHTML = ''; return; }
+    if (!d.unidades.length) {
+      $('uni-cuerpo').innerHTML = '<section class="card"><span class="aviso">No hay ordeños registrados en esos días.</span></section>';
+      return;
+    }
+    calcularCobertura();
+    if (!d.unidades.some(u => u.unidad === E.unidad)) E.unidad = d.unidades[0].unidad;       // vienen de peor a mejor
+    if (E.mapa !== 'puntaje' && !(E.mapa in d.mapa.medidas)) E.mapa = 'puntaje';
+    $('uni-cuerpo').innerHTML = ranking() + '<section class="card" id="uni-detalle"></section>'
+      + '<section class="card" id="uni-mapa"></section>' + comoSeCalcula();
+    pintarDetalle();
+    pintarMapa();
+  }
+
+  // Qué parte de los ordeños tiene dato de cada medida en la unidad del medio: para avisar cuando una tiene muchos menos.
+  function calcularCobertura() {
+    const d = E.datos, conNota = d.unidades.filter(u => u.puntaje != null);
+    E.cobertura = {};
+    Object.keys(d.medidas).forEach(m => {
+      const partes = conNota.map(u => ((u.medidas[m] || {}).n || 0) / u.ordenos).sort((a, b) => a - b);
+      E.cobertura[m] = partes.length ? partes[Math.floor(partes.length / 2)] : 0;
+    });
+  }
+
+  function marcarElegida() {
+    $('uni-cuerpo').querySelectorAll('button[data-unidad]').forEach(b =>
+      b.setAttribute('aria-pressed', String(Number(b.dataset.unidad) === E.unidad)));
+  }
+
+  function ranking() {
+    const d = E.datos;
+    const conNota = d.unidades.filter(u => u.puntaje != null);
+    const perdieron = conNota.filter(u => u.puntaje < 100);
+    const enteras = conNota.filter(u => u.puntaje === 100);
+    const sin = d.unidades.filter(u => u.puntaje == null);
+    const filas = perdieron.map(u => `<li><button type="button" class="uni-fila" data-unidad="${u.unidad}">
+        <span class="uni-nota"${calorNota(u.puntaje)}>${u.puntaje}</span>
+        <span class="uni-quien"><b>Unidad ${u.unidad}</b>
+          <span class="aviso">${[puestosTexto(u), cuantos(u.ordenos, 'ordeño', 'ordeños')].filter(Boolean).join(' · ')}</span>
+          <span class="uni-chips">${u.perdidas.map(p => chip(u, p)).join('')}</span></span>
+      </button></li>`).join('');
+    const sueltas = us => `<div class="uni-sueltas">${us.map(u =>
+      `<button type="button" class="uni-chica" data-unidad="${u.unidad}">${u.unidad}</button>`).join('')}</div>`;
+    let html = '<section class="card"><h2>Ranking</h2><span class="aviso">De peor a mejor puntaje; 100 es sin nada fuera '
+      + 'de lo normal. Tocá una unidad para ver su detalle.</span>';
+    if (!conNota.length) {
+      html += `<p class="aviso">Ninguna unidad llega a ${d.min_ordenos} ordeños en el período: elegí más días.</p>`;
+    }
+    if (perdieron.length) html += `<ul class="uni-lista">${filas}</ul>`;
+    if (enteras.length) html += `<h3>Con 100 puntos: nada fuera de lo normal</h3>${sueltas(enteras)}`;
+    if (sin.length) html += `<h3>Sin puntaje: menos de ${d.min_ordenos} ordeños en el período</h3>${sueltas(sin)}`;
+    return html + '</section>';
+  }
+
+  function pintarDetalle() {
+    const d = E.datos, u = d.unidades.find(x => x.unidad === E.unidad);
+    if (!u) return;
+    const lados = u.lados && u.lados.length > 1 ? u.lados : [];
+    const restan = Object.fromEntries(u.perdidas.map(p => [p.medida, p.puntos]));
+    const puntuables = d.factores.flatMap(f => f.medidas).filter(m => d.medidas[m]);
+    const informativas = Object.keys(d.medidas).filter(m => !d.medidas[m].puntua);
+
+    const celda = (m, a, conVeces) => {
+      if (!a) return '—';
+      let extra = '';
+      if (conVeces && VECES.has(m)) extra = `<small>${cuantos(a.total, 'vez', 'veces')}</small>`;
+      else if (conVeces && SI_NO.has(m)) extra = `<small>${cuantos(a.total, 'ordeño', 'ordeños')}</small>`;
+      return valor(m, a.obs) + extra;
+    };
+    const pocos = m => {
+      const n = (u.medidas[m] || {}).n || 0;
+      if (!u.ordenos || E.cobertura[m] < 0.2 || n / u.ordenos >= E.cobertura[m] / 2) return '';
+      return `<small class="uni-ojo">⚠ ${n ? `solo ${cuantos(n, 'ordeño', 'ordeños')} con dato` : 'sin ningún dato'}</small>`;
+    };
+    const resta = m => {
+      if (restan[m]) return `<b>−${restan[m]}</b>`;
+      const a = u.medidas[m];
+      if (!a || a.puntos === undefined) return '—';
+      return a.puntos > 0 ? '<small>ya contado</small>' : '0';          // de un factor con dos medidas cuenta la peor
+    };
+    const fila = (m, puntua) => {
+      const a = u.medidas[m];
+      return `<tr${puntua && restan[m] ? ' class="uni-con-resta"' : ''}><th scope="row">${escHtml(d.medidas[m].nombre)}</th>
+        <td class="uni-num">${celda(m, a, true)}${pocos(m)}</td>
+        <td class="uni-num">${a ? valor(m, a.esp) : '—'}</td>
+        <td class="uni-num">${valor(m, d.medidas[m].tipica)}</td>
+        <td class="uni-num">${puntua ? resta(m) : '—'}</td>
+        ${lados.map(l => `<td class="uni-num">${celda(m, l.medidas[m])}</td>`).join('')}</tr>`;
+    };
+    // «Resta» va antes que los dos puestos: en una pantalla angosta lo de la derecha queda para deslizar.
+    const cabecera = ['Medida', `Unidad ${u.unidad}`, 'Se esperaba', 'La sala', 'Resta',
+      ...lados.map(l => `Puesto ${l.puesto}<small>lado ${u.puestos.indexOf(l.puesto) + 1} · ${cuantos(l.ordenos, 'ordeño', 'ordeños')}</small>`)];
+    const lugares = u.perdidas.map(p => [p, donde(u, p.factor, true)]).filter(([, texto]) => texto)
+      .map(([p, texto]) => `<li><b>${escHtml(E.factor[p.factor].nombre)}</b>: ${texto}</li>`).join('');
+    const resumen = u.puntaje == null
+      ? `${cuantos(u.ordenos, 'ordeño', 'ordeños')}: sin puntaje (hacen falta ${d.min_ordenos}).`
+      : `<span class="uni-nota"${calorNota(u.puntaje)}>${u.puntaje}</span> de 100 · ${cuantos(u.ordenos, 'ordeño', 'ordeños')}`;
+
+    $('uni-detalle').innerHTML = `<h2>Unidad ${u.unidad}${u.puestos.length > 1 ? ` · ${puestosTexto(u)}` : ''}</h2>
+      <p class="uni-total">${resumen}</p>
+      ${lugares ? `<ul class="uni-donde">${lugares}</ul>` : ''}
+      <div class="uni-tabla"><table>
+        <thead><tr>${cabecera.map((c, i) => `<th${i ? ' class="uni-num"' : ''}>${c}</th>`).join('')}</tr></thead>
+        <tbody>${puntuables.map(m => fila(m, true)).join('')}
+          <tr class="uni-grupo"><th colspan="${cabecera.length}" scope="colgroup"><span>Se muestra, no resta puntos</span></th></tr>
+          ${informativas.map(m => fila(m, false)).join('')}</tbody>
+      </table></div>`;
+    marcarElegida();
+  }
+
+  function pintarMapa() {
+    const d = E.datos, m = d.mapa;
+    const medidas = d.factores.flatMap(f => f.medidas).filter(k => k in m.medidas);
+    const opciones = [['puntaje', 'Puntaje'], ...medidas.map(k => [k, nombreMedida(k)])];
+    const factor = d.factores.find(f => f.medidas.includes(E.mapa));
+    const celda = (u, i, dia, j) => {
+      if (E.mapa === 'puntaje') {
+        const v = m.puntaje[i][j];
+        if (v == null) return '<td class="uni-vacia">·</td>';
+        return `<td${calorNota(v)} title="${fecha(dia)} · unidad ${u}: ${v} puntos">${v}</td>`;
+      }
+      const c = m.medidas[E.mapa][i][j];
+      if (!c) return '<td class="uni-vacia">·</td>';
+      const [obs, puntos] = c;
+      return `<td${calor(factor.peso ? puntos / factor.peso : 0)} title="${fecha(dia)} · unidad ${u}: ${valor(E.mapa, obs)}`
+        + `${puntos ? ` (resta ${puntos})` : ''}">${valor(E.mapa, obs, true)}</td>`;
+    };
+    const unidad = E.mapa === 'puntaje' ? '' : d.medidas[E.mapa].unidad;
+    const leyenda = E.mapa === 'puntaje'
+      ? 'El número es el puntaje de ese día: cuanto más intenso el color, más puntos perdió.'
+      : `El número es lo que dio la unidad ese día${unidad ? ` (en ${unidad})` : ''}: cuanto más intenso, más resta.`;
+
+    $('uni-mapa').innerHTML = `<h2>Día por día</h2>
+      <div class="controls"><label class="aviso">Qué mostrar
+        <select id="uni-que">${opciones.map(([k, nombre]) =>
+          `<option value="${k}"${k === E.mapa ? ' selected' : ''}>${escHtml(nombre)}</option>`).join('')}</select></label></div>
+      <div class="uni-tabla"><table class="uni-mapa">
+        <thead><tr><th>Unidad</th>${d.dias.map(dia => `<th>${diaSemana(dia)}<br>${diaMes(dia)}</th>`).join('')}</tr></thead>
+        <tbody>${m.unidades.map((u, i) => `<tr><th scope="row"><button type="button" class="uni-chica" data-unidad="${u}">${u}</button></th>
+          ${d.dias.map((dia, j) => celda(u, i, dia, j)).join('')}</tr>`).join('')}</tbody>
+      </table></div>
+      <p class="aviso">${leyenda} «·»: pocos ordeños o sin dato ese día. Cada día se compara contra lo típico de ese mismo día.</p>`;
+    marcarElegida();
+  }
+
+  function comoSeCalcula() {
+    const d = E.datos;
+    const sentidos = { sube: 'por encima', baja: 'por debajo', ambos: 'para arriba o para abajo' };
+    const cuanto = (m, v) => {
+      const u = d.medidas[m].unidad, t = num(v, u === 'kg/min' ? 2 : 1);
+      return `${t} ${u === '%' ? (t === '1' ? 'punto' : 'puntos') : u}`.trim();   // los % se comparan en puntos
+    };
+    const filas = d.factores.flatMap(f => f.medidas.map(m => [f, m]))
+      .filter(([, m]) => d.medidas[m] && d.medidas[m].tolerancia != null)
+      .map(([f, m]) => `<tr><th scope="row">${escHtml(d.medidas[m].nombre)}</th>
+        <td class="uni-num">${valor(m, d.medidas[m].tipica)}</td>
+        <td>más de ${cuanto(m, d.medidas[m].tolerancia)} ${sentidos[f.sentidos[m]]}</td>
+        <td class="uni-num">${cuanto(m, 3 * d.medidas[m].tolerancia)}</td>
+        <td class="uni-num">${f.peso}</td></tr>`).join('');
+    return `<section class="card"><details class="uni-como"><summary>Cómo se calcula y desde cuándo resta</summary>
+      <ul>
+        <li>Cada unidad se compara con la <b>unidad típica</b> de la sala, vaca por vaca. «Se esperaba» es lo que habrían dado
+          en una unidad del medio las mismas vacas que pasaron por esta: así no queda mal por haberle tocado vacas difíciles.</li>
+        <li><b>La sala</b> es la unidad del medio: la mitad de las unidades está por encima y la mitad por debajo.</li>
+        <li>El puntaje es 100 menos lo que resta cada factor. Una diferencia normal no resta: empieza a restar pasada la
+          tolerancia y llega al máximo del factor a 3 veces la tolerancia. La tolerancia es la de los ajustes o el doble de lo
+          que varían normalmente las unidades entre sí, la que sea más grande.</li>
+        <li>De «Flujo medio y pico bajos» y de «Leche distinta de la prevista» cuenta solo el peor de sus dos datos.
+          Un ordeño <b>casi sin leche</b> es uno en que no salió nada o menos del 20 % de lo previsto para esa vaca; esos no
+          entran en «Leche contra lo previsto».</li>
+        <li>Lo que pasa o no pasa (un bloqueo, una patada, un ordeño casi sin leche) resta recién si pasó en
+          ${d.min_sucesos} ordeños o más: con menos puede ser casualidad.</li>
+        <li>Las alarmas y los bloqueos anulados se muestran en el detalle y no restan.</li>
+        ${d.compartidas ? '<li>Cada unidad atiende dos puestos, uno de cada lado: si falla en los dos, es la unidad; si falla en uno solo, mirá ese puesto.</li>' : ''}
+        <li>Es un indicio de qué revisar, no un diagnóstico. Con pocos días puede ser casualidad: fijate si se repite.</li>
+        <li>Si muchas unidades fallan a la vez, lo típico y la tolerancia suben: mirá también los valores de la sala.</li>
+      </ul>
+      <div class="uni-tabla"><table>
+        <thead><tr><th>Medida</th><th class="uni-num">La sala</th><th>Empieza a restar si se aparta de lo esperado</th>
+          <th class="uni-num">Resta todo a</th><th class="uni-num">Puntos</th></tr></thead>
+        <tbody>${filas}</tbody></table></div></details></section>`;
+  }
+
+  // ---------------------------------------------------------- ajustes del puntaje
+  const conComa = v => v == null ? '' : String(v).replace('.', ',');
+
+  async function abrirAjustes() {
+    if (!$('uni-ajustes').open || !E.tambo || E.cfgTambo === E.tambo) return;
+    const mio = ++E.cfgPedido, tambo = E.tambo;
+    $('uni-form').innerHTML = '<p class="aviso">Cargando…</p>';
+    try {
+      const c = await pedirJSON(`/api/rutina/unidades/config?tambo=${enc(tambo)}`);
+      if (mio !== E.cfgPedido || tambo !== E.tambo) return;
+      Object.assign(E, { cfg: c, cfgTambo: tambo });
+      pintarAjustes();
+    } catch (e) {
+      if (mio === E.cfgPedido) $('uni-form').innerHTML = `<p class="uni-mal">${escHtml(e.message)}</p>`;
+    }
+  }
+
+  function pintarAjustes() {
+    const c = E.cfg, guardado = c.config.guardado || {};
+    const pesos = c.factores.map(f => `<tr><th scope="row">${escHtml(f.nombre)}</th><td>
+      <input type="text" inputmode="numeric" data-peso="${f.clave}" aria-label="Puntos de ${escHtml(f.nombre)}"
+        value="${conComa((guardado.pesos || {})[f.clave])}" placeholder="${f.peso}"></td></tr>`).join('');
+    const tolerancias = c.factores.flatMap(f => f.medidas).filter(m => c.medidas[m] && c.medidas[m].piso != null)
+      .map(m => `<tr><th scope="row">${escHtml(c.medidas[m].nombre)}</th><td>
+        <input type="text" inputmode="decimal" data-tolerancia="${m}" aria-label="Tolerancia de ${escHtml(c.medidas[m].nombre)}"
+          value="${conComa((guardado.tolerancias || {})[m])}" placeholder="${conComa(c.medidas[m].piso)}">
+        <span class="aviso">${c.medidas[m].unidad === '%' ? 'puntos' : escHtml(c.medidas[m].unidad)}</span></td></tr>`).join('');
+    const compartir = c.sala !== 'convencional' ? '' : `<label class="uni-tilde">
+        <input type="checkbox" id="uni-compartidas"${c.config.compartidas ? ' checked' : ''}>
+        Los dos lados comparten unidades (la 1 atiende el puesto 1 y el ${c.por_lado + 1})</label>
+      <p class="aviso">La sala está cargada como ${c.lados} lados × ${c.por_lado} puestos; eso se cambia en ⚙ Configuración.</p>`;
+    $('uni-form').innerHTML = `
+      ${c.problema ? `<div class="uni-aviso">⚠ ${escHtml(c.problema)}</div>` : ''}
+      <p class="aviso">Lo vacío usa lo de fábrica (el número en gris). Vale para este tambo.</p>
+      ${compartir}
+      <label class="uni-campo">Ordeños mínimos para puntuar una unidad
+        <input type="text" inputmode="numeric" id="uni-min" value="${conComa(guardado.min_ordenos)}"
+          placeholder="${c.min_ordenos_fabrica}"></label>
+      <div class="uni-columnas">
+        <div class="uni-tabla"><table><thead><tr><th>Factor</th><th>Puntos que puede restar</th></tr></thead>
+          <tbody>${pesos}</tbody></table></div>
+        <div class="uni-tabla"><table><thead><tr><th>Medida</th><th>Tolerancia mínima</th></tr></thead>
+          <tbody>${tolerancias}</tbody></table></div>
+      </div>
+      <div class="controls" style="margin-top:12px">
+        <button type="button" data-accion="guardar">Guardar</button>
+        <button type="button" class="secundario" data-accion="fabrica">Volver a lo de fábrica</button>
+        <span class="aviso" id="uni-estado" role="status"></span>
+      </div>`;
+  }
+
+  async function guardarAjustes() {
+    const leer = (atributo, clave) => Object.fromEntries([...$('uni-form').querySelectorAll(`[${atributo}]`)]
+      .map(i => [i.dataset[clave], i.value.trim().replace(',', '.')]).filter(([, v]) => v));
+    const cambios = { pesos: leer('data-peso', 'peso'), tolerancias: leer('data-tolerancia', 'tolerancia'),
+                      min_ordenos: $('uni-min').value.trim() };
+    if ($('uni-compartidas')) cambios.compartidas = $('uni-compartidas').checked;
+    const tambo = E.cfgTambo;
+    $('uni-estado').textContent = 'Guardando…';
+    try {
+      const r = await pedirJSON(`/api/rutina/unidades/config?tambo=${enc(tambo)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cambios }) });
+      if (tambo !== E.tambo) return;
+      Object.assign(E.cfg, { config: r.config, problema: null });
+      pintarAjustes();
+      $('uni-estado').textContent = 'Guardado.';
+      pedir();                                           // el puntaje se calcula de nuevo con lo guardado
+    } catch (e) {
+      if ($('uni-estado')) $('uni-estado').textContent = e.message;
+    }
+  }
+
+  function aFabrica() {
+    $('uni-form').querySelectorAll('input[type=text]').forEach(i => { i.value = ''; });
+    if ($('uni-compartidas')) $('uni-compartidas').checked = true;
+    $('uni-estado').textContent = 'Tocá «Guardar» para aplicarlo.';
+  }
+
+  // ---------------------------------------------------------- lo que se toca
+  $('panel-unidades').addEventListener('click', ev => {
+    const unidad = ev.target.closest('button[data-unidad]');
+    if (unidad) {
+      E.unidad = Number(unidad.dataset.unidad);
+      pintarDetalle();
+      $('uni-detalle').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    const accion = ev.target.closest('[data-accion]');
+    if (!accion) return;
+    if (accion.dataset.accion === 'reintentar') pedir(false, true);
+    else if (accion.dataset.accion === 'guardar') guardarAjustes();
+    else if (accion.dataset.accion === 'fabrica') aFabrica();
+  });
+  $('panel-unidades').addEventListener('change', ev => {
+    if (ev.target.id !== 'uni-que') return;
+    E.mapa = ev.target.value;
+    pintarMapa();
+  });
+  $('uni-ver').addEventListener('click', () => {
+    if (!E.tambo) return;
+    const desde = $('uni-desde').value, hasta = $('uni-hasta').value;
+    Object.assign(E, { elegidas: desde || hasta ? { desde, hasta } : null, fijadas: null, puestas: {} });
+    limpiar();                          // lo de otro período no queda a la vista debajo de las fechas nuevas
+    pedir();
+  });
+  $('uni-ajustes').addEventListener('toggle', abrirAjustes);
+
+  window.cargarUnidades = cargar;
+})();
+</script>
+{% endraw %}

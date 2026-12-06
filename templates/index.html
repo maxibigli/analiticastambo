@@ -2483,7 +2483,7 @@
      pero no 'flujos' ni 'evolucion', así que ve dos pestañas y no cuatro.
      La barra entera se omite si no hay ninguna pestaña además de la primera
      — una barra de una sola opción no significa nada. #}
-  {% if 'rendimiento' in paginas_visibles or 'flujos' in paginas_visibles or 'evolucion' in paginas_visibles or 'devolucion' in paginas_visibles %}
+  {% if 'rendimiento' in paginas_visibles or 'flujos' in paginas_visibles or 'evolucion' in paginas_visibles or 'devolucion' in paginas_visibles or 'unidades' in paginas_visibles %}
   <div class="lac-segment" id="rutina-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
     <button class="lac-segment__item" data-tab="rutina" aria-pressed="true">⏱️ Análisis de Rutina</button>
     {% if 'rendimiento' in paginas_visibles %}<button class="lac-segment__item" data-tab="rendimiento" aria-pressed="false">⚡ Rendimiento Sala</button>{% endif %}
@@ -2491,6 +2491,7 @@
     {% if 'flujos' in paginas_visibles %}<button class="lac-segment__item" data-tab="rodeos" aria-pressed="false">🐄 Rodeos por día</button>{% endif %}
     {% if 'evolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="evolucion" aria-pressed="false">📈 Evolución</button>{% endif %}
     {% if 'devolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="devolucion" aria-pressed="false">📅 Devolución semanal</button>{% endif %}
+    {% if 'unidades' in paginas_visibles %}<button class="lac-segment__item" data-tab="unidades" aria-pressed="false">🔧 Unidades</button>{% endif %}
   </div>
   {% endif %}
   <section class="card" id="rutina-card">
@@ -3098,6 +3099,7 @@
   {% endif %}
 
   {% if 'devolucion' in paginas_visibles %}{% include '_devolucion.html' %}{% endif %}
+  {% if 'unidades' in paginas_visibles %}{% include '_unidades.html' %}{% endif %}
   </div>
 
 
@@ -5004,6 +5006,7 @@ const NOMBRE_PROCESO = [
   [/\/api\/reproduccion\/gestacion/, 'Análisis de gestación'],
   [/\/api\/reproduccion\/parametros/, 'Parámetros'],
   [/\/api\/rutina\/devolucion/, 'Devolución semanal'],
+  [/\/api\/rutina\/unidades/, 'Unidades de ordeño'],
   [/\/api\/rutina\/rendimiento/, 'Rendimiento de sala'],
   [/\/api\/rutina/, 'Rutina de ordeño'],
   [/\/api\/ordeno|\/api\/incidentes/, 'Ordeño'],
@@ -16295,7 +16298,7 @@ function cargarDatosDePagina(id) {
   // Flujos son consultas pesadas y ahora viven en pestañas: las prepara
   // `prepararTabRutina` la primera vez que se abre cada una, para no disparar
   // tres consultas grandes por entrar a la sección.
-  else if (id === 'rutina') { cargarRutina(); window.cargarDevolucion?.(); }   // la devolución mira si está a la vista
+  else if (id === 'rutina') { cargarRutina(); window.cargarDevolucion?.(); window.cargarUnidades?.(); }   // miran si están a la vista
   else if (id === 'produccion') cargarProduccion();
   // 'proyeccion' pasó a ser la última pestaña de 'repro': la ofrece el
   // handler de #repro-tabs al abrirla, igual que las demás pestañas pesadas
@@ -16336,6 +16339,7 @@ const RUTINA_TABS = {
   rodeos: ['panel-rodeos'],
   evolucion: ['evolucion-card', 'rendimiento-card', 'rendimiento-linea-card'],
   devolucion: ['panel-devolucion'],
+  unidades: ['panel-unidades'],
 };
 
 // Rendimiento Sala y Flujos son consultas PESADAS. Cuando eran páginas se
@@ -16373,6 +16377,7 @@ function activarTabRutina(tab) {
   }));
   prepararTabRutina(tab);
   if (tab === 'devolucion') window.cargarDevolucion?.();   // _devolucion.html (solo administradores)
+  if (tab === 'unidades') window.cargarUnidades?.();       // _unidades.html (solo administradores)
 }
 
 document.getElementById('rutina-tabs')?.addEventListener('click', ev => {
@@ -16420,8 +16425,9 @@ function irAPagina(id) {
   if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
   const yaCargada = paginasCargadas.has(id);
   cargarDatosDePagina(id);
-  // La devolución semanal puede haber quedado vieja: al volver a Rutina se pregunta de nuevo (solo si está a la vista).
-  if (yaCargada && id === 'rutina') window.cargarDevolucion?.();
+  // La devolución semanal y las unidades pueden haber quedado viejas: al volver a Rutina se preguntan de nuevo (solo la
+  // que está a la vista).
+  if (yaCargada && id === 'rutina') { window.cargarDevolucion?.(); window.cargarUnidades?.(); }
   // Sólo si vino pedida (id viejo / salto del Tablero): volver a entrar a la
   // página deja la pestaña donde estaba, igual que ⚙ Configuración.
   if (mudada) abrirTabMudada(mudada);

@@ -162,3 +162,8 @@ iot_origenes.json
 devolucion_config.json
 devolucion_config.anterior.json
 devolucion_config.json.tmp
+
+# Análisis por unidad de ordeño: puntaje de cada instalación (y su copia).
+unidades_config.json
+unidades_config.anterior.json
+unidades_config.json.tmp
