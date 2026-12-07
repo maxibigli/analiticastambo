@@ -21,10 +21,12 @@ que ya existen, al iniciar LactIA se le pasan las variables FRESCAS leídas del 
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import datetime
 import hashlib
 import json
+import math
 import os
 import queue
 import re
@@ -74,6 +76,7 @@ AJUSTES_DEFECTO = {
     "url_publica": "",               # vacío = LACTIA_URL_PUBLICA o https://www.analiticastambo.com
     "variables_extra": [],           # nombres que el tambo agregó a mano (para mostrarlas e inyectarlas)
     "carpetas_bases": {},            # {id de tambo: carpeta donde están sus backups de DelPro} (pestaña Base de datos)
+    "bases_automaticas": {},         # {id de tambo: true} = restaurar sola cuando llegue un backup nuevo a su carpeta
     "origen_precios": "",            # la planilla de precios nueva que se lleva al servidor (pestaña Precios)
 }
 
@@ -529,6 +532,21 @@ def _insumos(n: int) -> str:
     return f"{n} insumo" + ("" if n == 1 else "s")
 
 
+_DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+
+
+def _fecha_con_dia(d: datetime.datetime) -> str:
+    return f"{_DIAS[d.weekday()]} {d:%d/%m %H:%M}"
+
+
+def _gb(octetos: int) -> str:
+    return f"{octetos / 1024 ** 3:.1f}".replace(".", ",") + " GB"
+
+
+LOG_AUTOMATICO = "base_automatica.log"      # en logs_panel/: lo que hizo «Actualizar sola» sin nadie mirando
+LOG_AUTOMATICO_MAX = 512 * 1024             # al pasarlo se guarda como .anterior y se empieza de nuevo
+
+
 class Despliegue:
     """Todo lo que el panel hace sobre el servidor. `log` recibe cada línea; `confirmar` recibe
     una pregunta y devuelve True/False (la pantalla lo resuelve con un cuadro de diálogo)."""
@@ -537,6 +555,7 @@ class Despliegue:
                  confirmar: Callable[[str], bool] = lambda m: True, carpeta: str = CARPETA,
                  carpeta_logs: str | None = None):
         self.aj, self.entorno, self.log, self.confirmar = ajustes, entorno, log, confirmar
+        self._log_pantalla = log
         self.carpeta = carpeta
         self.carpeta_logs = carpeta_logs or os.path.join(carpeta, "logs_panel")
 
@@ -761,67 +780,207 @@ class Despliegue:
 
     def actualizar_base(self, tambo_id: str, base: str, solo_ver: bool = False, forzar: bool = False, *,
                         ejecutar=None, resumen=None, restaurar=None, anteriores=None) -> bool:
-        """Restaura en `base` el backup más nuevo de la carpeta del tambo.
+        """Lo que hace el botón «Actualizar base» (ver `actualizar_base_con_motivo`)."""
+        return self.actualizar_base_con_motivo(tambo_id, base, solo_ver=solo_ver, forzar=forzar, ejecutar=ejecutar,
+                                               resumen=resumen, restaurar=restaurar, anteriores=anteriores)[0]
+
+    def actualizar_base_con_motivo(self, tambo_id: str, base: str, solo_ver: bool = False, forzar: bool = False, *,
+                                   ejecutar=None, resumen=None, restaurar=None, anteriores=None,
+                                   automatico: bool = False, firma_esperada: str | None = None,
+                                   medir=None, ultimo=None) -> tuple[bool, str]:
+        """Restaura en `base` el backup más nuevo de la carpeta del tambo. Devuelve (¿terminó bien?, motivo).
 
         Si LactIA estaba corriendo la para, y la vuelve a iniciar SIEMPRE al terminar (incluso si el restore falló: en
         ese caso la base actual quedó intacta y LactIA tiene que seguir sirviendo). Si no hay un backup nuevo, no toca
-        a LactIA. La base anterior se conserva como `<base>_ANT_<fecha>`: no se borra nada."""
+        a LactIA. La base anterior se conserva como `<base>_ANT_<fecha>`: no se borra nada.
+
+        `automatico` («Actualizar sola»): no pregunta, porque no hay nadie para contestar, y a cambio no toca nada si el
+        backup ya no es el que se decidió restaurar (`firma_esperada`), si la base que está puesta ya tiene ordeños
+        posteriores a la copia (el freno) o si no está probado que entra en el disco; todo queda además en
+        logs_panel/base_automatica.log.
+
+        Motivos: restaurado, restaurado_sin_lactia, al_dia, sin_backup, solo_ver, cancelado, no_paro, fallo,
+        base_mas_nueva, sin_comprobar, sin_espacio, sin_medida, carpeta_cambio, otra_en_curso."""
         import restaurar_backup as rb
-        carpeta = self._carpeta_de_base(tambo_id)
-        ejecutar = ejecutar or rb.sqlcmd(rb.INSTANCIA)
-        restaurar = restaurar or rb.restaurar_tambo
-        anteriores = anteriores or rb.bases_anteriores
-        info = (resumen or rb.resumen_carpeta)(carpeta, tambo_id, forzar=forzar)
-        for saltado in info.get("saltados", []):
-            self.log(f"  se salta {saltado}")
-        if info["estado"] == "sin_backup":
-            self.log(f"No hay ningún backup completo en {carpeta}. No se tocó nada.")
-            return False
-        if info["estado"] == "al_dia":
-            self.log(f"La base [{base}] ya tiene el backup más nuevo ({info['backupdate']:%d/%m/%Y %H:%M}). "
-                     "No se tocó nada.")
-            return True
-        if solo_ver:
-            self.log("(solo ver) no se cambia nada: LactIA sigue como está.")
-            restaurar(tambo_id, base, carpeta, ejecutar, forzar=forzar, solo_ver=True, log=self.log,
-                      carpeta_propia=True)
-            return True
-
-        if not self.confirmar(
-                f"Se va a restaurar el backup del {info['backupdate']:%d/%m/%Y %H:%M} ({info['nombre']}) "
-                f"como la base [{base}].\n\n"
-                "• LactIA se para y se vuelve a iniciar sola.\n"
-                f"• La base actual NO se borra: queda como [{base}_ANT_<fecha>] (ocupa disco).\n"
-                "• Puede tardar varios minutos.\n\n¿Seguir?"):
-            self.log("Cancelado: no se tocó nada.")
-            return False
-
-        habia = bool(self._del_script(self.aj["script_lactia"]))
-        if habia and not self.parar_lactia():
-            self.log("ERROR: no pude parar LactIA. No se restauró nada.")
-            if not self._del_script(self.aj["script_lactia"]):      # murió a medias: que no quede apagada
-                self.log("LactIA quedó parada: la vuelvo a iniciar.")
-                self.iniciar_lactia()
-            return False
-        restauro = False
-        try:
-            r = restaurar(tambo_id, base, carpeta, ejecutar, forzar=forzar, log=self.log, carpeta_propia=True)
-            restauro = (r or {}).get("estado") == "restaurado"
-            if not restauro:      # entre la confirmación y acá cambió la carpeta: no se restauró nada
-                self.log(f"AVISO: no restauró nada (estado: {(r or {}).get('estado')}). La base sigue como estaba.")
-        except rb.RestauracionError as e:
-            self.log(f"ERROR: {e}")
-        finally:
-            inicio = self.iniciar_lactia() if habia else True
-        if restauro:
+        turno = contextlib.nullcontext(True) if solo_ver else self._turno_de_restauracion()
+        with self._registro_automatico(automatico), turno as me_toca:
+            if not me_toca:
+                self.log("Hay otra ventana del panel restaurando una base: esperá a que termine. No se tocó nada.")
+                return False, "otra_en_curso"
             try:
-                viejas = anteriores(base, ejecutar)
-                if viejas:
-                    self.log(f"Hay {len(viejas)} base(s) anterior(es) guardadas (ocupan disco; borrarlas es decisión "
-                             f"tuya): {', '.join(viejas)}")
+                carpeta = self._carpeta_de_base(tambo_id)
+            except ErrorPanel as e:
+                if not automatico:
+                    raise
+                self.log(f"ERROR: {e}")
+                return False, "carpeta_cambio"
+            ejecutar = ejecutar or rb.sqlcmd(rb.INSTANCIA)
+            restaurar = restaurar or rb.restaurar_tambo
+            anteriores = anteriores or rb.bases_anteriores
+            try:
+                info = (resumen or rb.resumen_carpeta)(carpeta, tambo_id, forzar=forzar)
+            except Exception as e:  # noqa: BLE001
+                if not automatico:
+                    raise
+                self.log(f"ERROR: no pude leer la carpeta ({e}). No se tocó nada; vuelvo a mirar.")
+                return False, "carpeta_cambio"
+            for saltado in info.get("saltados", []):
+                self.log(f"  se salta {saltado}")
+            if info["estado"] == "sin_backup":
+                self.log(f"No hay ningún backup completo en {carpeta}. No se tocó nada.")
+                return False, "sin_backup"
+            if info["estado"] == "al_dia":
+                self.log(f"La base [{base}] ya tiene el backup más nuevo ({info['backupdate']:%d/%m/%Y %H:%M}). "
+                         "No se tocó nada.")
+                return True, "al_dia"
+            if solo_ver:
+                self.log("(solo ver) no se cambia nada: LactIA sigue como está.")
+                restaurar(tambo_id, base, carpeta, ejecutar, forzar=forzar, solo_ver=True, log=self.log,
+                          carpeta_propia=True)
+                return True, "solo_ver"
+
+            if automatico:
+                motivo = self._por_que_no_restaurar_sola(info, base, firma_esperada, ejecutar, anteriores, medir, ultimo)
+                if motivo:
+                    return False, motivo
+            elif not self.confirmar(
+                    f"Se va a restaurar el backup del {info['backupdate']:%d/%m/%Y %H:%M} ({info['nombre']}) "
+                    f"como la base [{base}].\n\n"
+                    "• LactIA se para y se vuelve a iniciar sola.\n"
+                    f"• La base actual NO se borra: queda como [{base}_ANT_<fecha>] (ocupa disco).\n"
+                    "• Puede tardar varios minutos.\n\n¿Seguir?"):
+                self.log("Cancelado: no se tocó nada.")
+                return False, "cancelado"
+
+            habia = bool(self._del_script(self.aj["script_lactia"]))
+            if habia and not self.parar_lactia():
+                self.log("ERROR: no pude parar LactIA. No se restauró nada.")
+                if not self._del_script(self.aj["script_lactia"]):      # murió a medias: que no quede apagada
+                    self.log("LactIA quedó parada: la vuelvo a iniciar.")
+                    self.iniciar_lactia()
+                return False, "no_paro"
+            restauro = False
+            try:
+                r = restaurar(tambo_id, base, carpeta, ejecutar, forzar=forzar, log=self.log, carpeta_propia=True)
+                restauro = (r or {}).get("estado") == "restaurado"
+                if not restauro:      # entre la confirmación y acá cambió la carpeta: no se restauró nada
+                    self.log(f"AVISO: no restauró nada (estado: {(r or {}).get('estado')}). La base sigue como estaba.")
             except rb.RestauracionError as e:
-                self.log(f"AVISO: no pude contar las bases anteriores: {e}")
-        return restauro and inicio
+                self.log(f"ERROR: {e}")
+            finally:
+                inicio = self.iniciar_lactia() if habia else True
+            if not restauro:
+                return False, "fallo"
+            self._avisar_anteriores(base, anteriores, ejecutar)
+            return (True, "restaurado") if inicio else (False, "restaurado_sin_lactia")
+
+    def _por_que_no_restaurar_sola(self, info, base, firma_esperada, ejecutar, anteriores, medir,
+                                   ultimo) -> str | None:
+        """None = adelante. Si no, el motivo (ya anotado). Va ANTES de parar LactIA: sin nadie mirando solo se la toca
+        si todo indica que la restauración puede terminar."""
+        import restaurar_backup as rb
+        self.log(f"Actualización automática de [{base}]: backup del {_fecha_con_dia(info['backupdate'])} "
+                 f"({info['nombre']}).")
+        if firma_esperada and info.get("firma") != firma_esperada:
+            self.log("El backup cambió desde que se decidió restaurarlo: vuelvo a esperar. No se tocó nada.")
+            return "carpeta_cambio"
+        # El freno: una base que llega más lejos que la copia está en uso (DelPro conectado en vivo) o es más nueva.
+        try:
+            hasta = (ultimo or rb.ultimo_ordeno)(base, ejecutar)
+        except Exception as e:  # noqa: BLE001 - sin saber qué hay puesto, no se pisa
+            self.log(f"ERROR: no pude comprobar hasta cuándo llega la base que está puesta ({e}). No se tocó nada.")
+            return "sin_comprobar"
+        if hasta and hasta > info["backupdate"]:
+            self.log(f"NO se restaura: la base [{base}] que está puesta tiene ordeños posteriores a la copia (llega al "
+                     f"{_fecha_con_dia(hasta)}). No se tocó nada. Si igual querés poner esa copia, usá «Actualizar base».")
+            return "base_mas_nueva"
+        try:
+            libre, tamano = (medir or rb.medir_espacio)(base, ejecutar)
+            necesario = rb.espacio_necesario(info, tamano)
+        except Exception as e:  # noqa: BLE001 - sin saber si entra, no se restaura
+            self.log(f"ERROR: no pude medir el lugar libre en el disco de SQL Server ({e}). No se tocó nada.")
+            return "sin_medida"
+        if necesario is None:
+            self.log("ERROR: no puedo calcular cuánto lugar pide este backup. No se tocó nada.")
+            return "sin_medida"
+        if libre < necesario:
+            self.log(f"ERROR: no hay lugar en el disco de SQL Server: quedan {_gb(libre)} libres y hacen falta unos "
+                     f"{_gb(necesario)}. No se tocó nada.")
+            self._avisar_anteriores(base, anteriores, ejecutar)
+            return "sin_espacio"
+        return None
+
+    def _avisar_anteriores(self, base, anteriores, ejecutar) -> None:
+        import restaurar_backup as rb
+        try:
+            viejas = anteriores(base, ejecutar)
+            if viejas:
+                self.log(f"Hay {len(viejas)} base(s) anterior(es) guardadas (ocupan disco; borrarlas es decisión "
+                         f"tuya): {', '.join(viejas)}")
+        except rb.RestauracionError as e:
+            self.log(f"AVISO: no pude contar las bases anteriores: {e}")
+
+    @contextlib.contextmanager
+    def _registro_automatico(self, activo: bool):
+        """Mientras dura, cada línea del log (también las de parar e iniciar LactIA) va además al archivo."""
+        pantalla = self.log
+        if activo:
+            def pantalla_y_archivo(texto):
+                pantalla(texto)
+                self._al_archivo_automatico(texto)
+            self.log = pantalla_y_archivo
+        try:
+            yield
+        except Exception:
+            if activo:                      # sin nadie mirando, el archivo es lo único que queda
+                self._al_archivo_automatico("ERROR inesperado:\n" + traceback.format_exc())
+            raise
+        finally:
+            self.log = pantalla
+
+    @contextlib.contextmanager
+    def _turno_de_restauracion(self):
+        """Una restauración a la vez en este servidor, aunque haya dos ventanas del panel abiertas: comparten la carpeta
+        de trabajo y una le borraría el .bak a la otra. Da False si el turno lo tiene otra. Si el panel se cierra o se
+        cae, Windows suelta el candado solo."""
+        import msvcrt
+        try:
+            os.makedirs(self.carpeta_logs, exist_ok=True)
+            archivo = open(self._ruta_log("restaurando.lock"), "a+b")
+        except OSError:
+            archivo = None                  # sin poder crear el archivo no se traba todo: queda como antes
+        if archivo is None:
+            yield True
+            return
+        with archivo:
+            archivo.seek(0)
+            try:
+                msvcrt.locking(archivo.fileno(), msvcrt.LK_NBLCK, 1)
+                mio = True
+            except OSError:
+                mio = False
+            try:
+                yield mio
+            finally:
+                if mio:
+                    archivo.seek(0)
+                    msvcrt.locking(archivo.fileno(), msvcrt.LK_UNLCK, 1)
+
+    def anotar_automatico(self, texto: str) -> None:
+        """Una línea de «Actualizar sola»: en la pantalla y en logs_panel/base_automatica.log."""
+        self._log_pantalla(texto)
+        self._al_archivo_automatico(texto)
+
+    def _al_archivo_automatico(self, texto: str) -> None:
+        ruta = self._ruta_log(LOG_AUTOMATICO)
+        try:
+            os.makedirs(self.carpeta_logs, exist_ok=True)
+            if os.path.isfile(ruta) and os.path.getsize(ruta) > LOG_AUTOMATICO_MAX:
+                os.replace(ruta, ruta + ".anterior")
+            with open(ruta, "a", encoding="utf-8") as f:
+                f.write(f"{datetime.datetime.now():%d/%m/%Y %H:%M:%S} {texto}\n")
+        except OSError:
+            pass            # el registro no puede frenar una restauración
 
     # -- planilla de precios --------------------------------------------------
     def destino_precios(self) -> str:
@@ -1081,6 +1240,134 @@ class Despliegue:
 
 
 # ---------------------------------------------------------------------------
+# «Actualizar sola»: cuándo restaurar (sin pantalla: se prueba con un reloj y una carpeta de mentira)
+# ---------------------------------------------------------------------------
+INTERVALO_VIGIA_S = 60          # cada cuánto se miran las carpetas de los tambos con «Actualizar sola»
+PRIMERA_MIRADA_S = 15           # la primera, al ratito de abrir el panel
+ESTABLE_MIN_S = 240             # un .zip/.7z se restaura cuando lleva este rato sin cambiar
+ESTABLE_PARTES_S = 900          # las partes .bak sueltas se suben de a una: más margen, para no tomar el juego a medias
+REVISAR_ERROR_S = 600           # carpeta que no está o no se puede leer: cada cuánto se vuelve a probar
+REINTENTO_ESPACIO_S = 1800      # sin lugar en el disco (o sin poder medirlo): cada cuánto se vuelve a probar
+
+
+class VigiaDeBases:
+    """Decide CUÁNDO restaurar sola la base de un tambo; no restaura nada (eso es `Despliegue.actualizar_base_con_motivo`).
+
+    Solo mira los tambos con «Actualizar sola» encendida. Un backup se restaura cuando lleva un rato quieto (Drive los
+    baja de a poco); uno que FALLÓ no se vuelve a intentar solo, porque pararía LactIA una y otra vez, y uno nuevo sí.
+    Mientras los archivos de la carpeta no cambien no se vuelve a abrir ningún .zip."""
+
+    def __init__(self, despliegue: Despliegue, ahora: Callable[[], float] = time.time, huella=None):
+        self.d, self.ahora, self.huella = despliegue, ahora, huella
+        self._tambos: dict[str, dict] = {}
+
+    def activo(self, tambo_id: str) -> bool:
+        return (self.d.aj.get("bases_automaticas") or {}).get(tambo_id) is True
+
+    def olvidar(self, tambo_id: str) -> None:
+        self._tambos.pop(tambo_id, None)
+
+    def texto(self, tambo_id: str) -> str:
+        """Qué está haciendo, para la fila de la pestaña."""
+        return self._tambos.get(tambo_id, {}).get("texto", "")
+
+    def _estado(self, tambo_id: str) -> dict:
+        return self._tambos.setdefault(tambo_id, {
+            "huella": None, "proxima": 0.0, "firma": None, "desde": 0.0, "fallidas": set(), "atrasadas": set(),
+            "avisado": None, "texto": "", "decision": {"accion": "nada", "motivo": "", "firma": None}})
+
+    @staticmethod
+    def _queda(e: dict, proxima: float, texto: str, accion: str, motivo: str, firma: str | None = None) -> dict:
+        """Anota qué se contesta (y se muestra) hasta `proxima` si la carpeta no cambia."""
+        e.update(proxima=proxima, texto=texto, decision={"accion": accion, "motivo": motivo, "firma": firma})
+        return e["decision"]
+
+    def _marca(self, tambo_id: str):
+        carpeta = (self.d.aj.get("carpetas_bases") or {}).get(tambo_id, "")
+        if not carpeta:                     # sin esto se recorrería la carpeta del propio panel
+            return ()
+        if self.huella:
+            return self.huella(carpeta)
+        import restaurar_backup as rb
+        return rb.huella_carpeta(carpeta)
+
+    def revisar(self, tambo_id: str) -> dict:
+        """{"accion": "restaurar" | "esperar" | "nada", "motivo", "firma"}. «restaurar» solo sale de mirar en el momento."""
+        if not self.activo(tambo_id):
+            return {"accion": "nada", "motivo": "apagada", "firma": None}
+        e, t = self._estado(tambo_id), self.ahora()
+        try:
+            marca = self._marca(tambo_id)
+        except OSError:
+            marca = None                    # no se pudo listar: `info_base` dirá por qué
+        if marca == e["huella"] and t < e["proxima"]:
+            return e["decision"]
+        e["huella"] = marca
+        try:
+            info = self.d.info_base(tambo_id)
+        except Exception as ex:  # noqa: BLE001 - Drive caído, permiso, un zip raro: se avisa y se reintenta
+            info = {"estado": "error", "error": str(ex)}
+
+        estado = info.get("estado")
+        if estado in ("sin_carpeta", "carpeta_inexistente", "error"):
+            que = {"sin_carpeta": "no hay carpeta elegida", "carpeta_inexistente": "la carpeta no existe"}.get(
+                estado) or f"no pude leer la carpeta: {info.get('error', '')}"
+            if que != e["avisado"]:
+                e["avisado"] = que
+                self.d.anotar_automatico(f"Automática («{tambo_id}»): {que}. Vuelvo a probar cada "
+                                         f"{REVISAR_ERROR_S // 60} min.")
+            return self._queda(e, t + REVISAR_ERROR_S, f"Automática: {que}.", "nada", estado)
+        e["avisado"] = None
+        # Con archivos salteados (bajándose, recién tocados) hay que volver a mirar aunque la carpeta ya no cambie.
+        proxima = t + INTERVALO_VIGIA_S if info.get("saltados") else math.inf
+        if estado == "sin_backup":
+            return self._queda(e, proxima, "Automática: esperando un backup completo en la carpeta.", "nada", estado)
+        cuando = _fecha_con_dia(info["backupdate"])
+        if estado == "al_dia":
+            return self._queda(e, proxima, f"Automática: al día (backup del {cuando}).", "nada", estado)
+
+        firma = info.get("firma")
+        if firma in e["atrasadas"]:
+            return self._queda(e, proxima, f"Automática: no restaura el backup del {cuando}: la base puesta tiene ordeños "
+                               "posteriores («Actualizar base» lo pone igual).", "nada", "base_mas_nueva", firma)
+        if firma in e["fallidas"]:
+            return self._queda(e, proxima, f"Automática: el backup del {cuando} FALLÓ y no se reintenta solo "
+                               "(mirá el log; «Actualizar base» lo vuelve a probar).", "nada", "fallo", firma)
+        espera = ESTABLE_PARTES_S if info.get("tipo") == "bak" else ESTABLE_MIN_S
+        if firma != e["firma"]:
+            e["firma"], e["desde"] = firma, t
+            self.d.anotar_automatico(f"Automática («{tambo_id}»): llegó un backup nuevo, del {cuando} "
+                                     f"({info['nombre']}); lo restauro cuando lleve {espera // 60} min sin cambiar.")
+        if t < e["desde"] + espera:
+            return self._queda(e, e["desde"] + espera, f"Automática: llegó el backup del {cuando}; se restaura cuando "
+                               f"lleve {espera // 60} min sin cambiar.", "esperar", "nuevo", firma)
+        self._queda(e, 0.0, f"Automática: va a restaurar el backup del {cuando}.", "nada", "nuevo", firma)
+        return {"accion": "restaurar", "motivo": "nuevo", "firma": firma}
+
+    def registrar_resultado(self, tambo_id: str, firma: str | None, motivo: str) -> None:
+        """Qué pasó con la restauración que se había decidido (`motivo` de `actualizar_base_con_motivo`)."""
+        e, t = self._estado(tambo_id), self.ahora()
+        if motivo in ("sin_espacio", "sin_medida", "sin_comprobar"):
+            que = {"sin_espacio": "no hay lugar en el disco", "sin_medida": "no pudo medir el lugar libre",
+                   "sin_comprobar": "no pudo comprobar la base que está puesta"}[motivo]
+            self._queda(e, t + REINTENTO_ESPACIO_S, f"Automática: {que} (mirá el log); vuelve a probar en "
+                        f"{REINTENTO_ESPACIO_S // 60} min.", "nada", motivo, firma)
+        elif motivo == "base_mas_nueva":        # esa copia quedó atrás: no cambia por volver a probar
+            e["atrasadas"].add(firma)
+            self._queda(e, math.inf, "Automática: no restaura: la base puesta tiene ordeños posteriores a la copia "
+                        "(«Actualizar base» la pone igual).", "nada", motivo, firma)
+        elif motivo in ("restaurado", "restaurado_sin_lactia", "al_dia", "sin_backup", "carpeta_cambio", "otra_en_curso"):
+            e["firma"] = None
+            self._queda(e, 0.0, "Automática: mirando la carpeta.", "nada", motivo)
+        else:                                   # fallo, no_paro o lo que no se esperaba
+            e["fallidas"].add(firma)
+            self.d.anotar_automatico(f"Automática («{tambo_id}»): la restauración falló ({motivo}). Ese backup no se "
+                                     "reintenta solo.")
+            self._queda(e, math.inf, "Automática: la restauración FALLÓ (mirá el log); ese backup no se reintenta "
+                        "solo.", "nada", "fallo", firma)
+
+
+# ---------------------------------------------------------------------------
 # Pantalla
 # ---------------------------------------------------------------------------
 def reabrir_como_admin() -> bool:
@@ -1103,6 +1390,8 @@ class Panel:
         self.cambio_pendiente = False
         self.mostrar_secretos = False
         self.d = Despliegue(self.aj, self.entorno, log=self._log, confirmar=self._confirmar_desde_hilo)
+        self.vigia = VigiaDeBases(self.d)
+        self._mirando = False               # hay un hilo mirando las carpetas
 
         self.raiz = tk.Tk()
         self.raiz.title("LactIA — Panel de despliegue")
@@ -1110,17 +1399,18 @@ class Panel:
         self.raiz.minsize(820, 560)
         if not visible:
             self.raiz.withdraw()
-        self._id_bombear = self._id_sondeo = None
+        self._id_bombear = self._id_sondeo = self._id_vigia = None
         self.raiz.protocol("WM_DELETE_WINDOW", self.cerrar)
         self._armar()
         self._refrescar_variables()
         self._id_bombear = self.raiz.after(100, self._bombear)
         self._id_sondeo = self.raiz.after(300, self._sondear)
+        self._id_vigia = self.raiz.after(PRIMERA_MIRADA_S * 1000, self._vigilar_bases)
 
     def cerrar(self) -> None:
         """Cancela lo que quedó programado antes de destruir la ventana (si no, Tk intenta correr
         esos callbacks sobre una ventana que ya no existe)."""
-        for ident in (self._id_bombear, self._id_sondeo):
+        for ident in (self._id_bombear, self._id_sondeo, self._id_vigia):
             if ident:
                 try:
                     self.raiz.after_cancel(ident)
@@ -1151,6 +1441,12 @@ class Panel:
                         caja.configure(state="disabled")
                 elif item[0] == "base":
                     self._pintar_info_base(item[1], item[2])
+                elif item[0] == "vigia_texto":
+                    self._texto_automatica(item[1], item[2])
+                elif item[0] == "vigia_restaurar":
+                    self._restaurar_sola(item[1], item[2])
+                elif item[0] == "vigia_fin":
+                    self._mirando = False
                 elif item[0] == "precios":
                     self._pintar_info_precios(item[1])
                 elif item[0] == "confirmar":
@@ -1304,7 +1600,8 @@ class Panel:
         ttk.Label(marco, wraplength=900, foreground="#666666", text=(
             "Elegí la carpeta donde están los backups de cada tambo. «Actualizar base» restaura el más nuevo: para LactIA, "
             "restaura y la vuelve a iniciar sola; la base anterior NO se borra (queda como <base>_ANT_<fecha>). "
-            "«Dar acceso» solo vuelve a darle lectura a delpro_lectura.")).pack(fill="x", padx=8, pady=(0, 4))
+            "Con «Actualizar sola» el panel hace eso mismo, sin preguntar, cuando llega un backup nuevo (tiene que quedar "
+            "abierto). «Dar acceso» solo vuelve a darle lectura a delpro_lectura.")).pack(fill="x", padx=8, pady=(0, 4))
         try:
             tambos = tambos_del_servidor()
         except Exception as e:  # noqa: BLE001
@@ -1322,7 +1619,15 @@ class Panel:
             info = ttk.Label(caja, text="consultando…")
             info.grid(row=1, column=0, columnspan=2, sticky="w", padx=8)
             botones = ttk.Frame(caja)
-            botones.grid(row=2, column=0, columnspan=2, sticky="e", padx=8, pady=(2, 6))
+            botones.grid(row=2, column=0, columnspan=2, sticky="we", padx=8, pady=(2, 6))
+            var_auto = tk.BooleanVar(value=self.vigia.activo(t["id"]))
+            ttk.Checkbutton(botones, text="Actualizar sola cuando llegue un backup nuevo", variable=var_auto,
+                            command=lambda i=t["id"]: self._cambiar_automatica(i)).pack(side="left")
+            auto = ttk.Label(caja, text="Automática: encendida; mira la carpeta cada minuto.", foreground="#1f5f99",
+                             wraplength=900)
+            auto.grid(row=3, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 6))
+            if not var_auto.get():
+                auto.grid_remove()
             b_acceso = ttk.Button(botones, text="Dar acceso a delpro_lectura",
                                   command=lambda i=t["id"]: self._dar_acceso(i))
             b_acceso.pack(side="right", padx=(6, 0))
@@ -1330,7 +1635,7 @@ class Panel:
             b_act.pack(side="right")
             self.botones_accion += [b_act, b_acceso]
             self.filas_base[t["id"]] = {"var": var, "info": info, "actualizar": b_act, "acceso": b_acceso,
-                                        "base": t["base"]}
+                                        "base": t["base"], "var_auto": var_auto, "auto": auto, "info_actual": {}}
         if not tambos:
             ttk.Label(marco, text="No hay tambos cuya base esté en este servidor.").pack(padx=8, pady=6, anchor="w")
         from tkinter import scrolledtext
@@ -1353,17 +1658,120 @@ class Panel:
             from tkinter import messagebox
             messagebox.showerror("Esa carpeta no sirve", problema, parent=self.raiz)
             return
+        anterior = self.aj.get("carpetas_bases", {}).get(tambo_id, "")
         self.aj.setdefault("carpetas_bases", {})[tambo_id] = ruta
         self.filas_base[tambo_id]["var"].set(ruta)
+        if self.vigia.activo(tambo_id) and os.path.normcase(os.path.normpath(anterior or ".")) != os.path.normcase(ruta):
+            # En otra carpeta puede haber una copia MÁS VIEJA que la que está puesta, y ahí figuraría como nueva.
+            self._poner_automatica(tambo_id, False)
+            self._log(f"Cambió la carpeta de «{tambo_id}»: «Actualizar sola» quedó apagada. Volvé a tildarla si querés.")
         guardar_ajustes(self.aj)
         self._refrescar_bases()
+
+    # -- «Actualizar sola» ------------------------------------------------------------
+    def _poner_automatica(self, tambo_id: str, encendida: bool) -> None:
+        """Enciende o apaga sin guardar el archivo. Con un diccionario nuevo: el de los ajustes puede ser el de fábrica."""
+        otros = {k: v for k, v in (self.aj.get("bases_automaticas") or {}).items() if k != tambo_id}
+        self.aj["bases_automaticas"] = {**otros, tambo_id: True} if encendida else otros
+        self.vigia.olvidar(tambo_id)
+        fila = self.filas_base[tambo_id]
+        fila["var_auto"].set(encendida)
+        if encendida:
+            fila["auto"].configure(text="Automática: encendida; mira la carpeta cada minuto.")
+            fila["auto"].grid()
+        else:
+            fila["auto"].grid_remove()
+
+    def _cambiar_automatica(self, tambo_id: str) -> None:
+        from tkinter import messagebox
+        fila = self.filas_base[tambo_id]
+        encendida = fila["var_auto"].get()
+        if encendida:
+            if not (self.aj.get("carpetas_bases") or {}).get(tambo_id):
+                messagebox.showerror("Actualizar sola", "Primero elegí la carpeta de los backups de este tambo "
+                                     "(botón «Examinar…»).", parent=self.raiz)
+                fila["var_auto"].set(False)
+                return
+            base, info = fila["base"], fila.get("info_actual") or {}
+            aviso = (f"El panel va a restaurar SOLO, sin preguntar, cada backup nuevo que llegue a la carpeta como la "
+                     f"base [{base}].\n\n"
+                     "• LactIA se para mientras restaura (varios minutos) y se vuelve a iniciar sola.\n"
+                     f"• Cada vez la base anterior queda como [{base}_ANT_<fecha>]: ocupa disco y no se borra. Si no "
+                     "hay lugar, no restaura.\n"
+                     "• Tampoco restaura si la base que está puesta tiene ordeños posteriores a la copia.\n"
+                     "• Solo funciona mientras este panel esté abierto como Administrador.")
+            if info.get("estado") == "nuevo":
+                aviso += (f"\n\nYa hay un backup sin restaurar, del {_fecha_con_dia(info['backupdate'])}: se va a "
+                          "restaurar en unos minutos.")
+            if not es_admin():
+                aviso += "\n\nOJO: ahora NO está abierto como Administrador: cerralo y abrilo con iniciar_panel.bat."
+            if not messagebox.askyesno("Actualizar sola", aviso + "\n\n¿Encender?", parent=self.raiz):
+                fila["var_auto"].set(False)
+                return
+        self._poner_automatica(tambo_id, encendida)
+        guardar_ajustes(self.aj)
+        self._log(f"«Actualizar sola» de «{tambo_id}»: " + ("encendida." if encendida else "apagada."))
+
+    def _texto_automatica(self, tambo_id: str, texto: str) -> None:
+        fila = self.filas_base.get(tambo_id)
+        if fila and texto and self.vigia.activo(tambo_id):
+            fila["auto"].configure(text=texto)
+
+    def _vigilar_bases(self) -> None:
+        """Cada minuto: si algún tambo tiene «Actualizar sola», mira su carpeta (en un hilo: es un Drive)."""
+        if self._id_vigia:
+            self.raiz.after_cancel(self._id_vigia)
+        self._id_vigia = self.raiz.after(INTERVALO_VIGIA_S * 1000, self._vigilar_bases)
+        ids = [tid for tid in self.filas_base if self.vigia.activo(tid)]
+        if not ids:
+            return
+        if self.var_solo_ver.get():
+            for tid in ids:
+                self._texto_automatica(tid, "Automática: en pausa mientras «Solo ver» esté tildado.")
+            return
+        if self.ocupado or self._mirando:
+            return
+        self._mirando = True
+        threading.Thread(target=self._mirar_bases, args=(ids,), daemon=True).start()
+
+    def _mirar_bases(self, ids: list[str]) -> None:
+        try:
+            for tid in ids:
+                try:
+                    decision = self.vigia.revisar(tid)
+                except Exception as e:  # noqa: BLE001 - el vigía no puede morirse callado
+                    self.d.anotar_automatico(f"Automática («{tid}»): no pude revisar: {e}")
+                    continue
+                self.cola.put(("vigia_texto", tid, self.vigia.texto(tid)))
+                if decision["accion"] == "restaurar":
+                    self.cola.put(("vigia_restaurar", tid, decision["firma"]))
+                    break                       # de a una: las demás quedan para la próxima vuelta
+        finally:
+            self.cola.put(("vigia_fin",))
+
+    def _restaurar_sola(self, tambo_id: str, firma: str) -> None:
+        fila = self.filas_base.get(tambo_id)
+        if not fila or self.ocupado or self.var_solo_ver.get() or not self.vigia.activo(tambo_id):
+            return                              # la próxima vuelta vuelve a decidir
+        base = fila["base"]
+
+        def trabajo():
+            motivo = "fallo"                    # si revienta, queda anotado así y no se reintenta solo
+            try:
+                motivo = self.d.actualizar_base_con_motivo(tambo_id, base, automatico=True, firma_esperada=firma)[1]
+            finally:
+                self.vigia.registrar_resultado(tambo_id, firma, motivo)
+                self.cola.put(("vigia_texto", tambo_id, self.vigia.texto(tambo_id)))
+                self._refrescar_bases([tambo_id], en_hilo=False)
+        self.correr(f"Actualización automática de [{base}] (llegó un backup nuevo)", trabajo)
 
     def _actualizar_base(self, tambo_id: str) -> None:
         base, solo_ver = self.filas_base[tambo_id]["base"], self.var_solo_ver.get()
 
         def trabajo():
             try:
-                self.d.actualizar_base(tambo_id, base, solo_ver=solo_ver)
+                if self.d.actualizar_base(tambo_id, base, solo_ver=solo_ver) and not solo_ver:
+                    self.vigia.olvidar(tambo_id)        # lo hecho a mano puede haber resuelto lo que había fallado
             finally:
                 self._refrescar_bases([tambo_id], en_hilo=False)
         self.correr(f"Actualizar base [{base}]" + (" (solo ver)" if solo_ver else ""), trabajo)
@@ -1392,6 +1800,7 @@ class Panel:
         fila = self.filas_base.get(tambo_id)
         if not fila:
             return
+        fila["info_actual"] = info
         estado = info.get("estado")
         if estado == "sin_carpeta":
             texto = "sin carpeta: elegila con «Examinar…»"

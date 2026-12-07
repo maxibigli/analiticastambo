@@ -98,16 +98,35 @@ def _fecha_zip(ruta):
     return None
 
 
-def buscar(carpeta_tambo, ahora):
-    """Todos los backups que hay en la carpeta de un tambo, completos o no, sin elegir todavía."""
+def _archivos_de(carpeta_tambo):
+    """Los archivos de la carpeta que se miran: sin la de trabajo y hasta PROFUNDIDAD_MAX niveles hacia abajo."""
     carpeta_tambo = Path(carpeta_tambo)
-    candidatos, grupos = [], {}
     if not carpeta_tambo.is_dir():
-        return []
+        return
     base = len(carpeta_tambo.parts)
     for p in carpeta_tambo.rglob("*"):
-        if not p.is_file() or CARPETA_TRABAJO in p.parts or len(p.parts) - base > PROFUNDIDAD_MAX:
-            continue
+        if p.is_file() and CARPETA_TRABAJO not in p.parts and len(p.parts) - base <= PROFUNDIDAD_MAX:
+            yield p
+
+
+def huella_carpeta(carpeta_tambo):
+    """Una marca barata de los backups que hay: (ruta, tamaño, fecha del archivo) de cada uno. Solo `stat`, sin abrir ningún
+    .zip, así que se puede pedir seguido (también sobre Google Drive): si no cambió, no hay nada nuevo que mirar."""
+    marca = []
+    for p in _archivos_de(carpeta_tambo):
+        if p.suffix.lower() in (".zip", ".7z", ".bak", ".xml"):
+            try:
+                s = p.stat()
+            except OSError:
+                continue
+            marca.append((p.relative_to(carpeta_tambo).as_posix(), s.st_size, s.st_mtime_ns))
+    return tuple(sorted(marca))
+
+
+def buscar(carpeta_tambo, ahora):
+    """Todos los backups que hay en la carpeta de un tambo, completos o no, sin elegir todavía."""
+    candidatos, grupos = [], {}
+    for p in _archivos_de(carpeta_tambo):
         ext = p.suffix.lower()
         if ext in (".zip", ".7z"):
             candidatos.append(_candidato_comprimido(p, ahora))
@@ -267,6 +286,51 @@ def bases_anteriores(base, ejecutar):
     return sorted(f[0] for f in filas if f and f[0].startswith(prefijo))
 
 
+def ultimo_ordeno(base, ejecutar):
+    """Cuándo empezó el último ordeño que tiene `base`; None si no existe esa base o no tiene ordeños. Lo fechado en el
+    futuro no cuenta (un reloj mal puesto frenaría todo). Lanza RestauracionError si no se puede saber."""
+    base = _nombre(base)
+    hay = ejecutar(f"SELECT name FROM sys.databases WHERE name = N'{base}';")
+    if not any(f and f[0].lower() == base.lower() for f in hay):        # SQL Server no distingue mayúsculas
+        return None
+    filas = ejecutar(f"SELECT CONVERT(varchar(19), MAX(BeginTime), 126) FROM [{base}].dbo.SessionMilkYield "
+                     "WHERE BeginTime <= GETDATE();")
+    texto = str(filas[0][0]).strip() if filas else ""
+    if texto == "NULL":
+        return None
+    try:
+        return datetime.datetime.fromisoformat(texto)
+    except ValueError:
+        raise RestauracionError(f"No entendí qué contestó SQL Server al pedir el último ordeño de [{base}]: "
+                                f"{texto or '(nada)'}") from None
+
+
+MARGEN_ESPACIO = 1.15          # un 15 % de aire sobre lo estimado
+
+
+def medir_espacio(base, ejecutar, disco=shutil.disk_usage):
+    """(bytes libres en el disco de datos de SQL Server, bytes que ocupa hoy `base`). Lanza si no se puede medir."""
+    base = _nombre(base)
+    fila = ejecutar(
+        "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(260)), "
+        "CAST(ISNULL((SELECT SUM(CAST(size AS bigint)) FROM sys.master_files "
+        f"WHERE database_id = DB_ID(N'{base}')), 0) * 8192 AS nvarchar(30));")[0]
+    carpeta, tamano = str(fila[0]).strip(), int(str(fila[1]).strip())
+    return disco(carpeta).free, tamano
+
+
+def espacio_necesario(info, tam_base_actual):
+    """Cuántos bytes libres pide en el disco de datos restaurar el backup de `info` (lo que da `resumen_carpeta`).
+
+    Es lo que convive en ese disco en el peor momento: lo que se saca del .zip/.7z, el .bak unido si viene en partes y la
+    base nueva (la actual se queda). Lo que no se sabe se supone a favor de pedir MÁS. None si no hay con qué estimar."""
+    bak = info.get("bytes_bak") or tam_base_actual
+    if not bak:
+        return None
+    copias = (1 if info.get("tipo") in ("zip", "7z") else 0) + (1 if (info.get("n_bak") or 2) > 1 else 0)
+    return int((copias * bak + max(tam_base_actual, bak)) * MARGEN_ESPACIO)
+
+
 INTENTOS_LOGIN = 4
 ESPERA_LOGIN_S = 20
 _LOGIN_FALLIDO = ("Login timeout expired", "Unable to complete login process", "Timeout error [258]")
@@ -320,16 +384,43 @@ def _guardar_registro(carpeta, tambo, fecha, origen, ahora):
 
 # ---------------------------------------------------------------- orquestación
 
+def _firma(c):
+    """Identifica ESTE backup tal como está ahora: si se lo reemplaza o sigue creciendo, cambia."""
+    marcas = [c.fecha.isoformat()]
+    for a in c.archivos:
+        s = Path(a).stat()
+        marcas.append(f"{Path(a).name}:{s.st_size}:{s.st_mtime_ns}")
+    return "|".join(marcas)
+
+
+def _medidas_bak(c):
+    """(cuántos .bak son, cuánto ocupan ya sacados). (None, None) si no se puede saber sin extraerlo (un .7z)."""
+    if c.tipo == "bak":
+        return len(c.archivos), sum(Path(a).stat().st_size for a in c.archivos)
+    if c.tipo == "zip":
+        try:
+            with zipfile.ZipFile(c.ruta) as z:
+                tamanos = [i.file_size for i in z.infolist() if i.filename.lower().endswith(".bak")]
+            return len(tamanos), sum(tamanos)
+        except (zipfile.BadZipFile, OSError):
+            pass
+    return None, None
+
+
 def resumen_carpeta(carpeta_tambo, tambo, ahora=None, forzar=False):
     """Qué hay en la carpeta de un tambo, sin tocar nada: {"estado": sin_backup|al_dia|nuevo, "backupdate", "nombre",
-    "restaurado", "saltados"}. La misma regla de «al día» que usa `restaurar_tambo`. Una carpeta inexistente es sin_backup."""
+    "restaurado", "saltados", "firma", "tipo", "n_bak", "bytes_bak"}. La misma regla de «al día» que usa
+    `restaurar_tambo`. Una carpeta inexistente es sin_backup."""
     ahora = ahora or datetime.datetime.now()
     elegido, saltados = elegir_ultimo(buscar(carpeta_tambo, ahora))
     r = {"estado": "sin_backup", "backupdate": None, "nombre": None, "restaurado": None,
-         "saltados": [f"{c.ruta.name}: {c.motivo}" for c in saltados]}
+         "saltados": [f"{c.ruta.name}: {c.motivo}" for c in saltados],
+         "firma": None, "tipo": None, "n_bak": None, "bytes_bak": None}
     if not elegido:
         return r
     r["backupdate"] = elegido.fecha
+    r["tipo"], r["firma"] = elegido.tipo, _firma(elegido)
+    r["n_bak"], r["bytes_bak"] = _medidas_bak(elegido)
     try:        # con la ruta relativa: «b.zip» solo no dice si es del tambo o de una subcarpeta de otro
         r["nombre"] = elegido.ruta.relative_to(Path(carpeta_tambo)).as_posix()
     except ValueError:

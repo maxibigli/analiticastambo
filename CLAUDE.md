@@ -213,6 +213,41 @@ o partes `DelPro.N.bak`); se toma el más nuevo y completo (un archivo tocado ha
     Google Drive virtual `G:\`: ahora el .bak se arma en la carpeta de datos de la instancia, `restaurar_backup._carpeta_de_trabajo`.
     Hace falta ~2× el tamaño del backup libre en ese disco.)
 
+### «Actualizar sola»: al llegar un backup nuevo se restaura sin tocar nada (07/12/2026)
+
+Pedido del tambo: «hacé automático que al llegar la copia la actualice». Se tomó como restaurar la base con la copia que llega a
+la carpeta, NO como actualizar el código del programa. Cada tambo tiene la casilla **«Actualizar sola cuando llegue un backup
+nuevo»** (viene apagada; `panel_despliegue.json`, `bases_automaticas`): hace lo mismo que «Actualizar base», sin preguntar.
+
+  * **Cuándo** (`panel_despliegue.VigiaDeBases`): mira la carpeta cada minuto (solo `stat`, `restaurar_backup.huella_carpeta`: si
+    nada cambió no abre ningún .zip). Un backup que `restauraciones.json` no tiene como restaurado entra cuando lleva **4 min sin
+    cambiar** (**15 min** si son partes `.bak` sueltas, que llegan de a una).
+  * **Una copia que falló NO se reintenta sola** (pararía LactIA una y otra vez). Una copia nueva o reemplazada sí; «Actualizar
+    base» la prueba a mano, y reabrir el panel la vuelve a intentar una vez (la lista de fallidas está en memoria).
+  * **El freno: si la base que está puesta tiene ordeños posteriores a la copia, no restaura** (`restaurar_backup.ultimo_ordeno`:
+    el mayor `SessionMilkYield.BeginTime`, sin contar lo fechado en el futuro). Es la red para cuando la base está recibiendo datos
+    en vivo y la casilla quedó puesta: no para LactIA, lo dice en la fila y en el log, y esa copia no se reintenta (la siguiente
+    sí). Si no puede comprobarlo, tampoco restaura y vuelve a probar cada 30 min. **«Actualizar base» a mano no tiene freno.**
+    **No reemplaza a la casilla**: una copia sacada DESPUÉS del último ordeño de la base lo pasa; para trabajar en vivo, destildar.
+  * **Antes de parar LactIA mide el lugar** en el disco de datos de SQL Server (`medir_espacio`, `espacio_necesario`, 15 % de
+    margen). Si no entra, o no puede medir, no toca nada y vuelve a probar cada 30 min. **Cada restore deja una `<base>_ANT_<fecha>`
+    más y no se borra ninguna**: en automático el disco se llena si nadie limpia.
+  * **Una restauración a la vez**, aunque haya dos ventanas del panel (`logs_panel/restaurando.lock`). `restaurar_backup.bat` no
+    mira ese candado y usa la misma carpeta de trabajo: **no correrlo** para un tambo con «Actualizar sola».
+  * Todo queda en pantalla y en **`logs_panel/base_automatica.log`**. **No avisa por WhatsApp ni Telegram**: si falla de noche se
+    ve en la fila del tambo o en el log, y si LactIA no vuelve a arrancar queda parada.
+  * Se pausa mientras «Solo ver» está tildado. **Cambiar la carpeta la apaga** (otra carpeta puede tener una copia más vieja que
+    figuraría como nueva).
+  * **Solo anda con el panel abierto como Administrador**: no arranca con Windows ni corre sin ventana.
+  * **Encenderla SOLO en SERVER-DELPRO**: la carpeta de Drive es compartida y su `restauraciones.json` es del servidor. En otra PC
+    con la misma carpeta se restauraría la copia local de esa PC y el servidor daría el backup por restaurado.
+  * Un restore a mano con SSMS no anota `restauraciones.json`: si lo que se puso no tiene ordeños posteriores a la copia de la
+    carpeta, la automática la va a poner encima.
+  * **Restaurar, solo probado con SQL Server y LactIA de mentira** (`tests/test_panel_base_automatica.py` y una pasada de punta a
+    punta con carpeta y `.zip` de verdad). La consulta del freno sí se corrió contra las copias locales: el último ordeño queda
+    antes de la hora del backup del que salió (La Ponderosa, 10 minutos antes), o sea que las dos son hora local. En el servidor:
+    bajar el código, **cerrar y abrir el panel**, correr «Actualizar base» con «Solo ver» y recién después tildar la casilla.
+
 ### Pestaña «Precios»: llevar la planilla de precios al servidor (15/11/2026)
 
 `Precios_alimentos.xlsx` está en `.gitignore` (es de cada instalación), así que `git pull` NUNCA la actualiza. Pasó: la del servidor

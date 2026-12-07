@@ -491,5 +491,143 @@ class TestAyudas(unittest.TestCase):
             rb.dar_acceso_lectura("DDM; DROP", SqlFalso())
 
 
+class TestHuella(Base):
+    """La marca barata de la carpeta: es lo que mira el automático en cada vuelta, sin abrir ningún .zip."""
+
+    def test_solo_mira_los_backups_y_no_los_abre(self):
+        _tocar(self.tambo / "roto.zip", b"no soy un zip")
+        _tocar(self.tambo / "restauraciones.json", b"{}")
+        _tocar(self.tambo / "notas.txt", b"x")
+        _tocar(self.tambo / "_trabajo" / "DelPro_full.bak", b"x")
+        self.assertEqual([m[0] for m in rb.huella_carpeta(self.tambo)], ["roto.zip"])
+
+    def test_cambia_con_un_archivo_nuevo_o_distinto_y_si_no_pasa_nada_no_cambia(self):
+        _tocar(self.tambo / "a.zip", b"1")
+        h = rb.huella_carpeta(self.tambo)
+        self.assertEqual(rb.huella_carpeta(self.tambo), h)
+        _tocar(self.tambo / "a.zip", b"12")
+        self.assertNotEqual(rb.huella_carpeta(self.tambo), h)
+        h = rb.huella_carpeta(self.tambo)
+        _tocar(self.tambo / "05-12" / "DelPro.1.bak", b"1")
+        self.assertNotEqual(rb.huella_carpeta(self.tambo), h)
+
+    def test_una_carpeta_que_no_existe_no_da_error(self):
+        self.assertEqual(rb.huella_carpeta(self.raiz / "no_existe"), ())
+
+
+class TestResumenParaElAutomatico(Base):
+    """`resumen_carpeta` además dice QUÉ backup es (firma) y cuánto ocupan sus .bak."""
+
+    def _poner(self, primero=b"AAA"):
+        _zip(self.tambo / "b.zip", {"DelPro.1.bak": primero, "DelPro.2.bak": b"BB",
+                                    "DelPro.xml": XML.format(f="20261105 011231").encode()})
+
+    def _resumen(self):
+        return rb.resumen_carpeta(self.tambo, "laponderosa", AHORA)
+
+    def test_la_firma_es_estable_y_cambia_si_se_reemplaza_el_archivo(self):
+        self._poner()
+        firma = self._resumen()["firma"]
+        self.assertTrue(firma)
+        self.assertEqual(self._resumen()["firma"], firma)
+        self._poner(primero=b"AAAAAA")
+        self.assertNotEqual(self._resumen()["firma"], firma)
+
+    def test_sin_backup_no_hay_firma_ni_medidas(self):
+        r = self._resumen()
+        self.assertEqual((r["firma"], r["tipo"], r["n_bak"], r["bytes_bak"]), (None, None, None, None))
+
+    def test_cuanto_ocupan_los_bak_de_un_zip(self):
+        self._poner()
+        r = self._resumen()
+        self.assertEqual((r["tipo"], r["n_bak"], r["bytes_bak"]), ("zip", 2, 5))
+
+    def test_partes_sueltas(self):
+        d = self.tambo / "dia"
+        for i, dato in enumerate((b"AAAA", b"BB", b"C"), 1):
+            _tocar(d / f"DelPro.{i}.bak", dato)
+        r = self._resumen()
+        self.assertEqual((r["tipo"], r["n_bak"], r["bytes_bak"]), ("bak", 3, 7))
+        _tocar(d / "DelPro.3.bak", b"CC")
+        self.assertNotEqual(self._resumen()["firma"], r["firma"])
+
+
+class TestUltimoOrdeno(unittest.TestCase):
+    """Hasta cuándo llega la base que está puesta: con eso frena la actualización automática."""
+
+    def _sql(self, filas, bases=("DDM",)):
+        self.pedidos = []
+
+        def ejecutar(sql, base="master"):
+            self.pedidos.append(sql)
+            return [[b] for b in bases] if "sys.databases" in sql else filas
+        return ejecutar
+
+    def test_da_la_hora_del_ultimo_ordeno_sin_contar_lo_fechado_en_el_futuro(self):
+        r = rb.ultimo_ordeno("DDM", self._sql([["2026-12-02T23:50:11"]]))
+        self.assertEqual(r, datetime.datetime(2026, 12, 2, 23, 50, 11))
+        self.assertIn("[DDM].dbo.SessionMilkYield", self.pedidos[-1])
+        self.assertIn("GETDATE()", self.pedidos[-1])
+
+    def test_sin_base_o_sin_ordenos_no_hay_fecha(self):
+        self.assertIsNone(rb.ultimo_ordeno("DDM", self._sql([["2026-12-02T23:50:11"]], bases=())))
+        self.assertEqual(len(self.pedidos), 1)              # sin base no se le pregunta por la tabla
+        self.assertIsNone(rb.ultimo_ordeno("DDM", self._sql([["NULL"]])))
+
+    def test_la_base_se_reconoce_aunque_difiera_en_mayusculas(self):
+        # SQL Server no las distingue y contesta con el nombre como está creada: si no, el freno se salteaba sin avisar
+        r = rb.ultimo_ordeno("ddm", self._sql([["2026-12-02T23:50:11"]], bases=("DDM",)))
+        self.assertEqual(r, datetime.datetime(2026, 12, 2, 23, 50, 11))
+
+    def test_una_respuesta_que_no_se_entiende_no_pasa_por_base_vacia(self):
+        for filas in ([], [["Warning: algo raro"]]):
+            with self.assertRaises(rb.RestauracionError, msg=filas):
+                rb.ultimo_ordeno("DDM", self._sql(filas))
+
+
+class TestEspacio(unittest.TestCase):
+    """Cuánto lugar pide un restore: lo extraído, el .bak unido si viene en partes y la base nueva, con margen."""
+
+    def _pide(self, tipo, n_bak, bytes_bak, base):
+        return rb.espacio_necesario({"tipo": tipo, "n_bak": n_bak, "bytes_bak": bytes_bak}, base)
+
+    def test_zip_en_partes_pide_lo_extraido_lo_unido_y_la_base_nueva(self):
+        self.assertEqual(self._pide("zip", 3, 1000, 2000), int((2 * 1000 + 2000) * rb.MARGEN_ESPACIO))
+
+    def test_zip_de_un_solo_bak_no_une_nada(self):
+        self.assertEqual(self._pide("zip", 1, 1000, 600), int((1000 + 1000) * rb.MARGEN_ESPACIO))
+
+    def test_partes_sueltas_solo_se_unen(self):
+        self.assertEqual(self._pide("bak", 3, 1000, 500), int((1000 + 1000) * rb.MARGEN_ESPACIO))
+
+    def test_si_no_se_sabe_cuanto_ocupa_se_supone_como_la_base_y_en_partes(self):
+        self.assertEqual(self._pide("7z", None, None, 1000), int((2 * 1000 + 1000) * rb.MARGEN_ESPACIO))
+
+    def test_sin_nada_con_que_estimar_no_se_inventa(self):
+        self.assertIsNone(self._pide("7z", None, None, 0))
+
+    def test_medir_le_pregunta_a_sql_server_y_al_disco_de_datos(self):
+        pedidos = []
+
+        def ejecutar(sql, base="master"):
+            pedidos.append(sql)
+            return [["C:\\SQL\\DATA\\", "4096"]]
+
+        class Uso:
+            free = 123
+
+        def disco(ruta):
+            pedidos.append(ruta)
+            return Uso()
+
+        self.assertEqual(rb.medir_espacio("DDM", ejecutar, disco=disco), (123, 4096))
+        self.assertIn("DB_ID(N'DDM')", pedidos[0])
+        self.assertEqual(pedidos[1], "C:\\SQL\\DATA\\")
+
+    def test_medir_rechaza_un_nombre_raro(self):
+        with self.assertRaises(rb.RestauracionError):
+            rb.medir_espacio("DDM'; DROP", lambda *a, **k: [], disco=lambda ruta: None)
+
+
 if __name__ == "__main__":
     unittest.main()
