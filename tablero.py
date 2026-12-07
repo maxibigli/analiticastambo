@@ -463,14 +463,14 @@ def armar(valores: dict, config: dict = None, lecturas: dict = None,
         verde = cfg.get("verde", ind["verde"])
         rojo = cfg.get("rojo", ind["rojo"])
         dato = valores.get(ind["clave"]) or {}
-        valor, detalle = dato.get("valor"), dato.get("detalle")
+        valor, detalle, aviso = dato.get("valor"), dato.get("detalle"), dato.get("aviso")
         viejo, leido, hace = False, None, None
 
         if valor is None:
             prev = {} if ind.get("sin_ultima_lectura") else (lecturas.get(ind["clave"]) or {})
             if prev.get("valor") is not None:
                 valor = prev["valor"]
-                detalle = prev.get("detalle")
+                detalle, aviso = prev.get("detalle"), prev.get("aviso")
                 leido = prev.get("leido")
                 hace, _ = _antiguedad(leido)
                 viejo = True
@@ -506,6 +506,9 @@ def armar(valores: dict, config: dict = None, lecturas: dict = None,
             # caída no se está calculando nada y decirlo sería mentir.
             "calculando": bool(dato.get("calculando")) and not base_caida,
             "detalle": detalle,
+            # Lo que hay que saber antes de creer el número (vacas que no incluye, precios estimados). Sin número va
+            # solo `falta`.
+            "aviso": aviso if valor is not None else None,
             # Solo las tarjetas que cuentan por colores (hoy las alarmas IoT): {rojo, amarillo, verde, ...}.
             "conteo": dato.get("conteo") if valor is not None else None,
             "leido": leido, "hace": hace, "viejo": viejo,
@@ -573,6 +576,8 @@ def texto_resumen(armado: dict, nombre_tambo: str = None) -> str | None:
             vieja = " (dato viejo)" if t.get("viejo") else ""
             desglose = f" ({_desglose(t)})" if _desglose(t) else ""
             partes.append(f"{emoji} {t['nombre']}: {valor_txt} {t['unidad']}{desglose}{vieja}")
+            if t.get("aviso"):
+                partes.append(f"   ⚠ {t['aviso']}")
     return "\n".join(partes)
 
 
@@ -614,10 +619,12 @@ def html_resumen(armado: dict, nombre_tambo: str = None) -> str | None:
             vieja = ' <span style="color:#94a3b8;font-size:12px;">(dato viejo)</span>' if t.get("viejo") else ""
             if _desglose(t):
                 vieja = f' <span style="color:#64748b;font-size:12px;">({_esc(_desglose(t))})</span>' + vieja
+            aviso = (f'<div style="color:#b45309;font-size:11px;margin-top:3px;">⚠ {_esc(t["aviso"])}</div>'
+                     if t.get("aviso") else "")
             filas.append(f"""<tr>
   <td style="padding:7px 0;border-bottom:1px solid #eef1f4;">
     <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:{color};margin-right:8px;"></span>
-    <span style="color:#334155;font-size:13px;">{_esc(t['nombre'])}</span>
+    <span style="color:#334155;font-size:13px;">{_esc(t['nombre'])}</span>{aviso}
   </td>
   <td style="padding:7px 0;border-bottom:1px solid #eef1f4;text-align:right;white-space:nowrap;">
     <span style="color:#0f172a;font-size:13px;font-weight:700;">{_esc(valor_txt)} {_esc(t['unidad'])}</span>{vieja}
@@ -676,7 +683,7 @@ def _leer_lecturas() -> dict:
 
 
 def lecturas_de(tambo_id: str) -> dict:
-    """{clave: {"valor", "leido" ISO, "detalle"}} — la última lectura buena."""
+    """{clave: {"valor", "leido" ISO, "detalle", "aviso"}} — la última lectura buena."""
     return (_leer_lecturas().get(tambo_id) or {})
 
 
@@ -695,7 +702,7 @@ def guardar_lecturas(tambo_id: str, valores: dict) -> dict:
             if (d or {}).get("valor") is None:
                 continue
             del_tambo[clave] = {"valor": d["valor"], "leido": d.get("leido") or ahora,
-                                "detalle": d.get("detalle")}
+                                "detalle": d.get("detalle"), "aviso": d.get("aviso")}
         todo[tambo_id] = del_tambo
         try:
             with open(_RUTA_LECTURAS, "w", encoding="utf-8") as f:

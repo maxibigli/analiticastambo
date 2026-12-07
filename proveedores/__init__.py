@@ -12,6 +12,9 @@ mismo a un módulo que cumple esta interfaz.
     lotes()                     los lotes con sus cabezas
     ingredientes()              los ingredientes con %MS y precio
     consumos(desde, hasta)      kg descargados por lote y por ingrediente
+    precios()                   OPCIONAL: [{nombre, usd_tn}] en DÓLARES POR TONELADA de materia fresca, para valorizar la
+                                comida. Solo lo que se sabe que está en esa unidad: un número de otra se propagaría como
+                                costo real. Vacío si este tambo no usa esos precios; sin el método, solo la planilla.
     tablero()                   OPCIONAL: el tablero del mixer (ver abajo). Un proveedor que no lo tiene simplemente
                                 no define el método y la pantalla lo avisa; no es un error.
 

@@ -52,6 +52,10 @@ USINAS_LACTEAS_LABEL = {"sin_datos": "Sin datos", "la_serenisima": "La Serenísi
 SISTEMAS_ALIMENTACION = ["haasten", "delpro", "mixerone"]
 SISTEMAS_ALIMENTACION_LABEL = {"haasten": "Haasten", "delpro": "DelPro", "mixerone": "Mixerone"}
 
+# Qué hacer con los precios de los alimentos de MixerOne, que vienen sin unidad: tomarlos como dólares por tonelada o no
+# usarlos. None = lo confirmado para el tambo (ver proveedores/mixerone.py, `usa_precios_en_usd_tn`).
+PRECIOS_MIXERONE = ["usd_tn", "no"]
+
 # Mismos ids que espera `tambos.tipo_sala()`. "robot" queda afuera: no hay
 # instalación real todavía contra la cual verificar el esquema (ver salas/).
 SALAS = ["rotativa", "convencional"]
@@ -103,6 +107,7 @@ _CAMPOS_ENUM = {
     "usina_lactea": USINAS_LACTEAS,
     "sistema_alimentacion": SISTEMAS_ALIMENTACION,
     "sala": SALAS,
+    "precios_mixerone": PRECIOS_MIXERONE,
 }
 
 # Campos enteros simples (no enum, no texto). Ninguno de estos sale de DDM
@@ -228,6 +233,8 @@ DEFAULT = {
     # MixerOne de este tambo (⚙ Configuración › Alimentación). None = variables MIXERONE_USUARIO / MIXERONE_PASSWORD /
     # MIXERONE_CLIENTE_<TAMBO> del servidor.
     "mixerone_usuario": None, "mixerone_contrasena": None, "mixerone_cliente": None,
+    # Ver PRECIOS_MIXERONE arriba.
+    "precios_mixerone": None,
 }
 
 # Nombres que se buscan cuando la ruta configurada es una CARPETA. Los de toros
@@ -389,7 +396,8 @@ def guardar(tambo_id: str, datos: dict) -> dict:
             entrantes[clave] = bool(valor)
         elif clave in _CAMPOS_ENUM:
             opciones = _CAMPOS_ENUM[clave]
-            if valor not in opciones and not (valor is None and clave in ("sistema_alimentacion", "sala")):
+            if valor not in opciones and not (valor is None and
+                                              clave in ("sistema_alimentacion", "sala", "precios_mixerone")):
                 raise ValueError(f"Valor inválido para {clave}: {valor!r} (opciones: {opciones})")
             entrantes[clave] = valor
         elif clave == "camaras":

@@ -262,6 +262,8 @@ se lee bien deja la anterior, y **reinicia LactIA si estaba corriendo**: el aná
 (`CONVERSION_CACHE_TTL_S`), así que sin reinicio la pantalla seguiría diciendo «Sin datos» un rato. «Solo ver» no cambia nada.
 Destino = `configuracion_tambo.ruta_precios(DEFAULT_TAMBO)` o `Precios_alimentos.xlsx` junto a la app. Si el nombre de un insumo del
 mixer cambia (cada cosecha: «25-26» pasa a «26-27») hay que sumar la fila nueva en la planilla, o la cobertura vuelve a caer.
+Desde el 07/12/2026, donde se usan los precios de MixerOne, alcanza con que el insumo tenga precio allá (ver «Precios de los insumos
+desde MixerOne»).
 
 ## Alimentación › «Tablero del mixer» (18/11/2026)
 
@@ -413,6 +415,38 @@ configuración».
   * Pruebas: `tests/test_mixerone.py::TestCuentaPorTambo` y `tests/test_config_mixerone.py`. Visto en una vista aislada con
     cuentas inventadas; **falta cargar las cuentas reales en SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como
     Administrador).
+
+## Precios de los insumos desde MixerOne, y el aviso en «Costo por litro» y «Litros libres» (07/12/2026)
+
+Pedido del tambo («¿podemos tomar los valores de precios de materias desde el sistema de mixer?»). **Lo que se descubrió al
+mirar**: el Silo Cebada no tenía precio, la ración ALTA quedaba en 94 % de cobertura (el mínimo es 95) y sin costo, y las dos
+tarjetas de plata del Tablero salían SOLO del Rodeo 4, el de baja, **sin decirlo**.
+
+**Los precios** (`proveedores/mixerone.precios`, opcional en la interfaz `proveedores`; lee `foods/getbyfilter`, que ya estaba
+en la lista de rutas de lectura: no se agregó ninguna):
+  * La API da `price` **sin unidad**. Solo se usa donde el tambo confirmó que son **USD por tonelada de materia fresca**
+    (`UNIDAD_DE_PRECIO_CONFIRMADA`: La Ponderosa, 10/11/2026). Los demás siguen con la planilla hasta elegirlo en
+    ⚙ Configuración › Alimentación › «Precios de MixerOne» (`precios_mixerone`: `usd_tn`, `no`, o vacío = lo confirmado; la
+    pantalla manda el campo solo si se cambió). Una cuenta que cargue pesos por kilo daría costos disparatados sin aviso.
+  * **El de MixerOne manda y la planilla completa los que falten.** Excepción: una fila en «$/kg manual» (pesos puestos a
+    propósito) gana siempre. Un 0 o un vacío en MixerOne es «sin precio».
+  * Se pasan a pesos con el mismo dólar que la planilla; sin dólar no se usan, y se dice. Si MixerOne no contesta se sigue con
+    la planilla, y se dice.
+  * Entran por `app._precios_para_costear` (Eficiencia de conversión, Conversión histórica, Litros libres, rentabilidad de la
+    Ficha Animal y el Tablero). **Un lugar nuevo que valorice comida tiene que usar esa función**; `_precios_del_tambo` (solo
+    planilla y ⚙ Configuración) queda para el precio de la leche.
+
+**El aviso de las dos tarjetas** (`alimentacion.avisos_de_plata`, sale también en el resumen por WhatsApp/Telegram/correo):
+«No incluye N de M vacas: falta el precio de «X»» (desde el 1 %), «Con precios estimados: …», MixerOne que no contestó o dólar
+que falta y, solo en Litros libres, «El precio de la leche es estimado».
+
+**Medido el 07/12/2026 con la cuenta real** (solo lectura, 28 días al 06/12) y la planilla de la PC de desarrollo: 18 alimentos
+con precio en MixerOne, 12 de ellos usados. **ALTA sigue en 94 % y sin costo**: el Silo Cebada no tiene precio en MixerOne ni en
+la planilla; y siguen estimados (porque MixerOne no los tiene) Silo Pastura 4 25-26 (15 % de los kg), Grano Maiz Seco, Heno
+pastura y Heno paja cebada Bolsa 1. Se arregla cargándolos en cualquiera de los dos lados, no en el código.
+
+Pruebas: `tests/test_precios_del_mixer.py` (39). Pantallas vistas con la copia local y mixer y precios inventados. **Falta
+actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
 
 ## Alimentación › eficiencia corregida por la energía de la leche: grasa, proteína y lactosa (06/12/2026)
 
@@ -4247,10 +4281,10 @@ registro de Windows si el proceso no las tiene (como Milky); **el panel las guar
 de usuario: las dos se ven.
 
 **Lo que MixerOne no da, y por eso va vacío en vez de inventado:** el mapeo corral ↔ grupo de DelPro (`indice_ordene`; se cae a
-coincidencia de nombre, que anda: «RODEO 1» ↔ «Rodeo 1»), los kg de MS por cabeza del corral, y un precio por kg confiable. La
-API trae `price` por alimento (18 de 59 cargados: cáscara de soja 225, expeller 465...) pero no se sabe si es por kg ni en qué
-moneda, así que `ingredientes()[i]["precio"]` es `None` y el valor crudo va en `precio_mixerone`. Los precios para el costo
-siguen saliendo de la planilla.
+coincidencia de nombre, que anda: «RODEO 1» ↔ «Rodeo 1»), los kg de MS por cabeza del corral, y la UNIDAD del precio. La
+API trae `price` por alimento (18 de 59 cargados: cáscara de soja 225, expeller 465...) sin decir si es por kg ni en qué
+moneda, así que `ingredientes()[i]["precio"]` es `None` y el valor crudo va en `precio_mixerone`. **Desde el 07/12/2026 se usan
+como USD por tonelada donde el tambo lo confirmó** (ver «Precios de los insumos desde MixerOne»).
 
 **`operacion` = `trip_uuid`**: une las cargas de una tanda con sus descargas, que es lo que `alimentacion.ms_por_lote_dia` usa
 para saber la receta de cada descarga. La fecha de cada movimiento es el día del viaje con la hora del movimiento (la API no

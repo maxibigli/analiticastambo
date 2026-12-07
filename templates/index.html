@@ -647,6 +647,10 @@
     font-variant-numeric: tabular-nums; }
   .tb-val small { font-size: 15px; font-weight: 600; margin-left: 4px; color: inherit; opacity: .85; }
   .tb-sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; min-height: 15px; }
+  /* Lo que el número no incluye o da por bueno sin serlo (vacas sin precio, precios estimados). Mezclado con el color
+     del texto para que se lea en claro y en oscuro. */
+  .tb-aviso { font-size: 11.5px; line-height: 1.35; margin-top: 5px;
+    color: color-mix(in srgb, var(--warning) 45%, var(--text-primary)); }
   /* Escala: dónde cae el valor entre el verde y el rojo configurados. Tres
      tramos lisos (verde / naranja / rojo) con el marcador encima: sin esto el
      color es una opinión sin referencia. */
@@ -2058,11 +2062,11 @@
         para que el litro deje plata.
         <br><b>Solo descuenta el alimento.</b> No hay mano de obra, sanidad, amortizaciones ni
         estructura. Es el «litros libres de alimentación» de siempre, no la rentabilidad del tambo.
-        <br><b>De dónde salen los precios.</b> Los ingredientes del mixer no traen un precio con
-        unidad confiable y la usina publica litros y sólidos pero no importes. O sea que ninguno
-        de los dos precios que hace falta está en un sistema conectado: los carga el tambo en una
-        planilla (los ingredientes en USD por tonelada), y la ruta se define en ⚙ Configuración. El
-        precio de la leche va en esa misma planilla.
+        <br><b>De dónde salen los precios.</b> Los de los ingredientes, de <b>MixerOne</b> en los
+        tambos que confirmaron que ahí los cargan en dólares por tonelada (⚙ Configuración ›
+        Alimentación); la planilla del tambo completa los que falten, y en los demás tambos salen
+        solo de ella. El de la leche lo carga el tambo, en la planilla o en ⚙ Configuración: la
+        usina publica litros y sólidos pero no importes.
         <br><b>El costo por vaca es un reparto, no una medición.</b> El TMR se entrega al corral: a
         todas las vacas del grupo se les imputa el mismo costo. Sirve para comparar <b>grupos entre
         sí</b> y al tambo contra sí mismo en el tiempo. Dentro de un mismo grupo, ordenar por litros
@@ -2345,7 +2349,8 @@
       todavía no se abrió aparece como <b>«calculando»</b> hasta que su cálculo esté listo.
       <br><b>Sin dato no es cero.</b> Si falta la planilla de precios, o el tambo no tiene sensores,
       la tarjeta queda en gris y dice qué falta — nunca un 0, que en un semáforo se pintaría de un
-      color y se leería como una medición.
+      color y se leería como una medición. Y si el número sale pero deja vacas afuera o usa un
+      precio estimado, la tarjeta lo avisa con <b>⚠</b>.
       <br><b>Los límites los ponés vos</b>, en ⚙ Configuración › Tablero de Diagnóstico. Los que
       vienen cargados son un punto de partida, no una recomendación técnica.
     </p>
@@ -3675,7 +3680,7 @@
         <h2 style="margin:0">💵 Rentabilidad — lo que produce contra lo que come</h2>
         <p class="explica" style="margin-top:8px">
           <b>Qué muestra.</b> Los litros que dio este animal contra el costo del alimento que le
-          tocó, semana por semana, con los precios de la planilla del tambo. Es el mismo cálculo de
+          tocó, semana por semana, con los precios de MixerOne o de la planilla del tambo. Es el mismo cálculo de
           <b>litros libres</b> de la pantalla de Alimentación, pero de una sola vaca.
           <br><b>El costo es un reparto, no una medición.</b> El TMR se entrega al corral y no hay
           comederos individuales: a todas las vacas del grupo se les imputa el mismo costo. O sea que
@@ -4151,7 +4156,15 @@
                     title="Entra a MixerOne con la cuenta guardada y lista sus establecimientos (solo lectura)">Ver establecimientos</button>
           </span>
         </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Precios de MixerOne
+          <select id="cfg-mixerone-precios" style="padding:7px 8px">
+            <option value="usd_tn">Usarlos (dólares por tonelada)</option>
+            <option value="no">No usarlos: solo la planilla</option>
+          </select>
+        </label>
       </div>
+      <div class="aviso" style="margin-top:6px">MixerOne no dice en qué unidad están sus precios: usalos solo si en este tambo se
+        cargan en dólares por tonelada de alimento fresco. Se leen sin cambiar nada allá, y la planilla completa los que falten.</div>
       <div class="aviso" id="config-mixerone-lista" style="margin-top:6px"></div>
       <div class="aviso" id="config-mixerone-nota" style="margin-top:6px"></div>
     </div>
@@ -4234,8 +4247,8 @@
       con 15 fijas, así que se puede subir (por ejemplo a 50).</span>
 
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Planillas del tambo (Excel)</div>
-    <span class="aviso">Estos dos datos <b>no están en ningún sistema conectado</b> y los mantiene el
-      tambo a mano. Dejá el campo vacío para usar los archivos que están junto a la aplicación.
+    <span class="aviso">Los mantiene el tambo a mano: el valor genético de los toros <b>no está en ningún sistema
+      conectado</b> y los precios solo en parte (ver abajo). Dejá el campo vacío para usar los archivos que están junto a la aplicación.
       Podés poner un <b>archivo</b> o una <b>carpeta</b> (ahí se buscan los nombres de siempre).</span>
     <div class="controls" style="flex-direction:column;align-items:stretch;gap:10px;margin-top:8px">
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">
@@ -4282,7 +4295,8 @@
     <span class="aviso" style="display:block;margin-top:8px">
       Lo que cargues acá manda sobre la planilla de precios. El <b>precio de la leche</b> se usa en todo lo que valúa leche
       (Balance de leche, Alimentación, Rentabilidad, informe de RCS) y deja de figurar como «estimado». El <b>dólar</b> convierte
-      todo lo que la planilla tiene en dólares (insumos en USD por tonelada y la leche en USD por litro). Vacío = se usa la planilla.
+      todo lo que está en dólares (insumos en USD por tonelada, de MixerOne o de la planilla, y la leche en USD por litro).
+      Vacío = se usa la planilla.
       «Buscar» solo trae el valor y lo muestra: <b>no se guarda hasta que apretés Guardar configuración</b>.
       El precio de OCLA es el <b>promedio nacional</b> al productor, un dato de referencia: si tu usina te paga otro valor,
       cargalo a mano.
@@ -4290,9 +4304,10 @@
     <span class="aviso" style="display:block;margin-top:8px">
       <b>Toros:</b> DelPro no trae valor genético (este rodeo no está genotipado), así que sale del
       catálogo del proveedor. Alimenta el índice de salud y la herencia de la Ficha Animal.
-      <b>Precios:</b> los 70 ingredientes del mixer vienen con precio 0 —nadie los cargó allá— y la
-      usina publica solo litros y sólidos, sin importes. Con esta planilla la app calcula el costo de
-      la ración y los <b>litros libres</b>. El precio de la leche va en la misma planilla.
+      <b>Precios:</b> con ellos la app calcula el costo de la ración y los <b>litros libres</b>. Los de
+      los insumos salen de MixerOne si así está elegido en «Precios de MixerOne» (arriba, en
+      Alimentación) y esta planilla completa los que falten; con Haasten, solo la planilla (sus
+      ingredientes vienen con precio 0). El precio de la leche va en la planilla o arriba.
     </span>
 
     <div style="margin-top:18px">
@@ -10658,6 +10673,7 @@ function tarjetaTablero(t) {
       hayValor ? `<small>${escHtml(t.unidad)}</small>` : ''}</div>
     ${contadores}
     <div class="tb-sub">${sub}</div>
+    ${hayValor && t.aviso ? `<div class="tb-aviso">⚠ ${escHtml(t.aviso)}</div>` : ''}
     ${marca}
     ${leido}
     <div class="tb-ir">Ver ${escHtml(t.destino)} →</div>
@@ -10938,6 +10954,7 @@ function pintarFichaRent(r) {
   card.hidden = false;
   const res = r.resumen || {}, pr = r.precios || {};
   const avisos = [];
+  if (pr.aviso_mixer) avisos.push(`<b style="color:var(--critical)">⚠ ${escHtml(pr.aviso_mixer)}</b>`);
   if (pr.aviso_estimado) {
     avisos.push(`<span class="chip rojo">Estimado</span> <b style="color:var(--critical)">${escHtml(pr.aviso_estimado)}</b>`);
   }
@@ -14412,21 +14429,24 @@ const litros = v => v == null ? '—' : Number(v).toFixed(1) + ' l';
 // seca porque es el mismo tipo de información: cómo se construyó el número.
 function pintarDiagnosticoPrecios(dg) {
   const pr = dg.precios || {};
-  if (!pr.insumos && !pr.error) return '';
+  if (!pr.insumos && !pr.error && !pr.aviso_mixer) return '';
   const cob = Object.entries(dg.cobertura_precios || {});
   const flojas = cob.filter(([, p]) => p < 95);
   const faltan = dg.ingredientes_sin_precio || [];
-  let h = `<br><br><b>De dónde sale el costo.</b> Los ingredientes del mixer no traen un precio
-    con unidad confiable, así que los precios salen de la planilla del tambo
-    (<b>${escHtml(pr.archivo || '—')}</b>): ${pr.insumos || 0} insumos`;
+  const planilla = `la planilla del tambo (<b>${escHtml(pr.archivo || '—')}</b>)`;
+  let h = `<br><br><b>De dónde sale el costo.</b> ` + (pr.usa_mixer
+    ? `El precio de cada ingrediente sale de <b>MixerOne</b> (en dólares por tonelada: ${(dg.ingredientes_del_mixer || []).length}
+       de los que se usaron) y ${planilla} completa los que faltan`
+    : `Los precios salen de ${planilla}: ${pr.insumos || 0} insumos`);
   if (pr.precio_litro) {
-    h += `, leche a <b>${pesos(pr.precio_litro)}</b> el litro`;
+    h += `${pr.usa_mixer ? '. La leche se toma a' : ', leche a'} <b>${pesos(pr.precio_litro)}</b> el litro`;
     if (pr.tipo_cambio) h += ` (tipo de cambio $${fmt(pr.tipo_cambio)})`;
   }
   h += `. El costo de cada receta es la suma de sus ingredientes por sus kg, y de ahí se imputa a
     los kg descargados a cada lote. Se calcula sobre <b>kg frescos</b>, que es como se carga el
     mixer y como se factura, no sobre materia seca.`;
   if (pr.error) h += `<br><b style="color:var(--critical)">⚠ ${escHtml(pr.error)}</b>`;
+  if (pr.aviso_mixer) h += `<br><b style="color:var(--critical)">⚠ ${escHtml(pr.aviso_mixer)}</b>`;
   if (pr.aviso_estimado) {
     h += `<br><b style="color:var(--critical)">⚠ ${escHtml(pr.aviso_estimado)}</b>`;
   }
@@ -14437,7 +14457,7 @@ function pintarDiagnosticoPrecios(dg) {
       flojas.map(([n, p]) => `${escHtml(n)} <b>${p}%</b> de sus kg con precio`).join(' · ') + '.';
   }
   if (faltan.length) {
-    h += `<br>Ingredientes a cargar en la planilla, del que más pesa al que menos: ` +
+    h += `<br>Ingredientes sin precio (cargalos en ${pr.usa_mixer ? 'MixerOne o en ' : ''}la planilla), del que más pesa al que menos: ` +
       faltan.slice(0, 8).map(x => `${escHtml(x.ingrediente)} (${fmt(x.kg)} kg)`).join(' · ') +
       (faltan.length > 8 ? ` y ${faltan.length - 8} más.` : '.');
   }
@@ -14664,9 +14684,12 @@ function pintarLitrosLibres() {
   const d = llDatos, ec = d.economia || {}, dg = d.diagnostico || {};
   const pr = dg.precios || {};
 
-  document.getElementById('ll-aviso-precios').innerHTML = pr.aviso_estimado
-    ? `<span class="chip rojo">Estimado</span> <b style="color:var(--critical)">${escHtml(pr.aviso_estimado)}</b>`
-    : '';
+  document.getElementById('ll-aviso-precios').innerHTML = [
+    pr.aviso_mixer ? `<b style="color:var(--critical)">⚠ ${escHtml(pr.aviso_mixer)}</b>` : '',
+    pr.aviso_estimado
+      ? `<span class="chip rojo">Estimado</span> <b style="color:var(--critical)">${escHtml(pr.aviso_estimado)}</b>`
+      : '',
+  ].filter(Boolean).join('<br>');
 
   const kpis = document.getElementById('ll-kpis');
   if (ec.hay_costo) {
@@ -15041,6 +15064,7 @@ function pintarConversionHistorica() {
   if (conLibres.length) {
     const prHist = d.precios || {};
     const avisos = [];
+    if (prHist.aviso_mixer) avisos.push(`<b style="color:var(--critical)">⚠ ${escHtml(prHist.aviso_mixer)}</b>`);
     if (prHist.aviso_estimado) {
       avisos.push(`<span class="chip rojo">Estimado</span> <b style="color:var(--critical)">${escHtml(prHist.aviso_estimado)}</b>`);
     }
@@ -16223,6 +16247,7 @@ document.getElementById('cfg-tipo-cambio').addEventListener('input', () => { cot
 // --- MixerOne de este tambo: usuario, contraseña y cuál de los establecimientos de la cuenta es ----------------------
 let alimentacionPorDefecto = '';      // el sistema de este tambo si no se elige ninguno (lo dice el servidor)
 let mixeroneUsuarioGuardado = '';
+let mixeronePreciosEnUso = '';        // lo que rige hoy: se manda solo si se cambia, para no fijar lo que nadie eligió
 function mostrarMixerOne() {
   const sistema = document.getElementById('cfg-sistema-alimentacion').value || alimentacionPorDefecto;
   document.getElementById('cfg-mixerone').hidden = sistema !== 'mixerone';
@@ -16234,6 +16259,8 @@ function pintarMixerOne(cfg) {
   document.getElementById('cfg-mixerone-contrasena').value = '';
   document.getElementById('cfg-mixerone-contrasena').placeholder = cfg.mixerone_contrasena_configurada ? '(sin cambios)' : '';
   document.getElementById('cfg-mixerone-cliente').value = cfg.mixerone_cliente || '';
+  mixeronePreciosEnUso = cfg.precios_mixerone_en_uso || 'no';
+  document.getElementById('cfg-mixerone-precios').value = mixeronePreciosEnUso;
   document.getElementById('config-mixerone-lista').innerHTML = '';
   const nota = [];
   if (cfg.mixerone_cuenta === 'tambo') {
@@ -18701,6 +18728,8 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
     ruta_toros: document.getElementById('cfg-ruta-toros').value.trim() || null,
     ruta_precios: document.getElementById('cfg-ruta-precios').value.trim() || null,
   };
+  const preciosMixer = document.getElementById('cfg-mixerone-precios').value;
+  if (preciosMixer !== mixeronePreciosEnUso) datos.precios_mixerone = preciosMixer;
   estado.textContent = 'Guardando…';
   const postJSON = (url, body) => pedirJSON(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),

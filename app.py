@@ -991,6 +991,20 @@ def _precios_del_tambo(tambo: str) -> dict:
     return precios_alimentos.aplicar_precio_leche(precios_alimentos.aplicar_tipo_cambio(pr, tc), precio)
 
 
+def _precios_para_costear(tambo: str) -> dict:
+    """`_precios_del_tambo` más los precios de insumos que dé el sistema del mixer (hoy MixerOne). Para valorizar la
+    comida; lo que solo valúa leche sigue con `_precios_del_tambo`, que no sale a la red. Si el mixer no contesta se sigue
+    con la planilla y queda dicho en `mixer_error`: la pantalla no puede caerse por eso."""
+    pr = _precios_del_tambo(tambo)
+    pedir = getattr(proveedores.de(tambo), "precios", None)
+    if pedir is None:
+        return pr
+    try:
+        return precios_alimentos.aplicar_precios_del_mixer(pr, pedir())
+    except Exception as exc:  # noqa: BLE001
+        return {**pr, "mixer_error": str(exc)}
+
+
 def _costo_mixer(tambo: str, desde, hasta):
     """({(lote, fecha): $}, precio_litro, resumen_precios), cacheado.
 
@@ -1003,15 +1017,14 @@ def _costo_mixer(tambo: str, desde, hasta):
     data, _ = _cache_get(clave, allow_stale=True, ttl=RENT_CACHE_TTL_S)
     if data is None:
         consumos = proveedores.de(tambo).consumos(desde, hasta)
-        pr = _precios_del_tambo(tambo)
-        costo = {}
+        pr = _precios_para_costear(tambo)
+        costo, diag = {}, {}
         if pr.get("precios"):
-            costo, _diag = alimentacion.costo_por_lote_dia(consumos, pr["precios"])
+            costo, diag = alimentacion.costo_por_lote_dia(consumos, pr["precios"])
         data = {
             "costo": {f"{l}|{f.isoformat()}": v for (l, f), v in costo.items()},
             "precio_litro": pr.get("precio_litro"),
-            "precios": precios_alimentos.resumen(
-                configuracion_tambo.ruta_precios(tambo)),
+            "precios": precios_alimentos.resumen(datos=pr, estimados_en_uso=diag.get("ingredientes_estimados")),
         }
         _cache_set(clave, data)
     salida = {}
@@ -1252,13 +1265,12 @@ def _traer_conversion(tambo: str, herd, dias: int) -> dict:
     # mal, la conversión (que es física y no necesita precios) tiene que seguir saliendo igual.
     costo, diag_costo, precio_litro = {}, {}, None
     try:
-        pr = _precios_del_tambo(tambo)
+        pr = _precios_para_costear(tambo)
         if pr.get("precios"):
             costo, diag_costo = alimentacion.costo_por_lote_dia(consumos, pr["precios"])
         precio_litro = pr.get("precio_litro")
         diag_costo["precios"] = precios_alimentos.resumen(
-            configuracion_tambo.ruta_precios(tambo),
-            estimados_en_uso=diag_costo.get("ingredientes_estimados"))
+            datos=pr, estimados_en_uso=diag_costo.get("ingredientes_estimados"))
     except Exception as exc:  # noqa: BLE001
         diag_costo = {"precios": {"error": str(exc)}}
     return {
@@ -1455,14 +1467,18 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
                 costo_lote_dia=_tablero_por_lote(data.get("costo")),
                 precio_litro=data.get("precio_litro"))
             ec, res = sal.get("economia") or {}, sal.get("resumen") or {}
+            # Si dejan vacas afuera o salen de un precio estimado, las dos tarjetas de plata lo dicen.
+            avisos = alimentacion.avisos_de_plata(ec, data.get("diagnostico"))
             poner("costo_litro", ec.get("costo_por_litro"),
                   falta=ec.get("falta") or "Falta la planilla de precios.",
-                  detalle=f"{ec.get('vacas') or 0} vacas valorizadas")
+                  detalle=f"{ec.get('vacas') or 0} vacas valorizadas",
+                  aviso=avisos["costo_litro"])
             poner("litros_libres_pct", ec.get("pct_litros_libres"),
                   falta=ec.get("falta") or "Falta la planilla de precios.",
                   detalle=(f"{ec.get('litros_libres')} de "
                            f"{ec.get('kg_leche_vaca_dia')} litros"
-                           if ec.get("litros_libres") is not None else None))
+                           if ec.get("litros_libres") is not None else None),
+                  aviso=avisos["litros_libres_pct"])
             poner("conversion", res.get("conversion_tambo"),
                   falta="Sin grupos con materia seca y sólidos en el período.",
                   detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables")
@@ -2057,6 +2073,8 @@ def _config_para_el_navegador(tambo: str, cfg: dict) -> dict:
     cfg["sistema_alimentacion_por_defecto"] = proveedores.POR_TAMBO.get(tambo, proveedores.POR_DEFECTO)
     cuenta = mixerone.resumen_de_la_cuenta(tambo)
     cfg["mixerone_cuenta"], cfg["mixerone_cliente_variable"] = cuenta["cuenta"], cuenta["cliente_variable"]
+    # Lo que rige hoy (lo elegido o, si no se eligió, lo confirmado para este tambo), para el selector.
+    cfg["precios_mixerone_en_uso"] = "usd_tn" if mixerone.usa_precios_en_usd_tn(tambo) else "no"
     return cfg
 
 
@@ -2126,7 +2144,7 @@ def api_guardar_configuracion():
     # Lo que, si cambia, deja viejo lo ya calculado: el precio de la leche y el dólar (Alimentación y Rentabilidad
     # cachean 6 horas el costo con eso adentro) y de qué mixer son los datos de alimentación.
     sensibles = ("precio_leche", "tipo_cambio", "sistema_alimentacion",
-                 "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente")
+                 "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente", "precios_mixerone")
     antes = [cfg_anterior.get(c) for c in sensibles]
     # Campo de UI, no de configuracion_tambo.guardar(): si el usuario no tocó
     # el campo contraseña (lo dejó en blanco a propósito, ver el frontend),
@@ -9336,14 +9354,12 @@ def _traer_conversion_historica(tambo: str, herd, desde: datetime.date) -> dict:
     # falte una planilla que el tambo mantiene a mano.
     costo, precio_litro, res_precios = {}, None, {}
     try:
-        pr = _precios_del_tambo(tambo)
+        pr = _precios_para_costear(tambo)
         _dc = {}
         if pr.get("precios"):
             costo, _dc = alimentacion.costo_por_lote_dia(consumos, pr["precios"])
         precio_litro = pr.get("precio_litro")
-        res_precios = precios_alimentos.resumen(
-            configuracion_tambo.ruta_precios(tambo),
-            estimados_en_uso=_dc.get("ingredientes_estimados"))
+        res_precios = precios_alimentos.resumen(datos=pr, estimados_en_uso=_dc.get("ingredientes_estimados"))
     except Exception as exc:  # noqa: BLE001
         res_precios = {"error": str(exc)}
     return {

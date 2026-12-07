@@ -4,9 +4,13 @@
 POR QUÉ EXISTE ESTE MÓDULO. Los 70 ingredientes de Haasten tienen `price: 0` —
 nadie los cargó del lado del mixer— y La Serenísima publica solo datos físicos,
 sin importes. O sea que los dos precios que hacen falta para llegar a la plata
-no están en ningún sistema conectado. Los carga el tambo, en un Excel, y de acá
+no estaban en ningún sistema conectado. Los carga el tambo, en un Excel, y de acá
 los lee la app. Es lo que desbloquea el costo de alimentación y los litros
 libres; la eficiencia de conversión no los necesita porque es física.
+
+DESDE EL 07/12/2026 LOS DE LOS INSUMOS PUEDEN VENIR DE MIXERONE (USD/tonelada):
+mandan sobre la planilla, que completa los que falten (`aplicar_precios_del_mixer`).
+El precio de la leche y el dólar siguen saliendo de acá o de ⚙ Configuración.
 
 CÓMO ESTÁ ARMADA LA PLANILLA (`Precios_alimentos.xlsx`, generada por la app):
 
@@ -255,6 +259,41 @@ def aplicar_tipo_cambio(datos: dict, tc) -> dict:
     return out
 
 
+def aplicar_precios_del_mixer(datos: dict, del_mixer: list) -> dict:
+    """La planilla (ya con lo de ⚙ Configuración) más los precios en USD/tonelada que dé el sistema del mixer
+    (`[{nombre, usd_tn}]`, ver `proveedores`).
+
+    El precio del mixer MANDA para ese ingrediente y la planilla completa los que el mixer no tiene. La excepción es el que
+    la planilla tiene en «$/kg manual»: es un precio en pesos puesto a propósito. Se pasan a pesos con el mismo dólar que
+    la planilla; sin dólar no se pueden usar y queda dicho en `mixer_sin_dolar`. Devuelve una COPIA (`leer()` entrega el
+    dato cacheado); sin precios del mixer, la planilla tal cual."""
+    if not del_mixer:
+        return datos
+    tc = datos.get("tipo_cambio")
+    if not tc:
+        return {**datos, "mixer_sin_dolar": True}
+    precios = dict(datos.get("precios") or {})
+    for a in del_mixer:
+        clave, usd_tn = _norm(a.get("nombre")), _numero(a.get("usd_tn"))
+        # Un cero o un vacío es un precio sin cargar, no un alimento gratis.
+        if not clave or usd_tn is None or usd_tn <= 0 or (precios.get(clave) or {}).get("via") == "manual":
+            continue
+        precios[clave] = {"nombre": str(a["nombre"]).strip(), "precio_kg": usd_tn * float(tc) / 1000.0,
+                          "usd_tn": usd_tn, "via": "mixer", "estimado": False, "notas": None}
+    return {**datos, "precios": precios, "usa_mixer": True}
+
+
+def _aviso_del_mixer(datos: dict) -> str | None:
+    """Por qué los precios del mixer no entraron, si tenían que entrar."""
+    if datos.get("mixer_error"):
+        return (f"No se pudieron leer los precios de MixerOne ({datos['mixer_error']}): "
+                f"se usaron solo los de la planilla.")
+    if datos.get("mixer_sin_dolar"):
+        return ("Los precios de MixerOne están en dólares y no hay tipo de cambio: cargá el dólar en "
+                "⚙ Configuración (o en la planilla). Mientras tanto se usan solo los de la planilla en pesos.")
+    return None
+
+
 def de(nombre, datos: dict = None) -> dict | None:
     """Precio de un ingrediente por su nombre, como lo escribe el mixer."""
     d = datos if datos is not None else leer()
@@ -289,9 +328,11 @@ def resumen(ruta: str = None, datos: dict = None, estimados_en_uso=None) -> dict
     if estimados_en_uso is not None:
         estimados = [n for n in estimados_en_uso]
         if estimados:
+            donde = ("en MixerOne (o en la planilla, borrando el «SI» de la columna Estimado)"
+                     if d.get("usa_mixer") else "en la planilla y borrá el «SI» de la columna Estimado")
             aviso = (f"Hay precios ESTIMADOS en uso ({len(estimados)} ingrediente(s) del mixer: "
                      f"{', '.join(estimados)}): sirven para ver el cálculo, no para decidir. Cargá "
-                     f"el precio del tambo en la planilla y borrá el «SI» de la columna Estimado.")
+                     f"el precio del tambo {donde}.")
     elif estimados:
         aviso = (f"Hay precios ESTIMADOS en uso ({len(estimados)} de {len(precios)} insumos): "
                  f"sirven para ver el cálculo, no para decidir. Cargá los precios del tambo "
@@ -310,4 +351,9 @@ def resumen(ruta: str = None, datos: dict = None, estimados_en_uso=None) -> dict
         "leche_estimada": d.get("leche_estimada"),
         "leche_via": d.get("leche_via"),
         "falta": faltan or None,
+        # De los precios del mixer (ver `aplicar_precios_del_mixer`): si entraron y, si no, por qué.
+        "usa_mixer": bool(d.get("usa_mixer")),
+        "mixer_error": d.get("mixer_error"),
+        "mixer_sin_dolar": bool(d.get("mixer_sin_dolar")),
+        "aviso_mixer": _aviso_del_mixer(d),
     }

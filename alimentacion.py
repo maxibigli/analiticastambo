@@ -48,7 +48,9 @@ balanceado seco, no TMR).
 DE DÓNDE SALE LA PLATA. Los 70 ingredientes de Haasten tienen `price: 0` y La
 Serenísima solo publica datos físicos, sin importes: ninguno de los dos precios
 que hacen falta está en un sistema conectado. Los carga el tambo en una
-planilla y los lee `precios_alimentos.py`. Con eso este módulo calcula:
+planilla y los lee `precios_alimentos.py`. Desde el 07/12/2026 los de los
+insumos salen además de MixerOne donde el tambo confirmó la unidad, y la
+planilla completa los que falten. Con eso este módulo calcula:
 
     costo de la receta = Σ(kg del ingrediente × $/kg) / Σ(kg del ingrediente)
     costo del lote/día = kg descargados × $/kg de la receta de esa operación
@@ -238,7 +240,7 @@ def costo_por_lote_dia(consumos: dict, precios: dict) -> tuple[dict, dict]:
     $/kg disparatado; la receta agregada es estable.
 
     `precios`: el dict de `precios_alimentos.leer()["precios"]`, indexado por
-    nombre normalizado.
+    nombre normalizado (con los del mixer sumados, ver `aplicar_precios_del_mixer`).
 
     Se calcula sobre kg FRESCOS a propósito (ver el encabezado del módulo).
     """
@@ -249,7 +251,9 @@ def costo_por_lote_dia(consumos: dict, precios: dict) -> tuple[dict, dict]:
     kg_sin_precio = collections.defaultdict(float)
     faltantes = collections.defaultdict(float)
     receta_de_op = {}
-    estimados = set()
+    estimados, del_mixer = set(), set()
+    faltan_en_receta = collections.defaultdict(set)
+    estimados_en_receta = collections.defaultdict(set)
     for c in consumos.get("cargas") or []:
         kg, receta, ingr = c.get("kg") or 0, c.get("receta"), c.get("ingrediente")
         if kg <= 0 or not receta:
@@ -261,10 +265,14 @@ def costo_por_lote_dia(consumos: dict, precios: dict) -> tuple[dict, dict]:
             kg_sin_precio[receta] += kg
             if ingr:
                 faltantes[ingr] += kg
+                faltan_en_receta[receta].add(ingr)
             continue
         pesos_receta[receta] += kg * p["precio_kg"]
         if p.get("estimado"):
             estimados.add(ingr)
+            estimados_en_receta[receta].add(ingr)
+        if p.get("via") == "mixer":
+            del_mixer.add(ingr)
 
     # $/kg de mezcla por receta, solo donde los precios cubren lo suficiente.
     cobertura = {r: (1 - kg_sin_precio[r] / kg_receta[r]) if kg_receta[r] else 0.0
@@ -275,16 +283,25 @@ def costo_por_lote_dia(consumos: dict, precios: dict) -> tuple[dict, dict]:
 
     salida = collections.defaultdict(float)
     kg_sin_costo = 0.0
+    # Por lote: qué precio le falta a lo que comió y quedó sin costo, y cuáles estimados entraron en el suyo.
+    faltan_por_lote = collections.defaultdict(set)
+    estimados_por_lote = collections.defaultdict(set)
     for d in consumos.get("descargas") or []:
         kg = d.get("kg") or 0
         if kg == 0:
             continue
-        p = por_kg.get(receta_de_op.get(d.get("operacion")))
+        receta = receta_de_op.get(d.get("operacion"))
+        lote = (d.get("lote") or "").strip()
+        p = por_kg.get(receta)
         fecha = _fecha_de(d.get("fecha"))
         if p is None or fecha is None:
             kg_sin_costo += kg
+            if p is None and faltan_en_receta.get(receta):
+                faltan_por_lote[lote] |= faltan_en_receta[receta]
             continue
-        salida[((d.get("lote") or "").strip(), fecha)] += kg * p
+        salida[(lote, fecha)] += kg * p
+        if estimados_en_receta.get(receta):
+            estimados_por_lote[lote] |= estimados_en_receta[receta]
     return dict(salida), {
         "costo_por_kg_receta": {r: round(v, 2) for r, v in sorted(por_kg.items())},
         "cobertura_precios": {r: round(100 * v) for r, v in sorted(cobertura.items())},
@@ -296,6 +313,9 @@ def costo_por_lote_dia(consumos: dict, precios: dict) -> tuple[dict, dict]:
             {"ingrediente": n, "kg": round(k)}
             for n, k in sorted(faltantes.items(), key=lambda kv: -kv[1])],
         "ingredientes_estimados": sorted(estimados),
+        "ingredientes_del_mixer": sorted(del_mixer),
+        "faltan_por_lote": {l: sorted(v) for l, v in sorted(faltan_por_lote.items())},
+        "estimados_por_lote": {l: sorted(v) for l, v in sorted(estimados_por_lote.items())},
     }
 
 
@@ -404,16 +424,57 @@ def _falta_planilla(diagnostico) -> str:
 
     Son dos situaciones distintas que se arreglan distinto: no hay planilla (o está vacía), o hay
     planilla pero sus nombres no son los de los ingredientes que manda el mixer (típico al cambiar
-    de proveedor: Haasten escribe «silo de maiz» y MixerOne «Silo Maiz 1 24-25»)."""
+    de proveedor: Haasten escribe «silo de maiz» y MixerOne «Silo Maiz 1 24-25»). Con los precios
+    de MixerOne sumados, el que falta no está en ninguno de los dos lados."""
     dg = diagnostico or {}
-    insumos = (dg.get("precios") or {}).get("insumos") or 0
+    precios = dg.get("precios") or {}
+    insumos = precios.get("insumos") or 0
     sin_precio = dg.get("ingredientes_sin_precio") or []
-    if not insumos or not sin_precio:
-        return "No hay planilla de precios cargada, o no tiene ningún precio."
     principales = ", ".join(f"«{x['ingrediente']}»" for x in sin_precio[:4])
-    return (f"La planilla tiene {insumos} insumos, pero los ingredientes que usa el mixer no figuran "
-            f"en ella con ese nombre (los que más pesan: {principales}), y el costo solo se calcula "
-            f"si la planilla cubre al menos el {round(COBERTURA_MIN * 100)} % de la ración de cada receta.")
+    cobertura = f"al menos el {round(COBERTURA_MIN * 100)} % de la ración de cada receta"
+    if precios.get("usa_mixer") and sin_precio:
+        return (f"Falta el precio de {principales} (los que más pesan) y el costo solo se calcula si hay precio "
+                f"para {cobertura}: cargalo en MixerOne o en la planilla.")
+    if not insumos or not sin_precio:
+        texto = "No hay planilla de precios cargada, o no tiene ningún precio."
+    else:
+        texto = (f"La planilla tiene {insumos} insumos, pero los ingredientes que usa el mixer no figuran "
+                 f"en ella con ese nombre (los que más pesan: {principales}), y el costo solo se calcula "
+                 f"si la planilla cubre {cobertura}.")
+    # Si además los de MixerOne tenían que entrar y no entraron, eso va primero.
+    return " ".join(t for t in (precios.get("aviso_mixer"), texto) if t)
+
+
+def _nombres(lista, tope: int = 3) -> str:
+    """«A», «B» y «C» · «A», «B», «C» y 2 más."""
+    citados = [f"«{n}»" for n in lista[:tope]]
+    if len(lista) > tope:
+        return f"{', '.join(citados)} y {len(lista) - tope} más"
+    return " y ".join(filter(None, (", ".join(citados[:-1]), citados[-1])))
+
+
+def avisos_de_plata(economia: dict, diagnostico: dict = None) -> dict:
+    """{"costo_litro": texto | None, "litros_libres_pct": texto | None}: lo que hay que saber antes de creer esos dos
+    números del Tablero. Un costo que sale de un solo rodeo, o de un precio de ejemplo, se lee igual que uno completo."""
+    ec = economia or {}
+    precios = (diagnostico or {}).get("precios") or {}
+    comunes = []
+    sin_costo, total = ec.get("vacas_sin_costo") or 0, ec.get("vacas_analizadas") or 0
+    # Menos del 1 % es un día suelto: avisar por eso haría que el aviso se deje de leer.
+    if total and sin_costo / total >= 0.01:
+        miles = lambda n: f"{round(n):,}".replace(",", ".")
+        texto = f"No incluye {miles(sin_costo)} de {miles(total)} vacas"
+        if ec.get("falta_precio_de"):
+            texto += f": falta el precio de {_nombres(ec['falta_precio_de'])}"
+        comunes.append(texto)
+    if ec.get("precios_estimados"):
+        comunes.append(f"Con precios estimados: {_nombres(ec['precios_estimados'])}")
+    if precios.get("mixer_error"):
+        comunes.append("No se pudieron leer los precios de MixerOne")
+    elif precios.get("mixer_sin_dolar"):
+        comunes.append("Falta el dólar para usar los precios de MixerOne")
+    libres = comunes + (["El precio de la leche es estimado"] if precios.get("leche_estimada") else [])
+    return {"costo_litro": " · ".join(comunes) or None, "litros_libres_pct": " · ".join(libres) or None}
 
 
 def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
@@ -655,7 +716,23 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
                    if vd else None)
     libres_tambo = (leche_tambo - costo_tambo / precio_litro
                     if costo_tambo is not None and leche_tambo and precio_litro else None)
+
+    # Lo que estos números dejan afuera o dan por bueno sin serlo: las vacas (en proporción a sus días) cuya comida no
+    # se pudo valorizar, qué precio falta (primero el que más pesa) y qué precios estimados entraron.
+    analizados_ec = [f for f in filas_grupo if f["confiable"] and f["vacas_promedio"]]
+    vacas_sin_costo = sum(f["vacas_promedio"] * (1 - f["dias_con_costo"] / f["dias"]) for f in analizados_ec)
+    dg = diagnostico or {}
+    sin_precio = {n for f in analizados_ec if f["dias_con_costo"] < f["dias"]
+                  for n in (dg.get("faltan_por_lote") or {}).get(f["lote"], [])}
+    falta_precio_de = [x["ingrediente"] for x in dg.get("ingredientes_sin_precio") or []
+                       if x["ingrediente"] in sin_precio]
+    precios_estimados = sorted({n for f in con_costo
+                                for n in (dg.get("estimados_por_lote") or {}).get(f["lote"], [])})
     economia = {
+        "vacas_analizadas": round(sum(f["vacas_promedio"] for f in analizados_ec)),
+        "vacas_sin_costo": round(vacas_sin_costo),
+        "falta_precio_de": falta_precio_de,
+        "precios_estimados": precios_estimados,
         "precio_litro": precio_litro,
         "costo_vaca_dia": round(costo_tambo, 2) if costo_tambo is not None else None,
         "costo_por_litro": (round(costo_tambo / leche_tambo, 2)
@@ -683,7 +760,8 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             "Ningún grupo de ordeñe tiene lote asignado: hay que mapearlos en "
             "la conciliación de grupos." if not filas_grupo else
             "Hay precios y hay grupos, pero ninguna descarga de sus lotes se "
-            "pudo valorizar (mirá la cobertura de precios por receta)."),
+            "pudo valorizar (mirá la cobertura de precios por receta)."
+            + (f" Falta el precio de {_nombres(falta_precio_de)}." if falta_precio_de else "")),
     }
 
     # Cobertura sobre el rodeo EN ORDEÑE. Es la pregunta que importa —"¿estoy

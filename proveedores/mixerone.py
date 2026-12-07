@@ -36,9 +36,10 @@ propósito, verificando que solo lee; una ruta de la API que cree, edite, borre,
 LO QUE MIXERONE NO DA, y por eso va vacío en vez de inventado:
   - El mapeo corral ↔ grupo de DelPro (`indice_ordene`): se cae a coincidencia de nombre.
   - Los kg de materia seca por cabeza (`kg_ms_cabeza`) del corral.
-  - Un precio por kg con unidad confiable: la API trae `price` por alimento (18 de 59 cargados) pero no se
-    sabe si es por kg ni en qué moneda, así que `precio` es `None` y el valor crudo va en `precio_mixerone`.
-    Un cero o un número de otra unidad se propagaría como costo real y mentiría.
+  - La UNIDAD del precio: la API trae `price` por alimento sin decir si es por kg ni en qué moneda. Por eso `precio`
+    es `None` y el valor crudo va en `precio_mixerone`; un número de otra unidad se propagaría como costo real y
+    mentiría. La unidad la tiene que confirmar el tambo: ver `precios()`, que solo lo usa donde se sabe que son
+    dólares por tonelada.
 """
 import datetime
 import hashlib
@@ -402,6 +403,28 @@ def ingredientes(tambo=None) -> list:
     return salida
 
 
+# Los tambos que CONFIRMARON que el `price` de MixerOne son dólares por tonelada de materia fresca (La Ponderosa, el
+# 10/11/2026). Los demás no lo usan hasta que lo elijan en ⚙ Configuración › Alimentación: una cuenta que cargue pesos
+# por kilo daría costos disparatados sin ningún aviso.
+UNIDAD_DE_PRECIO_CONFIRMADA = {"ponderosa": "usd_tn", "ponderosa_local": "usd_tn"}
+
+
+def usa_precios_en_usd_tn(tambo) -> bool:
+    """¿Se toman los precios de MixerOne de este tambo? Lo elegido en ⚙ Configuración manda sobre lo confirmado."""
+    elegido = _de_la_configuracion(tambo).get("precios_mixerone") or UNIDAD_DE_PRECIO_CONFIRMADA.get(tambo)
+    return elegido == "usd_tn"
+
+
+def precios(tambo=None) -> list:
+    """[{nombre, usd_tn}] de los alimentos que tienen precio cargado en MixerOne. Vacío, sin consultar nada, si este
+    tambo no usa esos precios. Solo LEE la lista de alimentos."""
+    if not usa_precios_en_usd_tn(tambo):
+        return []
+    return [{"nombre": a["nombre"], "usd_tn": float(a["precio_mixerone"])}
+            for a in ingredientes(tambo)
+            if a["nombre"] and isinstance(a["precio_mixerone"], (int, float)) and a["precio_mixerone"] > 0]
+
+
 def _dia(v) -> str:
     if isinstance(v, datetime.datetime):
         v = v.date()
@@ -715,6 +738,9 @@ class _DeUnTambo:
 
     def ingredientes(self):
         return ingredientes(self.tambo)
+
+    def precios(self):
+        return precios(self.tambo)
 
     def consumos(self, desde, hasta):
         return consumos(desde, hasta, self.tambo)
