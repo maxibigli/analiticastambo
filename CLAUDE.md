@@ -4941,11 +4941,11 @@ Cada unidad con sus incidentes, flujos, leche y conductividad: un puntaje de 100
     la base. Copias locales, 28 días: La Martina ~80.000 filas y La Ponderosa ~143.000; consulta 2 a 4 s y armado 2 a 6 s según lo ocupada que esté la PC. **Sin probar en SERVER-DELPRO** (confirmar ahí que La Martina está cargada con 30 puestos por lado).
   * Pruebas: `tests/test_unidades.py`, `tests/test_unidades_sql.py`, `tests/test_unidades_config.py`, `tests/test_unidades_api.py` y `tests/test_unidades_js.py` (corre el JavaScript de la pantalla con Node).
 
-### Unidades: el mapa arriba, «Evolución de las unidades que seguís» y el desglose por unidad (06/12/2026)
+### Unidades: «Evolución de las unidades que seguís», el mapa «Día por día» y el desglose por unidad (06/12/2026)
 
 Pedido del tambo (dom 06/12/2026, con una captura del «Día por día»): el mapa arriba de todo, después cada unidad desglosada y poder ver esos gráficos en líneas o en barras para analizar en el tiempo qué incide más; y seguir
 las unidades 5, 13, 24, 29 y 30, que se cambiaron el vie 04/12/2026, para ver cómo evolucionan. **Solo cambió `templates/_unidades.html` (y sus pruebas): el servidor ya mandaba `mapa` con el puntaje, cada medida y lo que
-resta cada factor por día.** Orden de la pestaña: fechas, «Día por día» (el mapa), «Evolución de las unidades que seguís», la unidad elegida, «Ranking» y «Cómo se calcula».
+resta cada factor por día.** **Orden de la pestaña (cambiado el lun 07/12/2026 a pedido del tambo: «1.º evolución de las unidades que seguís, 2.º día por día, lo demás dejalo así»; el 06/12 iba el mapa primero):** fechas, «Evolución de las unidades que seguís», «Día por día» (el mapa), la unidad elegida, «Ranking» y «Cómo se calcula». Solo cambió el orden de las secciones en `templates/_unidades.html` (`pintar`) y su prueba.
 
 **Segundo pedido del mismo día (dom 06/12/2026, con una captura de la pantalla en producción): «que la selección de unidades a comparar sea un selector que se pueda tildar hasta 10 y también la media del tambo en general, así
 comprobamos el desempeño en general».** También solo plantilla y pruebas: ni el servidor ni la ruta cambiaron (la media sale de `mapa`, que ya trae todas las unidades).

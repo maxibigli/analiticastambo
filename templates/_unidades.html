@@ -380,9 +380,10 @@
     if (!d.unidades.some(u => u.unidad === E.unidad)) E.unidad = d.unidades[0].unidad;       // vienen de peor a mejor
     if (E.mapa !== 'puntaje' && !(E.mapa in d.mapa.medidas)) E.mapa = 'puntaje';
     if (E.dia != null && !(E.dia < d.dias.length)) E.dia = null;
-    // Arriba el mapa de todas las unidades; abajo, lo que se sigue de a pocas, una sola unidad y recién después el ranking.
-    $('uni-cuerpo').innerHTML = '<section class="card" id="uni-mapa"></section>'
-      + '<section class="card" id="uni-seguimiento"></section><section class="card" id="uni-detalle"></section>'
+    // Arriba lo que se sigue de a pocas unidades (con la media del tambo); después el mapa de todas, una sola unidad y recién
+    // después el ranking.
+    $('uni-cuerpo').innerHTML = '<section class="card" id="uni-seguimiento"></section>'
+      + '<section class="card" id="uni-mapa"></section><section class="card" id="uni-detalle"></section>'
       + ranking() + comoSeCalcula();
     pintarTodo();
   }
@@ -498,7 +499,7 @@
     marcarElegida();
   }
 
-  // Las opciones de «Qué mostrar»: el mapa de arriba y el gráfico de las unidades que se siguen comparten la elección.
+  // Las opciones de «Qué mostrar»: el gráfico de las unidades que se siguen y el mapa comparten la elección.
   function opcionesDeMedida() {
     const d = E.datos, medidas = d.factores.flatMap(f => f.medidas).filter(k => k in d.mapa.medidas);
     return [['puntaje', 'Puntaje'], ...medidas.map(k => [k, nombreMedida(k)])].map(([k, nombre]) =>
@@ -525,7 +526,7 @@
     const leyenda = E.mapa === 'puntaje'
       ? 'El número es el puntaje de ese día: cuanto más intenso el color, más puntos perdió.'
       : `El número es lo que dio la unidad ese día${unidad ? ` (en ${unidad})` : ''}: cuanto más intenso, más resta.`;
-    // El borde de cada unidad que se sigue es del color con que se dibuja en el gráfico de abajo (a rayas si repite color).
+    // El borde de cada unidad que se sigue es del color con que se dibuja en el gráfico de arriba (a rayas si repite color).
     const estiloDe = Object.fromEntries(siguen.map(s => [s.unidad, s]));
     const marca = u => estiloDe[u] ? ` style="${borde(estiloDe[u])}"` : '';
     const filas = m.unidades.map((u, i) => [u, i]).filter(([u]) => !E.solo || !lista.length || lista.includes(u));
@@ -1094,7 +1095,7 @@
   });
   $('panel-unidades').addEventListener('change', ev => {
     const campo = ev.target;
-    if (campo.id === 'uni-que' || campo.id === 'uni-que-seg') {      // el mapa y el gráfico de abajo muestran lo mismo
+    if (campo.id === 'uni-que' || campo.id === 'uni-que-seg') {      // el gráfico de arriba y el mapa muestran lo mismo
       E.mapa = campo.value;
       pintarMapa();
       pintarSeguimiento();

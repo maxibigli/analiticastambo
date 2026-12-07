@@ -241,9 +241,9 @@ class Pantalla(unittest.TestCase):
         """La fila de la tabla del antes y el después que lleva ese nombre (la «Media del tambo», por ejemplo)."""
         return re.search(rf'<th scope="row">{re.escape(nombre)}</th>(.*?)</tr>', html, re.S).group(1)
 
-    def test_el_mapa_va_arriba_y_despues_el_seguimiento_la_unidad_y_el_ranking(self):
+    def test_arriba_el_seguimiento_y_despues_el_mapa_la_unidad_y_el_ranking(self):
         c = self.sesion(con_cambio())["cuerpo"]
-        orden = [c.index(x) for x in ('id="uni-mapa"', 'id="uni-seguimiento"', 'id="uni-detalle"', "<h2>Ranking</h2>",
+        orden = [c.index(x) for x in ('id="uni-seguimiento"', 'id="uni-mapa"', 'id="uni-detalle"', "<h2>Ranking</h2>",
                                       "Cómo se calcula")]
         self.assertEqual(orden, sorted(orden))
 
@@ -297,7 +297,7 @@ class Pantalla(unittest.TestCase):
         self.assertEqual(s.count("stroke-dasharray"), 3)                    # las tres que repiten color van punteadas
         self.assertEqual(leyenda_de(s).count('class="uni-rayada"'), 3)      # y en la leyenda, con la muestra rayada
         self.assertIn("los colores se repiten", s)
-        self.assertEqual(p["mapa"].count("border-left-style:dashed"), 3)    # también en el mapa de arriba
+        self.assertEqual(p["mapa"].count("border-left-style:dashed"), 3)    # también en el mapa
         b = self.sesion(con_cambio(), seguir(*range(1, 11)) + "tocar('button[data-vista]', { vista: 'barras' });")["seguimiento"]
         self.assertEqual(b.count('class="uni-barra"'), 100)                 # 10 unidades × 10 días
         self.assertEqual(b.count("<pattern"), 3)                            # las barras de esas tres van rayadas
