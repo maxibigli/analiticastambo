@@ -353,6 +353,32 @@ intentos» y conserva el motivo original: si en SERVER-DELPRO aparece ese texto,
 red, el antivirus o un bloqueo de MixerOne al servidor). El tope para CONECTAR es de 10 s (`TIMEOUT_CONEXION_S`) y el de la respuesta
 de 45 s. Pruebas: `tests/test_mixerone.py::TestReintentos`.
 
+## MixerOne: usuario, contraseña y establecimiento de cada tambo, en ⚙ Configuración (07/12/2026)
+
+Pedido del tambo (lun 07/12/2026): «los datos de mixerone son de cada tambo… deben ser parametrizados ahí», para sumar a La
+Martina y a San José cada uno por separado. En **⚙ Configuración › Alimentación**, con «Mixerone» como sistema (San José ya
+lo es por defecto; los demás hay que elegirlo), cada tambo tiene **usuario**, **contraseña** y **tambo en MixerOne** (el número
+del establecimiento, p. ej. 623). **«Ver establecimientos»** entra a la cuenta GUARDADA y lista los suyos
+(`GET /api/configuracion/mixerone/establecimientos`, admin): si se cambió el usuario o la contraseña, primero «Guardar
+configuración».
+
+  * **Lo que no se cargó cae a las variables del servidor** (`MIXERONE_USUARIO` / `MIXERONE_PASSWORD` /
+    `MIXERONE_CLIENTE_<TAMBO>`): La Ponderosa sigue igual sin tocar nada. El usuario y la contraseña son un PAR: si el tambo
+    cargó alguno de los dos, el otro NO se completa con la variable (sería el usuario de una cuenta con la contraseña de otra).
+    El establecimiento sigue siendo obligatorio y nunca se adivina.
+  * **La sesión y la conexión van por cuenta** (`proveedores/mixerone.py`, `_llave`): con un solo token para todo el proceso,
+    un tambo con cuenta propia habría consultado con el de otro.
+  * **La contraseña queda en `configuracion_tambos.json`** (fuera de git, como las de la base y del NVR; decisión del tambo
+    del 28/07/2026) y **no vuelve al navegador** (`app._config_para_el_navegador` solo dice si hay una). En blanco se conserva;
+    **borrar el usuario** borra también la contraseña (es volver a la cuenta del servidor).
+  * Guardar un cambio de sistema, cuenta o establecimiento tira lo calculado de ese tambo (caché, tablas que faltan y fallos:
+    se vuelve a probar ya, sin esperar los 10 minutos).
+  * **Límite:** la copia diaria de alertas (`alertas_mixerone.db`) no borra nada: si un tambo estuvo apuntando a un
+    establecimiento equivocado, las alertas copiadas de ese quedan guardadas a su nombre.
+  * Pruebas: `tests/test_mixerone.py::TestCuentaPorTambo` y `tests/test_config_mixerone.py`. Visto en una vista aislada con
+    cuentas inventadas; **falta cargar las cuentas reales en SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como
+    Administrador).
+
 ## Alimentación › eficiencia corregida por la energía de la leche: grasa, proteína y lactosa (06/12/2026)
 
 Pedido del tambo (dom 06/12/2026, sobre la tarjeta «Índice de conversión de alimento» del Tablero): una conversión que cuente la
@@ -4176,11 +4202,12 @@ cabeceras `Authorization: Bearer` y **`clientid`**; viajes en `POST trips/GetByF
 preparto, recría) y el **%MS de cada carga** (`food_ms`), que el Excel no tenía.
 
 **Variables de entorno** (panel de despliegue, grupo «MixerOne (mixer)»): `MIXERONE_USUARIO`, `MIXERONE_PASSWORD` y
-**`MIXERONE_CLIENTE_<TAMBO>`** (`MIXERONE_CLIENTE_PONDEROSA` = 623). **La del establecimiento es obligatoria y nunca se
-adivina**: la cuenta tiene cuatro (623 La Ponderosa, 629 Recría LP, 607 Don German, 613 San Benito) y San José también usa
-MixerOne; sin esa variable San José vería el mixer de La Ponderosa y cruzaría sus grupos contra otro tambo. Por eso
-`proveedores.de(tambo)` devuelve `mixerone.para(tambo)`, un proveedor ligado al tambo, y no el módulo suelto. Un tambo sin su
-variable informa el motivo (con los establecimientos de la cuenta) en vez de dar datos ajenos. Las credenciales se leen del
+**`MIXERONE_CLIENTE_<TAMBO>`** (`MIXERONE_CLIENTE_PONDEROSA` = 623). **Desde el 07/12/2026 son el respaldo de lo que cada
+tambo carga en ⚙ Configuración** (ver «usuario, contraseña y establecimiento de cada tambo»). **El establecimiento es
+obligatorio y nunca se adivina**: la cuenta del servidor tiene cuatro (623 La Ponderosa, 629 Recría LP, 607 Don German,
+613 San Benito) y San José también usa MixerOne; sin ese dato San José vería el mixer de La Ponderosa y cruzaría sus grupos
+contra otro tambo. Por eso `proveedores.de(tambo)` devuelve `mixerone.para(tambo)`, un proveedor ligado al tambo, y no el
+módulo suelto. Un tambo sin el suyo informa el motivo (con los establecimientos de la cuenta) en vez de dar datos ajenos. Las credenciales se leen del
 registro de Windows si el proceso no las tiene (como Milky); **el panel las guarda a nivel de MÁQUINA**, `setx` común a nivel
 de usuario: las dos se ven.
 

@@ -86,6 +86,7 @@ import precios_alimentos
 import preneces
 import parametros
 import proveedores
+from proveedores import mixerone
 import proyeccion
 import pantalla_firmware
 import pantalla_tv
@@ -2043,21 +2044,43 @@ def _estado_archivos(tambo: str) -> dict:
     return salida
 
 
+_CONTRASENAS_DE_CONFIGURACION = ("contrasena", "nvr_contrasena", "mixerone_contrasena")
+
+
+def _config_para_el_navegador(tambo: str, cfg: dict) -> dict:
+    """La configuración como viaja a la pantalla: SIN contraseñas (solo si hay una guardada, para no reexponerlas en cada
+    carga; se pisan escribiendo una nueva) y con lo que la pantalla necesita para explicarse."""
+    for campo in _CONTRASENAS_DE_CONFIGURACION:
+        cfg[f"{campo}_configurada"] = bool(cfg.pop(campo, None))
+    cfg["tambo"] = tambo
+    cfg["sala_efectiva"] = tambos.tipo_sala(tambo)
+    cfg["sistema_alimentacion_por_defecto"] = proveedores.POR_TAMBO.get(tambo, proveedores.POR_DEFECTO)
+    cuenta = mixerone.resumen_de_la_cuenta(tambo)
+    cfg["mixerone_cuenta"], cfg["mixerone_cliente_variable"] = cuenta["cuenta"], cuenta["cliente_variable"]
+    return cfg
+
+
 @app.get("/api/configuracion")
 @auth.requiere_rol("admin")
 def api_configuracion():
     """Config editable del tambo (conexión, hardware, proveedores) + los
-    catálogos de opciones para los selectores. La contraseña NUNCA se
-    devuelve: solo si hay una guardada (`contrasena_configurada`), para no
-    reexponerla en cada carga de página — se pisa escribiendo una nueva."""
+    catálogos de opciones para los selectores. Las contraseñas NUNCA se
+    devuelven (ver `_config_para_el_navegador`)."""
     tambo = _tambo_del_request()
-    cfg = configuracion_tambo.config_de(tambo)
-    cfg["contrasena_configurada"] = bool(cfg.pop("contrasena"))
-    cfg["nvr_contrasena_configurada"] = bool(cfg.pop("nvr_contrasena"))
-    cfg["tambo"] = tambo
-    cfg["sala_efectiva"] = tambos.tipo_sala(tambo)
-    return jsonify({"config": cfg, "catalogos": CATALOGOS_CONFIGURACION,
-                    **_estado_archivos(tambo)})
+    return jsonify({"config": _config_para_el_navegador(tambo, configuracion_tambo.config_de(tambo)),
+                    "catalogos": CATALOGOS_CONFIGURACION, **_estado_archivos(tambo)})
+
+
+@app.get("/api/configuracion/mixerone/establecimientos")
+@auth.requiere_rol("admin")
+def api_configuracion_mixerone_establecimientos():
+    """Los establecimientos de la cuenta de MixerOne del tambo, para elegir el suyo en ⚙ Configuración. Usa lo GUARDADO: si
+    se cambió el usuario o la contraseña hay que guardar antes. Solo ingresa y lee la lista: no pide datos de nadie."""
+    tambo = _tambo_del_request()
+    try:
+        return jsonify({"establecimientos": mixerone.establecimientos(tambo)})
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"error": str(exc)}), 502
 
 
 @app.get("/api/configuracion/bases")
@@ -2078,13 +2101,17 @@ def _olvidar_datos_de(tambo: str):
     """Tira lo que se calculó antes de un cambio de configuración de este tambo. Se llama al
     guardar la configuración: si cambió la base, el caché (30-60 min de vida) y los
     hechos "esta base tiene tal tabla" seguirían describiendo la otra; si cambió el precio de
-    la leche, los costos cacheados seguirían valuados con el viejo."""
+    la leche, los costos cacheados seguirían valuados con el viejo; si cambió el mixer (sistema,
+    cuenta o establecimiento), lo de alimentación sería de otro lado. También se olvidan los
+    fallos: lo recién corregido se prueba ya, sin esperar los diez minutos."""
     prefijo = tambo + ":"
     with _cache_lock:
         for k in [k for k in _cache if k.startswith(prefijo)]:
             _cache.pop(k, None)
         for k in [k for k in _errores_tabla if k.startswith(prefijo)]:
             _errores_tabla.pop(k, None)
+        for k in [k for k in _fallos if k.startswith(prefijo)]:
+            _fallos.pop(k, None)
     with _tiene_bcs_lock:
         _tiene_bcs.pop(tambo, None)
 
@@ -2096,28 +2123,29 @@ def api_guardar_configuracion():
     datos = dict(request.json or {})
     base_anterior = tambos.conexion(tambo).get("database")
     cfg_anterior = configuracion_tambo.config_de(tambo)
-    precios_anteriores = (cfg_anterior.get("precio_leche"), cfg_anterior.get("tipo_cambio"))
+    # Lo que, si cambia, deja viejo lo ya calculado: el precio de la leche y el dólar (Alimentación y Rentabilidad
+    # cachean 6 horas el costo con eso adentro) y de qué mixer son los datos de alimentación.
+    sensibles = ("precio_leche", "tipo_cambio", "sistema_alimentacion",
+                 "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente")
+    antes = [cfg_anterior.get(c) for c in sensibles]
     # Campo de UI, no de configuracion_tambo.guardar(): si el usuario no tocó
     # el campo contraseña (lo dejó en blanco a propósito, ver el frontend),
     # no hay que pisar la que ya estaba guardada con un vacío.
-    if not datos.get("contrasena"):
-        datos.pop("contrasena", None)
-    if not datos.get("nvr_contrasena"):
-        datos.pop("nvr_contrasena", None)
+    for campo in _CONTRASENAS_DE_CONFIGURACION:
+        if not datos.get(campo):
+            datos.pop(campo, None)
+    # Borrar el usuario de MixerOne es volver a la cuenta del servidor: la contraseña guardada se va con él (suelta,
+    # dejaría al tambo sin ninguna de las dos cuentas).
+    if ("mixerone_usuario" in datos and not str(datos["mixerone_usuario"] or "").strip()
+            and "mixerone_contrasena" not in datos):
+        datos["mixerone_contrasena"] = None
     try:
         cfg = configuracion_tambo.guardar(tambo, datos)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
-    # Cambió la base: el caché describe la otra. Cambió el precio de la leche o el dólar: Alimentación y
-    # Rentabilidad cachean 6 horas el costo con eso adentro y seguirían mostrando el valor viejo.
-    if (tambos.conexion(tambo).get("database") != base_anterior
-            or (cfg.get("precio_leche"), cfg.get("tipo_cambio")) != precios_anteriores):
+    if tambos.conexion(tambo).get("database") != base_anterior or [cfg.get(c) for c in sensibles] != antes:
         _olvidar_datos_de(tambo)
-    cfg["contrasena_configurada"] = bool(cfg.pop("contrasena"))
-    cfg["nvr_contrasena_configurada"] = bool(cfg.pop("nvr_contrasena"))
-    cfg["tambo"] = tambo
-    cfg["sala_efectiva"] = tambos.tipo_sala(tambo)
-    return jsonify({"config": cfg, "catalogos": CATALOGOS_CONFIGURACION,
+    return jsonify({"config": _config_para_el_navegador(tambo, cfg), "catalogos": CATALOGOS_CONFIGURACION,
                     **_estado_archivos(tambo)})
 
 

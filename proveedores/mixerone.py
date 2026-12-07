@@ -16,13 +16,16 @@ portal: mismos horarios y mismos kg).
   - `POST corral/getbyfilter` (corrales con sus cabezas), `POST foods/getbyfilter` (alimentos con su
     %MS) y `POST device/getall` (equipos).
 
-CREDENCIALES: variables `MIXERONE_USUARIO` y `MIXERONE_PASSWORD` (nunca en el código), compartidas por la
-cuenta. Se leen del registro de Windows si el proceso no las tiene, como las de Milky.
-
-ESTABLECIMIENTO POR TAMBO: `MIXERONE_CLIENTE_<TAMBO>` con el id del establecimiento (`MIXERONE_CLIENTE_PONDEROSA`
-= 623), igual que `DELPRO_PWD_<TAMBO>`. Es OBLIGATORIA y nunca se adivina ni se cae a la de otro tambo: San José
-también usa MixerOne, y sin esto vería el mixer de La Ponderosa y cruzaría sus grupos contra otro tambo. Un tambo
-sin su variable informa el motivo (con los establecimientos de la cuenta) en vez de dar datos ajenos.
+CUENTA Y ESTABLECIMIENTO POR TAMBO (07/12/2026): cada tambo carga en ⚙ Configuración › Alimentación su usuario, su
+contraseña y el número de SU establecimiento (`configuracion_tambo`, fuera de git). Lo que no cargó cae a las variables
+del servidor, como antes: `MIXERONE_USUARIO` y `MIXERONE_PASSWORD` (se leen del registro de Windows si el proceso no las
+tiene, como las de Milky) y `MIXERONE_CLIENTE_<TAMBO>` (`MIXERONE_CLIENTE_PONDEROSA` = 623). Nada de eso va en el código.
+  - El usuario y la contraseña son un PAR: si el tambo cargó alguno de los dos, el otro NO se toma de las variables.
+  - El establecimiento es OBLIGATORIO y nunca se adivina ni se cae al de otro tambo: San José también usa MixerOne, y
+    sin esto vería el mixer de La Ponderosa y cruzaría sus grupos contra otro tambo. Un tambo sin el suyo informa el
+    motivo (con los establecimientos de la cuenta) en vez de dar datos ajenos.
+  - La sesión (el token) y la conexión HTTP se guardan POR CUENTA: con una sola para todos, un tambo con cuenta propia
+    consultaba con el token de otro.
 
 SOLO LECTURA, POR REGLA DEL TAMBO: el acceso a MixerOne es de solo lectura y está PROHIBIDO modificar nada ahí
 (viajes, corrales, alimentos, precios, usuarios, equipos). Como la API usa POST hasta para consultar, el método HTTP no
@@ -38,6 +41,7 @@ LO QUE MIXERONE NO DA, y por eso va vacío en vez de inventado:
     Un cero o un número de otra unidad se propagaría como costo real y mentiría.
 """
 import datetime
+import hashlib
 import json
 import threading
 import time
@@ -50,6 +54,7 @@ BASE = "https://mixerone.net/api/"
 VAR_USUARIO = "MIXERONE_USUARIO"
 VAR_PASSWORD = "MIXERONE_PASSWORD"
 PREFIJO_CLIENTE = "MIXERONE_CLIENTE_"
+_EN_CONFIGURACION = "⚙ Configuración › Alimentación"
 
 TIMEOUT_S = 45                  # esperando la respuesta
 TIMEOUT_CONEXION_S = 10         # abriendo la conexión: con reintentos, 45 s por vez serían demasiado
@@ -112,35 +117,89 @@ def var_cliente(tambo) -> str:
     return PREFIJO_CLIENTE + str(tambo or "").upper()
 
 
+def _de_la_configuracion(tambo) -> dict:
+    """Lo que el tambo cargó en ⚙ Configuración (vacío sin tambo)."""
+    if tambo is None:
+        return {}
+    import configuracion_tambo
+    return configuracion_tambo.config_de(tambo)
+
+
+def credenciales(tambo=None) -> tuple[str, str, str]:
+    """(usuario, contraseña, de dónde salen: "tambo" o "entorno"). Son un par: si el tambo cargó alguno de los dos, el
+    otro no se toma de las variables del servidor (sería el usuario de una cuenta con la contraseña de otra)."""
+    cfg = _de_la_configuracion(tambo)
+    usuario, clave = (cfg.get("mixerone_usuario") or "").strip(), cfg.get("mixerone_contrasena") or ""
+    if usuario or clave:
+        return usuario, clave, "tambo"
+    return _variable(VAR_USUARIO) or "", _variable(VAR_PASSWORD) or "", "entorno"
+
+
+def _cliente_de_la_variable(tambo) -> str:
+    return (_variable(var_cliente(tambo)) or "").strip()
+
+
+def cliente_de(tambo) -> str:
+    """El número del establecimiento de este tambo ("" si no se cargó): el de ⚙ Configuración o, si no, su variable."""
+    cargado = (_de_la_configuracion(tambo).get("mixerone_cliente") or "").strip()
+    return cargado or _cliente_de_la_variable(tambo)
+
+
+def resumen_de_la_cuenta(tambo) -> dict:
+    """Para la pantalla de Configuración, sin secretos: de dónde sale hoy la cuenta de este tambo ("tambo", "entorno" o
+    None) y qué establecimiento dice su variable del servidor (el que vale mientras no se cargue otro)."""
+    usuario, clave, origen = credenciales(tambo)
+    return {"cuenta": "tambo" if origen == "tambo" else ("entorno" if usuario and clave else None),
+            "cliente_variable": _cliente_de_la_variable(tambo) or None}
+
+
+def _falta_cuenta(tambo) -> str:
+    """Por qué no se puede ingresar a MixerOne ("" si están el usuario y la contraseña)."""
+    usuario, clave, origen = credenciales(tambo)
+    if usuario and clave:
+        return ""
+    if origen == "tambo":
+        falta = "la contraseña" if usuario else "el usuario"
+        return f"Falta {falta} de MixerOne de este tambo en {_EN_CONFIGURACION}."
+    faltan = [v for v, valor in ((VAR_USUARIO, usuario), (VAR_PASSWORD, clave)) if not valor]
+    return (f"Falta la cuenta de MixerOne: cargá el usuario y la contraseña en {_EN_CONFIGURACION} (o las variables de "
+            f"entorno {' y '.join(faltan)}; si ya las cargaste, los procesos que estaban abiertos pueden no verlas: "
+            f"reiniciá la aplicación).")
+
+
 def disponible(tambo=None) -> tuple[bool, str]:
-    """(True, "") si hay credenciales (y, con `tambo`, su establecimiento); si no, (False, por qué)."""
-    faltan = [v for v in (VAR_USUARIO, VAR_PASSWORD) if not _variable(v)]
-    if faltan:
+    """(True, "") si hay cuenta (y, con `tambo`, su establecimiento); si no, (False, por qué)."""
+    motivo = _falta_cuenta(tambo)
+    if motivo:
+        return False, motivo
+    if tambo is not None and not cliente_de(tambo):
         return False, (
-            f"Faltan las variables de entorno {' y '.join(faltan)} (ver el panel de despliegue). Si ya las "
-            f"cargaste, los procesos que estaban abiertos pueden no verlas: reiniciá la aplicación.")
-    if tambo is not None and not (_variable(var_cliente(tambo)) or "").strip():
-        return False, (
-            f"Falta la variable {var_cliente(tambo)} con el id del establecimiento de este tambo en MixerOne "
-            f"(la cuenta puede tener varios). Sin eso no se sabe de qué mixer son los datos.")
+            f"Falta el establecimiento de este tambo en MixerOne: elegilo en {_EN_CONFIGURACION} (o en la variable "
+            f"{var_cliente(tambo)}). La cuenta puede tener varios y sin eso no se sabe de qué mixer son los datos.")
     return True, ""
 
 
-def _http() -> requests.Session:
+def _llave(usuario: str, clave: str) -> str:
+    """Identifica una cuenta en `_cache` sin dejar la contraseña a la vista."""
+    return hashlib.sha256(f"{usuario}\0{clave}".encode("utf-8")).hexdigest()
+
+
+def _http(llave: str) -> requests.Session:
+    """La conexión de UNA cuenta: una `requests.Session` guarda cookies y no se comparte entre cuentas."""
     with _lock:
-        s = _cache.get("http")
+        s = _cache.get(("http", llave))
         if s is None:
             s = requests.Session()
             s.headers["User-Agent"] = "LactIA/1.0"
-            _cache["http"] = s
+            _cache[("http", llave)] = s
         return s
 
 
-def _descartar_conexiones():
-    """Tira la sesión HTTP: la próxima consulta abre conexiones nuevas. Una conexión que algo cortó puede quedar entre las
-    que se reusan y volver a fallar igual."""
+def _descartar_conexiones(llave: str):
+    """Tira la sesión HTTP de la cuenta: la próxima consulta abre conexiones nuevas. Una conexión que algo cortó puede
+    quedar entre las que se reusan y volver a fallar igual."""
     with _lock:
-        sesion = _cache.pop("http", None)
+        sesion = _cache.pop(("http", llave), None)
     if sesion is not None:
         try:
             sesion.close()
@@ -148,7 +207,7 @@ def _descartar_conexiones():
             pass
 
 
-def _con_reintentos(ruta: str, pedir):
+def _con_reintentos(ruta: str, llave: str, pedir):
     """Hace `pedir()` (un pedido HTTP a MixerOne) y devuelve su respuesta.
 
     Si la conexión se corta antes de que llegue la respuesta lo repite hasta `INTENTOS` veces, cada una por una conexión
@@ -164,7 +223,7 @@ def _con_reintentos(ruta: str, pedir):
         try:
             return pedir()
         except (requests.ConnectionError, requests.exceptions.ChunkedEncodingError) as exc:
-            _descartar_conexiones()
+            _descartar_conexiones(llave)
             if intento == INTENTOS:
                 raise MixerOneError(f"No se pudo consultar MixerOne ({ruta}) después de {INTENTOS} intentos: {exc}")
             time.sleep(ESPERAS_ENTRE_INTENTOS_S[intento - 1])
@@ -179,47 +238,58 @@ def _json(r, ruta: str):
         raise MixerOneError(f"MixerOne devolvió algo que no es JSON en {ruta}.")
 
 
-def _sesion() -> tuple[str, list]:
-    """(token, establecimientos de la cuenta). Cacheada unos minutos."""
+def _sesion(tambo=None) -> tuple[str, list, str]:
+    """(token, establecimientos, llave) de la cuenta de este tambo. Cacheada unos minutos, POR CUENTA."""
+    usuario, clave, origen = credenciales(tambo)
+    llave = _llave(usuario, clave)
     with _lock:
-        guardado = _cache.get("sesion")
+        guardado = _cache.get(("sesion", llave))
         if guardado and time.time() - guardado[0] < _TTL_SESION_S:
-            return guardado[1], guardado[2]
+            return guardado[1], guardado[2], llave
 
-    ok, motivo = disponible()
-    if not ok:
+    motivo = _falta_cuenta(tambo)
+    if motivo:
         raise MixerOneError(motivo)
-    r = _con_reintentos("auth/loginuser", lambda: _http().post(
-        BASE + "auth/loginuser",
-        json={"username": _variable(VAR_USUARIO), "password": _variable(VAR_PASSWORD)},
+    r = _con_reintentos("auth/loginuser", llave, lambda: _http(llave).post(
+        BASE + "auth/loginuser", json={"username": usuario, "password": clave},
         headers={"Accept": "application/json"}, timeout=_TOPES))
     if r.status_code not in (200, 201):
-        raise MixerOneError(f"MixerOne rechazó el login (HTTP {r.status_code}). "
-                            f"Revisá {VAR_USUARIO} / {VAR_PASSWORD}.")
+        revisar = (f"el usuario y la contraseña de este tambo en {_EN_CONFIGURACION}" if origen == "tambo"
+                   else f"{VAR_USUARIO} / {VAR_PASSWORD} (o cargá la cuenta del tambo en {_EN_CONFIGURACION})")
+        raise MixerOneError(f"MixerOne rechazó el login (HTTP {r.status_code}). Revisá {revisar}.")
     resp = (_json(r, "auth/loginuser") or {}).get("response") or {}
     token = resp.get("access_token")
     if not token:
         raise MixerOneError("MixerOne no devolvió token: usuario o contraseña incorrectos.")
     clientes = resp.get("associated_clients") or []
     with _lock:
-        _cache["sesion"] = (time.time(), token, clientes)
-    return token, clientes
+        _cache[("sesion", llave)] = (time.time(), token, clientes)
+    return token, clientes, llave
+
+
+def establecimientos(tambo) -> list:
+    """[{id, nombre}] de la cuenta de MixerOne de este tambo, para elegir el suyo en ⚙ Configuración. Ingresa de nuevo (sin
+    la sesión guardada), así que son los que la cuenta tiene AHORA. No pide ningún dato."""
+    usuario, clave, _ = credenciales(tambo)
+    with _lock:
+        _cache.pop(("sesion", _llave(usuario, clave)), None)
+    _, clientes, _ = _sesion(tambo)
+    return [{"id": str(c.get("id")), "nombre": c.get("business_name") or c.get("name") or ""} for c in clientes]
 
 
 def _cliente(clientes: list, tambo) -> str:
-    """El establecimiento de este tambo, SIEMPRE el que dice su variable: nunca uno por defecto."""
+    """El establecimiento de este tambo, SIEMPRE el que él tiene cargado: nunca uno por defecto."""
     if tambo is None:
         raise MixerOneError("MixerOne necesita saber de qué tambo se piden los datos (usá `para(tambo)`).")
-    var = var_cliente(tambo)
-    elegido = (_variable(var) or "").strip()
+    elegido = cliente_de(tambo)
     if not elegido:
         raise MixerOneError(
-            f"Falta la variable {var} con el id del establecimiento de este tambo en MixerOne. "
-            f"Opciones de la cuenta: {_opciones(clientes)}.")
+            f"Falta el establecimiento de este tambo en MixerOne: elegilo en {_EN_CONFIGURACION} (o en la variable "
+            f"{var_cliente(tambo)}). Opciones de la cuenta: {_opciones(clientes)}.")
     if elegido not in {str(c.get("id")) for c in clientes}:
         raise MixerOneError(
-            f"{var}={elegido} no es un establecimiento de esta cuenta de MixerOne. "
-            f"Opciones: {_opciones(clientes)}.")
+            f"El establecimiento {elegido} no es de la cuenta de MixerOne de este tambo: corregilo en "
+            f"{_EN_CONFIGURACION} (o en {var_cliente(tambo)}). Opciones: {_opciones(clientes)}.")
     return elegido
 
 
@@ -231,14 +301,14 @@ def _post(ruta: str, cuerpo: dict, tambo, _reintento: bool = True):
     """El `response` de la API. Si el token venció, vuelve a entrar UNA vez. Solo rutas de lectura."""
     if ruta not in RUTAS_DE_LECTURA:
         raise MixerOneError(f"MixerOne es de solo lectura: la ruta {ruta!r} no está permitida.")
-    token, clientes = _sesion()
+    token, clientes, llave = _sesion(tambo)
     cliente = _cliente(clientes, tambo)
-    r = _con_reintentos(ruta, lambda: _http().post(
+    r = _con_reintentos(ruta, llave, lambda: _http(llave).post(
         BASE + ruta, json=cuerpo, timeout=_TOPES,
         headers={"Authorization": f"Bearer {token}", "clientid": cliente, "Accept": "application/json"}))
     if r.status_code == 401 and _reintento:
         with _lock:
-            _cache.pop("sesion", None)
+            _cache.pop(("sesion", llave), None)
         return _post(ruta, cuerpo, tambo, _reintento=False)
     if r.status_code not in (200, 201):
         raise MixerOneError(f"MixerOne devolvió HTTP {r.status_code} en {ruta}.")
@@ -252,14 +322,14 @@ def _get(ruta: str, tambo, params: dict = None, _reintento: bool = True):
     """El `response` de un GET de lectura. Misma idea que `_post`: lista cerrada, se rechaza ANTES de salir a la red."""
     if ruta not in RUTAS_GET_DE_LECTURA:
         raise MixerOneError(f"MixerOne es de solo lectura: la ruta {ruta!r} no está permitida.")
-    token, clientes = _sesion()
+    token, clientes, llave = _sesion(tambo)
     cliente = _cliente(clientes, tambo)
-    r = _con_reintentos(ruta, lambda: _http().get(
+    r = _con_reintentos(ruta, llave, lambda: _http(llave).get(
         BASE + ruta, params=params, timeout=_TOPES,
         headers={"Authorization": f"Bearer {token}", "clientid": cliente, "Accept": "application/json"}))
     if r.status_code == 401 and _reintento:
         with _lock:
-            _cache.pop("sesion", None)
+            _cache.pop(("sesion", llave), None)
         return _get(ruta, tambo, params, _reintento=False)
     if r.status_code not in (200, 201):
         raise MixerOneError(f"MixerOne devolvió HTTP {r.status_code} en {ruta}.")

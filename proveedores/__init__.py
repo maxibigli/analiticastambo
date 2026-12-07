@@ -50,8 +50,9 @@ el proveedor no lo tiene cargado — NUNCA 0, que se propagaría como un costo r
 #
 # San José usa MixerOne, no Haasten — declararlo acá evita que caiga al
 # defecto y termine comparando sus grupos contra el mixer de OTRO tambo
-# (ver proveedores/mixerone.py: cada tambo apunta a SU establecimiento de MixerOne con
-# MIXERONE_CLIENTE_<TAMBO>; sin esa variable informa el motivo, nunca datos de otro tambo).
+# (ver proveedores/mixerone.py: cada tambo apunta a SU cuenta y SU establecimiento de MixerOne,
+# cargados en ⚙ Configuración › Alimentación; sin establecimiento informa el motivo, nunca datos
+# de otro tambo).
 POR_TAMBO: dict[str, str] = {"san_jose": "mixerone"}
 POR_DEFECTO = "haasten"
 

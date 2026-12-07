@@ -4131,6 +4131,30 @@
         <select id="cfg-sistema-alimentacion" style="padding:7px 8px"></select>
       </label>
     </div>
+    <!-- La cuenta de MixerOne de ESTE tambo (07/12/2026): se ve solo cuando el sistema que vale es MixerOne. Los campos se
+         llenan aunque estén ocultos, así que guardar otra cosa no los borra. `new-password` evita que el navegador
+         complete acá la contraseña con la que se entra a LactIA. -->
+    <div id="cfg-mixerone" hidden>
+      <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:10px">
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario de MixerOne
+          <input type="text" id="cfg-mixerone-usuario" autocomplete="off" style="width:220px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña de MixerOne
+          <input type="password" id="cfg-mixerone-contrasena" autocomplete="new-password" placeholder="(sin cambios)"
+                 style="width:160px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Tambo en MixerOne (número)
+          <span style="display:flex;gap:6px">
+            <input type="text" id="cfg-mixerone-cliente" inputmode="numeric" autocomplete="off" placeholder="(sin elegir)"
+                   style="width:110px;padding:7px 8px">
+            <button type="button" class="secundario" id="cfg-mixerone-ver"
+                    title="Entra a MixerOne con la cuenta guardada y lista sus establecimientos (solo lectura)">Ver establecimientos</button>
+          </span>
+        </label>
+      </div>
+      <div class="aviso" id="config-mixerone-lista" style="margin-top:6px"></div>
+      <div class="aviso" id="config-mixerone-nota" style="margin-top:6px"></div>
+    </div>
 
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Sala de ordeño</div>
     <div class="controls" style="flex-wrap:wrap;gap:14px">
@@ -16196,6 +16220,42 @@ document.getElementById('cfg-buscar-dolar').addEventListener('click', () => coti
 document.getElementById('cfg-precio-leche').addEventListener('input', () => { cotizOrigen.leche = ''; cotizInfo('leche', ''); });
 document.getElementById('cfg-tipo-cambio').addEventListener('input', () => { cotizOrigen.dolar = ''; cotizInfo('dolar', ''); });
 
+// --- MixerOne de este tambo: usuario, contraseña y cuál de los establecimientos de la cuenta es ----------------------
+let alimentacionPorDefecto = '';      // el sistema de este tambo si no se elige ninguno (lo dice el servidor)
+let mixeroneUsuarioGuardado = '';
+function mostrarMixerOne() {
+  const sistema = document.getElementById('cfg-sistema-alimentacion').value || alimentacionPorDefecto;
+  document.getElementById('cfg-mixerone').hidden = sistema !== 'mixerone';
+}
+function pintarMixerOne(cfg) {
+  alimentacionPorDefecto = cfg.sistema_alimentacion_por_defecto || '';
+  mixeroneUsuarioGuardado = cfg.mixerone_usuario || '';
+  document.getElementById('cfg-mixerone-usuario').value = mixeroneUsuarioGuardado;
+  document.getElementById('cfg-mixerone-contrasena').value = '';
+  document.getElementById('cfg-mixerone-contrasena').placeholder = cfg.mixerone_contrasena_configurada ? '(sin cambios)' : '';
+  document.getElementById('cfg-mixerone-cliente').value = cfg.mixerone_cliente || '';
+  document.getElementById('config-mixerone-lista').innerHTML = '';
+  const nota = [];
+  if (cfg.mixerone_cuenta === 'tambo') {
+    nota.push(cfg.mixerone_usuario && cfg.mixerone_contrasena_configurada
+      ? 'Este tambo usa la cuenta cargada acá: dejá la contraseña vacía para conservarla.'
+      : '<b>La cuenta de este tambo está incompleta</b>: cargá usuario y contraseña y guardá.');
+  } else if (cfg.mixerone_cuenta === 'entorno') {
+    nota.push('Hoy usa la cuenta del servidor (<code>MIXERONE_USUARIO</code>). Lo que cargues acá manda sobre esa.');
+  } else {
+    nota.push('<b>Falta la cuenta de MixerOne</b>: cargá usuario y contraseña y guardá.');
+  }
+  if (!cfg.mixerone_cliente) {
+    nota.push(cfg.mixerone_cliente_variable
+      ? `Tambo en uso: <b>${escHtml(cfg.mixerone_cliente_variable)}</b> (variable <code>MIXERONE_CLIENTE_${escHtml(tamboActual.toUpperCase())}</code> del servidor).`
+      : '<b>Falta elegir el tambo de MixerOne</b>: sin eso no se piden datos del mixer.');
+  }
+  nota.push('La contraseña queda guardada en este servidor (fuera de git) y no se vuelve a mostrar. '
+    + 'Para volver a la cuenta del servidor, borrá el usuario y guardá.');
+  document.getElementById('config-mixerone-nota').innerHTML = nota.join(' ');
+  mostrarMixerOne();
+}
+
 async function cargarConfiguracion() {
   const estado = document.getElementById('config-estado');
   estado.textContent = 'Cargando…';
@@ -16223,6 +16283,7 @@ async function cargarConfiguracion() {
     const SIN_OVERRIDE = { id: '', label: '— Usar el valor por defecto —' };
     _llenarSelect('cfg-sistema-alimentacion', [SIN_OVERRIDE, ...cat.sistema_alimentacion],
                   cfg.sistema_alimentacion || '');
+    pintarMixerOne(cfg);
     _llenarSelect('cfg-sala', [SIN_OVERRIDE, ...cat.sala], cfg.sala || '');
     document.getElementById('cfg-precio-leche').value = cfg.precio_leche == null ? '' : String(cfg.precio_leche).replace('.', ',');
     document.getElementById('cfg-tipo-cambio').value = cfg.tipo_cambio == null ? '' : String(cfg.tipo_cambio).replace('.', ',');
@@ -18571,6 +18632,40 @@ document.getElementById('cfg-bases-ver').addEventListener('click', async () => {
   }
 });
 
+document.getElementById('cfg-sistema-alimentacion').addEventListener('change', mostrarMixerOne);
+document.getElementById('cfg-mixerone-ver').addEventListener('click', async () => {
+  const boton = document.getElementById('cfg-mixerone-ver');
+  const lista = document.getElementById('config-mixerone-lista');
+  // Usa lo GUARDADO: con un usuario o una contraseña recién escritos mostraría los tambos de la cuenta anterior.
+  if (document.getElementById('cfg-mixerone-contrasena').value
+      || document.getElementById('cfg-mixerone-usuario').value.trim() !== mixeroneUsuarioGuardado) {
+    lista.textContent = 'Cambiaste el usuario o la contraseña: guardá primero (botón «Guardar configuración») y volvé a tocar.';
+    return;
+  }
+  const tambo = tamboActual;
+  boton.disabled = true;
+  lista.textContent = 'Entrando a MixerOne…';
+  try {
+    const d = await pedirJSON('/api/configuracion/mixerone/establecimientos?tambo=' + encodeURIComponent(tambo));
+    if (tambo !== tamboActual) return;        // mientras contestaba se cambió de tambo
+    lista.innerHTML = d.establecimientos.length
+      ? 'Tambos de esta cuenta, tocá el de acá: ' + d.establecimientos.map(e =>
+          `<button type="button" class="secundario" data-id="${escHtml(e.id)}">${escHtml(e.id)} · ${escHtml(e.nombre)}</button>`).join(' ')
+      : 'La cuenta no tiene ningún establecimiento.';
+  } catch (e) {
+    if (tambo === tamboActual) lista.textContent = e.message;
+  } finally {
+    boton.disabled = false;
+  }
+});
+document.getElementById('config-mixerone-lista').addEventListener('click', ev => {
+  const elegido = ev.target.closest('button[data-id]');
+  if (!elegido) return;
+  document.getElementById('cfg-mixerone-cliente').value = elegido.dataset.id;
+  document.getElementById('config-mixerone-lista').innerHTML =
+    `Elegiste <b>${escHtml(elegido.textContent)}</b>. Falta guardar (botón «Guardar configuración»).`;
+});
+
 document.getElementById('config-guardar').addEventListener('click', async () => {
   const estado = document.getElementById('config-estado');
   const numOrNull = v => (v === '' || v == null) ? null : Number(v);
@@ -18591,6 +18686,9 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
     tipo_cambio: document.getElementById('cfg-tipo-cambio').value.trim() || null,
     tipo_cambio_origen: document.getElementById('cfg-tipo-cambio').value.trim() ? (cotizOrigen.dolar || null) : null,
     sistema_alimentacion: document.getElementById('cfg-sistema-alimentacion').value || null,
+    mixerone_usuario: document.getElementById('cfg-mixerone-usuario').value.trim() || null,
+    mixerone_contrasena: document.getElementById('cfg-mixerone-contrasena').value || null,
+    mixerone_cliente: document.getElementById('cfg-mixerone-cliente').value.trim() || null,
     sala: document.getElementById('cfg-sala').value || null,
     personas: numOrNull(document.getElementById('cfg-personas').value),
     arreo_min: numOrNull(document.getElementById('cfg-arreo').value),

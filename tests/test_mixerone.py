@@ -7,6 +7,8 @@ Sin red: `requests.Session.post` se reemplaza por respuestas con la MISMA estruc
 """
 import datetime
 import json
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -14,6 +16,7 @@ import requests
 
 import alimentacion
 import conciliacion
+import configuracion_tambo
 from proveedores import mixerone
 
 TOKEN = "token-de-prueba"
@@ -94,6 +97,7 @@ class ApiFalsa:
         self.clientes = clientes
         self.viajes = viajes if viajes is not None else [VIAJE_1, VIAJE_2]
         self.login_estado = login_estado
+        self.token = TOKEN                # lo que hoy acepta el servidor: cambiarlo es «el token venció»
         self.por_pagina = por_pagina
         self.llamadas = []
         self.logins = 0
@@ -106,6 +110,14 @@ class ApiFalsa:
         }
         self.metodos = []
         self.notificaciones = []         # las alertas que devuelve `GET notifications`
+
+    def _login(self, cuerpo):
+        if self.login_estado != 201:
+            return Respuesta({"status": False, "detail": "Credenciales inválidas"}, self.login_estado)
+        return Respuesta({"status": True, "response": {"access_token": self.token, "associated_clients": self.clientes}})
+
+    def _autorizado(self, headers):
+        return (headers or {}).get("Authorization") == f"Bearer {self.token}"
 
     def get(self, url, params=None, headers=None, timeout=None, **_):
         ruta = url.split("/api/", 1)[1]
@@ -132,10 +144,8 @@ class ApiFalsa:
         self.llamadas.append((ruta, json, dict(headers or {})))
         if ruta == "auth/loginuser":
             self.logins += 1
-            if self.login_estado != 201:
-                return Respuesta({"status": False, "detail": "Credenciales inválidas"}, self.login_estado)
-            return Respuesta({"status": True, "response": {"access_token": TOKEN, "associated_clients": self.clientes}})
-        if (headers or {}).get("Authorization") != f"Bearer {TOKEN}":
+            return self._login(json)
+        if not self._autorizado(headers):
             return Respuesta({"status": False}, 401)
         self.metodos.append(("POST", ruta))
         if ruta.startswith("dashboard/"):
@@ -175,11 +185,37 @@ class ApiFalsa:
         return Respuesta({"status": False}, 404)
 
 
+class ApiConCuentas(ApiFalsa):
+    """Cada usuario es una cuenta aparte de MixerOne, con su contraseña, su token y sus establecimientos."""
+
+    def __init__(self, cuentas, **kw):
+        super().__init__(**kw)
+        self.cuentas = cuentas                      # {usuario: (contraseña, [establecimientos])}
+        self.tokens = {}                            # token vigente -> usuario
+
+    def _login(self, cuerpo):
+        contrasena, clientes = self.cuentas.get(cuerpo["username"], (None, None))
+        if cuerpo["password"] != contrasena:
+            return Respuesta({"status": False, "detail": "Credenciales inválidas"}, 401)
+        token = f"token-{cuerpo['username']}-{self.logins}"
+        self.tokens[token] = cuerpo["username"]
+        return Respuesta({"status": True, "response": {"access_token": token, "associated_clients": clientes}})
+
+    def _autorizado(self, headers):
+        return (headers or {}).get("Authorization", "")[len("Bearer "):] in self.tokens
+
+    def vencer(self, usuario):
+        self.tokens = {t: u for t, u in self.tokens.items() if u != usuario}
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         mixerone._cache.clear()
         self.api = ApiFalsa()
+        carpeta = tempfile.TemporaryDirectory()          # nunca la configuración de verdad de esta instalación
+        self.addCleanup(carpeta.cleanup)
         self._parches = [
+            mock.patch.object(configuracion_tambo, "_RUTA", os.path.join(carpeta.name, "configuracion.json")),
             mock.patch.object(mixerone.requests.Session, "post", lambda s, *a, **k: self.api.post(*a, **k)),
             mock.patch.object(mixerone.requests.Session, "get", lambda s, *a, **k: self.api.get(*a, **k)),
             mock.patch.object(mixerone, "_variable", self._variable),
@@ -240,8 +276,7 @@ class TestSesion(Base):
 
     def test_si_el_token_vence_vuelve_a_entrar_una_vez(self):
         self.p.lotes()
-        mixerone._cache["sesion"] = (mixerone._cache["sesion"][0], "token-vencido",
-                                     mixerone._cache["sesion"][2])
+        self.api.token = "token-nuevo"                # el servidor ya no acepta el de la sesión guardada
         self.assertTrue(self.p.lotes())
         self.assertEqual(self.api.logins, 2)
 
@@ -439,6 +474,147 @@ class TestCliente(Base):
             prov = proveedores.de("ponderosa")
         self.assertEqual((prov.NOMBRE, prov.tambo), ("MixerOne", "ponderosa"))
         self.assertTrue(prov.lotes())
+
+
+CUENTA_LM = [{"id": 801, "business_name": "La Martina", "is_active": True}]
+
+
+class TestCuentaPorTambo(Base):
+    """Cada tambo puede cargar en ⚙ Configuración su usuario, su contraseña y su establecimiento de MixerOne (pedido del
+    07/12/2026: sumar a La Martina y a San José cada uno por separado). Lo cargado ahí manda sobre las variables de
+    entorno del servidor, que siguen valiendo para el tambo que no cargó nada."""
+
+    def setUp(self):
+        super().setUp()
+        self.api = ApiConCuentas({"usuario": ("clave", CLIENTES), "martina": ("clave-lm", CUENTA_LM)})
+        self.lm = mixerone.para("lamartina_local")
+
+    def cargar(self, tambo, usuario=None, contrasena=None, cliente=None):
+        configuracion_tambo.guardar(tambo, {"mixerone_usuario": usuario, "mixerone_contrasena": contrasena,
+                                            "mixerone_cliente": cliente})
+
+    def ingresos(self):
+        return [(c["username"], c["password"]) for r, c, _ in self.api.llamadas if r == "auth/loginuser"]
+
+    def consultas(self):
+        """(con la cuenta de quién, a qué establecimiento) salió cada consulta de datos."""
+        return [(cab["Authorization"].split("-")[1], cab["clientid"])
+                for r, _, cab in self.api.llamadas if r != "auth/loginuser"]
+
+    def test_con_la_cuenta_cargada_en_el_tambo_entra_con_esa(self):
+        self.cargar("lamartina_local", "martina", "clave-lm", "801")
+        self.assertEqual(self.lm.disponible(), (True, ""))
+        self.assertTrue(self.lm.lotes())
+        self.assertEqual(self.ingresos(), [("martina", "clave-lm")])
+        self.assertEqual(self.consultas(), [("martina", "801")])
+
+    def test_el_tambo_que_no_cargo_nada_sigue_con_las_variables_del_servidor(self):
+        self.assertTrue(self.p.lotes())
+        self.assertEqual(self.ingresos(), [("usuario", "clave")])
+        self.assertEqual(self.consultas(), [("usuario", "623")])
+
+    def test_dos_cuentas_no_comparten_la_sesion(self):
+        self.cargar("lamartina_local", "martina", "clave-lm", "801")
+        for proveedor in (self.p, self.lm, self.p, self.lm):
+            proveedor.lotes()
+        self.assertEqual(self.ingresos(), [("usuario", "clave"), ("martina", "clave-lm")])
+        self.assertEqual(self.consultas(), [("usuario", "623"), ("martina", "801")] * 2)
+
+    def test_cada_cuenta_usa_su_propia_conexion(self):
+        """Una `requests.Session` guarda cookies: compartida, el pedido de una cuenta podría salir con la identidad de otra."""
+        sesiones = []
+        usado = mixerone.requests.Session.post
+
+        def registrar(s, *a, **k):
+            sesiones.append(s)
+            return usado(s, *a, **k)
+
+        self.cargar("lamartina_local", "martina", "clave-lm", "801")
+        with mock.patch.object(mixerone.requests.Session, "post", registrar):
+            self.p.lotes()
+            self.lm.lotes()
+        self.assertEqual(len(sesiones), 4)                    # el ingreso y la consulta de cada una
+        self.assertIs(sesiones[0], sesiones[1])
+        self.assertIs(sesiones[2], sesiones[3])
+        self.assertIsNot(sesiones[0], sesiones[2])
+
+    def test_si_vence_el_token_de_una_cuenta_la_otra_no_vuelve_a_entrar(self):
+        self.cargar("lamartina_local", "martina", "clave-lm", "801")
+        self.p.lotes()
+        self.lm.lotes()
+        self.api.vencer("martina")
+        self.assertTrue(self.lm.lotes())
+        self.assertTrue(self.p.lotes())
+        self.assertEqual([u for u, _ in self.ingresos()], ["usuario", "martina", "martina"])
+
+    def test_al_cambiar_la_cuenta_no_se_sigue_con_la_sesion_de_antes(self):
+        self.p.lotes()
+        self.cargar("ponderosa", "martina", "clave-lm", "801")
+        self.assertTrue(self.p.lotes())
+        self.assertEqual(self.consultas()[-1], ("martina", "801"))
+
+    def test_lo_cargado_a_medias_no_se_completa_con_las_variables(self):
+        """El usuario de una cuenta con la contraseña de otra no entra a ningún lado: es mejor decir qué falta."""
+        for usuario, contrasena, falta in (("martina", None, "la contraseña"), (None, "clave-lm", "el usuario")):
+            with self.subTest(falta=falta):
+                self.cargar("ponderosa", usuario, contrasena)
+                ok, motivo = self.p.disponible()
+                self.assertFalse(ok)
+                self.assertIn(falta, motivo)
+                self.assertIn("⚙ Configuración", motivo)
+                with self.assertRaises(mixerone.MixerOneError):
+                    self.p.lotes()
+        self.assertEqual(self.api.llamadas, [])
+
+    def test_el_establecimiento_cargado_manda_sobre_la_variable(self):
+        self.cargar("ponderosa", cliente="607")
+        self.p.lotes()
+        self.assertEqual(self.consultas(), [("usuario", "607")])
+
+    def test_con_la_cuenta_del_servidor_alcanza_con_elegir_el_establecimiento(self):
+        self.cargar("san_jose", cliente="607")
+        san_jose = mixerone.para("san_jose")
+        self.assertEqual(san_jose.disponible(), (True, ""))
+        san_jose.lotes()
+        self.assertEqual(self.consultas(), [("usuario", "607")])
+
+    def test_con_cuenta_propia_y_sin_establecimiento_no_adivina(self):
+        self.cargar("lamartina_local", "martina", "clave-lm")      # la cuenta tiene uno solo: igual no se elige solo
+        ok, motivo = self.lm.disponible()
+        self.assertFalse(ok)
+        self.assertIn("⚙ Configuración", motivo)
+        with self.assertRaises(mixerone.MixerOneError) as cm:
+            self.lm.lotes()
+        self.assertIn("801 = La Martina", str(cm.exception))
+        self.assertEqual(self.consultas(), [])
+
+    def test_un_establecimiento_de_otra_cuenta_se_rechaza(self):
+        self.cargar("lamartina_local", "martina", "clave-lm", "623")
+        with self.assertRaises(mixerone.MixerOneError) as cm:
+            self.lm.lotes()
+        for esperado in ("623", "801 = La Martina", "⚙ Configuración"):
+            self.assertIn(esperado, str(cm.exception))
+        self.assertEqual(self.consultas(), [])
+
+    def test_si_la_cuenta_del_tambo_no_entra_manda_a_revisar_la_configuracion(self):
+        self.cargar("lamartina_local", "martina", "mala-secreta", "801")
+        with self.assertRaises(mixerone.MixerOneError) as cm:
+            self.lm.lotes()
+        mensaje = str(cm.exception)
+        self.assertIn("⚙ Configuración", mensaje)
+        self.assertNotIn("MIXERONE_USUARIO", mensaje)          # las variables del servidor no tienen nada que ver
+        self.assertNotIn("mala-secreta", mensaje)
+
+    def test_los_establecimientos_de_la_cuenta_del_tambo(self):
+        self.cargar("lamartina_local", "martina", "clave-lm")
+        self.assertEqual(mixerone.establecimientos("lamartina_local"), [{"id": "801", "nombre": "La Martina"}])
+        self.assertEqual(self.consultas(), [])                  # solo el ingreso: no pide datos de nadie
+
+    def test_un_establecimiento_recien_agregado_en_mixerone_se_ve_al_toque(self):
+        self.cargar("lamartina_local", "martina", "clave-lm")
+        mixerone.establecimientos("lamartina_local")
+        self.api.cuentas["martina"] = ("clave-lm", CUENTA_LM + [{"id": 802, "business_name": "La Martina Recría"}])
+        self.assertEqual([e["id"] for e in mixerone.establecimientos("lamartina_local")], ["801", "802"])
 
 
 class TestSoloLectura(Base):

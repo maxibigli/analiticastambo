@@ -13,7 +13,8 @@ archivo, sólo variables de entorno — ver `tambos.py`), ACÁ SÍ se guarda en
 este JSON. Fue una decisión explícita del tambo (2026-07-28): la comodidad de
 cargar todo desde una sola pantalla pesó más que la regla general. El archivo
 queda igual fuera de git (ver `.gitignore`), como `sala_convencional.json` o
-`parametros_reproductivos.json`.
+`parametros_reproductivos.json`. Lo mismo vale para las del NVR de cámaras y la de
+MixerOne (`mixerone_contrasena`, pedido del 07/12/2026): ninguna vuelve al navegador.
 
 `lados`/`puestos_por_lado`/`ventana_vivo_min` de una sala convencional NO se
 duplican acá: siguen viviendo en `sala_convencional.json`/`configuracion()` —
@@ -79,7 +80,12 @@ _CAMPOS_TEXTO = ("nombre", "ip", "usuario", "contrasena", "base_datos", "ruta_to
                  "sensehub_ip", "nvr_ip", "nvr_usuario", "nvr_contrasena", "nvr_plantilla",
                  # De dónde salió el precio de la leche / el dólar cargado ("OCLA SEP/2026", "DolarHoy · oficial
                  # (venta) · 09/11/26 01:03"): texto libre que se muestra junto al valor. Vacío si se cargó a mano.
-                 "precio_leche_origen", "tipo_cambio_origen")
+                 "precio_leche_origen", "tipo_cambio_origen",
+                 # La cuenta de MixerOne de este tambo y el número de SU establecimiento (ver proveedores/mixerone.py).
+                 # Vacío = las variables de entorno del servidor, como antes.
+                 "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente")
+# El establecimiento es el número que MixerOne le pone («623»), no su nombre.
+_RE_MIXERONE_CLIENTE = re.compile(r"[0-9]{1,10}")
 # El nombre de la base va DENTRO de la cadena de conexión (`DATABASE=...;`): un
 # `;` o un `=` colado ahí agregaría atributos de conexión que nadie pidió. Se
 # acepta solo lo que SQL Server permite en un nombre común.
@@ -219,6 +225,9 @@ DEFAULT = {
     # precios_alimentos.aplicar_tipo_cambio. Se puede traer de DolarHoy desde la pantalla (cotizaciones_externas).
     "tipo_cambio": None,
     "tipo_cambio_origen": None,
+    # MixerOne de este tambo (⚙ Configuración › Alimentación). None = variables MIXERONE_USUARIO / MIXERONE_PASSWORD /
+    # MIXERONE_CLIENTE_<TAMBO> del servidor.
+    "mixerone_usuario": None, "mixerone_contrasena": None, "mixerone_cliente": None,
 }
 
 # Nombres que se buscan cuando la ruta configurada es una CARPETA. Los de toros
@@ -352,6 +361,9 @@ def guardar(tambo_id: str, datos: dict) -> dict:
             if clave == "base_datos" and entrantes[clave] and not _RE_BASE_DATOS.fullmatch(entrantes[clave]):
                 raise ValueError(f"Nombre de base inválido: {entrantes[clave]!r} (solo letras, números, "
                                  "guion, guion bajo y punto).")
+            if clave == "mixerone_cliente" and entrantes[clave] and not _RE_MIXERONE_CLIENTE.fullmatch(entrantes[clave]):
+                raise ValueError(f"El establecimiento de MixerOne es un número (por ejemplo 623), no {entrantes[clave]!r}. "
+                                 "Tocá «Ver establecimientos» para ver el de cada uno.")
         elif clave in _CAMPOS_INT:
             if valor in (None, ""):
                 entrantes[clave] = None
