@@ -3717,13 +3717,13 @@ Qué se hizo (`laserenisima.py`, `app.py`, tarjeta en `index.html`):
 - **La alerta de UFC (`_lineas_alertas_puntuales`) NO cambió**: cuenta las entregas del período EN CURSO sobre
   el umbral; sumarle el mes anterior habría cambiado lo que significa el mensaje.
 
-## Menú lateral en árbol, blanco con texto azul (06/11/2026)
+## Menú lateral en árbol (06/11/2026; rehecho el 07/12/2026: íconos de línea y sigue el tema oscuro/claro)
 
 El menú pasó de 17 entradas sueltas a un árbol: secciones plegables (Ordeño, Leche, Rodeo, Instalación,
 Gestión; Dashboard, Tablero y Consultas quedan arriba sin título) y, debajo de cada página que tiene pestañas,
 un submenú con esas pestañas. Tocar un submenú va a la página y a esa pestaña. Fondo blanco y texto azul por
-pedido del tambo; los colores son PROPIOS del menú (variables `--side-*` en `.sidebar`) y no siguen el tema
-claro/oscuro. Se hizo primero una simulación y el tambo eligió la variante "agrupada" (la otra era una lista
+pedido del tambo (tema claro); **desde el 07/12/2026 sigue el tema de la app, ver «Rehecho el 07/12/2026»
+abajo**. Se hizo primero una simulación y el tambo eligió la variante "agrupada" (la otra era una lista
 plana con submenús). La agrupación es criterio nuestro, no existía antes.
 
 **Se arma en el navegador, no en la plantilla** (`armarMenuArbol` en `index.html`): reordena los botones
@@ -3743,6 +3743,32 @@ REAL de la página (`rutina-tabs`, `prod-tabs`, `repro-tabs`, `alim-tabs`, `salu
   (`lactia_menu_grupos`).
 - El menú ahora es `position: sticky` (alto de la ventana, con scroll propio): con los submenús abiertos el árbol
   es más alto que la pantalla. En celular sigue siendo el panel fijo que se abre con ☰.
+
+**Rehecho el 07/12/2026** («más moderno y más entendible», y que siga el tema oscuro o claro; con el menú blanco al
+lado de los gráficos oscuros se veía un bloque pegado). Mismo árbol y mismos ganchos (`GRUPOS`, `BARRAS`, `ANCLAS`,
+`.nav-item`, `.nav-subitem`, `data-pagina`); cambió la cara:
+- **Tres niveles**: SECCIÓN (rótulo chico en mayúsculas, plegable, con la flecha a la derecha) > PÁGINA (ícono de línea +
+  nombre) > PESTAÑA (lista con una guía vertical, solo bajo la página abierta). Sin rayas entre página y página.
+  «Dónde estoy» se marca en los tres: el rótulo de la sección en color de acento (`.con-activa`), la página en una
+  píldora con su ícono en acento y la pestaña con una marca sobre la guía. `aria-current` y `aria-expanded` lo dicen
+  también al lector de pantalla, y el menú se corre solo (`verLaActiva`) para que la página y la pestaña activas queden
+  a la vista en una pantalla baja (tablet de costado).
+- **SIGUE EL TEMA**: claro = blanco con texto azul (lo pedido el 06/11); oscuro = la superficie y el borde de las
+  tarjetas con el azul aclarado. Todo color sale de las variables `--side-*` de `.sidebar` y de
+  `:root[data-theme="dark"] .sidebar`: **una regla del menú con un color escrito a mano se ve bien en un tema y mal en el
+  otro**, y `tests/test_menu_lateral_tema.py` la rechaza. Esa prueba CALCULA los contrastes (WCAG: 4,5:1 texto y rótulos,
+  3:1 íconos y marca de «dónde estoy»); el logo se aclara con `brightness()` en oscuro.
+- **Íconos propios, no emojis**: `templates/_menu_iconos.html` (SVG: un `<symbol id="i-<pagina>">` por página sobre una
+  grilla de 24, trazo `currentColor`, más `i-chev`, la flecha de plegar que dibuja el script). Cada botón de página lleva
+  `<svg class="nav-ico"><use href="#i-<pagina>"/></svg>`. **Una página nueva en el menú necesita su símbolo**: la prueba
+  falla si falta, si sobra uno o si un ícono trae un color propio. Los emojis cambiaban de aspecto según el sistema y no
+  tomaban el color del tema. `index.html` y `_menu_iconos.html` van juntos: sin el segundo la página da error 500.
+- Los títulos de sección dejaron de ser grandes y en negrita (pedido del 06/11) para ser rótulos chicos en mayúsculas, y
+  las páginas de adentro tienen el mismo tamaño que las de arriba: decisión nuestra, **sin confirmar con el tambo**.
+- El menú mide 268 px (antes 252): con 252 «Ordeño en Vivo Sala CMS» y «Análisis de Producción» se partían en dos líneas.
+  En celular es un panel de hasta 300 px (86 % de la pantalla); con el dedo (`pointer: coarse`) las filas miden 44 px.
+- Visto en el navegador con la página real y sin base (claro, oscuro, mouse encima, plegado, foco con teclado, celular);
+  **falta verlo en un celular y una tablet de verdad** y con los datos reales de SERVER-DELPRO.
 
 ## Balance de leche: sala → tanque → camión (07/11/2026)
 
