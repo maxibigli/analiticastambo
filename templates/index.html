@@ -1892,12 +1892,14 @@
         es diaria y la comida se descarga varias veces por día. Se cambia la ración un lunes y a la
         semana siguiente ya se ve.
         <br>· <b>Sólidos por kg de materia seca — mensual.</b> Es el que importa, porque al tambo le
-        pagan por grasa y proteína, no por litros. Pero eso se mide <b>una vez por mes</b>, el día
-        del control lechero. Cada punto del gráfico mensual es un control real.
-        <br>· <b>Leche corregida por energía por kg de materia seca — mensual.</b> Sale del mismo control
-        lechero, pero suma la lactosa a la grasa y la proteína (kg de LCE por kg de MS, otra unidad que la
-        de sólidos). Si el control no trae lactosa, el punto usa la ecuación sin lactosa (supone 4,61 %)
-        y la línea de lactosa se corta ahí.
+        pagan por grasa y proteína, no por litros. Pero eso se mide <b>una vez por mes</b>: cada control
+        lechero es un punto. Sin control (o si en ⚙ Configuración › Alimentación se eligió otra fuente)
+        va un punto por mes con lo de La Serenísima de ese mes o lo cargado a mano, y la columna «Origen»
+        lo dice. La Serenísima muestra solo el mes en curso y el anterior.
+        <br>· <b>Leche corregida por energía por kg de materia seca — mensual.</b> Los mismos puntos, con la
+        lactosa sumada a la grasa y la proteína (kg de LCE por kg de MS, otra unidad que la de sólidos).
+        Sin lactosa, el punto usa la ecuación sin lactosa (supone 4,61 %) y la línea de lactosa se corta
+        ahí.
         <br><b>Lo que a propósito NO se hace.</b> No se calcula una conversión de sólidos semanal
         arrastrando el último control. Lo único que se movería es la leche multiplicada por una
         composición vieja: un gráfico que se mueve todos los días sin significar nada es peor que no
@@ -1935,7 +1937,9 @@
       <div class="chart-box" style="height:200px;margin-top:8px"><canvas id="chart-ch-cob"></canvas></div>
 
       <h3 class="g-titulo" style="margin-top:22px">Mes a mes — sólidos por kg de materia seca</h3>
-      <span class="aviso">Un punto por control lechero. Es el indicador que se traduce en plata.</span>
+      <span class="aviso">Un punto por control lechero; sin control, uno por mes. Es el indicador que se traduce
+        en plata.</span>
+      <div class="aviso" id="ch-composicion" style="margin-top:6px"></div>
       <div class="chart-box" style="height:260px;margin-top:8px"><canvas id="chart-ch-mes"></canvas></div>
       <h3 class="g-titulo" style="margin-top:22px">Mes a mes — leche corregida por energía por kg de materia seca</h3>
       <span class="aviso">Lo mismo con la lactosa sumada a la grasa y la proteína (kg de LCE por kg de MS).
@@ -2002,8 +2006,11 @@
         no descartes una vaca por ese número.
         <br><b>Solo grupos de ordeñe.</b> En preparto el lote alimenta a vacas que no ordeñan, así
         que el indicador daría cualquier cosa. Esos grupos quedan afuera.
-        <br><b>Los sólidos sí son individuales</b>: salen del control lechero mensual de cada vaca
-        (grasa y proteína medidas), no de un promedio del rodeo.
+        <br><b>De dónde salen la grasa, la proteína y la lactosa</b> se elige en <b>⚙ Configuración ›
+        Alimentación</b>: el control lechero (medido en cada vaca), La Serenísima (la leche entregada) o
+        un valor cargado a mano. Con los dos últimos es <b>el mismo para todas las vacas</b>, y los sólidos
+        de cada una varían solo por sus litros. Si a lo elegido le falta el dato se usa otro, y abajo se
+        dice cuál. Sin ninguno salen igual la materia seca, la leche y los kg de leche por kg de MS.
         <br><b>Corregida por energía (LCE).</b> Los sólidos cuentan grasa y proteína y nada más. La
         <b>leche corregida por energía</b> suma también la <b>lactosa</b>: lleva la leche de cada vaca
         a una leche de referencia de 3.140 kJ/kg (0,75 Mcal/kg) con la ecuación de Sjaunja y col.
@@ -2012,8 +2019,8 @@
         tres componentes en g/kg (3,8 % = 38 g/kg). El indicador es <b>kg de LCE por kg de MS</b>: es
         otra unidad que la de sólidos y no se comparan entre sí. Sigue siendo una medida de grupo, con
         la misma materia seca repartida.
-        <br><b>La lactosa no siempre se mide.</b> Se usa la que trae el control lechero de cada vaca; a
-        la que no la tiene se le aplica la misma ecuación <b>sin lactosa</b>, que supone 4,61 %. Abajo
+        <br><b>La lactosa no siempre se mide.</b> Se usa la de la misma fuente que la grasa y la
+        proteína; si no la trae se aplica la misma ecuación <b>sin lactosa</b>, que supone 4,61 %. Abajo
         se dice qué parte de la leche tuvo la lactosa medida: con 0 % el número no está midiendo la
         lactosa del rodeo, solo da otro peso a la grasa y la proteína. <b>No lleva colores de
         referencia</b>: para los sólidos la industria usa 0,13 a 0,16, pero no hay una banda confirmada
@@ -2032,24 +2039,27 @@
       </div>
       <div class="aviso" id="cv-info" style="margin-top:8px"></div>
       <section class="kpis" id="cv-kpis" style="margin-top:10px"></section>
+      <div class="aviso" id="cv-composicion" style="margin-top:8px"></div>
       <div class="aviso" id="cv-energia" style="margin-top:8px"></div>
       <span class="aviso" style="display:block;margin-top:10px">El costo y los
         <b>litros libres</b> están en su propia pestaña: <b>💵 Litros libres</b>.</span>
       <div id="cv-avisos" style="margin-top:10px"></div>
 
-      <h3 class="g-titulo" style="margin-top:20px">Por grupo — el indicador confiable</h3>
+      <h3 class="g-titulo" id="cv-titulo-grupo" style="margin-top:20px">Por grupo — el indicador confiable</h3>
       <div class="chart-box" style="height:260px;margin-top:8px"><canvas id="chart-cv"></canvas></div>
-      <h3 class="g-titulo" style="margin-top:20px">Por grupo — corregida por energía de la leche</h3>
-      <span class="aviso">Suma la lactosa a la grasa y la proteína: kg de leche corregida por energía
-        (LCE) por kg de MS. Es otra unidad que la de arriba, por eso va en su propio gráfico y sin
-        colores de referencia.</span>
-      <div class="chart-box" style="height:240px;margin-top:8px"><canvas id="chart-cv-lce"></canvas></div>
+      <div id="cv-lce-cont">
+        <h3 class="g-titulo" style="margin-top:20px">Por grupo — corregida por energía de la leche</h3>
+        <span class="aviso">Suma la lactosa a la grasa y la proteína: kg de leche corregida por energía
+          (LCE) por kg de MS. Es otra unidad que la de arriba, por eso va en su propio gráfico y sin
+          colores de referencia.</span>
+        <div class="chart-box" style="height:240px;margin-top:8px"><canvas id="chart-cv-lce"></canvas></div>
+      </div>
       <div style="overflow-x:auto;margin-top:10px" id="cv-tabla-grupos"></div>
 
       <h3 class="g-titulo" style="margin-top:22px">Por vaca</h3>
-      <span class="aviso">Los kg de leche y de sólidos son de cada animal. La materia seca es la de
-        su grupo repartida en partes iguales — por eso, dentro de un mismo grupo, este orden es el
-        de los sólidos.</span>
+      <span class="aviso">Los kg de leche son de cada animal; sus sólidos salen de la grasa y la proteína
+        que dice la columna «Origen». La materia seca es la de su grupo repartida en partes iguales — por
+        eso, dentro de un mismo grupo, este orden es el de la leche o los sólidos.</span>
       <div style="overflow-x:auto;margin-top:8px" id="cv-tabla-vacas"></div>
       <div class="aviso" id="cv-diagnostico" style="margin-top:12px"></div>
     </div>
@@ -4168,6 +4178,27 @@
       <div class="aviso" id="config-mixerone-lista" style="margin-top:6px"></div>
       <div class="aviso" id="config-mixerone-nota" style="margin-top:6px"></div>
     </div>
+    <!-- De dónde salen la grasa, la proteína y la lactosa de la conversión (07/12/2026): ver composicion_leche.py. -->
+    <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:10px">
+      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Grasa, proteína y lactosa: tomarlas de
+        <select id="cfg-solidos-fuente" style="padding:7px 8px"></select>
+      </label>
+      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Grasa a mano (%)
+        <input type="text" id="cfg-solidos-grasa" inputmode="decimal" autocomplete="off" placeholder="(sin cargar)"
+               style="width:110px;padding:7px 8px">
+      </label>
+      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Proteína a mano (%)
+        <input type="text" id="cfg-solidos-proteina" inputmode="decimal" autocomplete="off" placeholder="(sin cargar)"
+               style="width:110px;padding:7px 8px">
+      </label>
+      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Lactosa a mano (%, opcional)
+        <input type="text" id="cfg-solidos-lactosa" inputmode="decimal" autocomplete="off" placeholder="(sin cargar)"
+               style="width:110px;padding:7px 8px">
+      </label>
+    </div>
+    <div class="aviso" style="margin-top:6px">Es para la eficiencia de conversión. El control lechero mide vaca por vaca; La
+      Serenísima (solo La Ponderosa) y lo cargado a mano son un mismo valor para todas. Si a la fuente elegida le falta el dato
+      se usa otra, y la pantalla dice cuál. Sin ninguna, la materia seca, la leche, el costo y los litros libres salen igual.</div>
 
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Sala de ordeño</div>
     <div class="controls" style="flex-wrap:wrap;gap:14px">
@@ -13012,6 +13043,8 @@ async function cargarTambos() {
       // números del anterior (el bug que ya pasó en Salud del rodeo).
       dashKpis = dashResumen = dashRepro = dashAnimales = null;
       cargarDatosDePagina(paginaActual);
+      // La pestaña de Alimentación que está a la vista todavía muestra lo del tambo anterior: se la pide de nuevo.
+      if (paginaActual === 'alimentacion') document.querySelector('#alim-tabs [aria-pressed="true"]')?.click();
       // La evolución NO se recarga sola: es pesada, se dispara solo con
       // "Aplicar" o "Ver mes completo".
       // Reanuda el auto-refresco de Sala CMS si un tambo incompatible lo
@@ -14467,9 +14500,48 @@ function pintarDiagnosticoPrecios(dg) {
   return h;
 }
 
+// De dónde salieron la grasa, la proteína y la lactosa (ver composicion_leche.py).
+const CV_ORIGEN = { control: 'control', usina: 'La Serenísima', manual: 'a mano' };
+const CV_ORIGEN_LARGO = { control: 'el control lechero', usina: 'La Serenísima', manual: 'lo cargado a mano' };
+const cvValores = v => `grasa ${fmtDec(v.grasa, 2)} % · proteína ${fmtDec(v.proteina, 2)} %` +
+  (v.lactosa ? ` · lactosa ${fmtDec(v.lactosa, 2)} %` : '');
+
+function cvTextoComposicion(d) {
+  const comp = d.composicion || {}, r = d.resumen || {}, porVaca = r.vacas_por_fuente || {};
+  const usadas = ['control', 'usina', 'manual'].filter(f => (r.fuentes_usadas || []).includes(f) || porVaca[f]);
+  if (!usadas.length) {
+    if (!r.grupos_confiables) return '';
+    return `<span class="chip rojo">Sin grasa ni proteína</span> No hay control lechero, ni dato de La Serenísima,
+      ni valores cargados a mano para el período: igual salen la materia seca, la leche, el costo y los kg de leche
+      por kg de MS. Para ver los sólidos, cargalos en <b>⚙ Configuración › Alimentación</b> o cargá el control
+      lechero en DelPro.` + (comp.sin_usina ? `<br>${escHtml(comp.sin_usina)}` : '');
+  }
+  const partes = [];
+  if (usadas.includes('control')) partes.push('<b>control lechero</b>, medido en cada vaca');
+  // Con control lechero de por medio, la usina o lo cargado a mano completan solo a las vacas que no lo tienen.
+  const paraQuienes = `el mismo para ${usadas.includes('control') ? 'las vacas sin control' : 'todas las vacas'}`;
+  if (usadas.includes('usina') && comp.usina) {
+    const u = comp.usina;
+    partes.push(`<b>La Serenísima</b>: ${cvValores(u)}, ${paraQuienes} (promedio de ${fmt(u.entregas)} ` +
+      `entregas del ${opDia(u.desde)} al ${opDia(u.hasta)}` +
+      (u.fuera_del_periodo ? '; no hay entregas con análisis dentro del período' : '') + ')');
+  }
+  if (usadas.includes('manual') && comp.manual) {
+    partes.push(`<b>cargado a mano</b>: ${cvValores(comp.manual)}, ${paraQuienes}`);
+  }
+  let texto = 'Grasa, proteína y lactosa — ' + partes.join(' · ') + '.';
+  if (comp.fuente && !usadas.includes(comp.fuente)) {
+    texto = `<span class="chip ambar">Sin dato de ${CV_ORIGEN_LARGO[comp.fuente]}</span> ${texto}` +
+      (comp.fuente === 'usina' && comp.sin_usina ? ` ${escHtml(comp.sin_usina)}` : '');
+  }
+  return texto;
+}
+
 function pintarConversion() {
   const d = cvDatos, r = d.resumen || {}, cob = d.cobertura || {};
   const conv = r.conversion_tambo;
+  // Hay grupos para analizar pero ninguna grasa ni proteína de ningún lado: la leche por kg de MS toma su lugar.
+  const sinSolidos = !!r.grupos_confiables && !r.grupos_con_solidos;
   // El número solo no dice nada: se lo ubica contra las referencias de la
   // industria para vacas de alta producción.
   const juicio = conv == null ? ''
@@ -14479,34 +14551,41 @@ function pintarConversion() {
 
   // La misma conversión con la leche corregida por energía (grasa + proteína + lactosa). Sin colores de
   // referencia: no hay una banda confirmada para esta unidad.
-  const lce = r.conversion_lce_tambo, pctLac = r.pct_lactosa_medida;
+  const lce = r.conversion_lce_tambo, pctLac = r.pct_lactosa_medida, pctMano = r.pct_lactosa_manual;
+  const porVaca = r.vacas_por_fuente || {}, conSolidosV = r.vacas_con_solidos || 0;
+  const origenVacas = ['control', 'usina', 'manual'].filter(f => porVaca[f]).map(f => `${fmt(porVaca[f])} ${CV_ORIGEN[f]}`);
+  if (r.vacas > conSolidosV) origenVacas.push(`${fmt(r.vacas - conSolidosV)} sin dato`);
+  const porQueNo = sinSolidos ? 'sin grasa ni proteína' : 'sin grupos confiables';
   document.getElementById('cv-kpis').innerHTML = [
-    ['Conversión del tambo', fmtDec(conv, 3),
-      `kg sólidos / kg MS · ${juicio}`],
+    ['Conversión del tambo', fmtDec(conv, 3), conv == null ? porQueNo : `kg sólidos / kg MS · ${juicio}`],
+    ['Leche por kg de materia seca', fmtDec(r.conversion_leche_tambo, 2), 'kg de leche / kg MS'],
     ['Eficiencia corregida por energía', fmtDec(lce, 2),
-      lce == null ? 'sin grupos confiables'
-        : `kg LCE / kg MS · ${fmt(r.kg_lce_total)} kg de leche corregida`],
+      lce == null ? porQueNo : `kg LCE / kg MS · ${fmt(r.kg_lce_total)} kg de leche corregida`],
     ['Materia seca', fmt(r.kg_ms_total) + ' kg', 'entregada en el período'],
-    ['Sólidos producidos', fmt(r.kg_solidos_total) + ' kg', 'grasa + proteína'],
+    ['Sólidos producidos', sinSolidos ? '—' : fmt(r.kg_solidos_total) + ' kg', 'grasa + proteína'],
     ['Rodeo en ordeñe analizado', (cob.pct == null ? '—' : cob.pct + ' %'),
       `${fmt(cob.cabezas_analizadas)} de ${fmt(cob.cabezas_ordene)} vacas`],
-    ['Vacas con sólidos', fmt(r.vacas - (r.vacas_sin_control || 0)),
-      r.vacas_sin_control ? `${fmt(r.vacas_sin_control)} sin control lechero` : 'todas con control'],
+    ['Vacas con sólidos', fmt(conSolidosV),
+      porVaca.control && porVaca.control === r.vacas ? 'todas con control lechero' : origenVacas.join(' · ')],
   ].map(([l, v, sub]) => `<div class="tile"><div class="label">${l}</div>` +
     `<div class="value">${v}</div><div class="label">${sub}</div></div>`).join('');
+
+  document.getElementById('cv-composicion').innerHTML = cvTextoComposicion(d);
 
   // De dónde salió la lactosa de la leche corregida por energía: si no se midió, el número usa la ecuación
   // sin lactosa y no hay que leerlo como si la incluyera.
   document.getElementById('cv-energia').innerHTML = lce == null ? ''
-    : !pctLac
-      ? `<span class="chip rojo">Sin lactosa medida</span> Ningún control del período trae la lactosa: la
-        corrección por energía usa la ecuación sin lactosa (supone 4,61 %), o sea que da otro peso a la grasa
-        y la proteína pero <b>no mide la lactosa del rodeo</b>. Para que entre, hay que cargarla en el
-        control lechero de DelPro.`
-      : pctLac < 100
-        ? `<span class="chip ambar">Lactosa medida en el ${fmtDec(pctLac, 0)} % de la leche</span> El resto
-          usa la ecuación sin lactosa (supone 4,61 %).`
-        : `Lactosa medida en <b>toda</b> la leche del cálculo.`;
+    : pctLac >= 100 ? `Lactosa medida en <b>toda</b> la leche del cálculo.`
+    : pctLac > 0
+      ? `<span class="chip ambar">Lactosa medida en el ${fmtDec(pctLac, 0)} % de la leche</span> El resto
+        ${pctMano ? 'la tiene cargada a mano o ' : ''}usa la ecuación sin lactosa (supone 4,61 %).`
+    : pctMano > 0
+      ? `<span class="chip ambar">Lactosa cargada a mano</span> No está medida: es la de ⚙ Configuración` +
+        (pctMano >= 100 ? '.' : ` en el ${fmtDec(pctMano, 0)} % de la leche; el resto usa la ecuación sin lactosa (supone 4,61 %).`)
+      : `<span class="chip rojo">Sin lactosa medida</span> Lo usado en el período no la trae: la corrección por
+        energía usa la ecuación sin lactosa (supone 4,61 %), o sea que da otro peso a la grasa y la proteína pero
+        <b>no mide la lactosa del rodeo</b>. Para que entre, hay que cargarla en el control lechero de DelPro` +
+        (porVaca.manual ? ' o en ⚙ Configuración › Alimentación («Lactosa a mano»).' : '.');
 
   // La economía (litros libres, costo, aviso de precios estimados) vive en su propia
   // pestaña, «Litros libres» (pintarLitrosLibres). Acá NO se toca: esos elementos ya no
@@ -14518,23 +14597,28 @@ function pintarConversion() {
   // dibuja la barra más alta justamente por estar mal, y una barra alta se lee
   // como "el mejor" antes de que nadie llegue a leer la aclaración.
   const gc = g.filter(x => x.confiable);
+  const haySolidos = gc.some(x => x.conversion != null);
+  document.getElementById('cv-titulo-grupo').textContent = haySolidos || !gc.length
+    ? 'Por grupo — el indicador confiable' : 'Por grupo — kg de leche por kg de materia seca';
   const o = baseOpts(true);
-  o.scales.y.title = { display: true, text: 'kg sólidos / kg MS' };
+  o.scales.y.title = { display: true, text: haySolidos ? 'kg sólidos / kg MS' : 'kg leche / kg MS' };
   chartCv = dibujar('chart-cv', chartCv, {
     type: 'bar',
     data: {
       labels: gc.map(x => x.grupo),
-      datasets: [
-        { label: 'Conversión', data: gc.map(x => x.conversion),
-          backgroundColor: gc.map(x => x.conversion >= r.referencia_buena ? '#4f9a94'
-            : x.conversion >= r.referencia_baja ? '#d9a066' : '#b3382c') },
+      datasets: [haySolidos
+        ? { label: 'Conversión', data: gc.map(x => x.conversion),
+            backgroundColor: gc.map(x => x.conversion >= r.referencia_buena ? '#4f9a94'
+              : x.conversion >= r.referencia_baja ? '#d9a066' : '#b3382c') }
+        : { label: 'Leche por kg de materia seca', data: gc.map(x => x.conversion_leche), backgroundColor: '#38bdf8' },
       ],
     },
     options: o,
   });
 
   // Lo mismo con la leche corregida por energía. Otra unidad (kg LCE / kg MS), por eso otro gráfico, y de un
-  // solo color: no hay límites de referencia confirmados para pintar buena o mala.
+  // solo color: no hay límites de referencia confirmados para pintar buena o mala. Sin composición no se muestra.
+  document.getElementById('cv-lce-cont').hidden = !gc.some(x => x.conversion_lce != null);
   const oL = baseOpts(true);
   oL.scales.y.title = { display: true, text: 'kg LCE / kg MS' };
   oL.plugins.tooltip = { callbacks: { afterBody: (it) => {
@@ -14562,10 +14646,9 @@ function pintarConversion() {
   document.getElementById('cv-avisos').innerHTML = fuera.length
     ? `<div class="aviso" style="padding:6px 0"><span class="chip rojo">Sin analizar</span>
         <b>${fmt(fuera.reduce((s, x) => s + x.cabezas, 0))} vacas en ordeñe</b> quedan afuera del
-        indicador. No es un problema del cálculo: son datos de alimentación que faltan en
-        el mixer.</div>` +
+        indicador. El motivo de cada grupo:</div>` +
       fuera.map(x => `<div class="aviso" style="padding:4px 0 4px 18px">
-        <b>${x.grupo}</b> (${fmt(x.cabezas)} cabezas): ${x.motivo}</div>`).join('')
+        <b>${escHtml(x.grupo)}</b> (${fmt(x.cabezas)} cabezas): ${escHtml(x.motivo)}</div>`).join('')
     : '';
 
   tablaInteractiva('cv-tabla-grupos', [
@@ -14575,6 +14658,8 @@ function pintarConversion() {
     { clave: 'vacas_promedio', titulo: 'Vacas', tipo: 'num' },
     { clave: 'kg_ms_vaca_dia', titulo: 'kg MS/vaca/día', tipo: 'num' },
     { clave: 'kg_leche_vaca_dia', titulo: 'kg leche/vaca/día', tipo: 'num' },
+    { clave: 'conversion_leche', titulo: 'Leche / MS', tipo: 'num', fmt: v => v == null ? '—' : fmtDec(v, 2) },
+    { clave: 'fuente_solidos', titulo: 'Origen', tipo: 'texto', fmt: v => CV_ORIGEN[v] || '—' },
     { clave: 'pct_solidos', titulo: '% sólidos', tipo: 'num',
       fmt: v => v == null ? '—' : fmtDec(v, 2) + ' %' },
     { clave: 'kg_solidos_vaca_dia', titulo: 'kg sólidos/vaca/día', tipo: 'num',
@@ -14590,7 +14675,7 @@ function pintarConversion() {
     { clave: 'pct_lactosa_medida', titulo: '% leche con lactosa medida', tipo: 'num',
       fmt: v => v == null ? '—' : fmtDec(v, 0) + ' %' },
     { clave: 'dias', titulo: 'Días con dato', tipo: 'num' },
-  ], g, { orden: 'conversion' });
+  ], g, { orden: haySolidos ? 'conversion' : 'conversion_leche' });
 
   tablaInteractiva('cv-tabla-vacas', [
     { clave: 'rp', titulo: 'RP', tipo: 'num' },
@@ -14598,6 +14683,7 @@ function pintarConversion() {
     { clave: 'lactancia', titulo: 'Lact.', tipo: 'num' },
     { clave: 'dim', titulo: 'DEL', tipo: 'num' },
     { clave: 'kg_leche_dia', titulo: 'kg leche/día', tipo: 'num' },
+    { clave: 'fuente_solidos', titulo: 'Origen', tipo: 'texto', fmt: v => CV_ORIGEN[v] || '—' },
     { clave: 'grasa', titulo: '% grasa', tipo: 'num',
       fmt: v => v == null ? '—' : fmtDec(v, 2) },
     { clave: 'proteina', titulo: '% proteína', tipo: 'num',
@@ -14610,11 +14696,12 @@ function pintarConversion() {
       fmt: v => v == null ? '—' : `<b>${fmtDec(v, 2)}</b>` },
     { clave: 'kg_ms_dia', titulo: 'kg MS/día (reparto)', tipo: 'num',
       fmt: v => v == null ? '—' : `<span class="aviso">${fmt(v)}</span>` },
+    { clave: 'conversion_leche', titulo: 'Leche / MS', tipo: 'num', fmt: v => v == null ? '—' : fmtDec(v, 2) },
     { clave: 'conversion', titulo: 'Conversión', tipo: 'num',
       fmt: v => v == null ? '—' : fmtDec(v, 3) },
     { clave: 'conversion_lce', titulo: 'LCE / MS', tipo: 'num',
       fmt: v => v == null ? '—' : fmtDec(v, 3) },
-  ], d.vacas || [], { orden: 'kg_solidos_dia' });
+  ], d.vacas || [], { orden: haySolidos ? 'kg_solidos_dia' : 'kg_leche_dia' });
 
   const dg = d.diagnostico || {};
   const recetas = Object.entries(dg.recetas || {});
@@ -14632,7 +14719,7 @@ function pintarConversion() {
   document.getElementById('cv-info').innerHTML =
     `Período: <b>${d.desde}</b> a <b>${d.hasta}</b> (${d.dias} días). Termina en el último día ` +
     `completo de datos diarios de DelPro, no en hoy. ${d.grupos.length} grupo(s) de ordeñe con ` +
-    `lote asignado.` + avisoDeLectura(d);
+    `descargas y leche en el período.` + avisoDeLectura(d);
 }
 
 // Las tres pantallas de conversión muestran lo último calculado mientras se calcula de nuevo (05/12/2026).
@@ -14907,7 +14994,17 @@ function pintarConversionHistorica() {
   const comp = sem.filter(s => !s.parcial);
   const t = d.tendencia || {};
   const ult = comp.length ? comp[comp.length - 1] : null;
-  const solUlt = meses.length ? meses[meses.length - 1] : null;
+  // Cada punto mensual dice de dónde salió su grasa y su proteína (o que no las tiene).
+  const mesesSol = meses.filter(m => m.conversion_solidos != null);
+  const solUlt = mesesSol.length ? mesesSol[mesesSol.length - 1] : null;
+  const origenMes = m => m.fuente === 'control' ? `control del ${m.control}`
+    : m.fuente ? `${CV_ORIGEN[m.fuente]}, ${m.mes}` : `${m.mes}: sin grasa ni proteína`;
+  const controlesN = meses.filter(m => m.fuente === 'control').length;
+  const sinComposicion = meses.length - mesesSol.length, compo = d.composicion || {};
+  document.getElementById('ch-composicion').innerHTML = !sinComposicion ? ''
+    : `<span class="chip ambar">${fmt(sinComposicion)} punto(s) sin grasa ni proteína</span> Sin control lechero, ni dato
+      de La Serenísima de ese mes, ni valores cargados a mano (⚙ Configuración › Alimentación): muestran solo la leche
+      por kg de materia seca, en la tabla de abajo.` + (compo.sin_usina ? ` ${escHtml(compo.sin_usina)}` : '');
   document.getElementById('ch-kpis').innerHTML = [
     ['Última semana completa', ult ? fmtDec(ult.conversion) : '—',
       ult ? `${ult.semana} · litros por kg de MS` : 'sin semanas completas'],
@@ -14916,13 +15013,13 @@ function pintarConversionHistorica() {
         : `contra ${fmtDec(t.previas4)} en las 4 anteriores` +
           (dg.confiable ? '' : ' — ver la advertencia de arriba')],
     ['Sólidos por kg de MS', solUlt ? fmtDec(solUlt.conversion_solidos, 4) : '—',
-      solUlt ? `control del ${solUlt.control}` : 'sin control lechero en el rango'],
+      solUlt ? origenMes(solUlt) : 'sin grasa ni proteína en el rango'],
     ['Energía (LCE) por kg de MS', solUlt && solUlt.conversion_lce != null ? fmtDec(solUlt.conversion_lce, 2) : '—',
-      solUlt ? `control del ${solUlt.control} · ` +
+      solUlt ? `${origenMes(solUlt)} · ` +
         (solUlt.lactosa == null ? 'sin lactosa medida' : `lactosa ${fmtDec(solUlt.lactosa, 2)} %`)
-        : 'sin control lechero en el rango'],
+        : 'sin grasa ni proteína en el rango'],
     ['Semanas completas', String(comp.length),
-      `de ${sem.length} con datos · ${meses.length} controles lecheros`],
+      `de ${sem.length} con datos · ${controlesN} controles lecheros`],
   ].map(([l, v, sub]) => `<div class="tile"><div class="label">${l}</div>` +
     `<div class="value">${v}</div><div class="label">${sub}</div></div>`).join('');
 
@@ -14984,12 +15081,12 @@ function pintarConversionHistorica() {
     scales: {
       y: { title: { display: true, text: 'kg sólidos / kg MS' } },
       y1: { position: 'right', grid: { drawOnChartArea: false },
-            title: { display: true, text: '% del control' } },
+            title: { display: true, text: '% de grasa y proteína' } },
     },
     plugins: { tooltip: { callbacks: { afterBody: (it) => {
       const m = meses[it[0].dataIndex];
-      return `control del ${m.control} · ${fmt(m.vacas_control)} vacas\n` +
-             `${fmt(m.kg_solidos)} kg de sólidos sobre ${fmt(m.kg_ms)} kg de MS`;
+      return origenMes(m) + (m.vacas_control ? ` · ${fmt(m.vacas_control)} vacas` : '') +
+             (m.kg_solidos == null ? '' : `\n${fmt(m.kg_solidos)} kg de sólidos sobre ${fmt(m.kg_ms)} kg de MS`);
     } } } },
   });
 
@@ -15005,18 +15102,19 @@ function pintarConversionHistorica() {
     scales: {
       y: { title: { display: true, text: 'kg LCE / kg MS' } },
       y1: { position: 'right', grid: { drawOnChartArea: false },
-            title: { display: true, text: '% lactosa del control' } },
+            title: { display: true, text: '% lactosa' } },
     },
     plugins: { tooltip: { callbacks: { afterBody: (it) => {
       const m = meses[it[0].dataIndex];
-      return `control del ${m.control} · ${fmt(m.vacas_control)} vacas\n` +
-             `${fmt(m.kg_lce)} kg de leche corregida (${fmtDec(m.energia_mcal_kg, 3)} Mcal/kg) sobre ${fmt(m.kg_ms)} kg de MS` +
-             (m.lactosa == null ? '\nsin lactosa medida: ecuación sin lactosa (4,61 %)' : '');
+      return origenMes(m) + (m.vacas_control ? ` · ${fmt(m.vacas_control)} vacas` : '') +
+             (m.kg_lce == null ? '' : `\n${fmt(m.kg_lce)} kg de leche corregida (${fmtDec(m.energia_mcal_kg, 3)} Mcal/kg) sobre ${fmt(m.kg_ms)} kg de MS` +
+               (m.lactosa == null ? '\nsin lactosa medida: ecuación sin lactosa (4,61 %)' : ''));
     } } } },
   });
 
   tablaInteractiva('ch-tabla-meses', [
     { clave: 'mes', titulo: 'Mes' },
+    { clave: 'fuente', titulo: 'Origen', fmt: v => CV_ORIGEN[v] || v },
     { clave: 'control', titulo: 'Fecha del control' },
     { clave: 'vacas_control', titulo: 'Vacas controladas', tipo: 'num' },
     { clave: 'grasa', titulo: 'Grasa %', fmt: v => fmtDec(v, 2) },
@@ -16165,6 +16263,9 @@ function irAPagina(id) {
   // La devolución semanal y las unidades pueden haber quedado viejas: al volver a Rutina se preguntan de nuevo (solo la
   // que está a la vista).
   if (yaCargada && id === 'rutina') { window.cargarDevolucion?.(); window.cargarUnidades?.(); }
+  // Alimentación deja a la vista la última pestaña: al volver se la toca de nuevo, y pide los datos solo si se tiraron
+  // (por ejemplo, al guardar ⚙ Configuración).
+  if (yaCargada && id === 'alimentacion') document.querySelector('#alim-tabs [aria-pressed="true"]')?.click();
   // Sólo si vino pedida (id viejo / salto del Tablero): volver a entrar a la
   // página deja la pestaña donde estaba, igual que ⚙ Configuración.
   if (mudada) abrirTabMudada(mudada);
@@ -16311,6 +16412,11 @@ async function cargarConfiguracion() {
     _llenarSelect('cfg-sistema-alimentacion', [SIN_OVERRIDE, ...cat.sistema_alimentacion],
                   cfg.sistema_alimentacion || '');
     pintarMixerOne(cfg);
+    _llenarSelect('cfg-solidos-fuente', cat.solidos_fuente, cfg.solidos_fuente || 'control');
+    for (const campo of ['grasa', 'proteina', 'lactosa']) {
+      const v = cfg['solidos_' + campo];
+      document.getElementById('cfg-solidos-' + campo).value = v == null ? '' : String(v).replace('.', ',');
+    }
     _llenarSelect('cfg-sala', [SIN_OVERRIDE, ...cat.sala], cfg.sala || '');
     document.getElementById('cfg-precio-leche').value = cfg.precio_leche == null ? '' : String(cfg.precio_leche).replace('.', ',');
     document.getElementById('cfg-tipo-cambio').value = cfg.tipo_cambio == null ? '' : String(cfg.tipo_cambio).replace('.', ',');
@@ -18716,6 +18822,10 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
     mixerone_usuario: document.getElementById('cfg-mixerone-usuario').value.trim() || null,
     mixerone_contrasena: document.getElementById('cfg-mixerone-contrasena').value || null,
     mixerone_cliente: document.getElementById('cfg-mixerone-cliente').value.trim() || null,
+    solidos_fuente: document.getElementById('cfg-solidos-fuente').value || 'control',
+    solidos_grasa: document.getElementById('cfg-solidos-grasa').value.trim() || null,
+    solidos_proteina: document.getElementById('cfg-solidos-proteina').value.trim() || null,
+    solidos_lactosa: document.getElementById('cfg-solidos-lactosa').value.trim() || null,
     sala: document.getElementById('cfg-sala').value || null,
     personas: numOrNull(document.getElementById('cfg-personas').value),
     arreo_min: numOrNull(document.getElementById('cfg-arreo').value),
@@ -18736,6 +18846,11 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
   });
   try {
     await postJSON('/api/configuracion?tambo=' + encodeURIComponent(tamboActual), datos);
+    // Lo que Alimentación ya tenía cargado se calculó con la configuración anterior (de dónde salen grasa, proteína y
+    // lactosa, los precios, la cuenta del mixer): se vuelve a pedir al volver.
+    cvDatos = llDatos = chDatos = null;
+    [cvReintento, llReintento, chReintento].forEach(clearTimeout);
+    tmDatos = opDatos = evDatos = null;
     // Se manda si la sección de puestos está VISIBLE (la sala es convencional
     // ya sea por tambos.py o por el override recién guardado arriba), no solo
     // cuando se tocó el combo "Tipo de sala" — si no, un tambo que ya es

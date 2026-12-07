@@ -28,6 +28,12 @@ control. Sería inventar variación: lo único que se movería es la leche,
 multiplicada por una composición vieja. Un gráfico que se mueve todos los días
 sin significar nada es peor que no tenerlo.
 
+SIN CONTROL LECHERO EL MES SALE IGUAL (07/12/2026): con la composición de la usina
+de ese mes o la cargada a mano en ⚙ Configuración (`composicion_leche.py`) y, si no
+hay ninguna, solo con la leche por kg de materia seca. `fuente` dice de dónde salió
+cada punto. La Serenísima muestra solo el mes en curso y el anterior: los meses más
+viejos no tienen dato de la usina.
+
 POR QUÉ SEMANAL Y NO DIARIO
 ---------------------------
 La comida llega por descargas de mixer. Un día suelto puede tener dos descargas
@@ -52,6 +58,7 @@ indicador mensual de sólidos tiene apenas 4 puntos — se muestra, pero como
 import datetime
 
 import alimentacion
+import composicion_leche
 import conciliacion
 import rebano
 
@@ -369,9 +376,42 @@ def lactancia(filas_lactancia, hoy: datetime.date) -> dict:
     return {"semanas": semanas, "descomposiciones": descomposiciones}
 
 
+def _punto_mes(mes: str, datos: dict, fuente=None, valores: dict = None, control=None, vacas_control=None) -> dict:
+    """Un punto de la serie mensual. La leche y la materia seca salen siempre; los sólidos y la energía, solo si hay
+    grasa y proteína (`valores`)."""
+    punto = {
+        "mes": mes, "control": control, "vacas_control": vacas_control, "fuente": fuente if valores else None,
+        "grasa": None, "proteina": None, "lactosa": None,
+        "kg_leche": round(datos["kg_leche"]), "kg_solidos": None, "kg_lce": None, "energia_mcal_kg": None,
+        "kg_ms": round(datos["kg_ms"]), "conversion_solidos": None, "conversion_lce": None,
+        "conversion_leche": round(datos["kg_leche"] / datos["kg_ms"], 3),
+        "cobertura": (round(100 * datos["vacas_dia"] / datos["vacas_dia_total"], 1)
+                      if datos["vacas_dia_total"] else None),
+    }
+    if not valores:
+        return punto
+    grasa, prote = float(valores["grasa"] or 0), float(valores["proteina"] or 0)
+    kg_sol = datos["kg_leche"] * (grasa + prote) / 100.0
+    # Corregida por energía. Acá la composición es un promedio (no la de cada vaca) y la ecuación es lineal, así que el
+    # promedio de las energías es la energía del promedio. Sin lactosa medida (o en un guardado de antes de sumarla,
+    # que no trae la columna), la ecuación sin lactosa.
+    lactosa = alimentacion._lactosa_de(valores)
+    kj_kg = alimentacion.energia_leche_kj_kg(grasa, prote, lactosa)
+    kg_lce = datos["kg_leche"] * kj_kg / alimentacion.KJ_LECHE_REFERENCIA
+    punto.update({
+        "grasa": round(grasa, 2), "proteina": round(prote, 2),
+        "lactosa": round(lactosa, 2) if lactosa is not None else None,
+        "kg_solidos": round(kg_sol), "kg_lce": round(kg_lce),
+        "energia_mcal_kg": round(alimentacion.kj_a_mcal(kj_kg), 3),
+        "conversion_solidos": round(kg_sol / datos["kg_ms"], 4),
+        "conversion_lce": round(kg_lce / datos["kg_ms"], 3),
+    })
+    return punto
+
+
 def armar(prod_dia, ms_lote_dia: dict, lote_de_grupo: dict,
           solidos_control, hoy: datetime.date, grupos_ordene=None,
-          costo_lote_dia: dict = None, precio_litro: float = None) -> dict:
+          costo_lote_dia: dict = None, precio_litro: float = None, composicion: dict = None) -> dict:
     """Cruza producción diaria con materia seca diaria y arma las dos series.
 
     `ms_lote_dia`: {(lote, fecha): kg_ms_totales} — sale de
@@ -382,6 +422,8 @@ def armar(prod_dia, ms_lote_dia: dict, lote_de_grupo: dict,
         `alimentacion.costo_por_lote_dia()`. None = sin planilla de precios; la
         serie física sale igual y la de litros libres queda vacía.
     `precio_litro`: $ del litro de leche, para pasar el costo a litros.
+    `composicion`: {"fuente", "usina_por_mes", "manual"} de `composicion_leche.preparar_historia`. None = solo el
+        control lechero. Un mes sin grasa ni proteína sale igual, con la leche por kg de materia seca.
 
     LOS LITROS LIBRES SIGUEN EL MISMO CAMINO QUE LA MATERIA SECA, semana por
     semana y con los mismos descartes: un lote-semana con descargas incompletas
@@ -618,22 +660,25 @@ def armar(prod_dia, ms_lote_dia: dict, lote_de_grupo: dict,
             **_economia(v),
         } for k, v in sorted(sems.items())]
 
-    # --- Mensual, anclado al control lechero --------------------------------
-    # Cada control es un punto REAL. La leche y la materia seca se toman del
-    # mes calendario de ese control.
+    # --- Mensual -------------------------------------------------------------
+    # Con control lechero, cada control es un punto REAL y la leche y la materia
+    # seca se toman del mes calendario de ese control. Sin él (o si el tambo
+    # eligió otra fuente) va un punto por mes, con la composición de la usina de
+    # ESE mes o la cargada a mano; y si no hay ninguna, solo la leche por kg de MS.
     # Mismo criterio que arriba, en lote × mes: se acumula por lote, se aplica
     # la banda de plausibilidad y recién ahí se suma al mes.
     lm = {}
     for (lote, dia), v in diario.items():
-        a = lm.setdefault((lote, dia[:7]), {"kg_leche": 0.0, "kg_ms": 0.0, "vacas_dia": 0})
+        a = lm.setdefault((lote, dia[:7]), {"kg_leche": 0.0, "kg_ms": 0.0, "vacas_dia": 0, "dias": set()})
         a["kg_leche"] += v["kg_leche"]
         a["kg_ms"] += v["kg_ms"]
         a["vacas_dia"] += int(v["vacas"] or 0)
+        a["dias"].add(dia)
 
     por_mes = {}
     for (lote, m), a in lm.items():
         acum = por_mes.setdefault(m, {"kg_leche": 0.0, "kg_ms": 0.0,
-                                      "vacas_dia": 0, "vacas_dia_total": 0})
+                                      "vacas_dia": 0, "vacas_dia_total": 0, "dias": set()})
         acum["vacas_dia_total"] += a["vacas_dia"]
         if a["kg_ms"] <= 0 or a["kg_leche"] <= 0 or not a["vacas_dia"]:
             continue
@@ -643,45 +688,27 @@ def armar(prod_dia, ms_lote_dia: dict, lote_de_grupo: dict,
         acum["kg_leche"] += a["kg_leche"]
         acum["kg_ms"] += a["kg_ms"]
         acum["vacas_dia"] += a["vacas_dia"]
+        acum["dias"] |= a["dias"]
 
-    meses = []
+    composicion = composicion or {"fuente": "control", "usina_por_mes": {}, "manual": None}
+    controles = {}
     for c in _filas(solidos_control):
         f = _fecha(c["fecha"])
-        m = f.strftime("%Y-%m")
-        datos = por_mes.get(m)
-        if not datos or datos["kg_ms"] <= 0:
+        controles.setdefault(f.strftime("%Y-%m"), []).append((f, c))
+
+    meses = []
+    for m, datos in sorted(por_mes.items()):
+        if datos["kg_ms"] <= 0:
             continue
-        grasa = float(c["grasa"] or 0)
-        prote = float(c["proteina"] or 0)
-        pct = (grasa + prote) / 100.0
-        kg_sol = datos["kg_leche"] * pct
-        # Corregida por energía. Acá la composición es el promedio de ese control (no la de cada vaca), y la
-        # ecuación es lineal, así que el promedio de las energías es la energía del promedio. `.get`: un guardado
-        # de antes de sumar la lactosa no trae la columna. Sin lactosa medida, la ecuación sin lactosa.
-        try:
-            lactosa = float(c.get("lactosa"))
-        except (TypeError, ValueError):
-            lactosa = None
-        if lactosa is not None and lactosa <= 0:
-            lactosa = None
-        kj_kg = alimentacion.energia_leche_kj_kg(grasa, prote, lactosa)
-        kg_lce = datos["kg_leche"] * kj_kg / alimentacion.KJ_LECHE_REFERENCIA
-        meses.append({
-            "mes": m, "control": f.isoformat(), "vacas_control": int(c["vacas"] or 0),
-            "grasa": round(grasa, 2), "proteina": round(prote, 2),
-            "lactosa": round(lactosa, 2) if lactosa is not None else None,
-            "kg_leche": round(datos["kg_leche"]),
-            "kg_solidos": round(kg_sol),
-            "kg_lce": round(kg_lce),
-            "energia_mcal_kg": round(alimentacion.kj_a_mcal(kj_kg), 3),
-            "kg_ms": round(datos["kg_ms"]),
-            "conversion_solidos": round(kg_sol / datos["kg_ms"], 4) if datos["kg_ms"] else None,
-            "conversion_lce": round(kg_lce / datos["kg_ms"], 3) if datos["kg_ms"] else None,
-            "conversion_leche": round(datos["kg_leche"] / datos["kg_ms"], 3) if datos["kg_ms"] else None,
-            "cobertura": (round(100 * datos["vacas_dia"] / datos["vacas_dia_total"], 1)
-                          if datos["vacas_dia_total"] else None),
-        })
-    meses.sort(key=lambda x: x["mes"])
+        del_mes = controles.get(m) or []
+        valores, fuente = composicion_leche.elegir(
+            {"fuente": composicion.get("fuente"), "manual": composicion.get("manual"),
+             "usina": (composicion.get("usina_por_mes") or {}).get(m)}, del_mes)
+        if fuente == "control":
+            meses += [_punto_mes(m, datos, "control", c, f.isoformat(), int(c["vacas"] or 0)) for f, c in del_mes]
+        elif del_mes or len(datos["dias"]) >= DIAS_MIN_SEMANA:
+            # Unos días sueltos de un mes sin control no son un mes.
+            meses.append(_punto_mes(m, datos, fuente, valores))
 
     completas = [s for s in serie if not s["parcial"] and s["conversion"]]
     tendencia = None

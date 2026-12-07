@@ -501,6 +501,38 @@ Pruebas: `tests/test_conversion_energia.py` (33: la ecuación, el grupo, la cons
 límites) y `tests/test_datos_vencidos.py` (la tarjeta nueva se calcula con las otras de Alimentación y entra en las de media hora).
 Deploy: cambian `.py` (reiniciar con `actualizar.bat` como Administrador, ver arriba) e `index.html`.
 
+## Alimentación › grasa, proteína y lactosa: del control, de la usina o a mano, y nunca vacío (07/12/2026)
+
+Pedido del tambo: sin control lechero tomar lo de la usina láctea o un valor cargado a mano, elegible en ⚙ Configuración, «pero que
+nunca por faltar ese dato deje sin análisis del mixer». **Lo que pasaba:** un grupo sin ninguna vaca con control desaparecía entero
+(con su materia seca, su costo y sus litros libres) y la pantalla decía que no tenía descargas (La Martina no tiene controles).
+
+**Se elige en ⚙ Configuración › Alimentación** (`solidos_fuente`) y, si a la elegida le falta el dato, se usan las otras
+(`composicion_leche.py`, puro): `control` → usina → mano; `usina` → control → mano; `manual` → control → usina. Se decide por vaca,
+por grupo y por mes, y la composición (grasa, proteína y lactosa) sale ENTERA de una sola fuente.
+  * **Control lechero**: medido en cada vaca. **Usina y a mano son el mismo valor para todas**: ahí los sólidos de cada vaca varían
+    solo por sus litros.
+  * **Usina = La Serenísima, y SOLO La Ponderosa** (`laserenisima.TAMBOS_CUBIERTOS`, tambo 1565, con `LASER_USUARIO`/`LASER_PASSWORD`):
+    a ningún otro tambo se le atribuye esa leche. Promedio de las entregas del período pesado por litros (si el período no tiene
+    ninguna usa las que haya y lo dice); en la historia, mes por mes sin pasar un mes a otro. La página muestra solo el mes en curso y
+    el anterior. Trae lactosa (columna 11), que cuenta como medida: **como La Ponderosa no carga lactosa en el control, con «usina» la
+    corrección por energía pasa a tenerla**.
+  * **A mano**: porcentajes (grasa 1,5 a 8; proteína 2 a 6; lactosa 3 a 6, opcional). Grasa y proteína van juntas y «Cargados a
+    mano» exige las dos. La lactosa cargada a mano no cuenta como medida (`pct_lactosa_manual`).
+  * **Sin ninguna** salen igual la materia seca, la leche, los kg de leche por kg de MS (`conversion_leche`), el costo y los litros
+    libres; solo quedan en «—» los sólidos y la energía, y la pantalla y la tarjeta del Tablero dicen dónde cargarlos.
+  * Se aplica **al leer** (las entregas se guardan con el cálculo; la fuente y lo cargado a mano no): un cambio se ve sin recalcular.
+
+**Pantalla.** «Eficiencia de conversión» dice de dónde salió (texto y columna «Origen»), la historia agrega un punto por mes sin
+control (con 4 días o más con datos) y la tarjeta del Tablero lo dice en el detalle. **Alimentación vuelve a pedir la pestaña que está
+a la vista** al guardar la configuración, al volver desde el menú y al cambiar de tambo (antes quedaban los números de antes, o los
+del otro tambo). Límite: si el pedido del tambo nuevo falla (p. ej. sin lotes mapeados), el error sale arriba y las tablas del tambo
+anterior quedan debajo.
+
+Pruebas: `tests/test_composicion_leche.py` (48, con el JavaScript real de la plantilla). Visto en una vista aislada con datos
+inventados. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador) y verlo con datos reales; falta
+saber si La Martina o San José entregan a La Serenísima.
+
 ## Usuarios y niveles de acceso: ⚙ Configuración › 👥 Usuarios (04/12/2026)
 
 Tres niveles: **Solo check-list** (rol `checklist`), **Operario** y **Administrador**. El panel es solo para admin

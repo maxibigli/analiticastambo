@@ -96,10 +96,19 @@ tuvo la lactosa medida (`pct_lactosa_medida`). Nunca se inventa una lactosa.
 Es la misma medida de GRUPO que la de sólidos (misma materia seca repartida, mismos
 grupos confiables, mismo peso de la leche de cada vaca): sólo cambia cómo se
 cuenta lo producido. La de sólidos no se toca.
+
+SIN GRASA NI PROTEÍNA EL ANÁLISIS SALE IGUAL (07/12/2026). Antes, un grupo cuyas vacas
+no tenían control lechero desaparecía entero —con su materia seca, su costo y sus
+litros libres— y la pantalla decía que no tenía descargas. Ahora la composición puede
+venir del control lechero, de lo que informa la usina o cargada a mano (⚙ Configuración,
+ver `composicion_leche.py`), y si no hay de ningún lado el grupo sale con la materia
+seca, la leche, kg de leche por kg de materia seca y la plata; solo quedan vacías las
+columnas de sólidos y de energía.
 """
 import collections
 import datetime
 
+import composicion_leche
 import conciliacion
 import rebano
 
@@ -149,6 +158,24 @@ def _lactosa_de(control):
     except (TypeError, ValueError):
         return None
     return v if v > 0 else None
+
+
+def _composicion_de_grupo(composicion: dict, del_control: dict = None):
+    """La composición que usa un grupo: {pct (grasa+proteína), kj_kg, lactosa_medida, lactosa_manual (partes de la
+    leche), fuente}, o None si no hay de ningún lado. `del_control` ya viene promediado de sus vacas controladas."""
+    valores, fuente = composicion_leche.elegir(composicion, del_control)
+    if fuente is None:
+        return None
+    if fuente == "control":
+        return {**valores, "lactosa_manual": 0.0, "fuente": fuente}
+    lactosa = _lactosa_de(valores)
+    # La de la usina está medida en el tanque; la cargada a mano no cuenta como medida.
+    return {"pct": (valores["grasa"] + valores["proteina"]) / 100.0,
+            "kj_kg": energia_leche_kj_kg(valores["grasa"], valores["proteina"], lactosa),
+            "lactosa_medida": 1.0 if lactosa is not None and fuente == "usina" else 0.0,
+            "lactosa_manual": 1.0 if lactosa is not None and fuente == "manual" else 0.0,
+            "fuente": fuente}
+
 
 # Banda de consumo físicamente posible para una vaca EN ORDEÑE, en kg de materia
 # seca por día. Fuera de esta banda el problema no es la vaca: son las descargas
@@ -479,9 +506,13 @@ def avisos_de_plata(economia: dict, diagnostico: dict = None) -> dict:
 
 def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
              lote_de_grupo: dict, diagnostico: dict = None,
-             costo_lote_dia: dict = None, precio_litro: float = None) -> dict:
+             costo_lote_dia: dict = None, precio_litro: float = None, composicion: dict = None) -> dict:
     """Conversión por grupo y sólidos por vaca, y —si hay precios— costo de
     alimentación y litros libres.
+
+    SIN GRASA NI PROTEÍNA EL ANÁLISIS SALE IGUAL (07/12/2026): materia seca, leche, kg de leche por kg de materia
+    seca, costo y litros libres no dependen de la composición; solo quedan en None las columnas de sólidos y energía.
+    `composicion`: {"fuente", "usina", "manual"} de `composicion_leche.preparar`. None = solo el control lechero.
 
     `grupos`: la lista de `conciliacion.grupos_de`, que trae `es_ordene`.
     `lote_de_grupo`: {oid_grupo: nombre_de_lote}, de `conciliacion.lote_de_grupo`.
@@ -492,6 +523,7 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         costo en pesos pero NO litros libres.
     """
     costo_lote_dia = costo_lote_dia or {}
+    composicion = composicion or {"fuente": "control", "usina": None, "manual": None}
     # El mapeo puede tener los nombres de otro proveedor («Rodeo 2» de Haasten, «RODEO 2» de
     # MixerOne): se lo lleva a como los escribe el proveedor actual antes de cruzar por nombre.
     lote_de_grupo = conciliacion.alinear_lotes(
@@ -551,24 +583,31 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         if lactosa is not None:
             leche_lactosa_grupo[oid] += kg
 
-    filas_grupo, tot_ms, tot_sol = [], 0.0, 0.0
-    tot_lce, tot_leche_comp, tot_leche_lactosa = 0.0, 0.0, 0.0
+    filas_grupo, tot_ms, tot_leche = [], 0.0, 0.0
+    # Los sólidos y la energía se dividen SOLO por la materia seca de los grupos que tienen composición.
+    tot_ms_comp, tot_sol, tot_lce, tot_leche_comp = 0.0, 0.0, 0.0, 0.0
+    tot_leche_lactosa, tot_leche_manual, fuentes_grupos = 0.0, 0.0, []
     tot_costo, tot_leche_costo = 0.0, 0.0
     for oid, a in acum.items():
         g = info[oid]
-        # % de sólidos del grupo, de las vacas que tienen control.
-        pct = (solidos_grupo[oid] / leche_grupo[oid]) if leche_grupo.get(oid) else None
-        if not a["vacas_dia"] or pct is None:
+        if not a["vacas_dia"]:
             continue
         ms_vaca = a["ms"] / a["vacas_dia"]
         leche_vaca = a["leche"] / a["vacas_dia"]
-        sol_vaca_dia = leche_vaca * pct
-        # La leche corregida por energía del grupo: la leche por el factor de SU composición (kJ/kg del grupo
-        # sobre los 3.140 de la leche de referencia), igual que los sólidos usan su % de grupo.
-        kj_kg = energia_grupo[oid] / leche_grupo[oid]
-        factor_grupo = kj_kg / KJ_LECHE_REFERENCIA
-        lce_vaca_dia = leche_vaca * factor_grupo
-        pct_lactosa = leche_lactosa_grupo[oid] / leche_grupo[oid]
+        # Composición del grupo: la de sus vacas controladas o, según lo elegido, la de la usina o la cargada a mano.
+        del_control = ({"pct": solidos_grupo[oid] / leche_grupo[oid], "kj_kg": energia_grupo[oid] / leche_grupo[oid],
+                        "lactosa_medida": leche_lactosa_grupo[oid] / leche_grupo[oid]}
+                       if leche_grupo.get(oid) else None)
+        comp = _composicion_de_grupo(composicion, del_control)
+        pct = sol_vaca_dia = kj_kg = factor_grupo = lce_vaca_dia = None
+        if comp:
+            pct = comp["pct"]
+            sol_vaca_dia = leche_vaca * pct
+            # La leche corregida por energía del grupo: la leche por el factor de SU composición (kJ/kg del grupo
+            # sobre los 3.140 de la leche de referencia), igual que los sólidos usan su % de grupo.
+            kj_kg = comp["kj_kg"]
+            factor_grupo = kj_kg / KJ_LECHE_REFERENCIA
+            lce_vaca_dia = leche_vaca * factor_grupo
 
         # Costo por vaca y por día. El denominador son las vacas-día DE LOS DÍAS
         # VALORIZADOS, no del período entero: si se valorizaron 20 de 28 días,
@@ -594,10 +633,15 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         confiable = motivo is None
         if confiable:
             tot_ms += a["ms"]
-            tot_sol += a["leche"] * pct
-            tot_lce += a["leche"] * factor_grupo
-            tot_leche_comp += a["leche"]
-            tot_leche_lactosa += a["leche"] * pct_lactosa
+            tot_leche += a["leche"]
+            if comp:
+                tot_ms_comp += a["ms"]
+                tot_sol += a["leche"] * pct
+                tot_lce += a["leche"] * factor_grupo
+                tot_leche_comp += a["leche"]
+                tot_leche_lactosa += a["leche"] * comp["lactosa_medida"]
+                tot_leche_manual += a["leche"] * comp["lactosa_manual"]
+                fuentes_grupos.append(comp["fuente"])
             if costo_vaca is not None:
                 tot_costo += a["costo"]
                 # Litros del mismo subconjunto de días que el costo, para que el
@@ -610,14 +654,17 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             "vacas_promedio": round(a["vacas_dia"] / a["dias"], 1) if a["dias"] else None,
             "kg_ms_vaca_dia": round(ms_vaca, 1),
             "kg_leche_vaca_dia": round(leche_vaca, 1),
-            "pct_solidos": round(100 * pct, 2),
-            "kg_solidos_vaca_dia": round(sol_vaca_dia, 2),
-            "conversion": round(sol_vaca_dia / ms_vaca, 3) if ms_vaca else None,
+            # Leche por kg de materia seca: sale siempre, haya o no grasa y proteína.
+            "conversion_leche": round(leche_vaca / ms_vaca, 3) if ms_vaca else None,
+            "fuente_solidos": comp["fuente"] if comp else None,
+            "pct_solidos": round(100 * pct, 2) if comp else None,
+            "kg_solidos_vaca_dia": round(sol_vaca_dia, 2) if comp else None,
+            "conversion": round(sol_vaca_dia / ms_vaca, 3) if comp and ms_vaca else None,
             # La misma conversión con la leche corregida por energía (grasa + proteína + lactosa).
-            "energia_mcal_kg": round(kj_a_mcal(kj_kg), 3),
-            "kg_lce_vaca_dia": round(lce_vaca_dia, 2),
-            "conversion_lce": round(lce_vaca_dia / ms_vaca, 3) if ms_vaca else None,
-            "pct_lactosa_medida": round(100 * pct_lactosa, 1),
+            "energia_mcal_kg": round(kj_a_mcal(kj_kg), 3) if comp else None,
+            "kg_lce_vaca_dia": round(lce_vaca_dia, 2) if comp else None,
+            "conversion_lce": round(lce_vaca_dia / ms_vaca, 3) if comp and ms_vaca else None,
+            "pct_lactosa_medida": round(100 * comp["lactosa_medida"], 1) if comp else None,
             "dias_con_costo": a["dias_costo"],
             "costo_vaca_dia": round(costo_vaca, 2) if costo_vaca is not None else None,
             "costo_por_litro": (round(costo_vaca / leche_vaca, 2)
@@ -630,18 +677,18 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         })
     # Los no confiables al final: si no, encabezan el ranking justamente por
     # estar mal (menos materia seca registrada = conversión más alta).
-    filas_grupo.sort(key=lambda f: (not f["confiable"], -(f["conversion"] or 0)))
+    filas_grupo.sort(key=lambda f: (not f["confiable"], -(f["conversion"] or 0), -(f["conversion_leche"] or 0)))
 
     # Grupos que tienen lote asignado pero ninguna descarga en el período: son
     # vacas comiendo sin que quede registro. No aparecerían en ningún lado si no
     # se las buscara a propósito.
-    con_dato = set(acum)
+    lotes_con_descargas = {lote for (lote, _fecha) in ms_lote_dia}
     sin_descargas = [
         {"grupo": g["nombre"], "numero": g["numero"], "lote": lote_de_grupo[g["oid"]],
          "cabezas": g["cabezas"]}
         for g in grupos
         if g["es_ordene"] and g["cabezas"] > 0 and g["oid"] in lote_de_grupo
-        and g["oid"] not in con_dato]
+        and lote_de_grupo[g["oid"]] not in lotes_con_descargas]
 
     # Por vaca: los sólidos son medidos e individuales. La materia seca es la de
     # su grupo, repartida en partes iguales — y eso hay que decirlo en pantalla.
@@ -663,12 +710,15 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         if not g or not dias:
             continue
         leche_dia = float(p["kg_leche"] or 0) / dias
-        pct = ((float(s["grasa"]) + float(s["proteina"])) / 100.0) if s else None
         ms_dia = ms_de_grupo.get(oid)
-        sol_dia = leche_dia * pct if pct is not None else None
-        # Su leche corregida por energía, con SU composición (y su lactosa si se la midieron).
-        lactosa_vaca = _lactosa_de(s) if s else None
-        lce_dia = (leche_dia * factor_lce(s["grasa"], s["proteina"], lactosa_vaca)) if s else None
+        # Su control o, según lo elegido en ⚙ Configuración, la composición de la usina o la cargada a mano.
+        propio = ({"grasa": float(s["grasa"]), "proteina": float(s["proteina"]), "lactosa": _lactosa_de(s)}
+                  if s else None)
+        valores, fuente = composicion_leche.elegir(composicion, propio)
+        grasa, proteina = (valores["grasa"], valores["proteina"]) if valores else (None, None)
+        lactosa_vaca = _lactosa_de(valores) if valores else None
+        sol_dia = leche_dia * (grasa + proteina) / 100.0 if valores else None
+        lce_dia = leche_dia * factor_lce(grasa, proteina, lactosa_vaca) if valores else None
         costo_dia = costo_de_grupo.get(oid)
         libres = (leche_dia - costo_dia / precio_litro
                   if costo_dia is not None and precio_litro else None)
@@ -678,14 +728,16 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             "lote": lote_de_grupo.get(oid),
             "lactancia": p["lactancia"], "dim": p["dim"], "dias": dias,
             "kg_leche_dia": round(leche_dia, 1),
-            "grasa": round(float(s["grasa"]), 2) if s else None,
-            "proteina": round(float(s["proteina"]), 2) if s else None,
+            "grasa": round(grasa, 2) if valores else None,
+            "proteina": round(proteina, 2) if valores else None,
             "controles": int(s["controles"]) if s else 0,
+            "fuente_solidos": fuente,
             "kg_solidos_dia": round(sol_dia, 2) if sol_dia is not None else None,
             "lactosa": round(lactosa_vaca, 2) if lactosa_vaca is not None else None,
-            "lactosa_medida": lactosa_vaca is not None,
+            "lactosa_medida": lactosa_vaca is not None and fuente != "manual",
             "kg_lce_dia": round(lce_dia, 2) if lce_dia is not None else None,
             "kg_ms_dia": ms_dia,
+            "conversion_leche": round(leche_dia / ms_dia, 3) if ms_dia else None,
             "conversion": (round(sol_dia / ms_dia, 3)
                            if (sol_dia is not None and ms_dia) else None),
             "conversion_lce": (round(lce_dia / ms_dia, 3)
@@ -695,9 +747,10 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             "pct_litros_libres": (round(100 * libres / leche_dia, 1)
                                   if libres is not None and leche_dia else None),
         })
-    filas_vaca.sort(key=lambda f: -(f["conversion"] or -1))
+    filas_vaca.sort(key=lambda f: (-(f["conversion"] or -1), -(f["conversion_leche"] or -1)))
 
     sin_control = sum(1 for f in filas_vaca if not f["controles"])
+    vacas_por_fuente = {f: sum(1 for v in filas_vaca if v["fuente_solidos"] == f) for f in composicion_leche.FUENTES}
     no_confiables = [f for f in filas_grupo if not f["confiable"]]
 
     # --- Economía del tambo -------------------------------------------------
@@ -752,13 +805,15 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         # El motivo tiene que apuntar a la causa REAL, no a la primera plausible.
         # Se probó con el mapeo de lotes vacío y el mensaje culpaba a la
         # cobertura de precios, que estaba al 100%: se manda a revisar el lugar
-        # equivocado. Los tres casos son distintos y se arreglan en pantallas
-        # distintas (planilla / conciliación de grupos / planilla otra vez).
+        # equivocado. Son casos distintos y se arreglan en pantallas distintas
+        # (conciliación de grupos / registro del mixer / planilla de precios).
         "falta": None if costo_tambo is not None else (
-            _falta_planilla(diagnostico)
-            if not costo_lote_dia else
-            "Ningún grupo de ordeñe tiene lote asignado: hay que mapearlos en "
-            "la conciliación de grupos." if not filas_grupo else
+            ("Ningún grupo de ordeñe tiene a la vez descargas del mixer y leche en DelPro en el período: no hay "
+             "materia seca ni costo que repartir."
+             if any(g["es_ordene"] and g["oid"] in lote_de_grupo for g in grupos) else
+             "Ningún grupo de ordeñe tiene lote asignado: hay que mapearlos en la conciliación de grupos.")
+            if not filas_grupo else
+            _falta_planilla(diagnostico) if not costo_lote_dia else
             "Hay precios y hay grupos, pero ninguna descarga de sus lotes se "
             "pudo valorizar (mirá la cobertura de precios por receta)."
             + (f" Falta el precio de {_nombres(falta_precio_de)}." if falta_precio_de else "")),
@@ -781,8 +836,11 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             motivo = motivo_de[oid]
         elif oid in sin_lote_oids:
             motivo = "No tiene lote asignado en la conciliación de grupos."
+        elif lote_de_grupo[oid] in lotes_con_descargas:
+            motivo = (f"El lote «{lote_de_grupo[oid]}» tiene descargas, pero ningún día del período con leche de este "
+                      "grupo en DelPro.")
         else:
-            motivo = ("No hay ninguna descarga registrada a su lote en el período: "
+            motivo = (f"No hay ninguna descarga registrada al lote «{lote_de_grupo[oid]}» en el período: "
                       "esas vacas comen sin que quede registro.")
         fuera.append({"grupo": g["nombre"], "cabezas": g["cabezas"], "motivo": motivo})
     fuera.sort(key=lambda x: -x["cabezas"])
@@ -798,19 +856,28 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             "fuera": fuera,
         },
         "economia": economia,
+        # De dónde se pidió sacar la grasa y la proteína, y qué había de la usina y cargado a mano.
+        "composicion": composicion,
         "resumen": {
-            "conversion_tambo": round(tot_sol / tot_ms, 3) if tot_ms else None,
+            "conversion_tambo": round(tot_sol / tot_ms_comp, 3) if tot_ms_comp else None,
+            "conversion_leche_tambo": round(tot_leche / tot_ms, 3) if tot_ms else None,
             "kg_ms_total": round(tot_ms),
             "kg_solidos_total": round(tot_sol),
-            # Corregida por energía. `pct_lactosa_medida`: de la leche que entró al cálculo, cuánta es de vacas
-            # con la lactosa medida; el resto usó la ecuación sin lactosa (que supone 4,61 %).
-            "conversion_lce_tambo": round(tot_lce / tot_ms, 3) if tot_ms else None,
+            # Corregida por energía. `pct_lactosa_medida`: de la leche que entró al cálculo, cuánta tiene la lactosa
+            # medida (control o usina); la cargada a mano va aparte y el resto usó la ecuación sin lactosa (4,61 %).
+            "conversion_lce_tambo": round(tot_lce / tot_ms_comp, 3) if tot_ms_comp else None,
             "kg_lce_total": round(tot_lce),
             "pct_lactosa_medida": (round(100 * tot_leche_lactosa / tot_leche_comp, 1)
                                    if tot_leche_comp else None),
+            "pct_lactosa_manual": (round(100 * tot_leche_manual / tot_leche_comp, 1)
+                                   if tot_leche_comp else None),
             "lce_referencia_kj_kg": KJ_LECHE_REFERENCIA,
+            "grupos_con_solidos": len(fuentes_grupos),
+            "fuentes_usadas": [f for f in composicion_leche.FUENTES if f in fuentes_grupos],
             "vacas": len(filas_vaca),
             "vacas_sin_control": sin_control,
+            "vacas_con_solidos": sum(vacas_por_fuente.values()),
+            "vacas_por_fuente": vacas_por_fuente,
             "grupos": len(filas_grupo),
             "grupos_confiables": len(filas_grupo) - len(no_confiables),
             "grupos_no_confiables": len(no_confiables),

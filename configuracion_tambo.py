@@ -56,6 +56,12 @@ SISTEMAS_ALIMENTACION_LABEL = {"haasten": "Haasten", "delpro": "DelPro", "mixero
 # usarlos. None = lo confirmado para el tambo (ver proveedores/mixerone.py, `usa_precios_en_usd_tn`).
 PRECIOS_MIXERONE = ["usd_tn", "no"]
 
+# De dónde salen primero la grasa, la proteína y la lactosa de la conversión (ver composicion_leche.py). Si a la elegida
+# le falta el dato, se usan las otras.
+SOLIDOS_FUENTES = ["control", "usina", "manual"]
+SOLIDOS_FUENTES_LABEL = {"control": "Control lechero (cada vaca)", "usina": "La Serenísima (leche entregada)",
+                         "manual": "Cargados a mano"}
+
 # Mismos ids que espera `tambos.tipo_sala()`. "robot" queda afuera: no hay
 # instalación real todavía contra la cual verificar el esquema (ver salas/).
 SALAS = ["rotativa", "convencional"]
@@ -95,8 +101,12 @@ _RE_MIXERONE_CLIENTE = re.compile(r"[0-9]{1,10}")
 # acepta solo lo que SQL Server permite en un nombre común.
 _RE_BASE_DATOS = re.compile(r"[A-Za-z0-9_.\-]{1,128}")
 _CAMPOS_BOOL = ("tiene_bcs", "tiene_podal")
-_CAMPOS_FLOAT = ("factor_kg_litros", "precio_leche", "tipo_cambio")
-# Estos dos, además, tienen que ser mayores que cero (un precio de 0 no es "gratis": es un dato que falta).
+_CAMPOS_FLOAT = ("factor_kg_litros", "precio_leche", "tipo_cambio", "solidos_grasa", "solidos_proteina",
+                 "solidos_lactosa")
+# Porcentajes posibles en leche de vaca: fuera de esto casi siempre se cargó en g/L (36 en vez de 3,6).
+_RANGOS = {"solidos_grasa": ("La grasa", 1.5, 8), "solidos_proteina": ("La proteína", 2, 6),
+           "solidos_lactosa": ("La lactosa", 3, 6)}
+# El precio de la leche y el dólar, además, tienen que ser mayores que cero (0 no es "gratis": es un dato que falta).
 _POSITIVOS = {
     "precio_leche": "el precio por litro tiene que ser mayor que cero; dejalo vacío para usar el de la planilla de precios",
     "tipo_cambio": "el tipo de cambio tiene que ser mayor que cero; dejalo vacío para usar el de la planilla de precios",
@@ -108,6 +118,7 @@ _CAMPOS_ENUM = {
     "sistema_alimentacion": SISTEMAS_ALIMENTACION,
     "sala": SALAS,
     "precios_mixerone": PRECIOS_MIXERONE,
+    "solidos_fuente": SOLIDOS_FUENTES,
 }
 
 # Campos enteros simples (no enum, no texto). Ninguno de estos sale de DDM
@@ -235,6 +246,8 @@ DEFAULT = {
     "mixerone_usuario": None, "mixerone_contrasena": None, "mixerone_cliente": None,
     # Ver PRECIOS_MIXERONE arriba.
     "precios_mixerone": None,
+    # Grasa, proteína y lactosa de la conversión: ver SOLIDOS_FUENTES. Los tres porcentajes son los «cargados a mano».
+    "solidos_fuente": "control", "solidos_grasa": None, "solidos_proteina": None, "solidos_lactosa": None,
 }
 
 # Nombres que se buscan cuando la ruta configurada es una CARPETA. Los de toros
@@ -391,6 +404,12 @@ def guardar(tambo_id: str, datos: dict) -> dict:
                     raise ValueError(f"Valor inválido para {clave}: {valor!r} (se espera un número finito)")
                 if clave in _POSITIVOS and numero <= 0:
                     raise ValueError(f"Valor inválido para {clave}: {valor!r} ({_POSITIVOS[clave]})")
+                if clave in _RANGOS:
+                    nombre, minimo, maximo = _RANGOS[clave]
+                    if not minimo <= numero <= maximo:
+                        desde, hasta = (f"{n:g}".replace(".", ",") for n in (minimo, maximo))
+                        raise ValueError(f"{nombre} va en porcentaje, entre {desde} y {hasta} (por ejemplo 3,7): "
+                                         f"llegó {valor}.")
                 entrantes[clave] = numero
         elif clave in _CAMPOS_BOOL:
             entrantes[clave] = bool(valor)
@@ -421,6 +440,12 @@ def guardar(tambo_id: str, datos: dict) -> dict:
         # claves desconocidas: se ignoran (URL manual mal armada no rompe nada)
 
     nueva = {**actual, **entrantes}
+    if {"solidos_fuente", "solidos_grasa", "solidos_proteina", "solidos_lactosa"} & set(entrantes):
+        grasa, proteina = nueva.get("solidos_grasa"), nueva.get("solidos_proteina")
+        if (grasa is None) != (proteina is None) or (grasa is None and nueva.get("solidos_lactosa") is not None):
+            raise ValueError("Cargá la grasa y la proteína juntas (la lactosa es opcional, pero sola no sirve).")
+        if nueva.get("solidos_fuente") == "manual" and grasa is None:
+            raise ValueError("Para usar los valores cargados a mano hacen falta la grasa y la proteína.")
     with _lock:
         todo = _leer()
         todo[tambo_id] = nueva

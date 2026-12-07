@@ -34,6 +34,7 @@ import balance_leche
 import bitacora
 import checklist
 import cicla
+import composicion_leche
 import conciliacion
 import cruce_sensehub
 import conversion_historica
@@ -946,6 +947,8 @@ CATALOGOS_CONFIGURACION = {
     "sistema_alimentacion": [{"id": i, "label": configuracion_tambo.SISTEMAS_ALIMENTACION_LABEL[i]}
                              for i in configuracion_tambo.SISTEMAS_ALIMENTACION],
     "sala": [{"id": i, "label": configuracion_tambo.SALAS_LABEL[i]} for i in configuracion_tambo.SALAS],
+    "solidos_fuente": [{"id": i, "label": configuracion_tambo.SOLIDOS_FUENTES_LABEL[i]}
+                       for i in configuracion_tambo.SOLIDOS_FUENTES],
 }
 
 
@@ -1250,8 +1253,39 @@ def _calentar_tablero(tambo: str, faltan: set):
     threading.Thread(target=worker, daemon=True).start()
 
 
+def _entregas_para_solidos(tambo: str) -> tuple:
+    """Las entregas de la usina para la grasa, la proteína y la lactosa de la conversión: (entregas, por qué no hay).
+
+    La Serenísima solo está conectada para La Ponderosa: a otro tambo NO se le da la leche de ese. Que no conteste nunca
+    rompe la conversión: se sigue con las otras fuentes y se dice por qué."""
+    if tambo not in laserenisima.TAMBOS_CUBIERTOS:
+        return [], "La Serenísima solo está conectada para La Ponderosa (tambo 1565)."
+    usuario, password = os.environ.get("LASER_USUARIO"), os.environ.get("LASER_PASSWORD")
+    if not usuario or not password:
+        return [], "Faltan las variables LASER_USUARIO / LASER_PASSWORD en el servidor."
+    try:
+        return _entregas_laser(usuario, password).get("entregas") or [], None
+    except Exception as exc:  # noqa: BLE001
+        return [], f"No se pudo consultar La Serenísima: {exc}"
+
+
+def _composicion_del_tambo(tambo: str, data: dict) -> dict:
+    """De dónde salen la grasa, la proteína y la lactosa de lo guardado en `data` (ver `composicion_leche`). Se arma al
+    LEER, no se guarda: un cambio en ⚙ Configuración se ve sin volver a calcular."""
+    def fecha(clave):
+        try:
+            return datetime.date.fromisoformat(str(data.get(clave))[:10])
+        except ValueError:
+            return None
+
+    usina = data.get("usina") or {}
+    return composicion_leche.preparar(configuracion_tambo.config_de(tambo), usina.get("entregas"), fecha("desde"),
+                                      fecha("hasta"), usina.get("sin_dato"))
+
+
 def _traer_conversion(tambo: str, herd, dias: int) -> dict:
-    """Lo que se guarda para «Eficiencia de conversión» y «Litros libres»: consumos del mixer y leche de DelPro."""
+    """Lo que se guarda para «Eficiencia de conversión» y «Litros libres»: consumos del mixer, leche de DelPro y las
+    entregas de la usina."""
     # El período termina en el último día COMPLETO de AnimalDaily, no en hoy: los últimos días vienen a medio cargar y
     # hundirían los promedios (ver `conciliacion.ultimo_dia_completo`).
     d_dias = db.run_query(conciliacion.sql_dias_animaldaily(herd), tambo=tambo, max_rows=60)
@@ -1273,7 +1307,7 @@ def _traer_conversion(tambo: str, herd, dias: int) -> dict:
             datos=pr, estimados_en_uso=diag_costo.get("ingredientes_estimados"))
     except Exception as exc:  # noqa: BLE001
         diag_costo = {"precios": {"error": str(exc)}}
-    return {
+    datos = {
         "desde": desde.isoformat(), "hasta": hasta.isoformat(),
         "ms": {f"{l}|{f.isoformat()}": v for (l, f), v in ms.items()},
         "costo": {f"{l}|{f.isoformat()}": v for (l, f), v in costo.items()},
@@ -1288,6 +1322,10 @@ def _traer_conversion(tambo: str, herd, dias: int) -> dict:
         "grupos": db.run_query(conciliacion.sql_grupos(salas.grupos_subquery(tambo), herd),
                                tambo=tambo, max_rows=500),
     }
+    # La usina al final: es otra red, y si falla lo del mixer y la base ya está leído.
+    entregas, sin_dato = _entregas_para_solidos(tambo)
+    datos["usina"] = {"entregas": entregas, "sin_dato": sin_dato}
+    return datos
 
 
 def _recalcular_conversion(key: str, traer):
@@ -1465,7 +1503,7 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
                 _tablero_por_lote(data.get("ms")),
                 conciliacion.grupos_de(data["grupos"]), mapeo, data.get("diagnostico"),
                 costo_lote_dia=_tablero_por_lote(data.get("costo")),
-                precio_litro=data.get("precio_litro"))
+                precio_litro=data.get("precio_litro"), composicion=_composicion_del_tambo(tambo, data))
             ec, res = sal.get("economia") or {}, sal.get("resumen") or {}
             # Si dejan vacas afuera o salen de un precio estimado, las dos tarjetas de plata lo dicen.
             avisos = alimentacion.avisos_de_plata(ec, data.get("diagnostico"))
@@ -1479,17 +1517,33 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
                            f"{ec.get('kg_leche_vaca_dia')} litros"
                            if ec.get("litros_libres") is not None else None),
                   aviso=avisos["litros_libres_pct"])
+            # De dónde salieron la grasa y la proteína, cuando no fue solo del control lechero; y si no hay de ningún
+            # lado, qué hacer (el resto de la pantalla de Alimentación sale igual).
+            fuentes = res.get("fuentes_usadas") or []
+            origen = ("" if fuentes in ([], ["control"]) else
+                      " · grasa y proteína " + " y ".join(composicion_leche.FRASES[f] for f in fuentes))
+            falta_solidos = None
+            if res.get("grupos_confiables") and res.get("grupos_con_solidos") == 0:
+                falta_solidos = ("No hay grasa ni proteína del período (ni control lechero, ni usina, ni cargadas a "
+                                 "mano): se cargan en ⚙ Configuración › Alimentación.")
+                if res.get("conversion_leche_tambo"):
+                    en_leche = f"{res['conversion_leche_tambo']:.2f}".replace(".", ",")
+                    falta_solidos += f" En leche: {en_leche} kg por kg de materia seca."
             poner("conversion", res.get("conversion_tambo"),
-                  falta="Sin grupos con materia seca y sólidos en el período.",
-                  detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables")
+                  falta=falta_solidos or "Sin grupos con materia seca y sólidos en el período.",
+                  detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables{origen}")
             # La misma conversión con la leche corregida por energía. El detalle dice de dónde salió la lactosa:
             # sin eso el número parece medido con ella cuando en muchos tambos es la ecuación sin lactosa.
             pct_lac = res.get("pct_lactosa_medida")
-            txt_lac = ("sin lactosa medida (se supone 4,61 %)" if not pct_lac
-                       else f"lactosa medida en el {pct_lac:g} % de la leche".replace(".", ","))
+            if pct_lac:
+                txt_lac = f"lactosa medida en el {pct_lac:g} % de la leche".replace(".", ",")
+            elif res.get("pct_lactosa_manual"):
+                txt_lac = "lactosa cargada a mano"
+            else:
+                txt_lac = "sin lactosa medida (se supone 4,61 %)"
             poner("conversion_lce", res.get("conversion_lce_tambo"),
-                  falta="Sin grupos con materia seca y composición de la leche en el período.",
-                  detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables · {txt_lac}")
+                  falta=falta_solidos or "Sin grupos con materia seca y composición de la leche en el período.",
+                  detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables · {txt_lac}{origen}")
     except Exception as exc:  # noqa: BLE001
         for c in _TARJETAS_ALIMENTACION:
             poner(c, falta=f"Error al leer Alimentación: {exc}")
@@ -9362,7 +9416,7 @@ def _traer_conversion_historica(tambo: str, herd, desde: datetime.date) -> dict:
         res_precios = precios_alimentos.resumen(datos=pr, estimados_en_uso=_dc.get("ingredientes_estimados"))
     except Exception as exc:  # noqa: BLE001
         res_precios = {"error": str(exc)}
-    return {
+    datos = {
         "desde": desde.isoformat(), "hasta": hasta.isoformat(),
         "ms": {f"{l}|{f.isoformat()}": v for (l, f), v in ms.items()},
         "costo": {f"{l}|{f.isoformat()}": v for (l, f), v in costo.items()},
@@ -9378,6 +9432,9 @@ def _traer_conversion_historica(tambo: str, herd, desde: datetime.date) -> dict:
             conversion_historica.sql_produccion_por_lactancia(salas.grupos_subquery(tambo), desde, hasta, herd),
             tambo=tambo, max_rows=20000),
     }
+    entregas, sin_dato = _entregas_para_solidos(tambo)
+    datos["usina"] = {"entregas": entregas, "sin_dato": sin_dato}
+    return datos
 
 
 @app.get("/api/alimentacion/conversion")
@@ -9425,7 +9482,7 @@ def api_alimentacion_conversion():
         _por_lote_fecha(data["ms"]),
         conciliacion.grupos_de(data["grupos"]), mapeo, data["diagnostico"],
         costo_lote_dia=_por_lote_fecha(data.get("costo")),
-        precio_litro=data.get("precio_litro"))
+        precio_litro=data.get("precio_litro"), composicion=_composicion_del_tambo(tambo, data))
     salida.update({"desde": data["desde"], "hasta": data["hasta"], "dias": dias, **lectura})
     return jsonify(salida)
 
@@ -9476,15 +9533,19 @@ def api_alimentacion_conversion_historica():
             out[(lote, datetime.date.fromisoformat(fecha))] = v
         return out
 
+    usina = data.get("usina") or {}
+    composicion = composicion_leche.preparar_historia(configuracion_tambo.config_de(tambo), usina.get("entregas"),
+                                                      usina.get("sin_dato"))
     salida = conversion_historica.armar(
         data["prod_dia"], _por_lote_fecha(data["ms"]), mapeo, data["solidos"],
         datetime.date.fromisoformat(data["hasta"]),
         [f[0] for f in data["ordene"]["rows"]],
         costo_lote_dia=_por_lote_fecha(data.get("costo")),
-        precio_litro=data.get("precio_litro"))
+        precio_litro=data.get("precio_litro"), composicion=composicion)
     salida["por_lactancia"] = conversion_historica.lactancia(
         data["lactancia"], datetime.date.fromisoformat(data["hasta"]))
     salida.update({"desde": data["desde"], "hasta": data["hasta"],
+                   "composicion": {k: composicion[k] for k in ("fuente", "manual", "sin_usina")},
                    "precios": data.get("precios") or {}, **lectura})
     return jsonify(salida)
 

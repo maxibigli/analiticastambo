@@ -30,6 +30,8 @@ from bs4 import BeautifulSoup
 BASE = "https://www.pmpl-laserenisima.com.ar"
 LOGIN_URL = BASE + "/pages/publico/login2.aspx"
 TAMBO_ID = "1565"  # La Ponderosa
+# Los ids de `tambos.py` cuya leche es la de ese tambo: a ningún otro se le pueden atribuir estas entregas.
+TAMBOS_CUBIERTOS = ("ponderosa", "ponderosa_local")
 
 _lock = threading.Lock()
 
@@ -121,7 +123,7 @@ def _leer_periodo(s: requests.Session, periodo: str) -> list[dict]:
             "fecha": tds[0], "fecha_entrega": tds[1], "estado_sanitario": tds[2],
             "litros": _num(tds[3]),
             "grasa": col(0), "proteinas": col(1), "s_utiles": col(2), "criosc": col(3),
-            "celulas": col(4), "ufc": col(5), "temperatura": col(6),
+            "celulas": col(4), "ufc": col(5), "temperatura": col(6), "lactosa": col(11),
         })
     return entregas
 

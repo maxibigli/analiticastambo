@@ -965,6 +965,8 @@ class PantallaDeConversion(Base):
             return {"columns": ["n"], "rows": [[self.lectura]]}
 
         self.base.side_effect = base
+        # La conversión también pide las entregas de la usina: nunca la de verdad.
+        self.parchar(app, "_laser_traer", lambda usuario, password: {"entregas": [], "actual": [], "anterior": []})
         self.parchar(app.conciliacion, "lote_de_grupo", lambda tambo: {1: 1})
         self.parchar(app.conciliacion, "grupos_de", lambda data: [])
         self.parchar(app.conciliacion, "ultimo_dia_completo", lambda data: {"fecha": DIA})
