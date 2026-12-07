@@ -335,6 +335,24 @@ punteado en el eje derecho (80 a 120 %); ⚠ = alertas del mixer de ESE rodeo ES
 (`dia`: «rodeo sin alimentar» se detecta al día siguiente pero es del día que faltó; la variación de consumo trae su `date`), y el
 rodeo de «kg modificados» sale de `before`/`after` (no viene arriba).
 
+## MixerOne: un corte de conexión se reintenta (07/12/2026)
+
+«Eficiencia de conversión» de SERVER-DELPRO mostró `No se pudo consultar MixerOne (trips/GetByFilterPaginated): ('Connection aborted.',
+ConnectionResetError(10054…))`. Una lectura de 28 días son unos 16 pedidos seguidos (25 viajes por página; la «Conversión histórica»,
+más de cien) y, sin reintentos, UN corte en cualquiera de ellos tiraba toda la lectura; con dos fallos seguidos la pantalla esperaba
+10 minutos (`ESPERA_TRAS_FALLO_S`) para probar de nuevo. Desde la PC de desarrollo la misma lectura anduvo limpia (391 viajes en
+12,7 s, sin un solo corte) y una conexión que quedó quieta hasta 240 s siguió sirviendo sin reabrirse (no es un «keep-alive vencido» al
+estilo de un servidor que cierra las conexiones ociosas): el corte es intermitente o de la red del servidor, no del código ni de MixerOne.
+
+`proveedores/mixerone._con_reintentos` repite un pedido cuya conexión se corta (`requests.ConnectionError`, `ChunkedEncodingError`) hasta
+`INTENTOS` (3) veces, **con una conexión nueva cada vez** (`_descartar_conexiones` tira la sesión HTTP) y esperando 1 y 3 s entre
+intentos. **No** repite un `ReadTimeout` (el servidor recibió el pedido y está lento: triplicaría la espera de una pantalla) ni las
+respuestas con error (401, 5xx). Es seguro porque vive DENTRO de `_post` y `_get`, después del filtro de la lista cerrada de rutas de
+lectura: una ruta que no está en ella no sale a la red ni una vez, haya o no cortes. Si igual falla, el error dice «después de 3
+intentos» y conserva el motivo original: si en SERVER-DELPRO aparece ese texto, el corte ya no es suelto sino sistemático (revisar la
+red, el antivirus o un bloqueo de MixerOne al servidor). El tope para CONECTAR es de 10 s (`TIMEOUT_CONEXION_S`) y el de la respuesta
+de 45 s. Pruebas: `tests/test_mixerone.py::TestReintentos`.
+
 ## Alimentación › eficiencia corregida por la energía de la leche: grasa, proteína y lactosa (06/12/2026)
 
 Pedido del tambo (dom 06/12/2026, sobre la tarjeta «Índice de conversión de alimento» del Tablero): una conversión que cuente la

@@ -51,7 +51,16 @@ VAR_USUARIO = "MIXERONE_USUARIO"
 VAR_PASSWORD = "MIXERONE_PASSWORD"
 PREFIJO_CLIENTE = "MIXERONE_CLIENTE_"
 
-TIMEOUT_S = 45
+TIMEOUT_S = 45                  # esperando la respuesta
+TIMEOUT_CONEXION_S = 10         # abriendo la conexión: con reintentos, 45 s por vez serían demasiado
+_TOPES = (TIMEOUT_CONEXION_S, TIMEOUT_S)
+
+# Un corte de conexión (el `ConnectionResetError` 10054 de Windows, un `RemoteDisconnected`, un corte a mitad del
+# handshake) se reintenta: una lectura de 28 días son unos 16 pedidos seguidos y con UNO que se corte se perdía todo
+# (visto el 07/12/2026 en «Eficiencia de conversión» de SERVER-DELPRO). Ver `_con_reintentos`.
+INTENTOS = 3
+ESPERAS_ENTRE_INTENTOS_S = (1.0, 3.0)       # antes del 2.º y del 3.º intento
+
 # El servidor devuelve 25 viajes por página (≈13 por día): cuatro meses son unas 65 páginas.
 MAX_PAGINAS = 400
 
@@ -127,6 +136,42 @@ def _http() -> requests.Session:
         return s
 
 
+def _descartar_conexiones():
+    """Tira la sesión HTTP: la próxima consulta abre conexiones nuevas. Una conexión que algo cortó puede quedar entre las
+    que se reusan y volver a fallar igual."""
+    with _lock:
+        sesion = _cache.pop("http", None)
+    if sesion is not None:
+        try:
+            sesion.close()
+        except Exception:  # noqa: BLE001 - cerrar una sesión rota no puede tapar el error de verdad
+            pass
+
+
+def _con_reintentos(ruta: str, pedir):
+    """Hace `pedir()` (un pedido HTTP a MixerOne) y devuelve su respuesta.
+
+    Si la conexión se corta antes de que llegue la respuesta lo repite hasta `INTENTOS` veces, cada una por una conexión
+    nueva y esperando un poco entre un intento y el siguiente. Es seguro porque SOLO se llega acá con rutas de la lista
+    cerrada de lectura (el filtro está antes, en `_post` y `_get`): un pedido cuya respuesta no llegó no cambió nada del
+    otro lado.
+
+    NO se reintenta un tiempo vencido esperando la respuesta (`ReadTimeout`): el servidor recibió el pedido y está
+    lento, y repetirlo triplicaría la espera de una pantalla. Tampoco las respuestas con error (401, 5xx…): esas las
+    trata quien llama.
+    """
+    for intento in range(1, INTENTOS + 1):
+        try:
+            return pedir()
+        except (requests.ConnectionError, requests.exceptions.ChunkedEncodingError) as exc:
+            _descartar_conexiones()
+            if intento == INTENTOS:
+                raise MixerOneError(f"No se pudo consultar MixerOne ({ruta}) después de {INTENTOS} intentos: {exc}")
+            time.sleep(ESPERAS_ENTRE_INTENTOS_S[intento - 1])
+        except requests.RequestException as exc:
+            raise MixerOneError(f"No se pudo consultar MixerOne ({ruta}): {exc}")
+
+
 def _json(r, ruta: str):
     try:
         return json.loads(r.content.decode("utf-8"))
@@ -144,12 +189,10 @@ def _sesion() -> tuple[str, list]:
     ok, motivo = disponible()
     if not ok:
         raise MixerOneError(motivo)
-    try:
-        r = _http().post(BASE + "auth/loginuser",
-                         json={"username": _variable(VAR_USUARIO), "password": _variable(VAR_PASSWORD)},
-                         headers={"Accept": "application/json"}, timeout=TIMEOUT_S)
-    except requests.RequestException as exc:
-        raise MixerOneError(f"No se pudo conectar con MixerOne: {exc}")
+    r = _con_reintentos("auth/loginuser", lambda: _http().post(
+        BASE + "auth/loginuser",
+        json={"username": _variable(VAR_USUARIO), "password": _variable(VAR_PASSWORD)},
+        headers={"Accept": "application/json"}, timeout=_TOPES))
     if r.status_code not in (200, 201):
         raise MixerOneError(f"MixerOne rechazó el login (HTTP {r.status_code}). "
                             f"Revisá {VAR_USUARIO} / {VAR_PASSWORD}.")
@@ -190,12 +233,9 @@ def _post(ruta: str, cuerpo: dict, tambo, _reintento: bool = True):
         raise MixerOneError(f"MixerOne es de solo lectura: la ruta {ruta!r} no está permitida.")
     token, clientes = _sesion()
     cliente = _cliente(clientes, tambo)
-    try:
-        r = _http().post(BASE + ruta, json=cuerpo, timeout=TIMEOUT_S,
-                         headers={"Authorization": f"Bearer {token}", "clientid": cliente,
-                                  "Accept": "application/json"})
-    except requests.RequestException as exc:
-        raise MixerOneError(f"No se pudo consultar MixerOne ({ruta}): {exc}")
+    r = _con_reintentos(ruta, lambda: _http().post(
+        BASE + ruta, json=cuerpo, timeout=_TOPES,
+        headers={"Authorization": f"Bearer {token}", "clientid": cliente, "Accept": "application/json"}))
     if r.status_code == 401 and _reintento:
         with _lock:
             _cache.pop("sesion", None)
@@ -214,12 +254,9 @@ def _get(ruta: str, tambo, params: dict = None, _reintento: bool = True):
         raise MixerOneError(f"MixerOne es de solo lectura: la ruta {ruta!r} no está permitida.")
     token, clientes = _sesion()
     cliente = _cliente(clientes, tambo)
-    try:
-        r = _http().get(BASE + ruta, params=params, timeout=TIMEOUT_S,
-                        headers={"Authorization": f"Bearer {token}", "clientid": cliente,
-                                 "Accept": "application/json"})
-    except requests.RequestException as exc:
-        raise MixerOneError(f"No se pudo consultar MixerOne ({ruta}): {exc}")
+    r = _con_reintentos(ruta, lambda: _http().get(
+        BASE + ruta, params=params, timeout=_TOPES,
+        headers={"Authorization": f"Bearer {token}", "clientid": cliente, "Accept": "application/json"}))
     if r.status_code == 401 and _reintento:
         with _lock:
             _cache.pop("sesion", None)

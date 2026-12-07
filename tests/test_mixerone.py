@@ -10,6 +10,8 @@ import json
 import unittest
 from unittest import mock
 
+import requests
+
 import alimentacion
 import conciliacion
 from proveedores import mixerone
@@ -242,6 +244,148 @@ class TestSesion(Base):
                                      mixerone._cache["sesion"][2])
         self.assertTrue(self.p.lotes())
         self.assertEqual(self.api.logins, 2)
+
+
+class ApiQueSeCorta(ApiFalsa):
+    """La API de mentira vista desde una red que se corta: el pedido sale pero la conexión se cae antes de que llegue la
+    respuesta (el `ConnectionResetError` 10054 de Windows). Falla `cortes` pedidos a `ruta`, después de dejar pasar los
+    primeros `dejar_pasar`; todo lo demás contesta como `ApiFalsa`."""
+
+    def __init__(self, ruta="trips/GetByFilterPaginated", cortes=1, dejar_pasar=0, error=None, **kw):
+        super().__init__(**kw)
+        self.ruta_que_corta, self.cortes, self.dejar_pasar = ruta, cortes, dejar_pasar
+        self.error = error or (lambda: requests.ConnectionError(
+            "('Connection aborted.', ConnectionResetError(10054, 'Se ha forzado la interrupción de una conexión "
+            "existente por el host remoto', None, 10054, None))"))
+        self.intentos = []            # la ruta de cada pedido que salió, haya contestado o se haya cortado
+
+    def _corta(self, ruta):
+        self.intentos.append(ruta)
+        if ruta != self.ruta_que_corta:
+            return
+        if self.dejar_pasar > 0:
+            self.dejar_pasar -= 1
+        elif self.cortes > 0:
+            self.cortes -= 1
+            raise self.error()
+
+    def post(self, url, json=None, headers=None, timeout=None, **_):
+        self._corta(url.split("/api/", 1)[1])
+        return super().post(url, json=json, headers=headers, timeout=timeout)
+
+    def get(self, url, params=None, headers=None, timeout=None, **_):
+        self._corta(url.split("/api/", 1)[1])
+        return super().get(url, params=params, headers=headers, timeout=timeout)
+
+
+class TestReintentos(Base):
+    """Una lectura de 28 días son unos 16 pedidos seguidos a `trips/GetByFilterPaginated` (la histórica, más de cien).
+    En SERVER-DELPRO se vio el 07/12/2026 «Eficiencia de conversión» caída por UN `ConnectionResetError(10054)` en
+    alguno de esos pedidos: la pantalla perdía todo y, con dos fallos seguidos, esperaba diez minutos para probar
+    de nuevo. MixerOne se usa solo para LEER (lista cerrada de rutas), así que repetir un pedido cuya respuesta no
+    llegó no cambia nada del otro lado: lo que no se reintenta es lo que NO es un corte de conexión."""
+
+    DIA = datetime.date(2026, 11, 7)
+
+    def setUp(self):
+        super().setUp()
+        self.esperas = []
+        parche = mock.patch.object(mixerone.time, "sleep", self.esperas.append)
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def con_cortes(self, **kw):
+        self.api = ApiQueSeCorta(**kw)
+        return self.api
+
+    def consumos(self):
+        return self.p.consumos(self.DIA, self.DIA)
+
+    def test_un_corte_a_mitad_de_la_lectura_se_reintenta_y_no_se_pierde_nada(self):
+        api = self.con_cortes(cortes=1, dejar_pasar=1, viajes=[dict(VIAJE_1, trip_uuid=f"v{i}") for i in range(60)])
+        ops = {x["operacion"] for x in self.consumos()["descargas"]}
+        self.assertEqual(len(ops), 60)
+        self.assertEqual(api.intentos.count("trips/GetByFilterPaginated"), 4)      # 3 páginas y el pedido que se cortó
+
+    def test_el_reintento_sale_por_una_conexion_nueva(self):
+        """Una conexión que el servidor ya cortó no sirve de nada volver a usarla: se descarta la sesión HTTP."""
+        sesiones = []
+        usado = mixerone.requests.Session.post            # el parche de Base, que contesta con la API de mentira
+
+        def registrar(s, *a, **k):
+            sesiones.append(s)
+            return usado(s, *a, **k)
+
+        api = self.con_cortes(cortes=1)
+        with mock.patch.object(mixerone.requests.Session, "post", registrar):
+            self.consumos()
+        de_viajes = [s for s, ruta in zip(sesiones, api.intentos) if ruta == "trips/GetByFilterPaginated"]
+        self.assertEqual(len(de_viajes), 2)                # el que se cortó y el reintento
+        self.assertIsNot(de_viajes[0], de_viajes[1])
+
+    def test_espera_un_poco_entre_un_intento_y_el_siguiente(self):
+        self.con_cortes(cortes=2)
+        self.consumos()
+        self.assertEqual(self.esperas, list(mixerone.ESPERAS_ENTRE_INTENTOS_S))
+
+    def test_si_se_corta_siempre_avisa_cuantos_intentos_hizo_y_conserva_el_motivo(self):
+        api = self.con_cortes(cortes=99)
+        with self.assertRaises(mixerone.MixerOneError) as cm:
+            self.consumos()
+        mensaje = str(cm.exception)
+        self.assertIn("trips/GetByFilterPaginated", mensaje)
+        self.assertIn(f"{mixerone.INTENTOS} intentos", mensaje)
+        self.assertIn("10054", mensaje)                    # el motivo original: lo necesita quien tenga que diagnosticar
+        self.assertEqual(api.intentos.count("trips/GetByFilterPaginated"), mixerone.INTENTOS)
+        # Se espera ENTRE los intentos, no después del último.
+        self.assertEqual(self.esperas, list(mixerone.ESPERAS_ENTRE_INTENTOS_S))
+
+    def test_el_login_tambien_se_reintenta(self):
+        api = self.con_cortes(ruta="auth/loginuser", cortes=1)
+        self.assertTrue(self.p.lotes())
+        self.assertEqual(api.intentos.count("auth/loginuser"), 2)
+        self.assertEqual(api.logins, 1)
+
+    def test_un_GET_tambien_se_reintenta(self):
+        api = self.con_cortes(ruta="notifications/alerts/daily-counts", cortes=1)
+        self.assertEqual(mixerone._get("notifications/alerts/daily-counts", "ponderosa"), ALERTAS)
+        self.assertEqual(api.intentos.count("notifications/alerts/daily-counts"), 2)
+
+    def test_una_lectura_que_tarda_demasiado_no_se_repite(self):
+        """Un tiempo vencido esperando la respuesta no es un corte: repetirlo triplica la espera de una pantalla."""
+        api = self.con_cortes(cortes=99, error=lambda: requests.ReadTimeout("la respuesta no llegó"))
+        with self.assertRaises(mixerone.MixerOneError):
+            self.consumos()
+        self.assertEqual(api.intentos.count("trips/GetByFilterPaginated"), 1)
+        self.assertEqual(self.esperas, [])
+
+    def test_la_conexion_tiene_un_tope_corto_y_la_respuesta_uno_largo(self):
+        """Con reintentos, un servidor que no atiende no puede costar 45 s por intento solo en conectar."""
+        topes = []
+        usado = mixerone.requests.Session.post
+
+        def registrar(s, *a, **k):
+            topes.append(k.get("timeout"))
+            return usado(s, *a, **k)
+
+        with mock.patch.object(mixerone.requests.Session, "post", registrar):
+            self.consumos()
+        self.assertTrue(topes)
+        for tope in topes:
+            self.assertIsInstance(tope, tuple)
+            conexion, respuesta = tope
+            self.assertLess(conexion, respuesta)
+
+    def test_reintentar_no_abre_ninguna_ruta_fuera_de_la_lista_de_lectura(self):
+        api = self.con_cortes(cortes=3)
+        with self.assertRaises(mixerone.MixerOneError):
+            self.consumos()
+        self.assertTrue(set(api.intentos) <= mixerone.RUTAS_DE_LECTURA, set(api.intentos))
+        # Y una ruta de escritura sigue sin salir a la red ni una vez, haya o no cortes.
+        antes = len(api.intentos)
+        with self.assertRaises(mixerone.MixerOneError):
+            mixerone._post("trips/delete-record", {}, "ponderosa")
+        self.assertEqual(len(api.intentos), antes)
 
 
 class TestCliente(Base):
