@@ -919,80 +919,109 @@
   .salud-res-ver { margin-top: auto; font-size: 12.5px; color: var(--accent); font-weight: 600; }
   /* Sistema: shell + sidebar + topbar */
   .app-shell { display: flex; min-height: 100vh; align-items: stretch; }
-  /* Menú lateral en ÁRBOL, fondo blanco y texto azul (pedido del 06/11/2026). Los colores son
-     propios del menú y NO siguen el tema claro/oscuro: es blanco y azul en los dos. Sticky para
-     que siga a la vista aunque la página sea larga (con los submenús abiertos el árbol es alto). */
+  /* Menú lateral en ÁRBOL, REHECHO el 07/12/2026 (pedido: «más moderno y más entendible», y que siga el tema oscuro o claro).
+     Tres niveles que se leen de un vistazo: SECCIÓN (rótulo chico en mayúsculas, plegable) > PÁGINA (ícono de línea + nombre) >
+     PESTAÑA (lista con una guía vertical, solo debajo de la página abierta). «Dónde estoy» se marca en los tres: el rótulo de la
+     sección toma el color de acento, la página va en una píldora suave con su ícono en acento y la pestaña con una marca sobre la
+     guía. SIGUE EL TEMA de la app (botón ☀️/🌙 del encabezado): en CLARO conserva lo pedido el 06/11/2026 (fondo blanco, texto
+     azul); en OSCURO usa la misma superficie y el mismo borde que las tarjetas, con el azul aclarado. TODO color sale de las
+     variables `--side-*`: una regla con un color escrito se vería bien en un tema y mal en el otro. `tests/test_menu_lateral_tema.py`
+     mide los contrastes (WCAG: 4,5:1 el texto, 3:1 los íconos). Los íconos son SVG propios (`_menu_iconos.html`), no emojis: los
+     emojis cambian de aspecto según el sistema y no toman el color del tema. Sticky para que siga a la vista aunque la página
+     sea larga (con los submenús abiertos el árbol es alto). */
   .sidebar {
-    --side-bg: #ffffff; --side-fg: #0a56a8; --side-fg-fuerte: #064a94; --side-tenue: #5f87b0;
+    --side-bg: #ffffff; --side-fg: #0a56a8; --side-fg-fuerte: #064a94;
+    --side-tenue: #48698c;               /* rótulos de sección */
+    --side-icono: #4d7fb3;               /* íconos en reposo */
+    --side-acento: var(--lac-accent);    /* dónde estoy: ícono de la página, rótulo de la sección y marca de la pestaña */
     --side-hover: #e8f2fc; --side-activo: #d6e8fa; --side-linea: #d3e1ef;
-    flex: 0 0 252px; width: 252px; background: var(--side-bg); border-right: 1px solid var(--side-linea);
-    display: flex; flex-direction: column; padding: 16px 10px 24px; gap: 2px;
+    --side-logo: none;
+    flex: 0 0 268px; width: 268px; background: var(--side-bg); border-right: 1px solid var(--side-linea);
+    display: flex; flex-direction: column; gap: 2px; padding: 14px 10px 24px;
     position: sticky; top: 0; height: 100vh; align-self: flex-start; overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--side-linea) transparent;
+  }
+  :root[data-theme="dark"] .sidebar {
+    --side-bg: var(--lac-surface); --side-fg: #78b8f0; --side-fg-fuerte: #bcddfa; --side-tenue: var(--lac-fg-muted);
+    --side-icono: #6fa3cf;
+    --side-hover: #0f2637; --side-activo: var(--lac-accent-soft); --side-linea: var(--lac-border);
+    /* El trazo del logo (#1c5cb8) queda en 2,7:1 sobre el fondo oscuro; aclarado llega a 4,4:1. */
+    --side-logo: brightness(1.35);
   }
   .sidebar-brand {
-    display: flex; align-items: center; gap: 9px;
-    font-weight: 750; font-size: 16.5px; padding: 6px 10px 14px; white-space: nowrap;
-    color: var(--side-fg-fuerte); letter-spacing: -.1px;
+    display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; white-space: nowrap;
+    font-family: var(--lac-font-display); font-weight: 700; font-size: 18px; letter-spacing: var(--lac-track-tight);
+    color: var(--side-fg-fuerte);
   }
-  .sidebar-brand img { width: 24px; height: 24px; flex-shrink: 0; }
+  .sidebar-brand img { width: 26px; height: 26px; flex-shrink: 0; filter: var(--side-logo); }
+  /* PÁGINA: ícono + nombre. El `button` global pinta fondo de acento y letra blanca: acá se lo anula entero. */
   .nav-item {
-    display: flex; align-items: center; gap: 10px; text-align: left; background: transparent;
-    color: var(--side-fg); border: none; border-left: 3px solid transparent; border-radius: 8px;
-    padding: 10px 12px; font: inherit; font-size: 15.5px; font-weight: 700; cursor: pointer; width: 100%;
-    position: relative;
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 7px 10px;
+    background: transparent; color: var(--side-fg); border: none; border-radius: var(--lac-radius-control);
+    font: inherit; font-size: 14px; font-weight: 500; line-height: 1.25; text-align: left; cursor: pointer;
+    transition: background-color var(--lac-dur-fast) var(--lac-ease), color var(--lac-dur-fast) var(--lac-ease);
   }
+  .nav-item > span { flex: 1; min-width: 0; }
   .nav-item:hover { background: var(--side-hover); color: var(--side-fg-fuerte); }
-  .nav-item.activa {
-    background: var(--side-activo); color: var(--side-fg-fuerte); font-weight: 700;
-    border-left-color: var(--accent);
+  .nav-item.activa { background: var(--side-activo); color: var(--side-fg-fuerte); font-weight: 600; }
+  .nav-ico {
+    width: 20px; height: 20px; flex: none; color: var(--side-icono);
+    fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+    transition: color var(--lac-dur-fast) var(--lac-ease);
   }
-  /* Línea fina entre página y página (en el hueco de 2px que las separa, sin tocar el fondo del
-     hover ni el del activo). No se dibuja después de la última de la sección, ni entre una página
-     abierta y su propio submenú. */
-  .nav-item::after {
-    content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 1px;
-    background: var(--side-linea);
+  .nav-item:hover .nav-ico, .nav-item.activa .nav-ico { color: var(--side-acento); }
+  .nav-chev {
+    width: 16px; height: 16px; flex: none; opacity: .7;
+    fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    transition: transform var(--lac-dur-base) var(--lac-ease);
   }
-  .nav-grupo-cuerpo > .nav-item:last-child::after,
-  .nav-item.abierto::after { display: none; }
-  .nav-grupo-cuerpo > .nav-item:has(+ .nav-sub:last-child)::after { display: none; }
-  .nav-chev { margin-left: auto; font-size: 11px; opacity: .7; transition: transform .15s; }
   .nav-item.abierto .nav-chev { transform: rotate(180deg); }
+  /* SECCIÓN: rótulo chico en mayúsculas, sin líneas (el aire entre secciones alcanza). Se pliega tocándolo. */
   .nav-grupo-tit {
-    display: flex; align-items: center; gap: 6px; width: 100%; background: transparent; border: none;
-    color: var(--side-fg); font: inherit; font-size: 15.5px; font-weight: 700;
-    padding: 12px 12px 6px; margin-top: 10px; border-top: 1px solid var(--side-linea);
-    cursor: pointer; text-align: left;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 16px;
+    padding: 6px 10px; background: transparent; border: none; border-radius: 6px; color: var(--side-tenue);
+    font: inherit; font-family: var(--lac-font-display); font-size: 12px; font-weight: 700;
+    letter-spacing: var(--lac-track-eyebrow); text-transform: uppercase; text-align: left; cursor: pointer;
+    transition: color var(--lac-dur-fast) var(--lac-ease);
   }
   .nav-grupo-tit:hover { color: var(--side-fg-fuerte); }
-  .nav-grupo-tit .nav-chev { margin-left: 0; font-size: 11px; opacity: .8; }
+  .nav-grupo-tit.con-activa { color: var(--side-acento); }
   .nav-grupo-tit.cerrado .nav-chev { transform: rotate(-90deg); }
   .nav-grupo-cuerpo { display: flex; flex-direction: column; gap: 2px; }
-  /* Jerarquía (pedido del 06/11/2026): el TÍTULO de la sección (Ordeño, Leche...) es lo grande
-     y en negrita; las páginas de adentro son el submenú, chicas y simples, y las pestañas de cada
-     página (`.nav-subitem`) todavía más chicas. Las tres primeras (Dashboard, Tablero, Consultas)
-     no tienen título de sección: son el menú principal y conservan el tamaño grande. */
-  .nav-grupo-cuerpo.con-titulo > .nav-item {
-    font-size: 13.5px; font-weight: 400; padding: 8px 12px 8px 20px; gap: 8px;
-  }
-  .nav-grupo-cuerpo.con-titulo > .nav-item.activa { font-weight: 600; }
   .nav-grupo-cuerpo[hidden] { display: none; }
-  .nav-sub { display: none; margin: 1px 0 6px 20px; padding-left: 8px; border-left: 1px solid var(--side-linea); }
+  /* PESTAÑA: lista bajo la página abierta, con una guía vertical alineada al centro del ícono; la actual lleva una marca
+     de acento sobre la guía. El texto arranca donde arranca el nombre de la página. */
+  .nav-sub { display: none; margin: 2px 0 6px 19px; border-left: 1px solid var(--side-linea); }
   .nav-sub.abierto { display: flex; flex-direction: column; gap: 1px; }
   .nav-subitem {
-    background: transparent; border: none; border-radius: 0; color: var(--side-fg); font: inherit;
-    font-size: 12.5px; font-weight: 400; text-align: left; padding: 6px 10px; cursor: pointer; width: 100%;
-    line-height: 1.3;
+    position: relative; width: 100%; padding: 6px 10px 6px 20px; background: transparent; color: var(--side-fg);
+    border: none; border-radius: 0 var(--lac-radius-control) var(--lac-radius-control) 0;
+    font: inherit; font-size: 13px; font-weight: 400; line-height: 1.3; text-align: left; cursor: pointer;
+    transition: background-color var(--lac-dur-fast) var(--lac-ease), color var(--lac-dur-fast) var(--lac-ease);
   }
-  .nav-subitem + .nav-subitem { border-top: 1px solid var(--side-linea); }
   .nav-subitem:hover { background: var(--side-hover); color: var(--side-fg-fuerte); }
-  .nav-subitem.activa { background: var(--side-activo); color: var(--side-fg-fuerte); font-weight: 400; }
+  .nav-subitem.activa { color: var(--side-fg-fuerte); font-weight: 600; }
+  .nav-subitem.activa::before {
+    content: ''; position: absolute; left: -1px; top: 5px; bottom: 5px; width: 2px; border-radius: 2px; background: var(--side-acento);
+  }
+  .nav-item:focus-visible, .nav-grupo-tit:focus-visible, .nav-subitem:focus-visible {
+    outline: 2px solid var(--side-acento); outline-offset: -2px;
+  }
+  /* Con el dedo (tablet, celular) las filas son más altas: 44px es lo mínimo cómodo para tocar. */
+  @media (pointer: coarse) {
+    .nav-item { min-height: 44px; }
+    .nav-grupo-tit, .nav-subitem { padding-top: 9px; padding-bottom: 9px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nav-item, .nav-ico, .nav-chev, .nav-grupo-tit, .nav-subitem { transition: none; }
+  }
   .sidebar-fondo { display: none; }
   .main-area { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .hamburguesa { display: none; background: transparent; border: 1px solid var(--baseline); color: var(--text-primary); padding: 6px 10px; }
   @media (max-width: 880px) {
     .sidebar {
-      position: fixed; left: 0; top: 0; bottom: 0; height: auto; z-index: 41; transform: translateX(-100%);
+      position: fixed; left: 0; top: 0; bottom: 0; height: auto; width: min(300px, 86vw); z-index: 41;
+      transform: translateX(-100%);
       transition: transform .2s ease; box-shadow: 2px 0 16px rgba(0,0,0,.3);
     }
     .sidebar.abierta { transform: translateX(0); }
@@ -1051,17 +1080,19 @@
 <!-- Qué está calculando la aplicación en este momento. Se llena solo desde
      pedirJSON: cualquier llamada al servidor aparece acá. -->
 <div id="procesos-caja" hidden></div>
+{# Íconos del menú lateral (un <symbol> por página): se definen una vez y cada botón los usa con <use>. #}
+{% include '_menu_iconos.html' %}
 <div class="app-shell">
-  <nav class="sidebar" id="sidebar">
+  <nav class="sidebar" id="sidebar" aria-label="Menú principal">
     <div class="sidebar-brand"><img src="/static/img/logo.svg" alt="">LactIA</div>
-    {% if 'dashboard' in paginas_visibles %}<button class="nav-item" data-pagina="dashboard">📊 <span>Dashboard</span></button>{% endif %}
-    {% if 'consultas' in paginas_visibles %}<button class="nav-item" data-pagina="consultas">🔍 <span>Consultas e IA</span></button>{% endif %}
-    {% if 'informes' in paginas_visibles %}<button class="nav-item" data-pagina="informes">📑 <span>Informes</span></button>{% endif %}
-    {% if 'tablero' in paginas_visibles %}<button class="nav-item" data-pagina="tablero">🚦 <span>Tablero de Diagnóstico</span></button>{% endif %}
-    {% if 'ordeno' in paginas_visibles %}<button class="nav-item" data-pagina="ordeno">🔄 <span>Ordeño en vivo</span></button>{% endif %}
-    {% if 'sala_cms' in paginas_visibles %}<button class="nav-item" data-pagina="sala_cms">🐟 <span>Ordeño en Vivo Sala CMS</span></button>{% endif %}
-    {% if 'rutina' in paginas_visibles %}<button class="nav-item" data-pagina="rutina">⏱️ <span>Rutina de ordeño</span></button>{% endif %}
-    {% if 'produccion' in paginas_visibles %}<button class="nav-item" data-pagina="produccion">📈 <span>Análisis de Producción</span></button>{% endif %}
+    {% if 'dashboard' in paginas_visibles %}<button class="nav-item" data-pagina="dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-dashboard"/></svg><span>Dashboard</span></button>{% endif %}
+    {% if 'consultas' in paginas_visibles %}<button class="nav-item" data-pagina="consultas"><svg class="nav-ico" aria-hidden="true"><use href="#i-consultas"/></svg><span>Consultas e IA</span></button>{% endif %}
+    {% if 'informes' in paginas_visibles %}<button class="nav-item" data-pagina="informes"><svg class="nav-ico" aria-hidden="true"><use href="#i-informes"/></svg><span>Informes</span></button>{% endif %}
+    {% if 'tablero' in paginas_visibles %}<button class="nav-item" data-pagina="tablero"><svg class="nav-ico" aria-hidden="true"><use href="#i-tablero"/></svg><span>Tablero de Diagnóstico</span></button>{% endif %}
+    {% if 'ordeno' in paginas_visibles %}<button class="nav-item" data-pagina="ordeno"><svg class="nav-ico" aria-hidden="true"><use href="#i-ordeno"/></svg><span>Ordeño en vivo</span></button>{% endif %}
+    {% if 'sala_cms' in paginas_visibles %}<button class="nav-item" data-pagina="sala_cms"><svg class="nav-ico" aria-hidden="true"><use href="#i-sala_cms"/></svg><span>Ordeño en Vivo Sala CMS</span></button>{% endif %}
+    {% if 'rutina' in paginas_visibles %}<button class="nav-item" data-pagina="rutina"><svg class="nav-ico" aria-hidden="true"><use href="#i-rutina"/></svg><span>Rutina de ordeño</span></button>{% endif %}
+    {% if 'produccion' in paginas_visibles %}<button class="nav-item" data-pagina="produccion"><svg class="nav-ico" aria-hidden="true"><use href="#i-produccion"/></svg><span>Análisis de Producción</span></button>{% endif %}
     {# "Rendimiento Sala", "Flujos de ordeño" y "Evolución" ya NO son entradas
        del menú: son PESTAÑAS dentro de "Rutina de ordeño" (ver #rutina-tabs).
        Las cuatro miran el ordeño y pertenecen a la misma sección; el menú
@@ -1070,16 +1101,16 @@
     {# "Proyección de Rebaños" pasó a ser la ÚLTIMA pestaña de "Análisis
        Reproductivo", que es a lo que pertenece. Sigue gateada por su permiso
        'proyeccion' (auth.PAGINAS_POR_ROL), ahora en la pestaña. #}
-    {% if 'repro' in paginas_visibles %}<button class="nav-item" data-pagina="repro">🧬 <span>Análisis Reproductivo</span></button>{% endif %}
-    {% if 'alimentacion' in paginas_visibles %}<button class="nav-item" data-pagina="alimentacion">🌾 <span>Alimentación</span></button>{% endif %}
-    {% if 'entregas' in paginas_visibles %}<button class="nav-item" data-pagina="entregas">🥛 <span>Entrega de Leche</span></button>{% endif %}
-    {% if 'salud' in paginas_visibles %}<button class="nav-item" data-pagina="salud">🩺 <span>Salud del rodeo</span></button>{% endif %}
-    {% if 'ficha' in paginas_visibles %}<button class="nav-item" data-pagina="ficha">🐄 <span>Ficha Animal</span></button>{% endif %}
-    {% if 'iot' in paginas_visibles %}<button class="nav-item" data-pagina="iot">📡 <span>Monitoreo IoT</span></button>{% endif %}
-    {% if 'tareas' in paginas_visibles %}<button class="nav-item" data-pagina="tareas">✅ <span>Tareas pendientes</span></button>{% endif %}
-    {% if 'checklist' in paginas_visibles %}<button class="nav-item" data-pagina="checklist">📋 <span>Check-list de control</span></button>{% endif %}
-    {% if 'sensehub' in paginas_visibles %}<button class="nav-item" data-pagina="sensehub">📶 <span>Collares SenseHub</span></button>{% endif %}
-    {% if 'configuracion' in paginas_visibles %}<button class="nav-item" data-pagina="configuracion">⚙ <span>Configuración</span></button>{% endif %}
+    {% if 'repro' in paginas_visibles %}<button class="nav-item" data-pagina="repro"><svg class="nav-ico" aria-hidden="true"><use href="#i-repro"/></svg><span>Análisis Reproductivo</span></button>{% endif %}
+    {% if 'alimentacion' in paginas_visibles %}<button class="nav-item" data-pagina="alimentacion"><svg class="nav-ico" aria-hidden="true"><use href="#i-alimentacion"/></svg><span>Alimentación</span></button>{% endif %}
+    {% if 'entregas' in paginas_visibles %}<button class="nav-item" data-pagina="entregas"><svg class="nav-ico" aria-hidden="true"><use href="#i-entregas"/></svg><span>Entrega de Leche</span></button>{% endif %}
+    {% if 'salud' in paginas_visibles %}<button class="nav-item" data-pagina="salud"><svg class="nav-ico" aria-hidden="true"><use href="#i-salud"/></svg><span>Salud del rodeo</span></button>{% endif %}
+    {% if 'ficha' in paginas_visibles %}<button class="nav-item" data-pagina="ficha"><svg class="nav-ico" aria-hidden="true"><use href="#i-ficha"/></svg><span>Ficha Animal</span></button>{% endif %}
+    {% if 'iot' in paginas_visibles %}<button class="nav-item" data-pagina="iot"><svg class="nav-ico" aria-hidden="true"><use href="#i-iot"/></svg><span>Monitoreo IoT</span></button>{% endif %}
+    {% if 'tareas' in paginas_visibles %}<button class="nav-item" data-pagina="tareas"><svg class="nav-ico" aria-hidden="true"><use href="#i-tareas"/></svg><span>Tareas pendientes</span></button>{% endif %}
+    {% if 'checklist' in paginas_visibles %}<button class="nav-item" data-pagina="checklist"><svg class="nav-ico" aria-hidden="true"><use href="#i-checklist"/></svg><span>Check-list de control</span></button>{% endif %}
+    {% if 'sensehub' in paginas_visibles %}<button class="nav-item" data-pagina="sensehub"><svg class="nav-ico" aria-hidden="true"><use href="#i-sensehub"/></svg><span>Collares SenseHub</span></button>{% endif %}
+    {% if 'configuracion' in paginas_visibles %}<button class="nav-item" data-pagina="configuracion"><svg class="nav-ico" aria-hidden="true"><use href="#i-configuracion"/></svg><span>Configuración</span></button>{% endif %}
   </nav>
   <div class="sidebar-fondo" id="sidebar-fondo"></div>
   <div class="main-area">
@@ -18637,8 +18668,20 @@ document.querySelectorAll('.nav-item').forEach(el =>
   const guardarGrupos = () => {
     try { localStorage.setItem('lactia_menu_grupos', JSON.stringify(guardado)); } catch (e) { /* idem */ }
   };
-  // "⏱️ Análisis de Rutina" -> "Análisis de Rutina": se saca el ícono de adelante.
+  // Quita lo que no sea letra o número al principio del rótulo (los botones viejos llevaban un emoji adelante; hoy llevan
+  // un SVG sin texto, pero así el nombre sale limpio aunque alguien vuelva a poner uno).
   const limpiar = t => t.trim().replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  // Flecha de plegar/desplegar: un <use> del juego de íconos de _menu_iconos.html (toma el color del texto).
+  const chevron = () => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'nav-chev');
+    svg.setAttribute('aria-hidden', 'true');
+    const uso = document.createElementNS(NS, 'use');
+    uso.setAttribute('href', '#i-chev');
+    svg.appendChild(uso);
+    return svg;
+  };
 
   function crearSub(p) {
     const botones = [];
@@ -18679,7 +18722,10 @@ document.querySelectorAll('.nav-item').forEach(el =>
       const tit = document.createElement('button');
       tit.type = 'button';
       tit.className = 'nav-grupo-tit';
-      tit.innerHTML = '<span class="nav-chev" aria-hidden="true">▾</span>' + nombre;
+      const rotulo = document.createElement('span');
+      rotulo.textContent = nombre;
+      tit.append(rotulo, chevron());
+      tit.setAttribute('aria-expanded', 'true');
       tit.addEventListener('click', () => {
         guardado[nombre] = !guardado[nombre];   // true = plegado
         guardarGrupos();
@@ -18696,7 +18742,8 @@ document.querySelectorAll('.nav-item').forEach(el =>
       if (sub) {
         subs[p] = sub;
         items[p].classList.add('con-sub');
-        items[p].insertAdjacentHTML('beforeend', '<span class="nav-chev" aria-hidden="true">▾</span>');
+        items[p].appendChild(chevron());
+        items[p].setAttribute('aria-expanded', 'false');
         cuerpo.appendChild(sub);
       }
     });
@@ -18712,6 +18759,8 @@ document.querySelectorAll('.nav-item').forEach(el =>
       const plegado = !!guardado[g] && grupoDe[actual] !== g;
       cuerpos[g].hidden = plegado;
       titulos[g].classList.toggle('cerrado', plegado);
+      titulos[g].classList.toggle('con-activa', grupoDe[actual] === g);   // el rótulo de la sección donde se está, en acento
+      titulos[g].setAttribute('aria-expanded', String(!plegado));
     });
   }
   function sincronizar() {
@@ -18721,16 +18770,34 @@ document.querySelectorAll('.nav-item').forEach(el =>
       Object.keys(subs).forEach(p => {   // acordeón: un solo submenú abierto, el de la página activa
         subs[p].classList.toggle('abierto', p === act);
         items[p].classList.toggle('abierto', p === act);
+        items[p].setAttribute('aria-expanded', String(p === act));
       });
     }
+    Object.keys(items).forEach(p => {   // «dónde estoy» también para el lector de pantalla
+      if (p === act) items[p].setAttribute('aria-current', 'page'); else items[p].removeAttribute('aria-current');
+    });
     aplicarGrupos();
     Object.keys(subs).forEach(p => {
       const barra = BARRAS[p] && document.getElementById(BARRAS[p]);
       subs[p].querySelectorAll('[data-tab]').forEach(b => {
         const orig = barra && barra.querySelector('[data-tab="' + b.dataset.tab + '"]');
-        b.classList.toggle('activa', p === act && !!orig && orig.getAttribute('aria-pressed') === 'true');
+        const activa = p === act && !!orig && orig.getAttribute('aria-pressed') === 'true';
+        b.classList.toggle('activa', activa);
+        if (activa) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
       });
     });
+    // Si la página o la pestaña cambiaron, el menú se corre para que «dónde estoy» quede a la vista: en una pantalla baja
+    // (tablet de costado) el árbol es más alto que la ventana y la página activa podía quedar abajo, fuera de la vista.
+    const marca = (act || '') + '|' + ((sidebar.querySelector('.nav-subitem.activa') || {}).dataset?.tab || '');
+    if (marca !== ultimaMarca) { ultimaMarca = marca; verLaActiva(); }
+  }
+  let ultimaMarca = '';
+  function verLaActiva() {
+    const destino = sidebar.querySelector('.nav-subitem.activa') || (actual && items[actual]);
+    if (!destino) return;
+    const caja = sidebar.getBoundingClientRect(), fila = destino.getBoundingClientRect(), aire = 24;
+    if (fila.top < caja.top + aire) sidebar.scrollTop -= caja.top + aire - fila.top;
+    else if (fila.bottom > caja.bottom - aire) sidebar.scrollTop += fila.bottom - (caja.bottom - aire);
   }
 
   // Tocar una página que ya está abierta pliega/despliega su submenú en vez de volver a navegar.
@@ -18740,6 +18807,7 @@ document.querySelectorAll('.nav-item').forEach(el =>
     const sub = subs[it.dataset.pagina];
     sub.classList.toggle('abierto');
     it.classList.toggle('abierto', sub.classList.contains('abierto'));
+    it.setAttribute('aria-expanded', String(sub.classList.contains('abierto')));
     ev.stopPropagation();
   }, true);
   // Tocar un submenú: ir a la página y a esa pestaña (o tarjeta).
