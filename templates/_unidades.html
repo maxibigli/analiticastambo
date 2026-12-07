@@ -7,7 +7,9 @@
   <style>
     /* Un solo color que se intensifica con lo que se perdió: no es un semáforo (no hay un corte «bien/mal» confirmado).
        Los siete colores de abajo son de las series de los gráficos (cada unidad que se sigue o cada factor): se eligieron
-       para distinguirse entre sí y del naranja del mapa, que acá siempre quiere decir «restó puntos». */
+       para distinguirse entre sí y del naranja del mapa, que acá siempre quiere decir «restó puntos». La 8.ª a la 10.ª
+       unidad que se siguen repiten esos colores con trama (punteado en las líneas, rayado en las barras): no hay un octavo
+       color que se distinga bien de los otros. La media del tambo no usa ninguno: es del color del texto. */
     #panel-unidades { --uni-calor: #d95926; --uni-s1: #3987e5; --uni-s2: #199e70; --uni-s3: #c98500; --uni-s4: #d55181;
       --uni-s5: #0ca30c; --uni-s6: #9085e9; --uni-s7: #e66767; --uni-otros: #8b97a1; }
     :root[data-theme="light"] #panel-unidades { --uni-calor: #eb6834; --uni-s1: #2a78d6; --uni-s2: #1baf7a;
@@ -60,7 +62,24 @@
     #panel-unidades .uni-mapa th.uni-cambio, #panel-unidades .uni-mapa td.uni-cambio {
       border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
     #panel-unidades button.uni-chica[style] { border-left-width: 5px; }
-    #panel-unidades #uni-sigo { width: 190px; max-width: 100%; }
+    /* El selector de unidades: una casilla por unidad (hasta diez tildadas) y la de la media del tambo, que no cuenta. */
+    #panel-unidades .uni-elegir { margin: 10px 0 0; padding: 6px 10px 8px; border: 1px solid var(--grid); border-radius: 8px;
+      min-width: 0; }
+    #panel-unidades .uni-elegir legend { padding: 0 6px; font-size: 13px; color: var(--text-secondary); }
+    #panel-unidades .uni-opciones { display: flex; flex-wrap: wrap; gap: 6px; }
+    #panel-unidades .uni-opcion { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 10px 3px 8px;
+      border: 1px solid var(--grid); border-radius: 6px; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums; }
+    #panel-unidades .uni-opcion input { margin: 0; }
+    #panel-unidades .uni-opcion:has(input:checked) { border-color: var(--accent); }
+    #panel-unidades .uni-opcion:has(input:disabled) { opacity: .45; cursor: not-allowed; }
+    @media (pointer: coarse) {            /* con el dedo: casillas más grandes y más separadas */
+      #panel-unidades .uni-opciones { gap: 8px; }
+      #panel-unidades .uni-opcion { min-height: 40px; padding: 4px 12px 4px 10px; font-size: 14px; }
+      #panel-unidades .uni-opcion input { width: 18px; height: 18px; }
+    }
+    #panel-unidades .uni-sep { align-self: stretch; width: 1px; margin: 0 4px; background: var(--grid); }
+    #panel-unidades .uni-cuenta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0 0; }
+    #panel-unidades i.uni-sw { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; }
     /* Gráficos: un dibujo vectorial que no baja de cierto ancho (si no entra en la pantalla, se desliza de costado). */
     #panel-unidades .uni-grafico { overflow-x: auto; max-width: 100%; margin-top: 8px; }
     #panel-unidades .uni-svg { display: block; width: 100%; height: auto; }
@@ -71,6 +90,10 @@
     #panel-unidades .uni-svg .uni-ref { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 5 4; }
     #panel-unidades .uni-svg .uni-punto { stroke: var(--surface-1); stroke-width: 2; }
     #panel-unidades .uni-svg .uni-barra { stroke: var(--surface-1); stroke-width: 1.5; }
+    /* La media del tambo va encima de las unidades, siempre como línea (también con barras), y sin color de serie. */
+    #panel-unidades .uni-svg .uni-media { fill: none; stroke: var(--text-primary); stroke-width: 2.5; stroke-linejoin: round;
+      stroke-linecap: round; }
+    #panel-unidades .uni-svg .uni-media-punto { fill: var(--text-primary); stroke: var(--surface-1); stroke-width: 1.5; }
     #panel-unidades .uni-svg .uni-banda { fill: var(--accent); opacity: .16; }
     #panel-unidades .uni-svg .uni-elegido { fill: var(--text-secondary); opacity: .16; }
     #panel-unidades .uni-svg .uni-toque { fill: transparent; cursor: pointer; }
@@ -79,6 +102,11 @@
     #panel-unidades .uni-ley i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
     #panel-unidades .uni-ley i.uni-raya { height: 0; width: 18px; border-radius: 0; border-top: 2px dashed var(--text-secondary); }
     #panel-unidades .uni-ley i.uni-franja { background: var(--accent); opacity: .4; }
+    /* Muestras de la leyenda y del selector: la media (una raya llena) y las unidades que repiten color (rayadas). */
+    #panel-unidades i.uni-media-sw, #panel-unidades .uni-ley i.uni-media-sw { display: inline-block; flex: none; width: 18px;
+      height: 3px; border-radius: 0; background: var(--text-primary); }
+    #panel-unidades i.uni-rayada, #panel-unidades .uni-ley i.uni-rayada { box-sizing: border-box; border: 1px solid currentColor;
+      background: repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px); }
     #panel-unidades .uni-lectura { margin: 8px 0 0; font-size: 13px; }
     #panel-unidades .uni-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
     #panel-unidades .uni-columnas { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: flex-start; }
@@ -124,15 +152,18 @@
   const SI_NO = new Set(['forzada', 'manual', 'error_medidor', 'sobre_bloqueo', 'alarma_sangre', 'alarma_conductividad',
                          'alarma_baja', 'sin_leche']);
   const VUELTAS = 24;                 // veces que se vuelve a preguntar mientras lo vencido se lee (2 minutos)
-  const MAX_SIGO = 7;                 // unidades que se siguen a la vez: son los siete colores de las series
+  const MAX_SIGO = 10;                // unidades que se siguen a la vez (la media del tambo no cuenta entre las diez)
   const VISTAS = ['lineas', 'barras'];
-  const COLORES = Array.from({ length: MAX_SIGO }, (_, i) => `var(--uni-s${i + 1})`);
+  // Siete colores de series (los de los factores también). De la 8.ª unidad en adelante se repiten, con trama (ver `estilo`).
+  const COLORES = Array.from({ length: 7 }, (_, i) => `var(--uni-s${i + 1})`);
 
-  // `sigo`, `cambio`, `solo` y `vista` se acuerdan en este navegador, por tambo (ver `leerGuardado`).
+  // `sigo`, `color`, `media`, `cambio`, `solo` y `vista` se acuerdan en este navegador, por tambo (ver `leerGuardado`).
+  // `sigo`: null = no se eligió nada (se siguen las 3 de peor puntaje); una lista, aunque esté vacía, = lo que se tildó.
+  // `color`: el color (0 a 9) de cada unidad que se sigue, para que no cambie al tildar o destildar otras.
   const E = {
     tambo: null, elegidas: null, fijadas: null, puestas: {}, datos: null, huella: null, factor: {}, cobertura: {},
     unidad: null, mapa: 'puntaje', pedido: 0, esperas: 0, enVuelo: false, reintento: null, cfg: null, cfgTambo: null,
-    cfgPedido: 0, sigo: null, cambio: '', solo: false, vista: 'lineas', dia: null, avisoSigo: '',
+    cfgPedido: 0, sigo: null, color: {}, media: true, cambio: '', solo: false, vista: 'lineas', dia: null,
   };
 
   // ---------------------------------------------------------- fechas y formatos
@@ -211,15 +242,23 @@
     let g = null;
     try { g = JSON.parse(localStorage.getItem(claveGuardado(tambo)) || 'null'); } catch (e) { g = null; }
     if (!g || typeof g !== 'object') g = {};
-    const sigo = (Array.isArray(g.sigo) ? g.sigo : []).map(Number).filter(n => Number.isInteger(n) && n > 0);
-    return { sigo: sigo.length ? sigo.slice(0, MAX_SIGO) : null,
+    // Una lista de unidades, sin repetir. Vacía vale (se quitaron todas) solo si estaba vacía; si traía basura, no se eligió nada.
+    const lista = Array.isArray(g.sigo) ? [...new Set(g.sigo.map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, MAX_SIGO) : [];
+    const sigo = Array.isArray(g.sigo) && (lista.length || !g.sigo.length) ? lista : null;
+    // Los colores guardados valen si son uno de los diez lugares y no están repetidos; a las que quedan sin color se les da otro.
+    const guardados = g.color && typeof g.color === 'object' ? g.color : {}, color = {}, usados = new Set();
+    (sigo || []).forEach(n => {
+      const c = guardados[n];
+      if (Number.isInteger(c) && c >= 0 && c < MAX_SIGO && !usados.has(c)) { color[n] = c; usados.add(c); }
+    });
+    return { sigo, color, media: g.media !== false,
              cambio: fechaDeVerdad(g.cambio) ? g.cambio : '',
              solo: g.solo === true, vista: VISTAS.includes(g.vista) ? g.vista : 'lineas' };
   }
 
   function guardar() {
-    const { sigo, cambio, solo, vista } = E;
-    try { localStorage.setItem(claveGuardado(E.tambo), JSON.stringify({ sigo, cambio, solo, vista })); } catch (e) { /* sin lugar: vale hasta cerrar */ }
+    const { sigo, color, media, cambio, solo, vista } = E;
+    try { localStorage.setItem(claveGuardado(E.tambo), JSON.stringify({ sigo, color, media, cambio, solo, vista })); } catch (e) { /* sin lugar: vale hasta cerrar */ }
   }
 
   // ---------------------------------------------------------- pedir los datos
@@ -238,7 +277,7 @@
       E.pedido++;                                        // lo que esté en camino es del otro tambo
       limpiar();
       Object.assign(E, { tambo: tamboActual, elegidas: null, fijadas: null, puestas: {}, unidad: null, mapa: 'puntaje',
-                         enVuelo: false, cfg: null, cfgTambo: null, dia: null, avisoSigo: '', ...leerGuardado(tamboActual) });
+                         enVuelo: false, cfg: null, cfgTambo: null, dia: null, ...leerGuardado(tamboActual) });
       $('uni-desde').value = $('uni-hasta').value = '';
       $('uni-ajustes').open = false;
       $('uni-form').innerHTML = '';
@@ -467,7 +506,7 @@
   }
 
   function pintarMapa() {
-    const d = E.datos, m = d.mapa, lista = seguidas(), cambio = posCambio();
+    const d = E.datos, m = d.mapa, siguen = seguidasConColor(), lista = siguen.map(s => s.unidad), cambio = posCambio();
     const factor = d.factores.find(f => f.medidas.includes(E.mapa));
     const enCambio = j => j === cambio ? ' uni-cambio' : '';
     const celda = (u, i, dia, j) => {
@@ -486,8 +525,9 @@
     const leyenda = E.mapa === 'puntaje'
       ? 'El número es el puntaje de ese día: cuanto más intenso el color, más puntos perdió.'
       : `El número es lo que dio la unidad ese día${unidad ? ` (en ${unidad})` : ''}: cuanto más intenso, más resta.`;
-    // El color del borde de cada unidad que se sigue es el de su línea en el gráfico de abajo.
-    const marca = u => lista.includes(u) ? ` style="border-left-color:${COLORES[lista.indexOf(u)]}"` : '';
+    // El borde de cada unidad que se sigue es del color con que se dibuja en el gráfico de abajo (a rayas si repite color).
+    const estiloDe = Object.fromEntries(siguen.map(s => [s.unidad, s]));
+    const marca = u => estiloDe[u] ? ` style="${borde(estiloDe[u])}"` : '';
     const filas = m.unidades.map((u, i) => [u, i]).filter(([u]) => !E.solo || !lista.length || lista.includes(u));
 
     $('uni-mapa').innerHTML = `<h2>Día por día</h2>
@@ -507,46 +547,79 @@
   }
 
   // ---------------------------------------------------------- lo que se sigue: qué unidades y desde qué día
-  // Las que se siguen: las que la persona escribió (y existen en esta sala) o, sin elegir, las tres de peor puntaje.
-  function seguidas() {
+  // Lo que se tildó y existe en esta sala. null: no se eligió nada (o nada de lo elegido está en esta sala); una lista,
+  // aunque esté vacía, es una elección: haber destildado todas deja solo la media del tambo.
+  function elegidas() {
+    if (!E.sigo) return null;
     const hay = new Set(E.datos.unidades.map(u => u.unidad));
-    const elegidas = (E.sigo || []).filter(n => hay.has(n));
-    return elegidas.length ? elegidas : E.datos.unidades.filter(u => u.puntaje != null).slice(0, 3).map(u => u.unidad);
+    const validas = E.sigo.filter(n => hay.has(n));
+    return validas.length || !E.sigo.length ? validas.slice(0, MAX_SIGO) : null;
   }
-  const sinElegir = () => !(E.sigo || []).some(n => E.datos.unidades.some(u => u.unidad === n));
+  const sinElegir = () => elegidas() === null;
+  // Las que se siguen: las tildadas o, sin haber elegido, las tres de peor puntaje.
+  const seguidas = () => elegidas() || E.datos.unidades.filter(u => u.puntaje != null).slice(0, 3).map(u => u.unidad);
   // Lugar del día del cambio entre los días que se ven (-1: no hay día del cambio, o no está en el período).
   const posCambio = () => E.cambio ? E.datos.dias.indexOf(E.cambio) : -1;
   const unir = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}`;
 
-  // «5, 13, 24 y 29 y30» o «5-7» o «3 a 4»: los números sueltos y los rangos; solo cuentan las unidades que hay en la sala.
-  function leerUnidades(texto) {
-    const hay = E.datos.unidades.map(u => u.unidad).sort((a, b) => a - b);
-    const lista = [], ignoradas = [];
-    const sumar = n => { if (!lista.includes(n)) lista.push(n); };
-    for (const m of String(texto).matchAll(/(\d+)\s*(?:-|–|—|\ba\b)\s*(\d+)|(\d+)/g)) {
-      if (m[3] !== undefined) {
-        const n = Number(m[3]);
-        if (hay.includes(n)) sumar(n);
-        else if (!ignoradas.includes(n)) ignoradas.push(n);
-      } else {
-        const a = Math.min(Number(m[1]), Number(m[2])), b = Math.max(Number(m[1]), Number(m[2]));
-        hay.filter(n => n >= a && n <= b).forEach(sumar);
-      }
-    }
-    return { lista: lista.slice(0, MAX_SIGO), ignoradas, demas: lista.length > MAX_SIGO };
+  // Cada unidad que se sigue tiene un color (del 0 al 9) y lo conserva mientras se la sigue: al tildar o destildar otras no
+  // cambia de color (el color es de la unidad, no de su lugar en la lista). Lo guardado puede venir sin colores, repetidos o
+  // fuera de rango: a esas se les da el primer color libre, por orden.
+  function ranuras() {
+    const lista = seguidas(), r = {}, usadas = new Set();
+    lista.forEach(u => {
+      const c = sinElegir() ? undefined : E.color[u];
+      if (Number.isInteger(c) && c >= 0 && c < MAX_SIGO && !usadas.has(c)) { r[u] = c; usadas.add(c); }
+    });
+    lista.forEach(u => {
+      if (u in r) return;
+      let c = 0;
+      while (usadas.has(c)) c++;
+      r[u] = c;
+      usadas.add(c);
+    });
+    return r;
+  }
+  // Los siete colores alcanzan para siete unidades: de la 8.ª en adelante se repiten y se distinguen por la trama.
+  const estilo = ranura => ({ ranura, color: COLORES[ranura % COLORES.length], trama: ranura >= COLORES.length });
+  const borde = e => `border-left-color:${e.color}${e.trama ? ';border-left-style:dashed' : ''}`;
+  // Las unidades que se siguen, con su color, en el orden de los colores (el de la leyenda y de las barras).
+  function seguidasConColor() {
+    const r = ranuras();
+    return seguidas().map(u => ({ unidad: u, ...estilo(r[u]) })).sort((a, b) => a.ranura - b.ranura);
   }
 
-  function elegirUnidades(texto) {
-    const r = leerUnidades(texto), avisos = [];
-    if (r.ignoradas.length) {
-      avisos.push(r.ignoradas.length === 1 ? `No existe la unidad ${r.ignoradas[0]} en esta sala.`
-        : `No existen las unidades ${unir(r.ignoradas)} en esta sala.`);
+  // Al redibujar la tarjeta la casilla tocada se reemplaza: sin devolverle el foco, con el teclado se perdería el lugar.
+  const enfocar = id => { const c = $(id); if (c && c.focus) c.focus({ preventScroll: true }); };
+
+  function tildarUnidad(n, tildada) {
+    if (!E.datos.unidades.some(u => u.unidad === n)) return;
+    const color = ranuras();                           // lo que se ve ahora, con los colores con que se ve
+    let sigo = seguidas();
+    if (tildada && !sigo.includes(n)) {
+      if (sigo.length < MAX_SIGO) {                    // con diez ya tildadas no entra otra: la casilla vuelve a su lugar al redibujar
+        const usadas = new Set(Object.values(color));
+        let libre = 0;
+        while (usadas.has(libre)) libre++;
+        sigo = [...sigo, n];
+        color[n] = libre;
+      }
+    } else if (!tildada) {
+      sigo = sigo.filter(x => x !== n);
+      delete color[n];
     }
-    if (r.demas) avisos.push(`Se siguen como mucho ${MAX_SIGO} a la vez: se muestran las primeras ${MAX_SIGO}.`);
-    E.sigo = r.lista.length ? r.lista : null;
-    E.avisoSigo = avisos.join(' ');
+    Object.assign(E, { sigo, color });
     guardar();
     pintarTodo();
+    enfocar(`uni-sigo-${n}`);
+  }
+
+  // El promedio de todas las unidades de la sala cada día (no solo las que se siguen), del puntaje o de la medida elegida.
+  // Las que ese día tuvieron pocos ordeños no entran; si no entra ninguna, ese día no hay dato.
+  function mediaTambo() {
+    const m = E.datos.mapa;
+    const filas = E.mapa === 'puntaje' ? m.puntaje : (m.medidas[E.mapa] || []).map(f => f.map(c => c ? c[0] : null));
+    return E.datos.dias.map((_, j) => promedio(filas.map(f => f[j])).media);
   }
 
   // ---------------------------------------------------------- lo que dio cada unidad, día por día
@@ -612,9 +685,11 @@
   const ALTO = 250, MARGEN = { izq: 46, der: 12, arr: 14, aba: 40 };
 
   // Un solo trazador para las dos pantallas. `series`: [{ nombre, color, valores }] con un valor por día (null: sin dato).
+  // Las que traen `trama` repiten el color de otra: van punteadas en las líneas y rayadas en las barras (`ranura` nombra el rayado).
   // `modo`: 'lineas' o 'barras' (juntas por día, o apiladas si `apilado`). `ref`: valores de una línea punteada de referencia.
+  // `media`: valores de la media del tambo, una línea que va encima de todo, también cuando las unidades son barras.
   // No baja de 560 px de ancho: en el celular se desliza de costado en vez de apretar los números.
-  function grafico({ titulo, series, modo, apilado, escalaY, formato, ref, textoDia }) {
+  function grafico({ titulo, series, modo, apilado, escalaY, formato, ref, media, textoDia }) {
     const dias = E.datos.dias, n = dias.length, cambio = posCambio();
     const paso = modo === 'barras' ? Math.max(44, apilado ? 0 : series.length * 9 + 18) : 48;
     const ancho = Math.max(560, MARGEN.izq + MARGEN.der + n * paso);
@@ -634,6 +709,12 @@
       return d;
     };
     const p = [];
+    const relleno = s => s.trama ? `fill:url(#uni-trama-${s.ranura});stroke:${s.color}` : `fill:${s.color}`;
+    if (modo === 'barras') {                          // el rayado de las unidades que repiten color
+      series.filter(s => s.trama).forEach(s => p.push(`<defs><pattern id="uni-trama-${s.ranura}" width="6" height="6" `
+        + 'patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--surface-1)"/>'
+        + `<line x1="0" y1="0" x2="0" y2="6" style="stroke:${s.color};stroke-width:3"/></pattern></defs>`));
+    }
     if (cambio >= 0) p.push(franja(cambio, 'uni-banda'));
     if (E.dia != null && E.dia < n) p.push(franja(E.dia, 'uni-elegido'));
     escalaY.marcas.forEach(v => p.push(`<line class="uni-rejilla" x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}"/>`
@@ -653,7 +734,7 @@
           const arriba = Y(acumulado + v), abajo = Y(acumulado);
           acumulado += v;
           p.push(`<rect class="uni-barra" x="${redondo(cx(j) - ancha / 2)}" y="${arriba}" width="${redondo(ancha)}" `
-            + `height="${redondo(abajo - arriba)}" rx="2" style="fill:${s.color}"/>`);
+            + `height="${redondo(abajo - arriba)}" rx="2" style="${relleno(s)}"/>`);
         });
       });
     } else if (modo === 'barras') {
@@ -662,14 +743,21 @@
         if (v == null) return;
         const y = Y(Math.max(v, escalaY.min));
         p.push(`<rect class="uni-barra" x="${redondo(cx(j) - grupo / 2 + i * (ancha + 2))}" y="${y}" width="${redondo(ancha)}" `
-          + `height="${redondo(Math.max(0, yAbajo - y))}" rx="2" style="fill:${s.color}"/>`);
+          + `height="${redondo(Math.max(0, yAbajo - y))}" rx="2" style="${relleno(s)}"/>`);
       }));
     } else {
       series.forEach(s => {
         const d = trazo(s.valores);
-        if (d) p.push(`<path class="uni-linea" d="${d}" style="stroke:${s.color}"/>`);
-        s.valores.forEach((v, j) => { if (v != null) p.push(`<circle class="uni-punto" cx="${cx(j)}" cy="${Y(v)}" r="3.5" style="fill:${s.color}"/>`); });
+        if (d) p.push(`<path class="uni-linea" d="${d}"${s.trama ? ' stroke-dasharray="7 4"' : ''} style="stroke:${s.color}"/>`);
+        // Las que repiten color llevan el punto hueco, además de la línea punteada.
+        const punto = s.trama ? `fill:var(--surface-1);stroke:${s.color}` : `fill:${s.color}`;
+        s.valores.forEach((v, j) => { if (v != null) p.push(`<circle class="uni-punto" cx="${cx(j)}" cy="${Y(v)}" r="3.5" style="${punto}"/>`); });
       });
+    }
+    if (media) {
+      const d = trazo(media);
+      if (d) p.push(`<path class="uni-media" d="${d}"/>`);
+      media.forEach((v, j) => { if (v != null) p.push(`<rect class="uni-media-punto" x="${redondo(cx(j) - 3.5)}" y="${redondo(Y(v) - 3.5)}" width="7" height="7" rx="1"/>`); });
     }
     // Encima de todo, una zona que se toca por cada día: dice qué pasó ese día (en el celular no hay «pasar el mouse»).
     dias.forEach((_, j) => p.push(`<rect class="uni-toque" data-dia="${j}" x="${redondo(x0 + columna * j)}" y="${yArriba}" `
@@ -678,36 +766,63 @@
       + `style="min-width:${ancho}px">${p.join('')}</svg></div>`;
   }
 
-  const itemLey = (color, nombre) => `<span class="uni-ley"><i style="background:${color}"></i>${escHtml(nombre)}</span>`;
+  // `trama`: la muestra va rayada (es una unidad que repite el color de otra).
+  const itemLey = (color, nombre, trama) => `<span class="uni-ley"><i${
+    trama ? ` class="uni-rayada" style="color:${color}"` : ` style="background:${color}"`}></i>${escHtml(nombre)}</span>`;
   const selectorVista = () => `<span class="aviso">Ver como</span><div class="lac-segment" role="group" aria-label="Tipo de gráfico">${
     [['lineas', 'Líneas'], ['barras', 'Barras']].map(([k, t]) =>
       `<button type="button" class="lac-segment__item" data-vista="${k}" aria-pressed="${E.vista === k}">${t}</button>`).join('')}</div>`;
 
   // ---------------------------------------------------------- las unidades que se siguen, a lo largo del tiempo
+  // Una casilla por cada unidad de la sala (hasta diez tildadas) y la de la media del tambo, que no cuenta entre las diez.
+  // Cada unidad tildada lleva la muestra del color con que se dibuja.
+  function selectorUnidades(siguen) {
+    const estiloDe = Object.fromEntries(siguen.map(s => [s.unidad, s]));
+    const llena = siguen.length >= MAX_SIGO;
+    const muestra = s => s.trama ? `<i class="uni-sw uni-rayada" style="color:${s.color}"></i>`
+      : `<i class="uni-sw" style="background:${s.color}"></i>`;
+    const casilla = n => {
+      const s = estiloDe[n];
+      return `<label class="uni-opcion"><input type="checkbox" id="uni-sigo-${n}" data-sigo="${n}"${s ? ' checked' : ''}`
+        + `${llena && !s ? ' disabled' : ''}>${s ? muestra(s) : ''}${n}</label>`;
+    };
+    const todas = E.datos.unidades.map(u => u.unidad).sort((a, b) => a - b);
+    return `<fieldset class="uni-elegir"><legend>Unidades que seguís</legend>
+      <div class="uni-opciones">
+        <label class="uni-opcion"><input type="checkbox" id="uni-media"${E.media ? ' checked' : ''}><i class="uni-media-sw"></i>Media del tambo</label>
+        <span class="uni-sep" aria-hidden="true"></span>
+        ${todas.map(casilla).join('')}</div>
+      <p class="aviso uni-cuenta">${siguen.length} de ${MAX_SIGO} unidades tildadas${llena ? ': destildá una para sumar otra.' : '.'}
+        ${siguen.length ? '<button type="button" class="uni-chica" data-accion="sin-unidades">Quitar todas</button>' : ''}
+        ${sinElegir() ? '' : '<button type="button" class="uni-chica" data-accion="peores">Las 3 de peor puntaje</button>'}</p></fieldset>`;
+  }
+
   function pintarSeguimiento() {
-    const d = E.datos, lista = seguidas(), medida = E.mapa, cambio = posCambio();
+    const d = E.datos, medida = E.mapa, cambio = posCambio();
     const nombre = medida === 'puntaje' ? 'Puntaje' : nombreMedida(medida);
     const unidad = medida === 'puntaje' ? '' : d.medidas[medida].unidad;
-    const series = lista.map((u, k) => ({ nombre: `Unidad ${u}`, color: COLORES[k], valores: valoresDe(u) }));
+    const siguen = seguidasConColor();
+    const series = siguen.map(s => ({ nombre: `Unidad ${s.unidad}`, color: s.color, trama: s.trama, ranura: s.ranura,
+      valores: valoresDe(s.unidad) }));
+    const media = E.media ? { nombre: 'Media del tambo', valores: mediaTambo() } : null;
     const sala = medida === 'puntaje' ? null : medianaSala();
     const conDato = series.filter(s => s.valores.some(v => v != null)), sinDato = series.filter(s => !conDato.includes(s));
+    const dibuja = conDato.length > 0 || !!(media && media.valores.some(v => v != null));
     const controles = `<div class="controls" style="align-items:center">
         <label class="aviso">Qué mostrar <select id="uni-que-seg">${opcionesDeMedida()}</select></label>
-        <label class="aviso">Unidades que seguís
-          <input type="text" id="uni-sigo" value="${escHtml(E.sigo ? E.sigo.join(', ') : '')}" placeholder="ej.: 5, 13, 24, 29-30"></label>
         <label class="aviso">Cambiadas el <input type="date" id="uni-cambio" value="${escHtml(E.cambio)}"></label>
         ${E.cambio ? '<button type="button" class="secundario" data-accion="sin-cambio">Quitar</button>' : ''}</div>`;
-    const ayuda = sinElegir()
-      ? 'Sin elegir ninguna, se siguen las 3 de peor puntaje del período. Se escriben con comas o con guiones: 5, 13, 24, 29-30 (hasta 7).'
-      : `Hasta ${MAX_SIGO} a la vez. Se escriben con comas o con guiones: 5, 13, 24, 29-30. Cambiadas el: el día en que se tocó algo, para comparar antes y después.`;
-    const avisoSigo = E.avisoSigo ? `<div class="uni-aviso">⚠ ${escHtml(E.avisoSigo)}</div>` : '';
-    const cabeza = `<h2>Evolución de las unidades que seguís</h2><p class="aviso">${ayuda}</p>${controles}${avisoSigo}`;
-    if (!series.length) {
-      $('uni-seguimiento').innerHTML = `${cabeza}<p class="aviso">Ninguna unidad tiene puntaje en este período.</p>`;
+    const ayuda = (sinElegir() ? `Están tildadas las 3 de peor puntaje del período. Tildá hasta ${MAX_SIGO} unidades para compararlas`
+      : `Tildá hasta ${MAX_SIGO} unidades para compararlas`)
+      + ', y la media del tambo para ver cómo anda la sala en conjunto: es el promedio de todas las unidades, día por día. '
+      + 'Cambiadas el: el día en que se tocó algo, para comparar antes y después.';
+    const cabeza = `<h2>Evolución de las unidades que seguís</h2><p class="aviso">${ayuda}</p>${controles}${selectorUnidades(siguen)}`;
+    if (!series.length && !media) {
+      $('uni-seguimiento').innerHTML = `${cabeza}<p class="aviso">Tildá al menos una unidad, o la media del tambo, para ver el gráfico.</p>`;
       return;
     }
 
-    const todos = series.flatMap(s => s.valores).concat(sala || []).filter(v => v != null);
+    const todos = series.flatMap(s => s.valores).concat(media ? media.valores : [], sala || []).filter(v => v != null);
     const barras = E.vista === 'barras';
     let escalaY;
     if (medida === 'puntaje') {          // 100 es lo máximo; en líneas el piso se corre para que se vean las diferencias
@@ -718,29 +833,38 @@
       escalaY = barras ? escala(0, alto, true) : escala(bajo >= 0 ? Math.max(0, bajo - margen) : bajo - margen, alto + margen);
     }
     const titulo = `${nombre}${unidad ? ` (${unidad})` : ''}, día por día`;
-    const textoDia = j => [fecha(d.dias[j]), ...series.map(s => `${s.nombre}: ${s.valores[j] == null ? 'sin dato' : fmt(s.valores[j])}`)].join(' · ');
-    const ley = [...series.map(s => itemLey(s.color, s.nombre)),
+    // Lo que se dice de cada día, en el mismo orden que la leyenda: las unidades, la media del tambo y la mediana de la sala.
+    const filasDia = [...series, ...(media ? [media] : []), ...(sala ? [{ nombre: 'Mediana de la sala', valores: sala }] : [])];
+    const textoDia = j => [fecha(d.dias[j]), ...filasDia.map(s => `${s.nombre}: ${s.valores[j] == null ? 'sin dato' : fmt(s.valores[j])}`)].join(' · ');
+    const ley = [...series.map(s => itemLey(s.color, s.nombre, s.trama)),
+      ...(media ? ['<span class="uni-ley"><i class="uni-media-sw"></i>Media del tambo</span>'] : []),
       ...(sala ? ['<span class="uni-ley"><i class="uni-raya"></i>Mediana de la sala</span>'] : []),
       ...(cambio >= 0 ? [`<span class="uni-ley"><i class="uni-franja"></i>Día del cambio: ${fecha(E.cambio)}</span>`] : [])];
     const lectura = E.dia == null ? 'Tocá un día del gráfico para ver lo que dio cada unidad.'
-      : `<b>${fecha(d.dias[E.dia])}</b> · ` + [...series, ...(sala ? [{ nombre: 'Mediana de la sala', valores: sala }] : [])]
+      : `<b>${fecha(d.dias[E.dia])}</b> · ` + filasDia
         .map(s => `<b>${escHtml(s.nombre)}</b>: ${s.valores[E.dia] == null ? 'sin dato' : fmt(s.valores[E.dia])}`).join(' · ');
     const sinDatoTexto = !sinDato.length ? ''
       : `<p class="aviso">${sinDato.length === 1 ? `La ${sinDato[0].nombre.toLowerCase()} no tiene días con datos suficientes`
         : `Las ${unir(sinDato.map(s => s.nombre.replace('Unidad ', '')))} no tienen días con datos suficientes`} en este período.</p>`;
+    const sinNada = dibuja || sinDato.length ? ''
+      : '<p class="aviso">La media del tambo no tiene días con datos suficientes en este período.</p>';
+    const notaTrama = series.some(s => s.trama)
+      ? '<p class="aviso">Con más de 7 unidades los colores se repiten: las repetidas van punteadas (rayadas en las barras).</p>' : '';
 
     $('uni-seguimiento').innerHTML = `${cabeza}
       <div class="uni-cabeza"><b>${escHtml(titulo)}</b>${selectorVista()}</div>
       <div class="uni-leyenda">${ley.join('')}</div>
-      ${conDato.length ? grafico({ titulo, series, modo: E.vista, apilado: false, escalaY, ref: sala,
+      ${notaTrama}
+      ${dibuja ? grafico({ titulo, series, modo: E.vista, apilado: false, escalaY, ref: sala, media: media && media.valores,
         formato: v => medida === 'puntaje' ? entero(v) : valor(medida, v, true), textoDia }) : ''}
       <p class="uni-lectura" role="status">${lectura}</p>
-      ${sinDatoTexto}
-      ${comparacion(series, sala, cambio)}`;
+      ${sinDatoTexto}${sinNada}
+      ${comparacion(series, media, sala, cambio)}`;
   }
 
-  // Cómo andaba cada unidad antes del día del cambio y cómo anda después. Ese día no cuenta en ninguno de los dos lados.
-  function comparacion(series, sala, cambio) {
+  // Cómo andaba cada unidad (y la sala en conjunto) antes del día del cambio y cómo anda después. Ese día no cuenta en ninguno
+  // de los dos lados.
+  function comparacion(series, media, sala, cambio) {
     const d = E.datos;
     if (!E.cambio) {
       return '<p class="aviso">Elegí en «Cambiadas el» el día en que se tocó algo para ver cómo estaba cada unidad antes y cómo anda después.</p>';
@@ -749,15 +873,16 @@
       return `<div class="uni-aviso">⚠ El día del cambio (${fecha(E.cambio)}) no está en el período que se ve (del ${fecha(d.desde)} `
         + `al ${fecha(d.hasta)}): ampliá las fechas de arriba para compararlo.</div>`;
     }
-    const filas = [...series, ...(sala ? [{ nombre: 'Mediana de la sala', valores: sala }] : [])].map(s => ({
+    const propias = [...series, ...(media ? [media] : [])];             // lo que se eligió ver; la mediana es solo de referencia
+    const filas = [...propias, ...(sala ? [{ nombre: 'Mediana de la sala', valores: sala }] : [])].map(s => ({
       nombre: s.nombre, antes: promedio(s.valores.slice(0, cambio)), despues: promedio(s.valores.slice(cambio + 1)) }));
     const celda = p => `<td class="uni-num">${fmt(p.media)}${p.n ? `<small>${cuantos(p.n, 'día', 'días')}</small>` : ''}</td>`;
-    const propias = filas.filter(f => series.some(s => s.nombre === f.nombre));
+    const deLasQueSeVen = filas.slice(0, propias.length);              // sin la mediana de la sala
     let nota = `El día del cambio (${fecha(E.cambio)}) no cuenta ni en el «antes» ni en el «después»: pasó una parte con lo viejo y otra con lo nuevo. `
       + 'Cada día vale lo mismo; los días con pocos ordeños no entran.';
-    if (!propias.some(f => f.despues.n)) {
+    if (!deLasQueSeVen.some(f => f.despues.n)) {
       nota = 'Todavía no hay días con datos después del cambio. ' + nota;
-    } else if (propias.some(f => f.antes.n && f.despues.n && Math.min(f.antes.n, f.despues.n) < 3)) {
+    } else if (deLasQueSeVen.some(f => f.antes.n && f.despues.n && Math.min(f.antes.n, f.despues.n) < 3)) {
       nota += ' Con tan pocos días todavía no se puede afirmar nada: puede ser casualidad. Fijate si se repite.';
     }
     return `<h3>Antes y después del ${fecha(E.cambio)}</h3>
@@ -772,10 +897,10 @@
   // ---------------------------------------------------------- una unidad: qué factor le restó cada día
   // Atajo para pasar de una unidad que se sigue a otra sin volver al mapa.
   function tusUnidades() {
-    const lista = seguidas();
-    if (!lista.length) return '';
-    return `<div class="uni-sueltas" style="margin-top:8px"><span class="aviso">Las que seguís:</span>${lista.map((n, k) =>
-      `<button type="button" class="uni-chica" data-unidad="${n}" style="border-left-color:${COLORES[k]}">${n}</button>`).join('')}</div>`;
+    const siguen = seguidasConColor();
+    if (!siguen.length) return '';
+    return `<div class="uni-sueltas" style="margin-top:8px"><span class="aviso">Las que seguís:</span>${siguen.map(s =>
+      `<button type="button" class="uni-chica" data-unidad="${s.unidad}" style="${borde(s)}">${s.unidad}</button>`).join('')}</div>`;
   }
 
   function lecturaUnidad(i, j) {
@@ -803,8 +928,8 @@
       return;
     }
     // Cada factor conserva su color; los que pasan de los siete colores se juntan en «Otros».
-    const series = conResta.filter(x => x.k < MAX_SIGO).map(x => ({ nombre: x.f.nombre, color: COLORES[x.k], valores: x.valores }));
-    const resto = conResta.filter(x => x.k >= MAX_SIGO);
+    const series = conResta.filter(x => x.k < COLORES.length).map(x => ({ nombre: x.f.nombre, color: COLORES[x.k], valores: x.valores }));
+    const resto = conResta.filter(x => x.k >= COLORES.length);
     if (resto.length) {
       series.push({ nombre: `Otros: ${resto.map(x => x.f.nombre.toLowerCase()).join(', ')}`, color: 'var(--uni-otros)',
         valores: d.dias.map((_, j) => resto.every(x => x.valores[j] == null) ? null : resto.reduce((s, x) => s + (x.valores[j] || 0), 0)) });
@@ -964,6 +1089,8 @@
     else if (accion.dataset.accion === 'guardar') guardarAjustes();
     else if (accion.dataset.accion === 'fabrica') aFabrica();
     else if (accion.dataset.accion === 'sin-cambio') { E.cambio = ''; guardar(); pintarTodo(); }
+    else if (accion.dataset.accion === 'sin-unidades') { Object.assign(E, { sigo: [], color: {} }); guardar(); pintarTodo(); }
+    else if (accion.dataset.accion === 'peores') { Object.assign(E, { sigo: null, color: {} }); guardar(); pintarTodo(); }
   });
   $('panel-unidades').addEventListener('change', ev => {
     const campo = ev.target;
@@ -971,8 +1098,13 @@
       E.mapa = campo.value;
       pintarMapa();
       pintarSeguimiento();
-    } else if (campo.id === 'uni-sigo') {
-      elegirUnidades(campo.value);
+    } else if (campo.dataset && campo.dataset.sigo !== undefined) {      // una casilla de unidad
+      tildarUnidad(Number(campo.dataset.sigo), !!campo.checked);
+    } else if (campo.id === 'uni-media') {
+      E.media = !!campo.checked;
+      guardar();
+      pintarTodo();
+      enfocar('uni-media');
     } else if (campo.id === 'uni-cambio') {
       const v = campo.value || '';
       if (v && !fechaDeVerdad(v)) return;       // se está escribiendo el año: se espera a que termine, sin redibujar la tarjeta
