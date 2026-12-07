@@ -418,7 +418,7 @@ encabezado (nombre, tambo, cuándo se calculó, condiciones, agrupación, orden 
 7. ~~**Validar el certificado del correo.**~~ **Hecho el 24/11/2026** (decisión del tambo: «hagámoslo»): `correo._mandar` verifica la cadena y el nombre del servidor, y un error de certificado es un mensaje claro que no sale y no se reintenta. La salida para un servidor propio o un proxy con inspección de TLS es el almacén de Windows o `SSL_CERT_FILE`; apagarlo (`SMTP_VERIFICAR_CERTIFICADO=0`) es el último recurso y deja un aviso. Ver `INSTALL.md` y `CLAUDE.md`.
 8. **Versiones de Python y del SDK de Anthropic.** Las pruebas de la Fase 4 pasan con Python 3.14 + `anthropic` 1.0.0 y con Python 3.12.10 + `anthropic` 0.117.0 (el Python y el mínimo de `requirements.txt` que usa `iniciar.bat`);
    `output_config` (salida estructurada) y `anthropic.Timeout` existen en las dos. Igual conviene un `python --version` y un `pip show anthropic` en SERVER-DELPRO antes del primer uso.
-9. **`_maqueta_tmp/`** (tres maquetas HTML de la Fase 0) sigue sin seguimiento en el repositorio: no se commitea, y un `git add -A` la sumaría. Mover a `porlasdudas/` o ignorarla, a elección.
+9. ~~**`_maqueta_tmp/`** (tres maquetas HTML de la Fase 0).~~ **Hecho el 07/12/2026** (decisión del tambo: «movela a porlasdudas»): la carpeta (las tres maquetas HTML de la Fase 0 y los PDF y PNG de la prueba de impresión del 24/11/2026: 11 archivos) pasó a `porlasdudas/_maqueta_tmp/`, que está en `.gitignore`: ya no aparece en `git status` ni la suma un `git add -A`. No se borró.
 
 ## Riesgos
 
