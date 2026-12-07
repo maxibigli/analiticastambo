@@ -4940,3 +4940,29 @@ Cada unidad con sus incidentes, flujos, leche y conductividad: un puntaje de 100
   * Se guarda 15 minutos el armado por día, unidad y puesto (ventana de al menos 14 días hasta el «hasta») y el puntaje se calcula en cada pedido: cambiar un peso, o el «desde» dentro de esas dos semanas, no vuelve a
     la base. Copias locales, 28 días: La Martina ~80.000 filas y La Ponderosa ~143.000; consulta 2 a 4 s y armado 2 a 6 s según lo ocupada que esté la PC. **Sin probar en SERVER-DELPRO** (confirmar ahí que La Martina está cargada con 30 puestos por lado).
   * Pruebas: `tests/test_unidades.py`, `tests/test_unidades_sql.py`, `tests/test_unidades_config.py`, `tests/test_unidades_api.py` y `tests/test_unidades_js.py` (corre el JavaScript de la pantalla con Node).
+
+### Unidades: el mapa arriba, «Evolución de las unidades que seguís» y el desglose por unidad (06/12/2026)
+
+Pedido del tambo (dom 06/12/2026, con una captura del «Día por día»): el mapa arriba de todo, después cada unidad desglosada y poder ver esos gráficos en líneas o en barras para analizar en el tiempo qué incide más; y seguir
+las unidades 5, 13, 24, 29 y 30, que se cambiaron el vie 04/12/2026, para ver cómo evolucionan. **Solo cambió `templates/_unidades.html` (y sus pruebas): el servidor ya mandaba `mapa` con el puntaje, cada medida y lo que
+resta cada factor por día.** Orden de la pestaña: fechas, «Día por día» (el mapa), «Evolución de las unidades que seguís», la unidad elegida, «Ranking» y «Cómo se calcula».
+
+  * **«Evolución de las unidades que seguís»** (`pintarSeguimiento`): hasta 7 unidades (`MAX_SIGO`: son los 7 colores de las series), escritas con comas o guiones («5, 13, 24, 29-30», `leerUnidades`; una que no existe en la sala se
+    avisa y no se sigue). Sin elegir ninguna se siguen las 3 de peor puntaje del período. «Qué mostrar» es el mismo del mapa (los dos se mueven juntos): el puntaje o una medida, y con una medida se dibuja además la mediana
+    de la sala, punteada. **Líneas** (se cortan donde un día no tiene ordeños suficientes) o **barras** (juntas por día). Tocar un día muestra lo que dio cada unidad ese día.
+  * **«Cambiadas el»** = el día en que se tocó algo. Marca ese día con una franja en los gráficos y con una columna con borde en el mapa, y arma la tabla «Antes y después»: promedio de los días anteriores y de los posteriores
+    (con cuántos días son) y la diferencia, **sin colores** (no hay un umbral que diga qué es mejor). **El día del cambio no cuenta ni en el «antes» ni en el «después»** (pasó una parte con lo viejo y otra con lo nuevo), cada día
+    pesa lo mismo y los que tienen pocos ordeños (menos de `MIN_ORDENOS_DIA`, 15) no entran. Con menos de 3 días de un lado avisa que todavía no se puede afirmar nada; sin días posteriores dice que todavía no los hay; si el día
+    no está en el período mostrado, avisa que hay que ampliar las fechas.
+  * **Desglose por unidad**: la tarjeta de la unidad elegida suma «Puntos que restó cada factor, día por día» (líneas, o barras apiladas), con el mismo selector y el mismo día tocado que el de arriba. Cada factor tiene su
+    color; los que pasan de siete se juntan en «Otros». Son los puntos del puntaje (el peor dato de cada factor): las barras de un día suman lo que le faltó a 100 (`test_lo_que_resta_cada_factor_cada_dia_suma_lo_que_falta_para_100`).
+    «Las que seguís» deja pasar de una unidad a otra sin volver al mapa. **Los siete colores se repiten con otro sentido** (unidades en el mapa, la evolución y esas fichas; factores en el desglose, que está en la misma
+    tarjeta que las fichas): cada gráfico lleva su leyenda, y si molesta se puede cambiar la paleta de uno de los dos.
+  * **Lo que se sigue se guarda en el navegador, no en el servidor** (`localStorage`, clave `lactia.unidades.<tambo>`: `{sigo, cambio, solo, vista}`): otra PC u otro navegador arranca de cero, y un valor roto o viejo se descarta.
+  * **Fecha escrita con el teclado**: Chrome avisa un «cambio» apenas el primer dígito del año deja la fecha entera (`0002-12-04`); se ignora todo año fuera de 2000–2100 (`fechaDeVerdad`), al escribir y al leer lo guardado
+    (sin eso se guardaba basura, se repintaba la tarjeta y se perdían los dígitos que faltaban). **Límite conocido**: borrar un trozo de la fecha con Backspace deja el campo vacío, que es lo mismo que «Quitar» (la tarjeta se
+    repinta y la fecha hay que escribirla entera); teclear encima del trozo anda bien. No se agregó código para eso.
+  * **Probado con datos inventados, no con la base**: `tests/test_unidades_js.py` (30 pruebas) corre el JavaScript real de la pantalla con Node sobre un DOM falso (orden de las tarjetas, líneas y barras, franja y antes/después
+    con pocos días, mediana de la sala, «Otros», fecha a medio escribir, año imposible guardado, nada de `NaN`/`undefined`). En el navegador se vio con un servidor de prueba con datos inventados que pasa por la ruta y el
+    cálculo reales (la base local no respondía): barras y líneas, tema oscuro y claro, medida con mediana, ancho de celular de 375 px (el gráfico y las tablas se deslizan dentro de su caja y la página no se ensancha).
+    **Falta verlo con datos reales** (las unidades 29 y 30 y lo posterior al viernes solo existen en SERVER-DELPRO) y en un celular de verdad. Para actualizar el servidor alcanza con `git pull`: cambia solo una plantilla.

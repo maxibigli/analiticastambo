@@ -5,9 +5,13 @@
 {% raw %}
 <div id="panel-unidades" hidden>
   <style>
-    /* Un solo color que se intensifica con lo que se perdió: no es un semáforo (no hay un corte «bien/mal» confirmado). */
-    #panel-unidades { --uni-calor: #d95926; }
-    :root[data-theme="light"] #panel-unidades { --uni-calor: #eb6834; }
+    /* Un solo color que se intensifica con lo que se perdió: no es un semáforo (no hay un corte «bien/mal» confirmado).
+       Los siete colores de abajo son de las series de los gráficos (cada unidad que se sigue o cada factor): se eligieron
+       para distinguirse entre sí y del naranja del mapa, que acá siempre quiere decir «restó puntos». */
+    #panel-unidades { --uni-calor: #d95926; --uni-s1: #3987e5; --uni-s2: #199e70; --uni-s3: #c98500; --uni-s4: #d55181;
+      --uni-s5: #0ca30c; --uni-s6: #9085e9; --uni-s7: #e66767; --uni-otros: #8b97a1; }
+    :root[data-theme="light"] #panel-unidades { --uni-calor: #eb6834; --uni-s1: #2a78d6; --uni-s2: #1baf7a;
+      --uni-s3: #eda100; --uni-s4: #e87ba4; --uni-s5: #008300; --uni-s6: #6250d6; --uni-s7: #e34948; --uni-otros: #7a8691; }
     #panel-unidades h3 { margin: 16px 0 6px; font-size: 13px; color: var(--text-secondary); }
     #panel-unidades input[type=date] { padding: 7px 8px; }
     #panel-unidades input[type=text] { width: 76px; padding: 5px 8px; }
@@ -52,6 +56,31 @@
     #panel-unidades .uni-mapa th, #panel-unidades .uni-mapa td { padding: 3px 6px; text-align: center; font-size: 12px;
       line-height: 1.25; min-width: 34px; font-variant-numeric: tabular-nums; border: 1px solid var(--surface-1); }
     #panel-unidades .uni-mapa td.uni-vacia { color: var(--muted); }
+    /* La columna del día del cambio queda encuadrada; la unidad que se sigue lleva el color con que se dibuja. */
+    #panel-unidades .uni-mapa th.uni-cambio, #panel-unidades .uni-mapa td.uni-cambio {
+      border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+    #panel-unidades button.uni-chica[style] { border-left-width: 5px; }
+    #panel-unidades #uni-sigo { width: 190px; max-width: 100%; }
+    /* Gráficos: un dibujo vectorial que no baja de cierto ancho (si no entra en la pantalla, se desliza de costado). */
+    #panel-unidades .uni-grafico { overflow-x: auto; max-width: 100%; margin-top: 8px; }
+    #panel-unidades .uni-svg { display: block; width: 100%; height: auto; }
+    #panel-unidades .uni-svg text { fill: var(--text-secondary); font-size: 11px; }
+    #panel-unidades .uni-svg .uni-rejilla { stroke: var(--grid); stroke-width: 1; }
+    #panel-unidades .uni-svg .uni-eje { stroke: var(--baseline); stroke-width: 1; }
+    #panel-unidades .uni-svg .uni-linea { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    #panel-unidades .uni-svg .uni-ref { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 5 4; }
+    #panel-unidades .uni-svg .uni-punto { stroke: var(--surface-1); stroke-width: 2; }
+    #panel-unidades .uni-svg .uni-barra { stroke: var(--surface-1); stroke-width: 1.5; }
+    #panel-unidades .uni-svg .uni-banda { fill: var(--accent); opacity: .16; }
+    #panel-unidades .uni-svg .uni-elegido { fill: var(--text-secondary); opacity: .16; }
+    #panel-unidades .uni-svg .uni-toque { fill: transparent; cursor: pointer; }
+    #panel-unidades .uni-leyenda { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 12.5px; }
+    #panel-unidades .uni-ley { display: inline-flex; align-items: center; gap: 6px; }
+    #panel-unidades .uni-ley i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+    #panel-unidades .uni-ley i.uni-raya { height: 0; width: 18px; border-radius: 0; border-top: 2px dashed var(--text-secondary); }
+    #panel-unidades .uni-ley i.uni-franja { background: var(--accent); opacity: .4; }
+    #panel-unidades .uni-lectura { margin: 8px 0 0; font-size: 13px; }
+    #panel-unidades .uni-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
     #panel-unidades .uni-columnas { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: flex-start; }
     #panel-unidades .uni-columnas table { width: auto; }
     #panel-unidades .uni-tilde { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
@@ -95,11 +124,15 @@
   const SI_NO = new Set(['forzada', 'manual', 'error_medidor', 'sobre_bloqueo', 'alarma_sangre', 'alarma_conductividad',
                          'alarma_baja', 'sin_leche']);
   const VUELTAS = 24;                 // veces que se vuelve a preguntar mientras lo vencido se lee (2 minutos)
+  const MAX_SIGO = 7;                 // unidades que se siguen a la vez: son los siete colores de las series
+  const VISTAS = ['lineas', 'barras'];
+  const COLORES = Array.from({ length: MAX_SIGO }, (_, i) => `var(--uni-s${i + 1})`);
 
+  // `sigo`, `cambio`, `solo` y `vista` se acuerdan en este navegador, por tambo (ver `leerGuardado`).
   const E = {
     tambo: null, elegidas: null, fijadas: null, puestas: {}, datos: null, huella: null, factor: {}, cobertura: {},
     unidad: null, mapa: 'puntaje', pedido: 0, esperas: 0, enVuelo: false, reintento: null, cfg: null, cfgTambo: null,
-    cfgPedido: 0,
+    cfgPedido: 0, sigo: null, cambio: '', solo: false, vista: 'lineas', dia: null, avisoSigo: '',
   };
 
   // ---------------------------------------------------------- fechas y formatos
@@ -166,6 +199,29 @@
       + ` (se esperaba ${valor(p.medida, p.esp)})${lugar ? ` · ${lugar}` : ''}</span>`;
   }
 
+  // ---------------------------------------------------------- lo que se sigue (se acuerda en este navegador, por tambo)
+  const claveGuardado = tambo => `lactia.unidades.${tambo}`;
+
+  // Una fecha entera y con un año de verdad (el mismo rango que acepta el servidor). Con el teclado, el primer dígito del año
+  // ya deja la fecha «completa» y el navegador avisa que cambió (0002-12-04): eso todavía no es un día del cambio.
+  const fechaDeVerdad = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number(v.slice(0, 4)) >= 2000 && Number(v.slice(0, 4)) <= 2100;
+
+  // Lo guardado puede venir roto o de una versión anterior: lo que no sirve se descarta y se usa lo de siempre.
+  function leerGuardado(tambo) {
+    let g = null;
+    try { g = JSON.parse(localStorage.getItem(claveGuardado(tambo)) || 'null'); } catch (e) { g = null; }
+    if (!g || typeof g !== 'object') g = {};
+    const sigo = (Array.isArray(g.sigo) ? g.sigo : []).map(Number).filter(n => Number.isInteger(n) && n > 0);
+    return { sigo: sigo.length ? sigo.slice(0, MAX_SIGO) : null,
+             cambio: fechaDeVerdad(g.cambio) ? g.cambio : '',
+             solo: g.solo === true, vista: VISTAS.includes(g.vista) ? g.vista : 'lineas' };
+  }
+
+  function guardar() {
+    const { sigo, cambio, solo, vista } = E;
+    try { localStorage.setItem(claveGuardado(E.tambo), JSON.stringify({ sigo, cambio, solo, vista })); } catch (e) { /* sin lugar: vale hasta cerrar */ }
+  }
+
   // ---------------------------------------------------------- pedir los datos
   function limpiar() {
     clearTimeout(E.reintento);
@@ -182,7 +238,7 @@
       E.pedido++;                                        // lo que esté en camino es del otro tambo
       limpiar();
       Object.assign(E, { tambo: tamboActual, elegidas: null, fijadas: null, puestas: {}, unidad: null, mapa: 'puntaje',
-                         enVuelo: false, cfg: null, cfgTambo: null });
+                         enVuelo: false, cfg: null, cfgTambo: null, dia: null, avisoSigo: '', ...leerGuardado(tamboActual) });
       $('uni-desde').value = $('uni-hasta').value = '';
       $('uni-ajustes').open = false;
       $('uni-form').innerHTML = '';
@@ -284,10 +340,24 @@
     calcularCobertura();
     if (!d.unidades.some(u => u.unidad === E.unidad)) E.unidad = d.unidades[0].unidad;       // vienen de peor a mejor
     if (E.mapa !== 'puntaje' && !(E.mapa in d.mapa.medidas)) E.mapa = 'puntaje';
-    $('uni-cuerpo').innerHTML = ranking() + '<section class="card" id="uni-detalle"></section>'
-      + '<section class="card" id="uni-mapa"></section>' + comoSeCalcula();
-    pintarDetalle();
+    if (E.dia != null && !(E.dia < d.dias.length)) E.dia = null;
+    // Arriba el mapa de todas las unidades; abajo, lo que se sigue de a pocas, una sola unidad y recién después el ranking.
+    $('uni-cuerpo').innerHTML = '<section class="card" id="uni-mapa"></section>'
+      + '<section class="card" id="uni-seguimiento"></section><section class="card" id="uni-detalle"></section>'
+      + ranking() + comoSeCalcula();
+    pintarTodo();
+  }
+
+  function pintarTodo() {
     pintarMapa();
+    pintarSeguimiento();
+    pintarDetalle();
+  }
+
+  // Los dos gráficos (lo que se sigue y la unidad) se redibujan juntos: comparten la vista y el día tocado.
+  function pintarGraficos() {
+    pintarSeguimiento();
+    pintarGraficoUnidad();
   }
 
   // Qué parte de los ordeños tiene dato de cada medida en la unidad del medio: para avisar cuando una tiene muchos menos.
@@ -375,7 +445,9 @@
       : `<span class="uni-nota"${calorNota(u.puntaje)}>${u.puntaje}</span> de 100 · ${cuantos(u.ordenos, 'ordeño', 'ordeños')}`;
 
     $('uni-detalle').innerHTML = `<h2>Unidad ${u.unidad}${u.puestos.length > 1 ? ` · ${puestosTexto(u)}` : ''}</h2>
+      ${tusUnidades()}
       <p class="uni-total">${resumen}</p>
+      <div id="uni-grafico-unidad"></div>
       ${lugares ? `<ul class="uni-donde">${lugares}</ul>` : ''}
       <div class="uni-tabla"><table>
         <thead><tr>${cabecera.map((c, i) => `<th${i ? ' class="uni-num"' : ''}>${c}</th>`).join('')}</tr></thead>
@@ -383,42 +455,369 @@
           <tr class="uni-grupo"><th colspan="${cabecera.length}" scope="colgroup"><span>Se muestra, no resta puntos</span></th></tr>
           ${informativas.map(m => fila(m, false)).join('')}</tbody>
       </table></div>`;
+    pintarGraficoUnidad();
     marcarElegida();
   }
 
+  // Las opciones de «Qué mostrar»: el mapa de arriba y el gráfico de las unidades que se siguen comparten la elección.
+  function opcionesDeMedida() {
+    const d = E.datos, medidas = d.factores.flatMap(f => f.medidas).filter(k => k in d.mapa.medidas);
+    return [['puntaje', 'Puntaje'], ...medidas.map(k => [k, nombreMedida(k)])].map(([k, nombre]) =>
+      `<option value="${k}"${k === E.mapa ? ' selected' : ''}>${escHtml(nombre)}</option>`).join('');
+  }
+
   function pintarMapa() {
-    const d = E.datos, m = d.mapa;
-    const medidas = d.factores.flatMap(f => f.medidas).filter(k => k in m.medidas);
-    const opciones = [['puntaje', 'Puntaje'], ...medidas.map(k => [k, nombreMedida(k)])];
+    const d = E.datos, m = d.mapa, lista = seguidas(), cambio = posCambio();
     const factor = d.factores.find(f => f.medidas.includes(E.mapa));
+    const enCambio = j => j === cambio ? ' uni-cambio' : '';
     const celda = (u, i, dia, j) => {
       if (E.mapa === 'puntaje') {
         const v = m.puntaje[i][j];
-        if (v == null) return '<td class="uni-vacia">·</td>';
-        return `<td${calorNota(v)} title="${fecha(dia)} · unidad ${u}: ${v} puntos">${v}</td>`;
+        if (v == null) return `<td class="uni-vacia${enCambio(j)}">·</td>`;
+        return `<td${j === cambio ? ' class="uni-cambio"' : ''}${calorNota(v)} title="${fecha(dia)} · unidad ${u}: ${v} puntos">${v}</td>`;
       }
       const c = m.medidas[E.mapa][i][j];
-      if (!c) return '<td class="uni-vacia">·</td>';
+      if (!c) return `<td class="uni-vacia${enCambio(j)}">·</td>`;
       const [obs, puntos] = c;
-      return `<td${calor(factor.peso ? puntos / factor.peso : 0)} title="${fecha(dia)} · unidad ${u}: ${valor(E.mapa, obs)}`
+      return `<td${j === cambio ? ' class="uni-cambio"' : ''}${calor(factor.peso ? puntos / factor.peso : 0)} title="${fecha(dia)} · unidad ${u}: ${valor(E.mapa, obs)}`
         + `${puntos ? ` (resta ${puntos})` : ''}">${valor(E.mapa, obs, true)}</td>`;
     };
     const unidad = E.mapa === 'puntaje' ? '' : d.medidas[E.mapa].unidad;
     const leyenda = E.mapa === 'puntaje'
       ? 'El número es el puntaje de ese día: cuanto más intenso el color, más puntos perdió.'
       : `El número es lo que dio la unidad ese día${unidad ? ` (en ${unidad})` : ''}: cuanto más intenso, más resta.`;
+    // El color del borde de cada unidad que se sigue es el de su línea en el gráfico de abajo.
+    const marca = u => lista.includes(u) ? ` style="border-left-color:${COLORES[lista.indexOf(u)]}"` : '';
+    const filas = m.unidades.map((u, i) => [u, i]).filter(([u]) => !E.solo || !lista.length || lista.includes(u));
 
     $('uni-mapa').innerHTML = `<h2>Día por día</h2>
-      <div class="controls"><label class="aviso">Qué mostrar
-        <select id="uni-que">${opciones.map(([k, nombre]) =>
-          `<option value="${k}"${k === E.mapa ? ' selected' : ''}>${escHtml(nombre)}</option>`).join('')}</select></label></div>
+      <div class="controls" style="align-items:center">
+        <label class="aviso">Qué mostrar <select id="uni-que">${opcionesDeMedida()}</select></label>
+        <label class="uni-tilde"><input type="checkbox" id="uni-solo"${E.solo ? ' checked' : ''}>
+          Solo las que sigo${lista.length ? ` (${lista.join(', ')})` : ''}</label></div>
       <div class="uni-tabla"><table class="uni-mapa">
-        <thead><tr><th>Unidad</th>${d.dias.map(dia => `<th>${diaSemana(dia)}<br>${diaMes(dia)}</th>`).join('')}</tr></thead>
-        <tbody>${m.unidades.map((u, i) => `<tr><th scope="row"><button type="button" class="uni-chica" data-unidad="${u}">${u}</button></th>
+        <thead><tr><th>Unidad</th>${d.dias.map((dia, j) => `<th${j === cambio ? ' class="uni-cambio" title="Día del cambio"' : ''}>`
+          + `${diaSemana(dia)}<br>${diaMes(dia)}</th>`).join('')}</tr></thead>
+        <tbody>${filas.map(([u, i]) => `<tr><th scope="row"><button type="button" class="uni-chica" data-unidad="${u}"${marca(u)}>${u}</button></th>
           ${d.dias.map((dia, j) => celda(u, i, dia, j)).join('')}</tr>`).join('')}</tbody>
       </table></div>
-      <p class="aviso">${leyenda} «·»: pocos ordeños o sin dato ese día. Cada día se compara contra lo típico de ese mismo día.</p>`;
+      <p class="aviso">${leyenda} «·»: pocos ordeños o sin dato ese día. Cada día se compara contra lo típico de ese mismo día.${
+        cambio >= 0 ? ' La columna con borde es el día del cambio.' : ''}</p>`;
     marcarElegida();
+  }
+
+  // ---------------------------------------------------------- lo que se sigue: qué unidades y desde qué día
+  // Las que se siguen: las que la persona escribió (y existen en esta sala) o, sin elegir, las tres de peor puntaje.
+  function seguidas() {
+    const hay = new Set(E.datos.unidades.map(u => u.unidad));
+    const elegidas = (E.sigo || []).filter(n => hay.has(n));
+    return elegidas.length ? elegidas : E.datos.unidades.filter(u => u.puntaje != null).slice(0, 3).map(u => u.unidad);
+  }
+  const sinElegir = () => !(E.sigo || []).some(n => E.datos.unidades.some(u => u.unidad === n));
+  // Lugar del día del cambio entre los días que se ven (-1: no hay día del cambio, o no está en el período).
+  const posCambio = () => E.cambio ? E.datos.dias.indexOf(E.cambio) : -1;
+  const unir = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}`;
+
+  // «5, 13, 24 y 29 y30» o «5-7» o «3 a 4»: los números sueltos y los rangos; solo cuentan las unidades que hay en la sala.
+  function leerUnidades(texto) {
+    const hay = E.datos.unidades.map(u => u.unidad).sort((a, b) => a - b);
+    const lista = [], ignoradas = [];
+    const sumar = n => { if (!lista.includes(n)) lista.push(n); };
+    for (const m of String(texto).matchAll(/(\d+)\s*(?:-|–|—|\ba\b)\s*(\d+)|(\d+)/g)) {
+      if (m[3] !== undefined) {
+        const n = Number(m[3]);
+        if (hay.includes(n)) sumar(n);
+        else if (!ignoradas.includes(n)) ignoradas.push(n);
+      } else {
+        const a = Math.min(Number(m[1]), Number(m[2])), b = Math.max(Number(m[1]), Number(m[2]));
+        hay.filter(n => n >= a && n <= b).forEach(sumar);
+      }
+    }
+    return { lista: lista.slice(0, MAX_SIGO), ignoradas, demas: lista.length > MAX_SIGO };
+  }
+
+  function elegirUnidades(texto) {
+    const r = leerUnidades(texto), avisos = [];
+    if (r.ignoradas.length) {
+      avisos.push(r.ignoradas.length === 1 ? `No existe la unidad ${r.ignoradas[0]} en esta sala.`
+        : `No existen las unidades ${unir(r.ignoradas)} en esta sala.`);
+    }
+    if (r.demas) avisos.push(`Se siguen como mucho ${MAX_SIGO} a la vez: se muestran las primeras ${MAX_SIGO}.`);
+    E.sigo = r.lista.length ? r.lista : null;
+    E.avisoSigo = avisos.join(' ');
+    guardar();
+    pintarTodo();
+  }
+
+  // ---------------------------------------------------------- lo que dio cada unidad, día por día
+  // El puntaje o la medida que se eligió en el mapa. null: la unidad tuvo pocos ordeños ese día.
+  function valoresDe(u) {
+    const m = E.datos.mapa, i = m.unidades.indexOf(u);
+    return E.datos.dias.map((_, j) => {
+      if (i < 0) return null;
+      if (E.mapa === 'puntaje') return m.puntaje[i][j];
+      const c = m.medidas[E.mapa][i][j];
+      return c ? c[0] : null;
+    });
+  }
+
+  const mediana = v => {
+    if (!v.length) return null;
+    const s = [...v].sort((a, b) => a - b), k = s.length >> 1;
+    return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2;
+  };
+  // La unidad del medio de cada día, con lo que dio en la medida elegida (con el puntaje no tiene sentido: ya es contra ella).
+  function medianaSala() {
+    const filas = E.datos.mapa.medidas[E.mapa] || [];
+    return E.datos.dias.map((_, j) => mediana(filas.map(f => f[j] ? f[j][0] : null).filter(v => v != null)));
+  }
+
+  const promedio = v => {
+    const x = v.filter(a => a != null);
+    return { media: x.length ? x.reduce((a, b) => a + b, 0) / x.length : null, n: x.length };
+  };
+  const fmt = (v, corto) => v == null ? '—' : E.mapa === 'puntaje' ? num(v, 1) : valor(E.mapa, v, corto);
+
+  function diferencia(antes, despues) {
+    if (antes.media == null || despues.media == null) return '—';
+    const dif = despues.media - antes.media;
+    const t = E.mapa === 'puntaje' ? num(Math.abs(dif), 1) : valor(E.mapa, Math.abs(dif));
+    return /[1-9]/.test(t) ? `<b>${dif > 0 ? '+' : '−'}${t}</b>` : '0';
+  }
+
+  // Lo que restó un factor un día: el peor de sus datos, igual que en el puntaje (de leche y de flujo cuentan dos, pero solo el peor).
+  function perdidaDelDia(i, j, f) {
+    let peor = { puntos: 0, medida: null, obs: null };
+    f.medidas.forEach(k => {
+      const c = E.datos.mapa.medidas[k] && E.datos.mapa.medidas[k][i][j];
+      if (c && c[1] > peor.puntos) peor = { puntos: c[1], medida: k, obs: c[0] };
+    });
+    return peor;
+  }
+
+  // ---------------------------------------------------------- el dibujo de los gráficos
+  // Marcas «redondas» (cada 1, 2, 2,5, 5 o 10 por una potencia de diez) que cubren de `lo` a `hi`.
+  function escala(lo, hi, desdeCero) {
+    if (desdeCero) lo = Math.min(0, lo);
+    if (!(hi > lo)) hi = lo + 1;
+    const bruto = (hi - lo) / 4, magnitud = Math.pow(10, Math.floor(Math.log10(bruto)));
+    const paso = [1, 2, 2.5, 5, 10].map(k => k * magnitud).find(p => p >= bruto * 0.999999);
+    const min = Math.floor(lo / paso + 1e-9) * paso, max = Math.ceil(hi / paso - 1e-9) * paso;
+    const marcas = [];
+    for (let v = min; v <= max + paso / 1000; v += paso) marcas.push(Number(v.toFixed(6)));
+    return { min, max, marcas };
+  }
+
+  const redondo = v => Math.round(v * 10) / 10;
+  const ALTO = 250, MARGEN = { izq: 46, der: 12, arr: 14, aba: 40 };
+
+  // Un solo trazador para las dos pantallas. `series`: [{ nombre, color, valores }] con un valor por día (null: sin dato).
+  // `modo`: 'lineas' o 'barras' (juntas por día, o apiladas si `apilado`). `ref`: valores de una línea punteada de referencia.
+  // No baja de 560 px de ancho: en el celular se desliza de costado en vez de apretar los números.
+  function grafico({ titulo, series, modo, apilado, escalaY, formato, ref, textoDia }) {
+    const dias = E.datos.dias, n = dias.length, cambio = posCambio();
+    const paso = modo === 'barras' ? Math.max(44, apilado ? 0 : series.length * 9 + 18) : 48;
+    const ancho = Math.max(560, MARGEN.izq + MARGEN.der + n * paso);
+    const x0 = MARGEN.izq, x1 = ancho - MARGEN.der, yAbajo = ALTO - MARGEN.aba, yArriba = MARGEN.arr;
+    const columna = (x1 - x0) / Math.max(1, n);
+    const cx = j => redondo(x0 + columna * (j + 0.5));
+    const Y = v => redondo(yAbajo - (v - escalaY.min) / (escalaY.max - escalaY.min) * (yAbajo - yArriba));
+    const franja = (j, clase) => `<rect class="${clase}" x="${redondo(x0 + columna * j)}" y="${yArriba}" width="${redondo(columna)}" `
+      + `height="${yAbajo - yArriba}"/>`;
+    const trazo = valores => {                      // un tramo por cada racha de días con dato: un día sin dato corta la línea
+      let d = '', abierto = false;
+      valores.forEach((v, j) => {
+        if (v == null) { abierto = false; return; }
+        d += `${abierto ? 'L' : 'M'}${cx(j)} ${Y(v)}`;
+        abierto = true;
+      });
+      return d;
+    };
+    const p = [];
+    if (cambio >= 0) p.push(franja(cambio, 'uni-banda'));
+    if (E.dia != null && E.dia < n) p.push(franja(E.dia, 'uni-elegido'));
+    escalaY.marcas.forEach(v => p.push(`<line class="uni-rejilla" x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}"/>`
+      + `<text x="${x0 - 6}" y="${Y(v) + 4}" text-anchor="end">${formato(v)}</text>`));
+    dias.forEach((dia, j) => p.push(`<text x="${cx(j)}" y="${yAbajo + 15}" text-anchor="middle">${diaSemana(dia)}</text>`
+      + `<text x="${cx(j)}" y="${yAbajo + 28}" text-anchor="middle">${diaMes(dia)}</text>`));
+    p.push(`<line class="uni-eje" x1="${x0}" x2="${x1}" y1="${yAbajo}" y2="${yAbajo}"/>`);
+    if (ref && trazo(ref)) p.push(`<path class="uni-ref" d="${trazo(ref)}"/>`);
+
+    if (modo === 'barras' && apilado) {
+      const ancha = Math.min(30, columna * 0.62);
+      dias.forEach((_, j) => {
+        let acumulado = 0;
+        series.forEach(s => {
+          const v = s.valores[j];
+          if (!(v > 0)) return;
+          const arriba = Y(acumulado + v), abajo = Y(acumulado);
+          acumulado += v;
+          p.push(`<rect class="uni-barra" x="${redondo(cx(j) - ancha / 2)}" y="${arriba}" width="${redondo(ancha)}" `
+            + `height="${redondo(abajo - arriba)}" rx="2" style="fill:${s.color}"/>`);
+        });
+      });
+    } else if (modo === 'barras') {
+      const k = series.length, ancha = Math.max(2, Math.min(18, (columna * 0.8 - (k - 1) * 2) / k)), grupo = k * ancha + (k - 1) * 2;
+      series.forEach((s, i) => s.valores.forEach((v, j) => {
+        if (v == null) return;
+        const y = Y(Math.max(v, escalaY.min));
+        p.push(`<rect class="uni-barra" x="${redondo(cx(j) - grupo / 2 + i * (ancha + 2))}" y="${y}" width="${redondo(ancha)}" `
+          + `height="${redondo(Math.max(0, yAbajo - y))}" rx="2" style="fill:${s.color}"/>`);
+      }));
+    } else {
+      series.forEach(s => {
+        const d = trazo(s.valores);
+        if (d) p.push(`<path class="uni-linea" d="${d}" style="stroke:${s.color}"/>`);
+        s.valores.forEach((v, j) => { if (v != null) p.push(`<circle class="uni-punto" cx="${cx(j)}" cy="${Y(v)}" r="3.5" style="fill:${s.color}"/>`); });
+      });
+    }
+    // Encima de todo, una zona que se toca por cada día: dice qué pasó ese día (en el celular no hay «pasar el mouse»).
+    dias.forEach((_, j) => p.push(`<rect class="uni-toque" data-dia="${j}" x="${redondo(x0 + columna * j)}" y="${yArriba}" `
+      + `width="${redondo(columna)}" height="${yAbajo - yArriba}"><title>${escHtml(textoDia(j))}</title></rect>`));
+    return `<div class="uni-grafico"><svg class="uni-svg" role="img" aria-label="${escHtml(titulo)}" viewBox="0 0 ${ancho} ${ALTO}" `
+      + `style="min-width:${ancho}px">${p.join('')}</svg></div>`;
+  }
+
+  const itemLey = (color, nombre) => `<span class="uni-ley"><i style="background:${color}"></i>${escHtml(nombre)}</span>`;
+  const selectorVista = () => `<span class="aviso">Ver como</span><div class="lac-segment" role="group" aria-label="Tipo de gráfico">${
+    [['lineas', 'Líneas'], ['barras', 'Barras']].map(([k, t]) =>
+      `<button type="button" class="lac-segment__item" data-vista="${k}" aria-pressed="${E.vista === k}">${t}</button>`).join('')}</div>`;
+
+  // ---------------------------------------------------------- las unidades que se siguen, a lo largo del tiempo
+  function pintarSeguimiento() {
+    const d = E.datos, lista = seguidas(), medida = E.mapa, cambio = posCambio();
+    const nombre = medida === 'puntaje' ? 'Puntaje' : nombreMedida(medida);
+    const unidad = medida === 'puntaje' ? '' : d.medidas[medida].unidad;
+    const series = lista.map((u, k) => ({ nombre: `Unidad ${u}`, color: COLORES[k], valores: valoresDe(u) }));
+    const sala = medida === 'puntaje' ? null : medianaSala();
+    const conDato = series.filter(s => s.valores.some(v => v != null)), sinDato = series.filter(s => !conDato.includes(s));
+    const controles = `<div class="controls" style="align-items:center">
+        <label class="aviso">Qué mostrar <select id="uni-que-seg">${opcionesDeMedida()}</select></label>
+        <label class="aviso">Unidades que seguís
+          <input type="text" id="uni-sigo" value="${escHtml(E.sigo ? E.sigo.join(', ') : '')}" placeholder="ej.: 5, 13, 24, 29-30"></label>
+        <label class="aviso">Cambiadas el <input type="date" id="uni-cambio" value="${escHtml(E.cambio)}"></label>
+        ${E.cambio ? '<button type="button" class="secundario" data-accion="sin-cambio">Quitar</button>' : ''}</div>`;
+    const ayuda = sinElegir()
+      ? 'Sin elegir ninguna, se siguen las 3 de peor puntaje del período. Se escriben con comas o con guiones: 5, 13, 24, 29-30 (hasta 7).'
+      : `Hasta ${MAX_SIGO} a la vez. Se escriben con comas o con guiones: 5, 13, 24, 29-30. Cambiadas el: el día en que se tocó algo, para comparar antes y después.`;
+    const avisoSigo = E.avisoSigo ? `<div class="uni-aviso">⚠ ${escHtml(E.avisoSigo)}</div>` : '';
+    const cabeza = `<h2>Evolución de las unidades que seguís</h2><p class="aviso">${ayuda}</p>${controles}${avisoSigo}`;
+    if (!series.length) {
+      $('uni-seguimiento').innerHTML = `${cabeza}<p class="aviso">Ninguna unidad tiene puntaje en este período.</p>`;
+      return;
+    }
+
+    const todos = series.flatMap(s => s.valores).concat(sala || []).filter(v => v != null);
+    const barras = E.vista === 'barras';
+    let escalaY;
+    if (medida === 'puntaje') {          // 100 es lo máximo; en líneas el piso se corre para que se vean las diferencias
+      const piso = Math.min(80, Math.max(0, Math.floor((Math.min(100, ...todos) - 1) / 10) * 10));
+      escalaY = barras ? escala(0, 100) : escala(piso, 100);
+    } else {
+      const bajo = todos.length ? Math.min(...todos) : 0, alto = todos.length ? Math.max(...todos) : 1, margen = (alto - bajo) * 0.1;
+      escalaY = barras ? escala(0, alto, true) : escala(bajo >= 0 ? Math.max(0, bajo - margen) : bajo - margen, alto + margen);
+    }
+    const titulo = `${nombre}${unidad ? ` (${unidad})` : ''}, día por día`;
+    const textoDia = j => [fecha(d.dias[j]), ...series.map(s => `${s.nombre}: ${s.valores[j] == null ? 'sin dato' : fmt(s.valores[j])}`)].join(' · ');
+    const ley = [...series.map(s => itemLey(s.color, s.nombre)),
+      ...(sala ? ['<span class="uni-ley"><i class="uni-raya"></i>Mediana de la sala</span>'] : []),
+      ...(cambio >= 0 ? [`<span class="uni-ley"><i class="uni-franja"></i>Día del cambio: ${fecha(E.cambio)}</span>`] : [])];
+    const lectura = E.dia == null ? 'Tocá un día del gráfico para ver lo que dio cada unidad.'
+      : `<b>${fecha(d.dias[E.dia])}</b> · ` + [...series, ...(sala ? [{ nombre: 'Mediana de la sala', valores: sala }] : [])]
+        .map(s => `<b>${escHtml(s.nombre)}</b>: ${s.valores[E.dia] == null ? 'sin dato' : fmt(s.valores[E.dia])}`).join(' · ');
+    const sinDatoTexto = !sinDato.length ? ''
+      : `<p class="aviso">${sinDato.length === 1 ? `La ${sinDato[0].nombre.toLowerCase()} no tiene días con datos suficientes`
+        : `Las ${unir(sinDato.map(s => s.nombre.replace('Unidad ', '')))} no tienen días con datos suficientes`} en este período.</p>`;
+
+    $('uni-seguimiento').innerHTML = `${cabeza}
+      <div class="uni-cabeza"><b>${escHtml(titulo)}</b>${selectorVista()}</div>
+      <div class="uni-leyenda">${ley.join('')}</div>
+      ${conDato.length ? grafico({ titulo, series, modo: E.vista, apilado: false, escalaY, ref: sala,
+        formato: v => medida === 'puntaje' ? entero(v) : valor(medida, v, true), textoDia }) : ''}
+      <p class="uni-lectura" role="status">${lectura}</p>
+      ${sinDatoTexto}
+      ${comparacion(series, sala, cambio)}`;
+  }
+
+  // Cómo andaba cada unidad antes del día del cambio y cómo anda después. Ese día no cuenta en ninguno de los dos lados.
+  function comparacion(series, sala, cambio) {
+    const d = E.datos;
+    if (!E.cambio) {
+      return '<p class="aviso">Elegí en «Cambiadas el» el día en que se tocó algo para ver cómo estaba cada unidad antes y cómo anda después.</p>';
+    }
+    if (cambio < 0) {
+      return `<div class="uni-aviso">⚠ El día del cambio (${fecha(E.cambio)}) no está en el período que se ve (del ${fecha(d.desde)} `
+        + `al ${fecha(d.hasta)}): ampliá las fechas de arriba para compararlo.</div>`;
+    }
+    const filas = [...series, ...(sala ? [{ nombre: 'Mediana de la sala', valores: sala }] : [])].map(s => ({
+      nombre: s.nombre, antes: promedio(s.valores.slice(0, cambio)), despues: promedio(s.valores.slice(cambio + 1)) }));
+    const celda = p => `<td class="uni-num">${fmt(p.media)}${p.n ? `<small>${cuantos(p.n, 'día', 'días')}</small>` : ''}</td>`;
+    const propias = filas.filter(f => series.some(s => s.nombre === f.nombre));
+    let nota = `El día del cambio (${fecha(E.cambio)}) no cuenta ni en el «antes» ni en el «después»: pasó una parte con lo viejo y otra con lo nuevo. `
+      + 'Cada día vale lo mismo; los días con pocos ordeños no entran.';
+    if (!propias.some(f => f.despues.n)) {
+      nota = 'Todavía no hay días con datos después del cambio. ' + nota;
+    } else if (propias.some(f => f.antes.n && f.despues.n && Math.min(f.antes.n, f.despues.n) < 3)) {
+      nota += ' Con tan pocos días todavía no se puede afirmar nada: puede ser casualidad. Fijate si se repite.';
+    }
+    return `<h3>Antes y después del ${fecha(E.cambio)}</h3>
+      <div class="uni-tabla"><table>
+        <thead><tr><th>Unidad</th><th class="uni-num">Antes del cambio</th><th class="uni-num">Después</th><th class="uni-num">Cambio</th></tr></thead>
+        <tbody>${filas.map(f => `<tr><th scope="row">${escHtml(f.nombre)}</th>${celda(f.antes)}${celda(f.despues)}`
+          + `<td class="uni-num">${diferencia(f.antes, f.despues)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <p class="aviso">${nota}</p>`;
+  }
+
+  // ---------------------------------------------------------- una unidad: qué factor le restó cada día
+  // Atajo para pasar de una unidad que se sigue a otra sin volver al mapa.
+  function tusUnidades() {
+    const lista = seguidas();
+    if (!lista.length) return '';
+    return `<div class="uni-sueltas" style="margin-top:8px"><span class="aviso">Las que seguís:</span>${lista.map((n, k) =>
+      `<button type="button" class="uni-chica" data-unidad="${n}" style="border-left-color:${COLORES[k]}">${n}</button>`).join('')}</div>`;
+  }
+
+  function lecturaUnidad(i, j) {
+    const d = E.datos, p = d.mapa.puntaje[i][j], dia = `<b>${fecha(d.dias[j])}</b>`;
+    if (p == null) return `${dia} · sin puntaje: pocos ordeños.`;
+    const restas = d.factores.map(f => ({ f, ...perdidaDelDia(i, j, f) })).filter(x => x.puntos > 0).sort((a, b) => b.puntos - a.puntos);
+    if (!restas.length) return `${dia} · ${cuantos(p, 'punto', 'puntos')} · no restó nada.`;
+    return `${dia} · ${cuantos(p, 'punto', 'puntos')} · ` + restas.map(x => `${escHtml(x.f.nombre)} <b>−${x.puntos}</b> `
+      + `(${x.f.medidas.length > 1 ? `${escHtml(nombreMedida(x.medida).toLowerCase())} ` : ''}${valor(x.medida, x.obs)})`).join(' · ');
+  }
+
+  function pintarGraficoUnidad() {
+    const cont = $('uni-grafico-unidad'), d = E.datos, u = d.unidades.find(x => x.unidad === E.unidad);
+    if (!cont || !u) return;
+    const i = d.mapa.unidades.indexOf(u.unidad);
+    if (i < 0 || d.mapa.puntaje[i].every(v => v == null)) {
+      cont.innerHTML = `<p class="aviso">La unidad ${u.unidad} no tiene días con ordeños suficientes para dar puntaje.</p>`;
+      return;
+    }
+    const porFactor = d.factores.map((f, k) => ({ f, k, valores: d.dias.map((_, j) =>
+      d.mapa.puntaje[i][j] == null ? null : perdidaDelDia(i, j, f).puntos) }));
+    const conResta = porFactor.filter(x => x.valores.some(v => v > 0));
+    if (!conResta.length) {
+      cont.innerHTML = `<p class="aviso">La unidad ${u.unidad} no restó puntos en ningún día de este período: no hay nada que desglosar.</p>`;
+      return;
+    }
+    // Cada factor conserva su color; los que pasan de los siete colores se juntan en «Otros».
+    const series = conResta.filter(x => x.k < MAX_SIGO).map(x => ({ nombre: x.f.nombre, color: COLORES[x.k], valores: x.valores }));
+    const resto = conResta.filter(x => x.k >= MAX_SIGO);
+    if (resto.length) {
+      series.push({ nombre: `Otros: ${resto.map(x => x.f.nombre.toLowerCase()).join(', ')}`, color: 'var(--uni-otros)',
+        valores: d.dias.map((_, j) => resto.every(x => x.valores[j] == null) ? null : resto.reduce((s, x) => s + (x.valores[j] || 0), 0)) });
+    }
+    const barras = E.vista === 'barras';
+    const tope = barras ? Math.max(...d.dias.map((_, j) => series.reduce((s, x) => s + (x.valores[j] || 0), 0)))
+      : Math.max(...series.flatMap(x => x.valores).filter(v => v != null));
+    const titulo = `Puntos que restó cada factor a la unidad ${u.unidad}, día por día`;
+    const textoDia = j => `${fecha(d.dias[j])} · ${d.mapa.puntaje[i][j] == null ? 'sin puntaje' : cuantos(d.mapa.puntaje[i][j], 'punto', 'puntos')}`;
+    cont.innerHTML = `<div class="uni-cabeza"><b>Puntos que restó cada factor, día por día</b>${selectorVista()}</div>
+      <div class="uni-leyenda">${series.map(s => itemLey(s.color, s.nombre)).join('')}</div>
+      ${grafico({ titulo, series, modo: E.vista, apilado: true, escalaY: escala(0, tope, true), formato: entero, textoDia })}
+      <p class="uni-lectura" role="status">${E.dia == null ? 'Tocá un día del gráfico para ver qué le restó a la unidad.' : lecturaUnidad(i, E.dia)}</p>`;
   }
 
   function comoSeCalcula() {
@@ -546,16 +945,45 @@
       $('uni-detalle').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
     }
+    const dia = ev.target.closest('[data-dia]');
+    if (dia) {                                  // un día de los gráficos: se marca y se dice qué pasó
+      E.dia = Number(dia.dataset.dia);
+      pintarGraficos();
+      return;
+    }
+    const vista = ev.target.closest('button[data-vista]');
+    if (vista) {
+      E.vista = VISTAS.includes(vista.dataset.vista) ? vista.dataset.vista : 'lineas';
+      guardar();
+      pintarGraficos();
+      return;
+    }
     const accion = ev.target.closest('[data-accion]');
     if (!accion) return;
     if (accion.dataset.accion === 'reintentar') pedir(false, true);
     else if (accion.dataset.accion === 'guardar') guardarAjustes();
     else if (accion.dataset.accion === 'fabrica') aFabrica();
+    else if (accion.dataset.accion === 'sin-cambio') { E.cambio = ''; guardar(); pintarTodo(); }
   });
   $('panel-unidades').addEventListener('change', ev => {
-    if (ev.target.id !== 'uni-que') return;
-    E.mapa = ev.target.value;
-    pintarMapa();
+    const campo = ev.target;
+    if (campo.id === 'uni-que' || campo.id === 'uni-que-seg') {      // el mapa y el gráfico de abajo muestran lo mismo
+      E.mapa = campo.value;
+      pintarMapa();
+      pintarSeguimiento();
+    } else if (campo.id === 'uni-sigo') {
+      elegirUnidades(campo.value);
+    } else if (campo.id === 'uni-cambio') {
+      const v = campo.value || '';
+      if (v && !fechaDeVerdad(v)) return;       // se está escribiendo el año: se espera a que termine, sin redibujar la tarjeta
+      E.cambio = v;
+      guardar();
+      pintarTodo();
+    } else if (campo.id === 'uni-solo') {
+      E.solo = !!campo.checked;
+      guardar();
+      pintarMapa();
+    }
   });
   $('uni-ver').addEventListener('click', () => {
     if (!E.tambo) return;

@@ -273,6 +273,28 @@ class MapaYLados(unittest.TestCase):
         self.assertEqual(fila_4, [100, 100, 80, 80, 100, 100, 100, 100, 100, 100])
         self.assertEqual(mapa["medidas"]["bloqueos"][mapa["unidades"].index(4)][2], [100.0, 20])
 
+    def test_lo_que_resta_cada_factor_cada_dia_suma_lo_que_falta_para_100(self):
+        """La pantalla dibuja el desglose por factor de cada día a partir del mapa: el peor de los datos de cada factor
+        (leche y flujo tienen dos) tiene que sumar exactamente lo que le falta al puntaje de ese día."""
+        def todo(datos, vaca, puesto, vez):
+            if puesto == 4 and datos["dia"] == 1:
+                datos.update(bloqueos=1, retiro_manual=1, forzada=1, patadas=int(vaca % 2 == 0))
+            if puesto == 5 and datos["dia"] in (2, 3):              # la leche: una mitad casi sin leche y la otra con la mitad
+                datos["kg"] = 0.0 if vaca % 2 else 5.0
+            if puesto == 6 and datos["dia"] == 4:                   # flujo medio y pico bajos
+                datos.update(flujo_medio=1.0, flujo_pico=1.5)
+        r = analizar(sala_pareja(range(1, 12), veces=20, regla=todo))
+        mapa = r["mapa"]
+        restos = 0
+        for fila in range(len(mapa["unidades"])):
+            for dia in range(len(r["dias"])):
+                puntaje = mapa["puntaje"][fila][dia]
+                perdido = sum(max([mapa["medidas"][m][fila][dia][1] for m in f["medidas"]
+                                   if m in mapa["medidas"] and mapa["medidas"][m][fila][dia]] or [0]) for f in r["factores"])
+                self.assertEqual(puntaje, max(0, 100 - perdido), (mapa["unidades"][fila], dia))
+                restos += perdido > 0
+        self.assertEqual(restos, 4)          # que de verdad hubo de dónde restar: la 4 el día 1, la 5 los días 2 y 3, la 6 el día 4
+
     def test_un_dia_con_pocos_ordenos_queda_en_blanco(self):
         r = analizar(sala_pareja(range(1, 12)))          # 10 vacas por unidad y día: menos de 15
         self.assertEqual(set(r["mapa"]["puntaje"][0]), {None})
