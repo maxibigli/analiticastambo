@@ -113,6 +113,19 @@ PESOS = {
     "flujo": 0,            # estímulo (bimodalidad) -- fuera de Manejo en el rediseño
 }
 
+# Lo que se puede configurar de la nota en ⚙ Configuración › Calificación de ordeño (ver `calificacion.py`), con los
+# mismos rótulos y en el mismo orden que el detalle de cada sesión (lo comprueba tests/test_calificacion_ordeno.py).
+COMPONENTES_CALIFICACION = [
+    ("prep_90s", PREP_LABEL),
+    ("identificacion", "Vacas identificadas"),
+    ("lerdas", "Sin vacas lerdas"),
+    ("manejo_corral", "Manejo de corral (entrada fluida)"),
+    ("entre_grupos", "Sin tiempos muertos entre grupos"),
+    ("mezcla_rodeos", "Sin mezcla de rodeos"),
+    ("ocupacion", "Tiempo vacío entre mangadas"),
+    ("flujo", "Estímulo (sin bimodalidad)"),
+]
+
 # "Evaluación de Incidentes" (ver rutina.componente_incidentes): análisis
 # APARTE del de Manejo, sobre lo que registra la máquina en cada ordeño. SIN
 # "retiradas_forzadas" a propósito -- es mecánicamente imposible en una sala
@@ -490,6 +503,13 @@ TOL_MANGADA_S = 120          # sala parada aceptable dentro de un rodeo
 TOL_ARRANQUE_S = 180         # hasta ARRANQUE_VACAS ordeñando a la vez
 ARRANQUE_VACAS = 8
 EXCESO_CERO_S = 15 * 60      # exceso acumulado con el que el puntaje llega a 0
+
+# (clave en la configuración del tambo, rótulo, valor de fábrica) para ⚙ Configuración › Calificación de ordeño.
+TOLERANCIAS = [
+    ("tol_cambio_rodeo_s", "Sala parada al cambiar de rodeo", TOL_CAMBIO_RODEO_S),
+    ("tol_mangada_s", "Sala parada entre mangadas", TOL_MANGADA_S),
+    ("tol_arranque_s", f"Arranque hasta {ARRANQUE_VACAS} vacas", TOL_ARRANQUE_S),
+]
 
 
 def _tolerancias(tambo) -> dict:

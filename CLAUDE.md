@@ -1744,9 +1744,10 @@ Resultado, 11/08/2026 con el objetivo del tambo en 300s — **La Martina 79 · 7
 **La Ponderosa 84 · 82 · 78, sin moverse un punto**, que es el invariante que
 hay que revisar después de tocar `rutina.py`.
 
-El editor de pesos del frontend ya no tiene la lista de componentes escrita:
-sale del propio análisis (`componentesDelScore`), que trae clave/label/peso de
-la sala real. La lista fija mandaba los pesos de la rotativa a la convencional.
+El editor de pesos del frontend no tiene la lista de componentes escrita: la
+manda el servidor según la sala del tambo (`COMPONENTES_CALIFICACION`, ver
+«Calificación de ordeño: es de cada tambo», al final). La lista fija mandaba los
+pesos de la rotativa a la convencional.
 
 ## Flujos en sala convencional: lo que NO se puede medir (13/08/2026)
 
@@ -3205,9 +3206,9 @@ eliminados del código: "manejo_corral" en la rotativa (el tambo lo fusionó
 conceptualmente en "Entre grupos" — tiene sentido, `_huecos_rotativa` ya
 usaba un solo umbral de sesión para las dos cosas, a diferencia de la
 convencional donde sí están bien separadas) y "ocupación"/"flujo" en la
-convencional. Como el editor de pesos del frontend lee los componentes del
-propio análisis (`componentesDelScore`), un tambo que quiera reactivarlos
-puede hacerlo desde ⚙ (por tambo), sin tocar código.
+convencional. Como el editor de pesos muestra todos los componentes de la sala
+(también los que valen 0), un tambo que quiera reactivarlos puede hacerlo desde
+⚙ Configuración › Calificación de ordeño, sin tocar código.
 
 **"Paradas de la rotativa" (10% del diseño del tambo): RESUELTO, con un
 proxy, no con el dato literal (30/08/2026).** Se investigó a fondo si DDM
@@ -5149,3 +5150,30 @@ comprobamos el desempeño en general».** También solo plantilla y pruebas: ni 
     con pocos días, mediana de la sala, «Otros», fecha a medio escribir, año imposible guardado, nada de `NaN`/`undefined`). En el navegador se vio con un servidor de prueba con datos inventados que pasa por la ruta y el
     cálculo reales (la base local no respondía): barras y líneas, tema oscuro y claro, medida con mediana, ancho de celular de 375 px (el gráfico y las tablas se deslizan dentro de su caja y la página no se ensancha).
     **Falta verlo con datos reales** (las unidades 29 y 30 y lo posterior al viernes solo existen en SERVER-DELPRO) y en un celular de verdad. Para actualizar el servidor alcanza con `git pull`: cambia solo una plantilla.
+
+## Calificación de ordeño: es de cada tambo (07/12/2026)
+
+Pedido del usuario, con captura del panel «Configurar análisis» de Rutina: los parámetros de la calificación tienen que ser de
+cada tambo, no generales, y desde ahí un botón que lleve a Configuración. Antes los pesos y el objetivo de colocación se
+guardaban en el **navegador** (`localStorage`, clave `delpro_rutina_config_v1`): valían para todos los tambos que se miraran con
+él, cada persona veía una nota distinta, y el Tablero y el aviso de las horas fijas usaban otra (los pesos de fábrica).
+
+* **Dónde se carga**: ⚙ Configuración › «⏱️ Calificación de ordeño» (solo administradores): objetivo hasta la leche, sala parada
+  tolerada (solo convencional) y peso de cada componente, con la suma a la vista. Se guarda en la configuración del tambo
+  (`pesos_rutina`, `umbral_prep_s`, `tol_*`). `GET/POST /api/rutina/calificacion`; las reglas están en `calificacion.py`.
+* **Los componentes, sus rótulos y los valores de fábrica los declara cada sala** (`COMPONENTES_CALIFICACION`, `PESOS`,
+  `UMBRAL_PREP_S`, `TOLERANCIAS` en `salas/`): no hay una segunda lista. Una sala nueva tiene que declararlos.
+* **Rutina, Evolución, el Tablero y el aviso usan lo guardado**; lo que mande el navegador en `pesos`/`umbral_prep_s` se ignora
+  (queda en los navegadores de antes). Lo que estaba en el navegador **no se migró**: se carga una vez por tambo.
+* **En Rutina › «Configurar análisis» quedan solo los grupos** (por navegador y por tambo, `delpro_rutina_grupos_<tambo>`) y el
+  botón «Cambiar la calificación de este tambo» (a quien no es administrador se le dice que lo carga uno).
+* Pesos: enteros de 0 a 100 que sumen 50 o más (`PESO_MINIMO_SCORE`); los de fábrica se guardan como `null`, así un cambio de
+  fábrica llega a los tambos que no tocaron nada. Pesos guardados con claves de otra sala no se usan.
+* Cada sesión trae `objetivo_prep_s` (con qué se puntuó; `null` = sin objetivo): cuando el tambo no lo cargó, el gráfico de
+  Rutina no marca en rojo ni pone ✓/⚠ y no se listan hallazgos de colocación (antes salían contra los 90 s de fábrica).
+* **Ya no se puede probar un valor sin guardarlo**, y guardar cambia también las notas de los días anteriores (se calculan al
+  mirarlas).
+* Probado con datos inventados (servidor de muestra con las rutas reales, sin base), no con una base del tambo. Pruebas:
+  `tests/test_calificacion_ordeno.py`.
+* Quedó sin tocar: los pesos de «Evaluación de Incidentes» siguen fijos en el código; el Tablero puntúa sin el filtro de grupos
+  que puede usar la pantalla.

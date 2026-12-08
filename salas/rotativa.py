@@ -9,6 +9,22 @@ import rutina
 
 NOMBRE = "Rotativa"
 
+# La calificación del ordeño de esta sala (ver `calificacion.py`). Sin «flujo»: `rutina.sql_rutina` no trae la curva, así
+# que acá nunca puntúa y ofrecerle un peso no serviría de nada. Sin tolerancias de sala parada: son de las salas de tandas.
+PESOS = rutina.PESOS
+UMBRAL_PREP_S = rutina.UMBRAL_PREP_S
+COMPONENTES_CALIFICACION = [
+    ("prep_90s", "Colocación"),
+    ("identificacion", "Vacas identificadas"),
+    ("lerdas", "Sin vacas lerdas"),
+    ("manejo_corral", "Manejo de corral (entrada fluida)"),
+    ("entre_grupos", "Sin tiempos muertos entre grupos"),
+    ("mezcla_rodeos", "Sin mezcla de rodeos"),
+    ("ocupacion", "Ocupación de la plataforma"),
+    ("paradas_rotativa", "Enganche manual de pezonera"),
+]
+TOLERANCIAS = []
+
 
 def sql_grupos() -> str:
     return rutina.SQL_GRUPOS

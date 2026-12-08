@@ -145,6 +145,10 @@ _CAMPOS_ENUM = {
 #              arrancar. Lo que pasa de ahi es exceso y baja el puntaje de tiempos muertos.
 #              Vacio = los valores por defecto (180 / 120 / 180 s), que salen de los p75
 #              medidos en San Jose. Ver `salas.convencional._tolerancias`.
+#   pesos_rutina  cuanto pesa cada componente en la nota de rutina de ESTE tambo,
+#              {componente: 0-100} con el juego completo de su sala. Vacio = los de
+#              fabrica de la sala. Se carga con el objetivo y las tolerancias en
+#              ⚙ Configuracion › Calificacion de ordeño (ver `calificacion.py`).
 #   top_atencion  cuantas vacas listar en las tarjetas "Atencion" (clasico y
 #              experimental) de Salud del rodeo. Vacio = 15 (salud.TOP_ATENCION).
 #              Es un techo de PANTALLA, no cambia el calculo: subirlo no hace
@@ -211,6 +215,7 @@ DEFAULT = {
     "tol_cambio_rodeo_s": None,
     "tol_mangada_s": None,
     "tol_arranque_s": None,
+    "pesos_rutina": None,
     "top_atencion": None,
     "ordenos_dia": None,
     "ruta_toros": None,
@@ -437,6 +442,9 @@ def guardar(tambo_id: str, datos: dict) -> dict:
                 if nombre or canal is not None:   # una fila vacía de la UI no se guarda
                     limpias.append({"nombre": nombre, "canal": canal})
             entrantes[clave] = limpias
+        elif clave == "pesos_rutina":
+            import calificacion   # adentro: calificacion lee de este módulo, y la sala depende del tambo
+            entrantes[clave] = calificacion.validar_pesos(tambo_id, valor)
         # claves desconocidas: se ignoran (URL manual mal armada no rompe nada)
 
     nueva = {**actual, **entrantes}

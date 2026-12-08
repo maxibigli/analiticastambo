@@ -32,6 +32,7 @@ import alimentacion_dia
 import auth
 import balance_leche
 import bitacora
+import calificacion
 import checklist
 import cicla
 import composicion_leche
@@ -1851,6 +1852,7 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
                 an = salas.de(tambo).analizar_dia(
                     tambo, data["columns"], data["rows"], fecha,
                     nombres=_nombres_grupos(tambo),
+                    pesos=calificacion.pesos_guardados(tambo),
                     umbral_prep_s=_umbral_prep_guardado(tambo),
                     identificacion_pct=_identificacion_pct_de(tambo, fecha, fecha, fecha)) or {}
                 # `analizar_dia` NO devuelve un resumen: devuelve una sesión por
@@ -3013,7 +3015,7 @@ def api_resumen_duraciones():
     fecha_fin = datetime.datetime.strptime(str(kpis["fecha_dato"])[:10], "%Y-%m-%d")
     dias = [(fecha_fin - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
             for i in range(resumen.PRODUCCION_DIAS - 1, -1, -1)]
-    grupos, _pesos = _grupos_pesos_de_request(tambo)
+    grupos = _grupos_de_request(tambo)
     tope = _max_sesiones(tambo)
     puntos, faltan = [], 0
     for fecha in dias:
@@ -5143,30 +5145,19 @@ def _max_sesiones(tambo: str) -> int:
     return rutina.MAX_SESIONES_DEFECTO
 
 
-def _grupos_pesos_de_request(tambo: str):
-    """Lee los filtros opcionales de la interfaz: `grupos` (lista separada por
-    comas, ej. "2,5,7") y `pesos` (JSON, ej. {"prep_90s":40,...}).
-    `pesos` ausente/inválido => se usan los pesos base.
-    `grupos` ausente => NO significa "todo el rodeo": se usan los grupos de
-    ordeño reales de esta sala (ver `salas.de(tambo).sql_grupos()`), para no
-    mezclar en el análisis corrales que ni pasan por el ordeño (secas,
-    novillas, etc.)."""
+def _grupos_de_request(tambo: str) -> list:
+    """El filtro opcional `grupos` de la interfaz (lista separada por comas, ej. "2,5,7").
+    Ausente NO significa "todo el rodeo": se usan los grupos de ordeño reales de esta sala
+    (ver `salas.de(tambo).sql_grupos()`), para no mezclar en el análisis corrales que ni
+    pasan por el ordeño (secas, novillas, etc.). Los pesos y el objetivo NO vienen del
+    pedido: son del tambo (ver `calificacion.py`)."""
     grupos_txt = request.args.get("grupos")
     if grupos_txt:
-        grupos = grupos_txt.split(",")
-    else:
-        grupos = _grupos_ordene(tambo)
-    pesos_txt = request.args.get("pesos")
-    pesos = None
-    if pesos_txt:
-        try:
-            pesos = json.loads(pesos_txt)
-        except ValueError:
-            pesos = None
-    return grupos, pesos
+        return grupos_txt.split(",")
+    return _grupos_ordene(tambo)
 
 
-UMBRAL_PREP_S_MIN, UMBRAL_PREP_S_MAX = 10, 600  # sanidad: rango razonable en segundos
+UMBRAL_PREP_S_MIN, UMBRAL_PREP_S_MAX = calificacion.UMBRAL_PREP_MIN_S, calificacion.UMBRAL_PREP_MAX_S
 
 
 def _umbral_prep_valido(valor):
@@ -5180,25 +5171,34 @@ def _umbral_prep_valido(valor):
 
 
 def _umbral_prep_guardado(tambo: str):
-    """El objetivo guardado en ⚙ Configuración. No mira el pedido web: es el que usa lo que puntúa solo
-    (el aviso de las horas fijas) y el Tablero, para dar la misma nota que la pantalla de Rutina."""
+    """El objetivo de colocación del tambo (⚙ Configuración › Calificación de ordeño), o None: ahí cada sala
+    decide, y una sala puede no puntuar el componente hasta que el tambo fije el suyo (ver
+    `salas.convencional.UMBRAL_PREP_S`). Es el mismo para la pantalla de Rutina, el Tablero y el aviso."""
     return _umbral_prep_valido((configuracion_tambo.config_de(tambo) or {}).get("umbral_prep_s"))
 
 
-def _umbral_prep_de_request(tambo: str | None = None):
-    """Objetivo de colocación (segundos), en orden de prioridad: lo que pide la
-    URL (el selector de "Configurar análisis", que es por sesión y por
-    navegador), después lo guardado del tambo en ⚙ Configuración, y si no hay
-    ninguno None — ahí cada sala decide, y una sala puede no puntuar el
-    componente hasta que el tambo fije su objetivo (ver
-    `salas.convencional.UMBRAL_PREP_S`).
+@app.get("/api/rutina/calificacion")
+@auth.requiere_rol("admin")
+def api_rutina_calificacion():
+    try:
+        return jsonify(calificacion.para_pantalla(_tambo_del_request()))
+    except ValueError as exc:       # sala sin implementar (robot)
+        return jsonify({"error": str(exc)}), 400
 
-    El de la URL le gana al guardado a propósito: sirve para probar "¿cómo
-    quedaría con 240s?" sin pisarle la configuración al tambo."""
-    valor = request.args.get("umbral_prep_s")
-    if valor:
-        return _umbral_prep_valido(valor)
-    return _umbral_prep_guardado(tambo) if tambo else None
+
+@app.post("/api/rutina/calificacion")
+@auth.requiere_rol("admin")
+def api_rutina_calificacion_guardar():
+    """Guarda pesos, objetivo y tolerancias de la nota de rutina de este tambo (solo cuerpo JSON)."""
+    cuerpo = _cuerpo_json_o_400()
+    if cuerpo is None:
+        return jsonify({"error": "Se espera un cuerpo JSON."}), 400
+    tambo = _tambo_del_request()
+    try:
+        calificacion.guardar(tambo, cuerpo)
+        return jsonify(calificacion.para_pantalla(tambo))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
 
 @app.get("/api/rutina/camaras")
@@ -5409,8 +5409,7 @@ def api_rutina():
     """Análisis de rutina de ordeño (identificación → colocación → retiro) de
     un día completo, separado en sesiones y puntuado 0-100%."""
     tambo = _tambo_del_request()
-    grupos, pesos = _grupos_pesos_de_request(tambo)
-    umbral_prep_s = _umbral_prep_de_request(tambo)
+    grupos = _grupos_de_request(tambo)
     fecha = request.args.get("fecha")
     if not fecha:
         kpis = _kpis(tambo)
@@ -5435,9 +5434,10 @@ def api_rutina():
     identificacion_pct = _identificacion_pct_de(tambo, fecha, fecha, fecha)
     try:
         resultado = salas.de(tambo).analizar_dia(tambo, data["columns"], data["rows"], fecha,
-                                                 grupos, pesos, max_sesiones=_max_sesiones(tambo),
+                                                 grupos, calificacion.pesos_guardados(tambo),
+                                                 max_sesiones=_max_sesiones(tambo),
                                                  nombres=_nombres_grupos(tambo),
-                                                 umbral_prep_s=umbral_prep_s,
+                                                 umbral_prep_s=_umbral_prep_guardado(tambo),
                                                  identificacion_pct=identificacion_pct)
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": str(exc)}), 500
@@ -5488,8 +5488,7 @@ def api_rutina_evolucion():
     punto reutiliza el mismo caché por fecha que /api/rutina y se completa
     progresivamente en segundo plano."""
     tambo = _tambo_del_request()
-    grupos, pesos = _grupos_pesos_de_request(tambo)
-    umbral_prep_s = _umbral_prep_de_request(tambo)
+    grupos = _grupos_de_request(tambo)
 
     hasta = request.args.get("hasta")
     if hasta:
@@ -5528,6 +5527,7 @@ def api_rutina_evolucion():
 
     tope = _max_sesiones(tambo)
     nombres_grupos = _nombres_grupos(tambo)
+    pesos, umbral_prep_s = calificacion.pesos_guardados(tambo), _umbral_prep_guardado(tambo)
     # Un solo caché de identificación para TODO el rango (no uno por fecha):
     # `sql_identificacion` ya trae un renglón por día, así que alcanza con
     # pedirla una vez — ver `_identificacion_pct_de`.
@@ -8507,6 +8507,7 @@ def _scores_rutina_de_hoy(tambo: str) -> list:
     if por_dia is None:
         por_dia = _calcular_identificacion(tambo, hoy, hoy)
     resultado = sala.analizar_dia(tambo, data["columns"], data["rows"], hoy, _grupos_ordene(tambo),
+                                  pesos=calificacion.pesos_guardados(tambo),
                                   max_sesiones=_max_sesiones(tambo), nombres=_nombres_grupos(tambo),
                                   umbral_prep_s=_umbral_prep_guardado(tambo),
                                   identificacion_pct=por_dia.get(hoy))

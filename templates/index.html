@@ -2563,16 +2563,17 @@
     <div id="rutina-config-panel" hidden style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:9px">
       <div class="aviso" style="margin-bottom:6px">Grupos a incluir en el análisis</div>
       <div id="rutina-grupos-check" style="display:flex;flex-wrap:wrap;gap:12px"></div>
-      <div class="aviso" style="margin:14px 0 6px">Objetivo de colocación de pezonera</div>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px;width:fit-content">
-        Segundos desde la identificación
-        <input type="number" min="10" max="600" id="rutina-umbral-prep" style="width:90px;padding:5px 7px">
-      </label>
-      <div class="aviso" style="margin:14px 0 6px">Peso de cada componente en el score (%)</div>
-      <div id="rutina-pesos-inputs" style="display:flex;flex-wrap:wrap;gap:14px"></div>
-      <div style="margin-top:14px;display:flex;gap:10px">
+      <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
         <button class="secundario" id="rutina-config-aplicar">Aplicar</button>
-        <button class="secundario" id="rutina-config-reset">Restablecer valores por defecto</button>
+        <button class="secundario" id="rutina-config-reset">Incluir todos</button>
+      </div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        {% if 'configuracion' in paginas_visibles %}
+        <span class="aviso">Los pesos de la nota y el objetivo de colocación son de cada tambo.</span>
+        <button class="secundario" id="rutina-ir-calificacion">⏱️ Cambiar la calificación de este tambo</button>
+        {% else %}
+        <span class="aviso">Los pesos de la nota y el objetivo de colocación de cada tambo los carga un administrador.</span>
+        {% endif %}
       </div>
     </div>
     <div id="rutina-info" class="aviso" style="margin-top:8px"></div>
@@ -2806,14 +2807,14 @@
         <b>Para qué sirve.</b> Cuando las retiradas suben en varios rodeos <b>el mismo día</b>,
         la causa no puede ser el rodeo: es algo de esa jornada —la máquina, la gente, el turno—.
         Este gráfico pone las retiradas de todo el tambo contra los dos indicadores que miden
-        justamente eso: el <b>score de rutina</b> y el componente de <b>colocación ~90s</b>.
+        justamente eso: el <b>score de rutina</b> y el componente de <b>colocación a tiempo</b>.
         <br><b>Cómo leerlo.</b> Las barras son cantidad (eje izquierdo); las dos líneas son
         puntajes de 0 a 100 (eje derecho) donde <b>más alto es mejor</b>. Si un pico de barras
         cae junto con un bajón de la línea de colocación, el problema es de rutina y se ataca
         ahí. Si las barras suben y las líneas no se mueven, hay que buscar en otro lado
         (equipo, umbral de retirada, estado de las vacas).
-        <br>Los dos puntajes salen de la misma cuenta que la pantalla ⚙ Rutina de ordeño, con
-        la configuración de pesos que tengas guardada — no es un cálculo aparte.
+        <br>Los dos puntajes salen de la misma cuenta que la pantalla ⚙ Rutina de ordeño, con los
+        pesos y el objetivo de este tambo — no es un cálculo aparte.
       </p>
       <div class="chart-box" style="height:300px"><canvas id="chart-rend-rf-rutina"></canvas></div>
       <div class="aviso" id="rend-rf-rutina-nota" style="margin-top:6px"></div>
@@ -4060,6 +4061,7 @@
   <div class="page" id="page-configuracion" hidden>
   <div class="lac-segment" id="config-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
     <button class="lac-segment__item" data-tab="general" aria-pressed="true">⚙ Configuración</button>
+    {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="calificacion" aria-pressed="false">⏱️ Calificación de ordeño</button>{% endif %}
     <button class="lac-segment__item" data-tab="tablero" aria-pressed="false">🚦 Tablero de Diagnóstico</button>
     <button class="lac-segment__item" data-tab="checklist" aria-pressed="false">📋 Check-list de control</button>
     <button class="lac-segment__item" data-tab="usuarios" aria-pressed="false">👥 Usuarios</button>
@@ -4214,18 +4216,6 @@
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Arreo por sesión (min)
         <input type="number" id="cfg-arreo" min="0" max="240" style="width:110px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Objetivo hasta la leche (seg)
-        <input type="number" id="cfg-umbral-prep" min="10" max="600" style="width:130px;padding:7px 8px">
-      </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Sala parada al cambiar de rodeo (seg)
-        <input type="number" id="cfg-tol-rodeo" min="10" max="3600" placeholder="180" style="width:130px;padding:7px 8px">
-      </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Sala parada entre mangadas (seg)
-        <input type="number" id="cfg-tol-mangada" min="10" max="3600" placeholder="120" style="width:130px;padding:7px 8px">
-      </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Arranque hasta 8 vacas (seg)
-        <input type="number" id="cfg-tol-arranque" min="10" max="3600" placeholder="180" style="width:130px;padding:7px 8px">
-      </label>
     </div>
     <span class="aviso">Ninguno sale de DelPro, los carga el tambo. <b>Personas</b>
       alimenta "vacas por persona"; <b>arreo</b> es lo que lleva traer el rodeo desde su corral
@@ -4237,20 +4227,8 @@
       abajo: el 25/08/2026 tenía una sola sesión de 68 minutos contra las 13 a 14 horas de un día
       normal. Un día con menos sesiones que este número no se promedia, y la tarjeta avisa cuántos
       dejó afuera. Vacío = no se descarta ningún día.</span>
-    <br><span class="aviso"><b>Sala parada</b> (sala convencional) es el tiempo en que <b>no hay ninguna vaca
-      ordeñándose</b>, en los dos lados a la vez. Estos tres números dicen cuánto se tolera: al cambiar de rodeo,
-      dentro de un mismo rodeo (entre mangadas) y al arrancar la sesión hasta tener 8 vacas ordeñándose juntas.
-      Lo que pasa de ese tiempo es exceso y baja el puntaje de "tiempos muertos"; con 15 minutos de exceso
-      acumulado en la sesión el puntaje llega a 0. <b>Vacío = 180 / 120 / 180 segundos</b>, los valores que
-      salieron de medir San José (el p75 de 14 días). Cada tambo debería cargar los suyos.</span>
-    <br><span class="aviso" id="cfg-umbral-prep-ayuda"><b>Objetivo hasta la leche</b> es el tramo
-      que se puntúa en el score de rutina, y <b>no tiene un valor universal</b>: en una rotativa
-      la vaca se identifica en el puesto, así que ese tramo ES la colocación de la pezonera y
-      DelPro marca 90 s; en una sala convencional se identifica AL ENTRAR, así que el mismo tramo
-      incluye la caminata y la espera a que se llene la mangada, y la mediana real está en
-      minutos. Por eso lo define el tambo: poner acá un número sacado de la propia sala sería
-      calificarla contra sí misma. <b>Vacío = ese componente no se puntúa</b> (su peso se reparte
-      entre los demás).</span>
+    <br><span class="aviso">El objetivo hasta la leche, la sala parada que se tolera y cuánto pesa cada
+      componente de la nota están en la pestaña <b>⏱️ Calificación de ordeño</b>, arriba.</span>
     <div id="config-puestos-cont" hidden style="margin-top:10px">
       <span class="aviso">Cantidad de lados y puestos por lado de la sala convencional.</span>
       <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:6px">
@@ -4345,6 +4323,48 @@
       <button id="config-guardar">Guardar configuración</button>
     </div>
   </section>
+
+  {# La nota de rutina de CADA tambo (07/12/2026): ver calificacion.py. Los componentes, sus rótulos y los valores de
+     fábrica llegan del servidor según la sala del tambo: acá no hay una segunda lista. #}
+  {% if 'configuracion' in paginas_visibles %}
+  <section class="card" id="config-calificacion-card" hidden>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">⏱️ Calificación de ordeño</h2>
+      <span class="aviso" id="calif-tambo"></span>
+    </div>
+    <p class="explica" style="margin-top:10px">
+      Con esto se arma la nota de cada sesión en <b>Rutina de ordeño</b>, en la Evolución, en el Tablero y en el aviso de
+      las horas fijas. <b>Es de este tambo</b>: cada uno tiene la suya y todos los que entran ven la misma nota. Al guardar
+      cambian también las notas de los días anteriores, porque se calculan cada vez que se miran.
+    </p>
+
+    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Objetivo hasta la leche</div>
+    <label class="aviso" style="display:flex;flex-direction:column;gap:3px;width:fit-content">Segundos desde la identificación
+      <input type="number" id="calif-umbral" min="10" max="600" style="width:130px;padding:7px 8px">
+    </label>
+    <span class="aviso" id="calif-umbral-ayuda" style="display:block;margin-top:6px"></span>
+
+    <div id="calif-tolerancias-cont" hidden>
+      <div class="aviso" style="margin:18px 0 6px;font-weight:600">Sala parada que se tolera (segundos)</div>
+      <div class="controls" id="calif-tolerancias" style="flex-wrap:wrap;gap:14px;align-items:flex-end"></div>
+      <span class="aviso" style="display:block;margin-top:6px">Sala parada es el tiempo sin <b>ninguna vaca ordeñándose</b>,
+        en los dos lados a la vez. Lo que pasa de lo tolerado baja el puntaje de «tiempos muertos», que llega a 0 con 15
+        minutos de exceso en la sesión. Vacío = el número en gris, que salió de medir San José.</span>
+    </div>
+
+    <div class="aviso" style="margin:18px 0 6px"><b>Cuánto pesa cada componente</b> <span id="calif-propios"></span></div>
+    <div id="calif-pesos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;align-items:end"></div>
+    <div class="aviso" id="calif-suma" style="margin-top:10px;font-weight:600"></div>
+    <span class="aviso" style="display:block;margin-top:4px">No hace falta que sumen 100: cada uno vale según su peso frente a
+      los demás, y con 0 no cuenta. Si lo que se puede medir en una sesión suma menos de 50, esa sesión queda sin calificar.</span>
+
+    <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button id="calif-guardar">Guardar calificación</button>
+      <button class="secundario" id="calif-fabrica">Volver a los pesos de fábrica</button>
+      <span class="aviso" id="calif-estado" role="status"></span>
+    </div>
+  </section>
+  {% endif %}
 
   <section class="card" id="config-tablero-card" hidden>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -5878,12 +5898,12 @@ let chartRendProd = null, chartRendThroughput = null, chartRendVueltas = null, c
     chartRendRfRutina = null, rendReintento = null;
 
 // Cruce de las retiradas forzadas del día contra los dos indicadores que miden
-// la rutina de esa jornada (score y colocación ~90s). Sirve para separar "es
+// la rutina de esa jornada (score y colocación a tiempo). Sirve para separar "es
 // del rodeo" de "es del día": si el pico de retiradas cae junto con un bajón de
 // colocación, el problema es de rutina.
 //
 // Los puntajes NO se recalculan acá: salen de /api/rutina/evolucion, la misma
-// cuenta y la misma configuración de pesos que la pantalla Rutina de ordeño, y
+// cuenta y la misma calificación del tambo que la pantalla Rutina de ordeño, y
 // reusa su caché por fecha. Duplicarlos daría dos números distintos para lo
 // mismo, que es peor que no tenerlos.
 //
@@ -5912,7 +5932,7 @@ async function cargarRetiradasVsRutina(desde, hasta, retiradasDeFecha) {
           backgroundColor: SERIES[1], maxBarThickness: 34, borderRadius: 3, order: 2 },
         linea('Score de rutina', puntos.map(p => p.score), SERIES[4],
               { yAxisID: 'y1', type: 'line', order: 1 }),
-        linea('Colocación ~90s', puntos.map(p => p.prep_90s), SERIES[3],
+        linea('Colocación a tiempo', puntos.map(p => p.prep_90s), SERIES[3],
               { yAxisID: 'y1', type: 'line', order: 0 }),
       ] },
       options: o,
@@ -13022,6 +13042,8 @@ async function cargarTambos() {
       ultimoResultado = null;
       tareaAbierta = null;
       rutinaSesionIdx = 0;
+      rutinaFechaPendiente = '';
+      rutinaGruposDisponibles = [];      // los grupos de Rutina son de cada tambo
       aplicarCandadoProduccion();
       // Solo se recarga la página actual (las demás son datos de otro tambo,
       // pero recién se vuelven a pedir si el usuario realmente las visita).
@@ -13050,11 +13072,9 @@ async function cargarTambos() {
       // Reanuda el auto-refresco de Sala CMS si un tambo incompatible lo
       // había frenado (ver el catch de cargarSala) y se volvió a uno bueno.
       if (paginaActual === 'sala_cms') reprogramarRefrescoSala();
-      // Si el panel de "Configurar análisis" está abierto, refrescarlo: el
-      // input de "ocupación" se muestra u oculta según el tipo de sala del
-      // tambo activo (ver salaEsConvencional).
+      // Si el panel de "Configurar análisis" está abierto, mostrar ya los grupos de este tambo.
       const panelCfg = document.getElementById('rutina-config-panel');
-      if (panelCfg && !panelCfg.hidden) { rutinaGruposDisponibles = []; cargarGruposRutina(); pintarPesosRutina(); }
+      if (panelCfg && !panelCfg.hidden) cargarGruposRutina();
     });
   } catch (e) {
     sel.innerHTML = '<option>—</option>';
@@ -13113,45 +13133,44 @@ function colorScore(v) {
   return 'var(--critical)';
 }
 
-// --- Configuración del análisis de rutina: qué grupos incluir y el peso de
-// cada componente del score. Se guarda en localStorage (por navegador) y se
-// manda como query params a /api/rutina y /api/rutina/evolucion; sin tocar
-// nada, se comporta igual que antes (todos los grupos, pesos por defecto).
-const RUTINA_PESOS_DEFECTO = { prep_90s: 30, lerdas: 10, entre_grupos: 20,
-  manejo_corral: 15, mezcla_rodeos: 10, ocupacion: 15 };
-const RUTINA_PESOS_LABELS = {
-  prep_90s: 'Colocación ~90s', lerdas: 'Sin vacas lerdas',
-  entre_grupos: 'Sin tiempos muertos entre grupos', manejo_corral: 'Manejo de corral',
-  mezcla_rodeos: 'Sin mezcla de rodeos', ocupacion: 'Ocupación de la plataforma',
-};
-const RUTINA_CONFIG_KEY = 'delpro_rutina_config_v1';
+// --- Configurar análisis: qué grupos entran en la Rutina. Es lo único de este panel que queda por navegador: los pesos
+// de la nota y el objetivo de colocación son de cada tambo (⚙ Configuración › Calificación de ordeño, ver
+// calificacion.py), así todos ven la misma nota. Cada tambo recuerda sus propios grupos.
 let rutinaGruposDisponibles = [];
+let rutinaFechaPendiente = '';      // el día que se estaba mirando cuando se cambió la calificación
 
-const UMBRAL_PREP_S_DEFECTO = 90;
+function claveGruposRutina() { return 'delpro_rutina_grupos_' + tamboActual; }
 
-function leerConfigRutina() {
+// null = todos tildados.
+function gruposRutina() {
   try {
-    const raw = localStorage.getItem(RUTINA_CONFIG_KEY);
-    return raw ? JSON.parse(raw) : { grupos: null, pesos: null, umbral_prep_s: null };
-  } catch (e) { return { grupos: null, pesos: null, umbral_prep_s: null }; }
+    const grupos = JSON.parse(localStorage.getItem(claveGruposRutina()));
+    return Array.isArray(grupos) && grupos.length ? grupos : null;
+  } catch (e) { return null; }
 }
-function guardarConfigRutina(cfg) { localStorage.setItem(RUTINA_CONFIG_KEY, JSON.stringify(cfg)); }
 
-// Query string con los filtros actuales (vacío si nunca se tocó la configuración).
-function paramsRutinaConfig() {
-  const cfg = leerConfigRutina();
-  let extra = '';
-  if (cfg.grupos && cfg.grupos.length) extra += '&grupos=' + encodeURIComponent(cfg.grupos.join(','));
-  if (cfg.pesos) extra += '&pesos=' + encodeURIComponent(JSON.stringify(cfg.pesos));
-  if (cfg.umbral_prep_s) extra += '&umbral_prep_s=' + encodeURIComponent(cfg.umbral_prep_s);
-  return extra;
+function guardarGruposRutina(grupos) {
+  try {
+    if (grupos && grupos.length) localStorage.setItem(claveGruposRutina(), JSON.stringify(grupos));
+    else localStorage.removeItem(claveGruposRutina());
+  } catch (e) { /* storage bloqueado: queda sin filtrar */ }
 }
+
+// Query string con el filtro de grupos (vacío si no se filtró nada).
+function paramsRutinaConfig() {
+  const grupos = gruposRutina();
+  return grupos ? '&grupos=' + encodeURIComponent(grupos.join(',')) : '';
+}
+// --- fin de los grupos de Rutina
 
 async function cargarGruposRutina() {
   const cont = document.getElementById('rutina-grupos-check');
   if (!cont) return;
+  const tambo = tamboActual;
+  cont.innerHTML = '';
   try {
-    const d = await pedirJSON('/api/rutina/grupos?tambo=' + encodeURIComponent(tamboActual));
+    const d = await pedirJSON('/api/rutina/grupos?tambo=' + encodeURIComponent(tambo));
+    if (tambo !== tamboActual) return;      // llegó tarde: ya se está mirando otro tambo
     const idx = { grupo: d.columns.indexOf('grupo'), cantidad: d.columns.indexOf('cantidad'),
                   nombre: d.columns.indexOf('nombre') };
     // Se muestra el nombre real de DelPro ("Rodeo 1"), pero la clave sigue
@@ -13160,88 +13179,42 @@ async function cargarGruposRutina() {
       grupo: r[idx.grupo], cantidad: r[idx.cantidad],
       nombre: idx.nombre >= 0 ? r[idx.nombre] : null,
     }));
-    const marcados = leerConfigRutina().grupos;   // null = todos tildados
+    const marcados = gruposRutina();
     cont.innerHTML = rutinaGruposDisponibles.map(g => `
       <label class="aviso" style="display:flex;align-items:center;gap:5px">
         <input type="checkbox" data-grupo="${g.grupo}" ${(!marcados || marcados.includes(g.grupo)) ? 'checked' : ''}>
         ${g.nombre || 'Grupo ' + g.grupo} (${g.cantidad})
       </label>`).join('');
   } catch (e) {
-    cont.innerHTML = `<span class="aviso">Error cargando grupos: ${e.message}</span>`;
+    if (tambo === tamboActual) cont.innerHTML = `<span class="aviso">Error cargando grupos: ${e.message}</span>`;
   }
-}
-
-// Los componentes del score NO son los mismos en toda sala: la convencional
-// tiene ocho (entra "identificación", "ocupación" pasa a ser el tiempo vacío
-// entre mangadas) y la rotativa seis con peso. Por eso el editor se arma del
-// ÚLTIMO análisis cargado, que ya trae clave/label/peso de la sala real, y no
-// de una lista escrita acá: una lista fija se desactualiza en silencio y
-// termina mandando los pesos de una sala a la otra.
-function componentesDelScore() {
-  const s = rutinaData && rutinaData.sesiones && rutinaData.sesiones[0];
-  if (s && s.detalle && s.detalle.length) {
-    return s.detalle.map(d => ({ clave: d.clave, label: d.label, peso: d.peso }));
-  }
-  return Object.keys(RUTINA_PESOS_DEFECTO).map(clave => ({
-    clave, label: RUTINA_PESOS_LABELS[clave], peso: RUTINA_PESOS_DEFECTO[clave] }));
-}
-
-function pintarPesosRutina() {
-  const cont = document.getElementById('rutina-pesos-inputs');
-  if (!cont) return;
-  const cfg = leerConfigRutina();
-  cont.innerHTML = componentesDelScore().map(c => `
-    <label class="aviso" style="display:flex;flex-direction:column;gap:3px">
-      ${c.label}
-      <input type="number" min="0" max="100" data-peso="${c.clave}"
-             value="${(cfg.pesos && cfg.pesos[c.clave] != null) ? cfg.pesos[c.clave] : c.peso}"
-             style="width:80px;padding:5px 7px">
-    </label>`).join('');
-}
-
-function pintarUmbralPrepRutina() {
-  const inp = document.getElementById('rutina-umbral-prep');
-  if (!inp) return;
-  inp.value = leerConfigRutina().umbral_prep_s || UMBRAL_PREP_S_DEFECTO;
 }
 
 document.getElementById('rutina-config-toggle').addEventListener('click', () => {
   const panel = document.getElementById('rutina-config-panel');
   panel.hidden = !panel.hidden;
-  if (!panel.hidden) {
-    if (!rutinaGruposDisponibles.length) cargarGruposRutina();
-    pintarPesosRutina();
-    pintarUmbralPrepRutina();
-  }
+  if (!panel.hidden && !rutinaGruposDisponibles.length) cargarGruposRutina();
 });
 
 document.getElementById('rutina-config-aplicar').addEventListener('click', () => {
   const checks = Array.from(document.querySelectorAll('#rutina-grupos-check input[type=checkbox]'));
-  const todosMarcados = checks.every(chk => chk.checked);
-  const grupos = todosMarcados ? null : checks.filter(chk => chk.checked).map(chk => Number(chk.dataset.grupo));
-  const pesos = {};
-  document.querySelectorAll('#rutina-pesos-inputs input[data-peso]').forEach(inp => {
-    pesos[inp.dataset.peso] = Number(inp.value) || 0;
-  });
-  // "Sin cambios" se compara contra los pesos de ESTA sala, no contra los de la
-  // rotativa: si no, abrir el panel en un tambo convencional y aplicar sin tocar
-  // nada le mandaba al backend los pesos de la otra sala como si fueran una
-  // elección del usuario.
-  const defecto = {};
-  componentesDelScore().forEach(c => { defecto[c.clave] = c.peso; });
-  const esDefecto = componentesDelScore().every(c => pesos[c.clave] === c.peso);
-  const umbralInp = Number(document.getElementById('rutina-umbral-prep').value) || UMBRAL_PREP_S_DEFECTO;
-  const umbral_prep_s = umbralInp === UMBRAL_PREP_S_DEFECTO ? null : umbralInp;
-  guardarConfigRutina({ grupos, pesos: esDefecto ? null : pesos, umbral_prep_s });
+  if (!checks.length) return;
+  const todos = checks.every(chk => chk.checked);
+  guardarGruposRutina(todos ? null : checks.filter(chk => chk.checked).map(chk => Number(chk.dataset.grupo)));
   cargarRutina(document.getElementById('rutina-fecha').value);
 });
 
 document.getElementById('rutina-config-reset').addEventListener('click', () => {
-  guardarConfigRutina({ grupos: null, pesos: null, umbral_prep_s: null });
+  guardarGruposRutina(null);
   cargarGruposRutina();
-  pintarPesosRutina();
-  pintarUmbralPrepRutina();
   cargarRutina(document.getElementById('rutina-fecha').value);
+});
+
+// Solo existe para quien puede entrar a ⚙ Configuración.
+document.getElementById('rutina-ir-calificacion')?.addEventListener('click', () => {
+  irAPagina('configuracion');
+  document.querySelector('#config-tabs [data-tab="calificacion"]')?.click();
+  window.scrollTo(0, 0);
 });
 
 async function cargarRutina(fecha) {
@@ -13871,7 +13844,7 @@ function renderRutinaChart(s) {
     filas += `<path class="rt-pt${parpadeo}" data-i="${i}" data-tipo="id" d="M ${xi.toFixed(1)},${(yy - 4).toFixed(1)} L ${(xi + 4).toFixed(1)},${yy} L ${xi.toFixed(1)},${(+yy + 4).toFixed(1)} L ${(xi - 4).toFixed(1)},${yy} Z" fill="${color}" style="cursor:pointer"/>`;
     if (v.hora_coloc) {
       const xc = x(new Date(v.hora_coloc).getTime());
-      filas += `<rect class="rt-pt${parpadeo}" data-i="${i}" data-tipo="coloc" x="${(xc - 3.2).toFixed(1)}" y="${(+yy - 3.2).toFixed(1)}" width="6.4" height="6.4" fill="${color}"${v.cumple_90 ? '' : ' stroke="var(--critical)" stroke-width="1.6"'} style="cursor:pointer"/>`;
+      filas += `<rect class="rt-pt${parpadeo}" data-i="${i}" data-tipo="coloc" x="${(xc - 3.2).toFixed(1)}" y="${(+yy - 3.2).toFixed(1)}" width="6.4" height="6.4" fill="${color}"${v.cumple_90 || s.objetivo_prep_s == null ? '' : ' stroke="var(--critical)" stroke-width="1.6"'} style="cursor:pointer"/>`;
     }
     if (v.hora_fin) {
       filas += `<path class="rt-pt${parpadeo}" data-i="${i}" data-tipo="retiro" d="M ${(xf - 4.2).toFixed(1)},${(+yy + 3.4).toFixed(1)} L ${(xf + 4.2).toFixed(1)},${(+yy + 3.4).toFixed(1)} L ${xf.toFixed(1)},${(+yy - 4.4).toFixed(1)} Z" fill="${color}"${v.lerda ? ' stroke="var(--critical)" stroke-width="1.6"' : ''} style="cursor:pointer"/>`;
@@ -13933,7 +13906,7 @@ function renderRutinaChart(s) {
       ${leyendaGrupos}
       ${haySinId ? '<span><span class="pt" style="background:var(--sinid)"></span>Sin identificar</span>' : ''}
       <span><span class="pt" style="background:var(--violeta);opacity:.6"></span>Tiempo total</span>
-      <span>◆ Identificación</span><span>■ Colocación (rojo = lejos del objetivo, antes o después)</span><span>▲ Retiro (rojo = lerda)</span>
+      <span>◆ Identificación</span><span>■ Colocación${s.objetivo_prep_s == null ? ' (sin objetivo cargado)' : ' (rojo = lejos del objetivo, antes o después)'}</span><span>▲ Retiro (rojo = lerda)</span>
     </div>`;
 }
 
@@ -13959,12 +13932,14 @@ document.addEventListener('mousemove', (e) => {
     return;
   }
   const v = s.visitas[Number(el.dataset.i)];
-  const umbralPrep = leerConfigRutina().umbral_prep_s || UMBRAL_PREP_S_DEFECTO;
-  const prep = v.prep_seg == null ? '—' : `${v.prep_seg}s ${v.cumple_90 ? '✓' : `⚠ objetivo ~${umbralPrep}s`}`;
+  // El objetivo con el que el servidor puntuó esta sesión; null = el tambo no lo cargó y la colocación no se juzga.
+  const objetivo = s.objetivo_prep_s;
+  const prep = v.prep_seg == null ? '—'
+    : `${v.prep_seg}s` + (objetivo == null ? '' : ` ${v.cumple_90 ? '✓' : `⚠ objetivo ~${objetivo}s`}`);
   // Puntaje 0-100 de ESTA colocación puntual (misma curva de crédito gradual
   // que arma el score de la sesión, ver rutina._credito_prep) — no es solo
   // cumple/no cumple: pasarse por poco todavía puntúa alto.
-  const prepScoreTxt = v.prep_score == null ? '' :
+  const prepScoreTxt = v.prep_score == null || objetivo == null ? '' :
     ` · Puntaje colocación: <span style="color:${colorScore(v.prep_score)};font-weight:700">${v.prep_score}/100</span>`;
   const nomGrupo = (s.grupos.find(g => g.grupo === v.grupo) || {}).nombre
                    || 'Grupo ' + (v.grupo ?? '—');
@@ -14006,7 +13981,7 @@ document.getElementById('rutina-dia-sig').addEventListener('click', () => moverD
 let chartEvolucion = null, evolucionTimer = null;
 const EVOLUCION_SERIES = [
   { clave: 'score', label: 'Calidad de Rutina', ancho: 3 },
-  { clave: 'prep_90s', label: 'Colocación ~90s' },
+  { clave: 'prep_90s', label: 'Colocación a tiempo' },
   { clave: 'lerdas', label: 'Sin vacas lerdas' },
   { clave: 'entre_grupos', label: 'Sin tiempos muertos entre grupos' },
   { clave: 'manejo_corral', label: 'Manejo de corral' },
@@ -16133,7 +16108,7 @@ function cargarDatosDePagina(id) {
   // Flujos son consultas pesadas y ahora viven en pestañas: las prepara
   // `prepararTabRutina` la primera vez que se abre cada una, para no disparar
   // tres consultas grandes por entrar a la sección.
-  else if (id === 'rutina') { cargarRutina(); window.cargarDevolucion?.(); window.cargarUnidades?.(); }   // miran si están a la vista
+  else if (id === 'rutina') { cargarRutina(rutinaFechaPendiente); rutinaFechaPendiente = ''; window.cargarDevolucion?.(); window.cargarUnidades?.(); }   // miran si están a la vista
   else if (id === 'produccion') cargarProduccion();
   // 'proyeccion' pasó a ser la última pestaña de 'repro': la ofrece el
   // handler de #repro-tabs al abrirla, igual que las demás pestañas pesadas
@@ -16426,16 +16401,13 @@ async function cargarConfiguracion() {
     document.getElementById('cfg-personas').value = cfg.personas || '';
     document.getElementById('cfg-arreo').value = cfg.arreo_min ?? '';
     document.getElementById('cfg-ordenos-dia').value = cfg.ordenos_dia ?? '';
-    document.getElementById('cfg-umbral-prep').value = cfg.umbral_prep_s ?? '';
-    document.getElementById('cfg-tol-rodeo').value = cfg.tol_cambio_rodeo_s ?? '';
-    document.getElementById('cfg-tol-mangada').value = cfg.tol_mangada_s ?? '';
-    document.getElementById('cfg-tol-arranque').value = cfg.tol_arranque_s ?? '';
     document.getElementById('cfg-top-atencion').value = cfg.top_atencion ?? '';
     document.getElementById('cfg-ruta-toros').value = cfg.ruta_toros || '';
     document.getElementById('cfg-ruta-precios').value = cfg.ruta_precios || '';
     pintarEstadoArchivos(d);
 
     await _actualizarPuestosConfig(cfg.sala_efectiva === 'convencional');
+    cargarCalificacion();
     cargarConfigTablero();
     cargarConfigChecklist();
     cargarConfigChecklistResumen();
@@ -16465,6 +16437,135 @@ async function cargarConfiguracion() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// ⚙ Configuración › Calificación de ordeño: la nota de rutina de CADA tambo (ver calificacion.py). Los componentes y los
+// valores de fábrica llegan del servidor según la sala. La tarjeta solo existe para quien puede configurar.
+// ---------------------------------------------------------------------------
+let califTambo = null;      // de qué tambo son los valores que están a la vista (null = todavía no llegaron)
+let califDatos = null;
+
+async function cargarCalificacion() {
+  if (!document.getElementById('config-calificacion-card')) return;
+  const tambo = tamboActual;
+  const estado = document.getElementById('calif-estado');
+  califTambo = null;
+  document.getElementById('calif-guardar').disabled = true;
+  document.getElementById('calif-fabrica').disabled = true;
+  estado.textContent = 'Cargando…';
+  try {
+    const d = await pedirJSON('/api/rutina/calificacion?tambo=' + encodeURIComponent(tambo));
+    if (tambo !== tamboActual) return;      // llegó tarde: ya se está mirando otro tambo
+    pintarCalificacion(d, tambo);
+    estado.textContent = '';
+  } catch (e) {
+    if (tambo !== tamboActual) return;
+    califDatos = null;
+    document.getElementById('calif-pesos').innerHTML = '';
+    document.getElementById('calif-tolerancias-cont').hidden = true;
+    document.getElementById('calif-umbral').value = '';      // nada del tambo anterior a la vista
+    ['calif-tambo', 'calif-suma', 'calif-propios', 'calif-umbral-ayuda'].forEach(id => { document.getElementById(id).textContent = ''; });
+    estado.textContent = 'Error: ' + e.message;
+  }
+}
+
+function pintarCalificacion(d, tambo) {
+  califDatos = d;
+  califTambo = tambo;
+  const nombre = (tambosInfo[tambo] || {}).nombre || tambo;
+  document.getElementById('calif-tambo').textContent = `${nombre} · sala ${d.sala}`;
+  const umbral = document.getElementById('calif-umbral');
+  umbral.value = d.umbral_prep_s ?? '';
+  umbral.placeholder = d.umbral_prep_defecto ?? 'sin objetivo';
+  document.getElementById('calif-umbral-ayuda').textContent = d.umbral_prep_defecto
+    ? `La vaca se identifica en el puesto, así que este tramo es la colocación de la pezonera. Vacío = ${d.umbral_prep_defecto} s, lo que marca DelPro.`
+    : 'La vaca se identifica al entrar a la sala, así que este tramo incluye la caminata y la espera a que se llene la mangada: '
+      + 'suele ser de minutos y no hay un número que sirva para todos. Vacío = la colocación no se puntúa y su peso se reparte entre los demás.';
+  document.getElementById('calif-tolerancias-cont').hidden = !d.tolerancias.length;
+  document.getElementById('calif-tolerancias').innerHTML = d.tolerancias.map(t => `
+    <label class="aviso" style="display:flex;flex-direction:column;gap:3px">${escHtml(t.label)}
+      <input type="number" min="10" max="3600" data-clave="${escHtml(t.clave)}" value="${t.valor ?? ''}" placeholder="${t.defecto}" style="width:130px;padding:7px 8px">
+    </label>`).join('');
+  document.getElementById('calif-propios').textContent = d.propios ? '· pesos propios de este tambo' : '· los de fábrica';
+  document.getElementById('calif-pesos').innerHTML = d.componentes.map(c => `
+    <label class="aviso" style="display:flex;flex-direction:column;gap:3px">${escHtml(c.label)}
+      <input type="number" min="0" max="100" data-clave="${escHtml(c.clave)}" value="${c.peso}" style="width:100px;padding:7px 8px">
+      <span style="color:var(--muted);font-size:11px">de fábrica: ${c.defecto}</span>
+    </label>`).join('');
+  document.getElementById('calif-guardar').disabled = false;
+  document.getElementById('calif-fabrica').disabled = false;
+  sumarCalificacion();
+}
+
+// Lo que se manda al guardar: peso vacío = 0; objetivo o tolerancia vacíos = el valor de fábrica.
+function cuerpoCalificacion() {
+  const campos = s => Array.from(document.querySelectorAll(s));
+  const numero = v => v.trim() === '' ? null : Number(v);
+  const datos = { pesos: {}, umbral_prep_s: numero(document.getElementById('calif-umbral').value) };
+  campos('#calif-pesos input[data-clave]').forEach(i => { datos.pesos[i.dataset.clave] = numero(i.value) ?? 0; });
+  campos('#calif-tolerancias input[data-clave]').forEach(i => { datos[i.dataset.clave] = numero(i.value); });
+  return datos;
+}
+
+// La suma a la vista mientras se escribe, y el aviso si así no habría nota.
+function sumarCalificacion() {
+  if (!califDatos) return;
+  const { pesos, umbral_prep_s } = cuerpoCalificacion();
+  const total = Object.values(pesos).reduce((a, b) => a + b, 0);
+  const sinObjetivo = !califDatos.umbral_prep_defecto && umbral_prep_s == null && pesos.prep_90s > 0;
+  const cuentan = total - (sinObjetivo ? pesos.prep_90s : 0);
+  const falta = cuentan < califDatos.peso_minimo;
+  const nota = document.getElementById('calif-suma');
+  nota.textContent = `Suman ${total}.`
+    + (sinObjetivo ? ` Sin objetivo la colocación no se puntúa: cuentan ${cuentan}.` : '')
+    + (falta ? ` Con menos de ${califDatos.peso_minimo} las sesiones quedan sin calificar.` : '');
+  nota.style.color = falta ? 'var(--critical)' : '';
+}
+
+// Lo que ya está dibujado se puntuó con lo anterior.
+function calificacionCambio() {
+  rutinaFechaPendiente = document.getElementById('rutina-fecha').value;
+  paginasCargadas.delete('rutina');
+  paginasCargadas.delete('tablero');
+  if (chartEvolucion) document.getElementById('evolucion-info').textContent = 'La calificación cambió: apretá «Aplicar» para recalcular las notas.';
+  if (chartRendRfRutina) document.getElementById('rend-rf-rutina-nota').textContent = 'La calificación cambió: volvé a calcular para ver las notas nuevas.';
+}
+
+document.getElementById('config-calificacion-card')?.addEventListener('input', () => {
+  document.getElementById('calif-estado').textContent = '';
+  sumarCalificacion();
+});
+
+document.getElementById('calif-fabrica')?.addEventListener('click', () => {
+  (califDatos?.componentes || []).forEach(c => {
+    const campo = document.querySelector(`#calif-pesos input[data-clave="${c.clave}"]`);
+    if (campo) campo.value = c.defecto;
+  });
+  sumarCalificacion();
+  document.getElementById('calif-estado').textContent = 'Puestos los de fábrica: falta «Guardar calificación».';
+});
+
+document.getElementById('calif-guardar')?.addEventListener('click', async () => {
+  const tambo = califTambo;
+  if (!tambo || tambo !== tamboActual) return;
+  const boton = document.getElementById('calif-guardar');
+  const estado = document.getElementById('calif-estado');
+  boton.disabled = true;
+  estado.textContent = 'Guardando…';
+  try {
+    const d = await pedirJSON('/api/rutina/calificacion?tambo=' + encodeURIComponent(tambo), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpoCalificacion()),
+    });
+    if (tambo !== tamboActual) return;      // al cambiar de tambo ya se tiró todo lo que había dibujado
+    calificacionCambio();
+    pintarCalificacion(d, tambo);
+    estado.textContent = 'Guardado.';
+  } catch (e) {
+    if (tambo === tamboActual) estado.textContent = 'No se guardó: ' + e.message;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
 // Las tarjetas de Configuración se cargan todas de una (arriba, en
 // cargarConfiguracion) — las solapas son solo de visibilidad, no disparan
 // carga nueva al cambiar.
@@ -16489,6 +16590,8 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
   document.getElementById('config-lavado-auto-card').hidden = tab !== 'lavado_auto';
   document.getElementById('config-tv-card').hidden = tab !== 'tv';
   document.getElementById('config-camaras-card').hidden = tab !== 'camaras';
+  const calificacion = document.getElementById('config-calificacion-card');   // solo existe para administradores
+  if (calificacion) calificacion.hidden = tab !== 'calificacion';
   const devolucion = document.getElementById('config-devolucion-card');   // solo existe para administradores
   if (devolucion) {
     devolucion.hidden = tab !== 'devolucion';
@@ -18830,10 +18933,6 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
     personas: numOrNull(document.getElementById('cfg-personas').value),
     arreo_min: numOrNull(document.getElementById('cfg-arreo').value),
     ordenos_dia: numOrNull(document.getElementById('cfg-ordenos-dia').value),
-    umbral_prep_s: numOrNull(document.getElementById('cfg-umbral-prep').value),
-    tol_cambio_rodeo_s: numOrNull(document.getElementById('cfg-tol-rodeo').value),
-    tol_mangada_s: numOrNull(document.getElementById('cfg-tol-mangada').value),
-    tol_arranque_s: numOrNull(document.getElementById('cfg-tol-arranque').value),
     top_atencion: numOrNull(document.getElementById('cfg-top-atencion').value),
     ruta_toros: document.getElementById('cfg-ruta-toros').value.trim() || null,
     ruta_precios: document.getElementById('cfg-ruta-precios').value.trim() || null,

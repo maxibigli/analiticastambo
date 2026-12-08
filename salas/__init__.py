@@ -21,6 +21,14 @@ un módulo que cumple esta interfaz:
                                            lado de su config). Para escalar el
                                            eje del gráfico de "Rutina de
                                            Ordeño" — ver /api/tambos.
+    PESOS, UMBRAL_PREP_S                  valores de fábrica de la nota de rutina
+                                           (UMBRAL_PREP_S None = sin objetivo
+                                           propio la colocación no se puntúa)
+    COMPONENTES_CALIFICACION              [(clave, rótulo)] que el tambo puede
+                                           pesar, igual que el detalle de la sesión
+    TOLERANCIAS                           [(clave de config, rótulo, fábrica)] de
+                                           sala parada; vacía si no aplica
+                                           (los cuatro: ver `calificacion.py`)
     sql_grupos()                          SQL: grupos de ordeñe reales
                                            (grupo, numero, nombre, cantidad) —
                                            para el selector "qué grupos incluir"

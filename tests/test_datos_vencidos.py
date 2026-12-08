@@ -257,10 +257,10 @@ class ObjetivoDeColocacion(Base):
         app._valores_tablero(TAMBO)
         self.assertEqual(self.objetivos, [None])
 
-    def test_en_la_pantalla_lo_que_se_elige_ahi_le_gana_al_guardado(self):
-        self.pedir(f"/api/rutina?tambo={TAMBO}&umbral_prep_s=240")
+    def test_la_pantalla_usa_el_guardado_aunque_el_navegador_mande_otro(self):
+        self.pedir(f"/api/rutina?tambo={TAMBO}&umbral_prep_s=240")      # lo que mandaban los navegadores de antes
         self.pedir(f"/api/rutina?tambo={TAMBO}")
-        self.assertEqual(self.objetivos, [240, 300])
+        self.assertEqual(self.objetivos, [300, 300])
 
     def test_un_valor_fuera_de_rango_se_recorta_y_uno_ilegible_se_ignora(self):
         for cargado, esperado in ((5, 10), (9000, 600), ("mucho", None)):

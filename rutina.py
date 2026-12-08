@@ -1843,8 +1843,9 @@ def _analizar_sesion(visitas, pesos: dict | None = None, nombres: dict | None = 
     hallazgos = []
     # Ordenado por qué tan lejos del objetivo, no por qué tan tarde -- una
     # colocación a los 10s (80s antes de tiempo) es tan hallazgo como una a
-    # los 170s (80s tarde).
-    peores_prep = sorted((v for v in visitas if v["prep_seg"] is not None
+    # los 170s (80s tarde). Sin objetivo (`mide_colocacion` False) no hay
+    # ninguna: `umbral_prep_s` ahí es el de fábrica, que nadie cargó.
+    peores_prep = sorted((v for v in visitas if mide_colocacion and v["prep_seg"] is not None
                            and abs(v["prep_seg"] - umbral_prep_s) > MARGEN_CUMPLE_PREP_S),
                           key=lambda v: -abs(v["prep_seg"] - umbral_prep_s))[:5]
     for v in peores_prep:
@@ -1901,6 +1902,8 @@ def _analizar_sesion(visitas, pesos: dict | None = None, nombres: dict | None = 
         "duracion_min": round(duracion_seg / 60),
         "vacas": len(visitas),
         "score": max(0, min(100, score)) if score is not None else None,
+        # El objetivo contra el que se midió la colocación, para que la pantalla diga el mismo; None = no se puntuó.
+        "objetivo_prep_s": umbral_prep_s if mide_colocacion else None,
         "retiradas_forzadas": retiradas_forzadas,
         # Duración típica de ESTA sesión (mediana real, ya calculada arriba
         # para "lerdas"). Se reexpone para que el frontend arme una línea
