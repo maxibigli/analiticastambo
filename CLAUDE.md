@@ -5210,8 +5210,9 @@ sacar estos datos sino de acá». Arriba de **Alimentación › Eficiencia de co
   * **La grande es la del mixer, tal cual** (la misma de «Tablero del mixer», `/api/alimentacion/tablero`, caché 10 min). **No
     cambia con el período** y sus vacas y su MS por vaca salen de las cabezas cargadas a mano en sus corrales.
   * **La de LactIA** sale de `resumen` del análisis (`vacas_ordene_dia`, `kg_leche_vaca_dia`, `kg_ms_vaca_dia`,
-    `conversion_leche_tambo`): vacas con leche válida en DelPro y MS de las descargas, del período elegido, **solo en los
-    grupos de ordeñe con MS confiable**. La conversión comparable es la de **leche** por kg de MS, no la de sólidos.
+    `conversion_leche_tambo`): las vacas que dieron leche en DelPro (todas desde el 08/12/2026, ver más abajo) y MS de las
+    descargas, del período elegido, **solo en los grupos de ordeñe con MS confiable**. La conversión comparable es la de
+    **leche** por kg de MS, no la de sólidos.
   * **No tienen por qué coincidir.** Si difieren mucho: mirar las cabezas de los corrales en el mixer, descargas sin registrar
     y grupos que quedaron afuera (tarjeta «Rodeo en ordeñe analizado»). El 1,97 de La Martina de ese día tampoco es 36,88 ÷
     18,88 (1,95): no se sabe cómo lo calcula MixerOne.
@@ -5265,3 +5266,30 @@ contesta el servidor tiene más de 3 minutos (`SALA_VIEJA_S`, campos `vencido`/`
 
 Pruebas: `tests/test_sala_panel.py`, `test_sala_panel_api.py`, `test_sala_convencional_sql.py`, `test_sala_dibujo.py`,
 `test_sala_ficha.py`, `test_sala_web.py` y `test_sala_tablet.py` (las de pantalla corren el JavaScript real con Node).
+
+## Conversión, costo por litro y litros libres: entran todas las vacas que dieron leche (08/12/2026)
+
+Pedido del tambo, La Martina contra MixerOne («tengo esas diferencias de mixer one, quisiera que de igual»). **La causa**: la
+leche por grupo se sumaba solo con las vacas con el total del día completo (`AnimalDaily.IsYieldValid = 1`), pero la comida
+del corral se contaba entera. En la copia local de La Martina quedaba afuera el 10,6 % de la leche (3 % en La Ponderosa): costo
+por litro de más, litros libres y conversión de menos.
+
+  * `alimentacion.sql_produccion_grupo_dia` trae TODAS las vacas con leche (`vacas`, `kg_leche`) y aparte las completas
+    (`vacas_completas`, `kg_completas`). Un uso nuevo que sea promedio por vaca va con las completas.
+  * **Días sin el total completo en DelPro** (`alimentacion.dias_sin_total`): si menos de la mitad de las vacas del TAMBO tiene
+    el día completo, ese día no entra, ni su leche ni su comida ni su costo. En La Martina esos días suman 19.000 a 27.000 kg
+    contra 31.000 a 39.000 de uno normal. Puede ser que falten ordeños (jue 12/11/2026: 2.191 en vez de unos 2.900) **o que el
+    backup se haya sacado antes de que DelPro cerrara el total** (jue 03/12: los 2.882 ordeños estaban, el total diario no): por
+    eso la pantalla no dice que falten ordeños. En La Ponderosa y San José no hubo ninguno en lo medido. Si NINGÚN día pasa, no
+    se descarta nada. Los nombran «Eficiencia de conversión», «Litros libres» y «Conversión histórica» (que además saca las
+    semanas que quedan con muy pocos días).
+  * **Siguen con días completos** (son promedios por vaca): entrega contra producción por rodeo, la tabla de vacas y sus sólidos,
+    y las lactancias de la historia.
+  * **Tarjeta nueva del Tablero «Leche por kg de materia seca»** (`conversion_leche`, la misma cuenta que la «Conversión» de
+    MixerOne), con vacas, kg de leche y kg de MS por vaca en el detalle. Sin límites de fábrica.
+  * **Medido en la copia local de La Martina (06/11 al 03/12/2026), antes → después**: 856 → 982 vacas por día y 39,4 → 37,4 kg
+    de leche por vaca. La pantalla de MixerOne que mandó el tambo decía 979 y 36,88 (otras fechas).
+  * **No garantiza que dé igual que MixerOne**: sus vacas y su MS salen de las cabezas cargadas a mano en sus corrales.
+
+Pruebas: `tests/test_conversion_todas_las_vacas.py`. Visto en una vista aislada con la copia local de La Martina y mixer y
+precios inventados. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).

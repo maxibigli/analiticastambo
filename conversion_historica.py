@@ -450,8 +450,13 @@ def armar(prod_dia, ms_lote_dia: dict, lote_de_grupo: dict,
     diario = {}
     sin_lote = set()
     no_ordene = set()
+    # Los días sin el total de leche completo en DelPro no entran: como `diario` solo tiene lo que viene de acá, tampoco
+    # entran su comida ni su costo.
+    sin_total = alimentacion.dias_sin_total(prod_dia)
     for f in _filas(prod_dia):
         d = _fecha(f["fecha"])
+        if d.isoformat() in sin_total:
+            continue
         lote = lote_de_grupo.get(f["grupo"])
         if lote is None:
             sin_lote.add(f.get("nombre") or f["grupo"])
@@ -738,9 +743,11 @@ def armar(prod_dia, ms_lote_dia: dict, lote_de_grupo: dict,
         # que mira la pantalla tiene que poder ir a arreglarlos.
         "descartes": [{"lote": l, **d} for l, d in
                       sorted(descartes.items(), key=lambda x: -x[1]["semanas"])],
-        # Semanas cortadas al medio por los bordes del rango pedido — no
-        # entran a la serie porque unos pocos días no representan la semana,
-        # ni siquiera marcadas como parciales.
+        # Semanas con muy pocos días (cortadas por los bordes del rango pedido, o
+        # sin el total completo en DelPro) — no entran a la serie porque unos pocos
+        # días no representan la semana, ni siquiera marcadas como parciales.
         "semanas_recortadas": recortadas,
+        # Días que no se contaron porque DelPro no tiene su total completo.
+        "dias_sin_total": sin_total,
         "inicio_alimentacion": INICIO_ALIMENTACION,
     }

@@ -14676,6 +14676,17 @@ function pintarComparacionMixer() {
   document.getElementById('cv-mixer').innerHTML = cvComparacionMixer(cvMixer, cvDatos);
 }
 
+// Los días que no se contaron porque DelPro no tiene completo su total de leche (`dias`: «AAAA-MM-DD», en orden). Se
+// nombran si son pocos; si son muchos, cuántos y el último.
+function textoDiasSinTotal(dias) {
+  const n = (dias || []).length;
+  if (!n) return '';
+  const cuales = n > 5 ? `${n} días, el último ${opDia(dias[n - 1])}`
+    : n === 1 ? opDia(dias[0]) : `${dias.slice(0, -1).map(opDia).join(', ')} y ${opDia(dias[n - 1])}`;
+  return ` No se ${n === 1 ? 'contó' : 'contaron'} ${cuales}: DelPro no tiene completo el total de leche de ` +
+    `${n === 1 ? 'ese día' : 'esos días'}, así que no entran ni su leche ni su comida.`;
+}
+
 function pintarConversion() {
   const d = cvDatos, r = d.resumen || {}, cob = d.cobertura || {};
   const conv = r.conversion_tambo;
@@ -14858,8 +14869,9 @@ function pintarConversion() {
 
   document.getElementById('cv-info').innerHTML =
     `Período: <b>${d.desde}</b> a <b>${d.hasta}</b> (${d.dias} días). Termina en el último día ` +
-    `completo de datos diarios de DelPro, no en hoy. ${d.grupos.length} grupo(s) de ordeñe con ` +
-    `descargas y leche en el período.` + avisoDeLectura(d);
+    `${(d.dias_sin_total || []).includes(d.hasta) ? 'cargado' : 'completo de datos diarios'} de DelPro, ` +
+    `no en hoy. ${d.grupos.length} grupo(s) de ordeñe con ` +
+    `descargas y leche en el período.` + textoDiasSinTotal(d.dias_sin_total) + avisoDeLectura(d);
 }
 
 // Las tres pantallas de conversión muestran lo último calculado mientras se calcula de nuevo (05/12/2026).
@@ -15046,7 +15058,8 @@ function pintarLitrosLibres() {
   document.getElementById('ll-diagnostico').innerHTML = pintarDiagnosticoPrecios(dg);
   document.getElementById('ll-info').innerHTML =
     `Período: <b>${d.desde}</b> a <b>${d.hasta}</b> (${d.dias} días). Termina en el último día ` +
-    `completo de datos diarios de DelPro, no en hoy.` + avisoDeLectura(d);
+    `${(d.dias_sin_total || []).includes(d.hasta) ? 'cargado' : 'completo de datos diarios'} de DelPro, ` +
+    `no en hoy.` + textoDiasSinTotal(d.dias_sin_total) + avisoDeLectura(d);
 }
 
 async function cargarLitrosLibres() {
@@ -15117,8 +15130,8 @@ function pintarConversionHistorica() {
     `${sem.length} semanas entre ${d.desde} y ${d.hasta}. ` +
     `La comida se cruza con la leche del mismo lote y día; la historia arranca en ` +
     `${d.inicio_alimentacion} porque antes no hay descargas registradas.` +
-    (recortadas.length ? ` Quedaron afuera ${recortadas.join(', ')}: cortadas al medio por el ` +
-      `borde del rango, con muy pocos días de datos para representar la semana.` : '') + avisoDeLectura(d);
+    (recortadas.length ? ` Quedaron afuera ${recortadas.join(', ')}: con muy pocos días de datos ` +
+      `para representar la semana.` : '') + textoDiasSinTotal(d.dias_sin_total) + avisoDeLectura(d);
 
   // El diagnóstico va ARRIBA de todo y antes que ningún número: si la serie
   // está midiendo el registro de descargas en vez del rodeo, leer la tendencia

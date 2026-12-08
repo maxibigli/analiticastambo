@@ -364,25 +364,55 @@ def _fecha_de(v):
 # --- Producción, del lado DelPro ---------------------------------------------
 
 def sql_produccion_grupo_dia(desde, hasta, herd=None) -> str:
-    """Vacas en ordeñe y kg de leche por grupo y por día.
+    """Vacas en ordeñe y kg de leche por grupo y por día: TODAS las vacas que dieron leche.
 
     El denominador de la conversión sale de acá y no de un conteo fijo: en el
     grupo de frescas pasaron 868 vacas distintas en 28 días teniendo ~400 a la
     vez. Con un conteo estático el kg de MS por vaca sale a la mitad.
+
+    La comida se descarga para todo el corral, así que la leche también: una vaca con el total del día incompleto
+    (`IsYieldValid` distinto de 1, típicamente 2 ordeños en vez de 3) comió igual. Dejándola afuera, La Martina perdía
+    el 10,6 % de la leche y nada de su comida (08/12/2026). `vacas_completas` y `kg_completas` van aparte: son para los
+    promedios por vaca y para reconocer los días sin el total completo (`dias_sin_total`).
     """
     cond = rebano.condicion_herd("ag", herd)
     return f"""
         SELECT CAST(ad.Date AS date) AS fecha, ag.OID AS grupo, g.Name AS nombre,
                COUNT(DISTINCT ad.BasicAnimal) AS vacas,
-               SUM(ad.TotalYield) AS kg_leche
+               SUM(ad.TotalYield) AS kg_leche,
+               COUNT(DISTINCT CASE WHEN ad.IsYieldValid = 1 THEN ad.BasicAnimal END) AS vacas_completas,
+               SUM(CASE WHEN ad.IsYieldValid = 1 THEN ad.TotalYield ELSE 0 END) AS kg_completas
         FROM AnimalDaily ad
         JOIN AnimalGroup ag ON ag.OID = ad.AnimalGroup
         JOIN AbstractGroup g ON g.OID = ag.OID AND g.GCRecord IS NULL
-        WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
+        WHERE ad.GCRecord IS NULL AND ad.TotalYield > 0
           AND ad.Date BETWEEN '{desde}' AND '{hasta}'
           {f"AND {cond}" if cond else ""}
         GROUP BY ad.Date, ag.OID, g.Name
     """
+
+
+# Un día en que a la mayoría de las vacas le falta el total completo no es un día de poca leche: DelPro no lo tiene. Medido
+# en La Martina: esos días suman 19.000 a 27.000 kg contra los 31.000 a 39.000 de uno normal. Puede ser que falten ordeños
+# (jue 12/11/2026: 2.191 en vez de unos 2.900) o que el backup se haya sacado antes de que DelPro cerrara el total (jue
+# 03/12: los 2.882 ordeños estaban, el total diario no). En La Ponderosa y San José no hubo ninguno en lo medido.
+FRACCION_VACAS_COMPLETAS = 0.5
+
+
+def dias_sin_total(prod_dia) -> list:
+    """Fechas («AAAA-MM-DD») en que menos de la mitad de las vacas con leche del TAMBO tiene el día completo.
+
+    Se mira el tambo entero: un rodeo chico puede tener casi todas incompletas sin que falte nada (enfermería). Si
+    NINGÚN día pasa, la marca no sirve en ese tambo y no se descarta nada, para no dejar la pantalla vacía."""
+    por_dia = collections.defaultdict(lambda: [0, 0])
+    for f in _filas(prod_dia):
+        if f.get("vacas_completas") is None:
+            return []
+        dia = por_dia[str(f["fecha"])[:10]]
+        dia[0] += int(f["vacas"] or 0)
+        dia[1] += int(f["vacas_completas"] or 0)
+    sin = sorted(fecha for fecha, (vacas, completas) in por_dia.items() if completas < vacas * FRACCION_VACAS_COMPLETAS)
+    return sin if len(sin) < len(por_dia) else []
 
 
 def sql_produccion_vaca(desde, hasta, herd=None) -> str:
@@ -531,7 +561,9 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
     info = {g["oid"]: g for g in grupos}
     # Se suman por grupo solo los días en que HAY las dos cosas: producción y
     # descarga. Un día sin descarga registrada no es un día de ayuno, es un
-    # agujero de datos, y contarlo hundiría la conversión del grupo.
+    # agujero de datos, y contarlo hundiría la conversión del grupo. Lo mismo al
+    # revés: un día sin el total de leche completo en DelPro no entra con su comida.
+    sin_total = dias_sin_total(prod_dia)
     acum = collections.defaultdict(lambda: {"ms": 0.0, "leche": 0.0, "vacas_dia": 0,
                                             "dias": 0, "costo": 0.0, "dias_costo": 0})
     for f in _filas(prod_dia):
@@ -546,7 +578,7 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         if isinstance(fecha, str):
             fecha = datetime.date.fromisoformat(fecha)
         ms = ms_lote_dia.get((lote, fecha))
-        if ms is None:
+        if ms is None or str(fecha)[:10] in sin_total:
             continue
         a = acum[oid]
         a["ms"] += ms
@@ -852,6 +884,8 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
     return {
         "grupos": filas_grupo,
         "vacas": filas_vaca,
+        # Días del período que no se contaron porque DelPro no tiene su total completo (la pantalla los nombra).
+        "dias_sin_total": sin_total,
         "sin_descargas": sin_descargas,
         "cobertura": {
             "cabezas_ordene": cab_total,

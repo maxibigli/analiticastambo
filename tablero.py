@@ -118,6 +118,19 @@ INDICADORES = [
                   "carguen los límites en Configuración."),
     },
     {
+        "clave": "conversion_leche",
+        "nombre": "Leche por kg de materia seca",
+        "unidad": "kg leche/kg MS", "decimales": 2,
+        # Sin límites de fábrica, como la de energía: el tambo no tiene una meta cargada para esta unidad.
+        "direccion": "alto_mejor", "verde": None, "rojo": None,
+        "fuente": "alimentacion", "pagina": "alimentacion", "tab": "conversion",
+        "destino": "Alimentación › Eficiencia de conversión",
+        "grupo": "Alimentación",
+        "ayuda": ("Kg de leche por kg de materia seca consumida: la misma cuenta que la «Conversión» de MixerOne. Entran "
+                  "todas las vacas que dieron leche y no depende de la grasa ni de la proteína. Sin colores hasta que "
+                  "se carguen los límites en Configuración."),
+    },
+    {
         "clave": "retraso_comida",
         "nombre": "Retraso de la primera comida",
         "unidad": "min", "decimales": 0,

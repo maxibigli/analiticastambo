@@ -1145,7 +1145,7 @@ def _base_responde(tambo: str):
 _calentando_tablero = set()
 
 # De qué cálculo sale cada tarjeta del Tablero: lo usan la lectura (para decir cuál venció) y el recálculo.
-_TARJETAS_ALIMENTACION = ("costo_litro", "litros_libres_pct", "conversion", "conversion_lce")
+_TARJETAS_ALIMENTACION = ("costo_litro", "litros_libres_pct", "conversion", "conversion_lce", "conversion_leche")
 _TARJETAS_RENDIMIENTO = ("horas_ordeno", "horas_ordeno_total", "pct_identificacion", "ordenos_hora",
                          "litros_hora", "vacas_puesto", "vacas_persona", "vueltas_hora", "mangadas_hora")
 _TARJETAS_RCS = ("rcs_altas", "rcs_cronicas")
@@ -1576,6 +1576,15 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
             poner("conversion_lce", res.get("conversion_lce_tambo"),
                   falta=falta_solidos or "Sin grupos con materia seca y composición de la leche en el período.",
                   detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables · {txt_lac}{origen}")
+            # La conversión como la dan los mixers (leche por kg de MS), con las tres cifras que ellos muestran al lado.
+            detalle_leche = None
+            if res.get("kg_leche_vaca_dia") is not None and res.get("kg_ms_vaca_dia") is not None:
+                vacas = f"{res.get('vacas_ordene_dia') or 0:,}".replace(",", ".")
+                leche = f"{res['kg_leche_vaca_dia']:.1f}".replace(".", ",")
+                materia = f"{res['kg_ms_vaca_dia']:.1f}".replace(".", ",")
+                detalle_leche = f"{vacas} vacas · {leche} kg de leche y {materia} kg de MS por vaca"
+            poner("conversion_leche", res.get("conversion_leche_tambo"),
+                  falta="Sin grupos con materia seca y leche en el período.", detalle=detalle_leche)
     except Exception as exc:  # noqa: BLE001
         for c in _TARJETAS_ALIMENTACION:
             poner(c, falta=f"Error al leer Alimentación: {exc}")
@@ -9426,8 +9435,9 @@ def api_alimentacion_entrega_vs_produccion():
                 rodeo = rodeo_de.get(int(f["grupo"]))
                 if rodeo:
                     x = leche.setdefault(rodeo, {}).setdefault(str(f["fecha"])[:10], {"vacas": 0, "kg": 0.0})
-                    x["vacas"] += int(f["vacas"] or 0)
-                    x["kg"] += float(f["kg_leche"] or 0)
+                    # Acá es un promedio por vaca (no se reparte comida): solo las que tienen el día completo.
+                    x["vacas"] += int(f["vacas_completas"] or 0)
+                    x["kg"] += float(f["kg_completas"] or 0)
         except Exception as exc:  # noqa: BLE001 - sin DelPro la entrega sale igual
             avisos.append(f"No se pudo leer la leche de DelPro: {exc}")
             leche, guardable = {}, False

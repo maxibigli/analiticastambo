@@ -195,11 +195,15 @@ class TestEntregaVsProduccion(Base):
 
     DIAS = {"columns": ["fecha", "animales"], "rows": [["2026-11-13", 800], ["2026-11-12", 810], ["2026-11-11", 805],
                                                         ["2026-11-10", 800]]}
-    # fecha, grupo, nombre, vacas, kg_leche
-    PROD = {"columns": ["fecha", "grupo", "nombre", "vacas", "kg_leche"], "rows": [
-        ["2026-11-10", 101, "Rodeo 1", 400, 19600.0], ["2026-11-11", 101, "Rodeo 1", 400, 20000.0],
-        ["2026-11-12", 101, "Rodeo 1", 400, 20400.0], ["2026-11-13", 101, "Rodeo 1", 120, 1000.0],
-        ["2026-11-12", 102, "Rodeo 2", 300, 12000.0], ["2026-11-12", 103, "Rodeo 2b", 100, 4000.0]]}
+    # fecha, grupo, nombre, vacas, kg_leche, vacas_completas, kg_completas. El 11/11 el Rodeo 1 tuvo además 20 vacas con
+    # el día incompleto (400 kg).
+    PROD = {"columns": ["fecha", "grupo", "nombre", "vacas", "kg_leche", "vacas_completas", "kg_completas"], "rows": [
+        ["2026-11-10", 101, "Rodeo 1", 400, 19600.0, 400, 19600.0],
+        ["2026-11-11", 101, "Rodeo 1", 420, 20400.0, 400, 20000.0],
+        ["2026-11-12", 101, "Rodeo 1", 400, 20400.0, 400, 20400.0],
+        ["2026-11-13", 101, "Rodeo 1", 120, 1000.0, 120, 1000.0],
+        ["2026-11-12", 102, "Rodeo 2", 300, 12000.0, 300, 12000.0],
+        ["2026-11-12", 103, "Rodeo 2b", 100, 4000.0, 100, 4000.0]]}
 
     def setUp(self):
         super().setUp()
@@ -231,6 +235,12 @@ class TestEntregaVsProduccion(Base):
         r1 = self.dias(d, "RODEO 1")
         self.assertEqual((r1["2026-11-10"]["leche_vaca"], r1["2026-11-10"]["vacas"]), (49.0, 400))
         self.assertEqual(r1["2026-11-10"]["cumplimiento"], 100.0)
+
+    def test_la_leche_por_vaca_es_la_de_las_que_tienen_el_dia_completo(self):
+        """Acá es un promedio por vaca (no se reparte comida): una vaca con un ordeño de menos lo bajaría sin motivo."""
+        self.con_proveedor(ProveedorConEntrega())
+        d = self.dias(self.get().get_json(), "RODEO 1")["2026-11-11"]
+        self.assertEqual((d["vacas"], d["leche_vaca"]), (400, 50.0))
 
     def test_varios_grupos_de_un_mismo_rodeo_se_suman(self):
         self.con_proveedor(ProveedorConEntrega())
