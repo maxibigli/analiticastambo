@@ -466,7 +466,7 @@ console.log(JSON.stringify(salida));
         carga = _funcion(web, "async function cargarTambos(")
         self.assertEqual(carga.count("actualizarBotonTablet()"), 2)
         self.assertLess(carga.index("tamboActual = (ultimo"), carga.index("actualizarBotonTablet()"))
-        cambio = carga[carga.index("sel.addEventListener('change'"):]
+        cambio = carga[carga.index("sel.onchange = "):]
         self.assertLess(cambio.index("tamboActual = sel.value;"), cambio.index("actualizarBotonTablet()"))
 
 

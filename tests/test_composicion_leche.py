@@ -390,11 +390,11 @@ class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
         """Si no, quedan a la vista los números del tambo anterior con el nombre del nuevo arriba."""
         with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
             html = f.read()
-        inicio = html.index("sel.addEventListener('change', () => {\n      tamboActual = sel.value;")
-        cambiar = html[inicio:html.index("\n    });\n", inicio) + 9]
+        inicio = html.index("sel.onchange = () => {\n      tamboActual = sel.value;")
+        cambiar = html[inicio:html.index("\n    };\n", inicio) + 8]
         codigo = """
-            let alCambiar, alTocar = null;
-            const sel = { value: 'nuevo', addEventListener: (_e, f) => { alCambiar = f; } };
+            let alTocar = null;
+            const sel = { value: 'nuevo' };
             let cvDatos = 1, chDatos = 2, tamboActual = 'viejo', paginaActual = 'alimentacion';
             let cvReintento, llReintento, chReintento;
             const pestana = { click: () => { alTocar = [tamboActual, cvDatos, chDatos]; } };
@@ -404,7 +404,7 @@ class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
             const actualizarBotonTablet = nada, aplicarCandadoProduccion = nada, cargarDatosDePagina = nada;
             const paginasCargadas = new Set(), RUTINA_TABS_PREPARADAS = new Set();
         """ + cambiar + """
-            alCambiar();
+            sel.onchange();
             process.stdout.write(JSON.stringify(alTocar));
         """
         r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)

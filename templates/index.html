@@ -13083,8 +13083,12 @@ async function cargarTambos() {
   try {
     const d = await pedirJSON('/api/tambos');
     tambosInfo = Object.fromEntries(d.tambos.map(t => [t.id, t]));
-    let ultimo = null;
-    try { ultimo = localStorage.getItem(ULTIMO_TAMBO_KEY); } catch (e) { /* modo privado, etc. */ }
+    // Esto corre de nuevo después de cada «Guardar configuración»: ahí se sigue en el tambo que se está mirando. El
+    // recordado lo comparten todas las pestañas del navegador y puede ser otro: se pasaría a él con la pantalla vieja.
+    let ultimo = tamboActual;
+    if (!ultimo) {
+      try { ultimo = localStorage.getItem(ULTIMO_TAMBO_KEY); } catch (e) { /* modo privado, etc. */ }
+    }
     // Solo se respeta si sigue siendo una opción válida para este usuario --
     // un tambo dado de baja, o que el rol actual ya no ve, no debe dejar el
     // selector en blanco.
@@ -13094,7 +13098,8 @@ async function cargarTambos() {
       `<option value="${t.id}"${t.id === tamboActual ? ' selected' : ''}>${t.nombre}${t.produccion ? ' (producción)' : ''}</option>`).join('');
     aplicarCandadoProduccion();
     actualizarBotonTablet();
-    sel.addEventListener('change', () => {
+    // `onchange` y no `addEventListener`: cada vuelta sumaba otro oyente y cambiar de tambo repetía todos los pedidos.
+    sel.onchange = () => {
       tamboActual = sel.value;
       actualizarBotonTablet();
       try { localStorage.setItem(ULTIMO_TAMBO_KEY, tamboActual); } catch (e) { /* modo privado, etc. */ }
@@ -13135,7 +13140,7 @@ async function cargarTambos() {
       // Si el panel de "Configurar análisis" está abierto, mostrar ya los grupos de este tambo.
       const panelCfg = document.getElementById('rutina-config-panel');
       if (panelCfg && !panelCfg.hidden) cargarGruposRutina();
-    });
+    };
   } catch (e) {
     sel.innerHTML = '<option>—</option>';
   }
