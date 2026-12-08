@@ -88,9 +88,13 @@ const estilos = { '--muted': 'gris-muted', '--grid': 'gris-grid', '--lac-font-bo
   '--warning': 'ambar', '--good': 'verde', '--accent': 'azul', '--baseline': 'linea', '--text-secondary': 'texto2' };
 const getComputedStyle = () => ({ getPropertyValue: v => estilos[v] ?? '' });
 const pedidos = [], colaRespuestas = [], lentas = [];
+// Las unidades contestan de su propia cola (así las vacas y la ficha no cambian de orden); sin nada en ella, ese pedido
+// falla como si no hubiera red.
+const pedidosUnidades = [], colaUnidades = [];
 async function fetch(url) {
-  pedidos.push(url);
-  const r = colaRespuestas.shift();
+  const deUnidades = url.startsWith('/api/rotativa/unidades');
+  (deUnidades ? pedidosUnidades : pedidos).push(url);
+  const r = (deUnidades ? colaUnidades : colaRespuestas).shift();
   if (!r || r.corte) throw new TypeError('Failed to fetch');
   const contesta = { status: r.status, ok: r.status >= 200 && r.status < 300,
     json: async () => { if (r.sinJson) throw new SyntaxError('Unexpected token <'); return r.cuerpo; } };
@@ -135,7 +139,7 @@ class Pantalla(unittest.TestCase):
         codigo.append(f"colaRespuestas.push(...{json.dumps(respuestas)});")
         config = {"pantalla": "revision", "tambo": tambo, "simulacion": simulacion, "puestos": 80, "salir": True}
         codigo.append(f"window.CONFIG_TABLET = {json.dumps(config)};")
-        for nombre in ("rotativa_dibujo.js", "historial_vaca.js", "rotativa_tablet.js"):
+        for nombre in ("rotativa_dibujo.js", "unidades_dibujo.js", "historial_vaca.js", "rotativa_tablet.js"):
             with open(os.path.join(RAIZ, "static", "js", nombre), encoding="utf-8") as f:
                 codigo.append(f.read())
         codigo.append("(async () => {\nawait asentar();\n" + despues + "\n})();")

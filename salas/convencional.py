@@ -1091,6 +1091,9 @@ def sql_devolucion(desde: str, hasta: str) -> str:
     """
 
 
+UNIDADES_DE_A_UN_DIA = False   # las dos semanas juntas salen en un segundo (ver `app._traer_unidades`)
+
+
 def sql_unidades(desde: str, hasta: str) -> str:
     """Un renglón por ordeño con lo que registró el puesto (las columnas de `unidades.COLUMNAS`), para el análisis por
     unidad de ordeño. `puesto` es `MPCNo` (de 1 a lados × puestos por lado): quién comparte unidad lo decide el cálculo.

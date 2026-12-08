@@ -32,9 +32,9 @@ TUNEL = {"CF-Connecting-IP": "203.0.113.9"}          # así llega un pedido por 
 ROL = "revision"
 VISTA = "rotativa_revision"
 # Lo único que abre ese nivel: su pantalla (la de la rueda o la de la sala convencional), el manifest para instalarla, los
-# datos en vivo, la ficha de una vaca y salir.
-PERMITIDAS = {VISTA, "rotativa_manifest", "sala_revision", "sala_manifest", "api_ordeno", "api_sala", "api_sala_panel",
-              "api_animal_historico", "logout"}
+# datos en vivo (con las unidades a mirar), la ficha de una vaca y salir.
+PERMITIDAS = {VISTA, "rotativa_manifest", "sala_revision", "sala_manifest", "api_ordeno", "api_rotativa_unidades",
+              "api_sala", "api_sala_panel", "api_animal_historico", "logout"}
 VIEJOS = ("palco", "puesto")                         # los niveles de antes de unificar las tablets
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node") or next((n for n in (r"C:\Program Files\nodejs\node.exe", "/usr/bin/node") if os.path.exists(n)), None)
@@ -280,18 +280,22 @@ class TestLaPantalla(Base):
     def pagina(self, cliente=None, url=f"/rotativa/{ROL}"):
         return (cliente or self.tablet()).get(url).get_data(as_text=True)
 
-    def test_trae_su_manifest_su_configuracion_y_los_tres_guiones_en_orden(self):
+    def test_trae_su_manifest_su_configuracion_y_sus_guiones_en_orden(self):
         pagina = self.pagina()
         enlace = re.search(r"<link[^>]*rel=\"manifest\"[^>]*>", pagina).group(0)
         self.assertIn(f'href="/rotativa/{ROL}/manifest.webmanifest"', enlace)
         self.assertIn('crossorigin="use-credentials"', enlace)
         self.assertRegex(pagina, rf'"pantalla":\s*"{ROL}"')
         self.assertRegex(pagina, r'"simulacion":\s*false')
-        # El dibujo de la rueda y la ficha de la vaca son los de la web, y los usa la tablet al final.
-        dibujo, ficha, tablet = (pagina.index(f"js/{n}.js") for n in ("rotativa_dibujo", "historial_vaca", "rotativa_tablet"))
+        # El dibujo de la rueda, las tarjetas de las unidades y la ficha de la vaca son los de la web, y los usa la tablet al
+        # final.
+        dibujo, unidades, ficha, tablet = (pagina.index(f"js/{n}.js") for n in
+                                           ("rotativa_dibujo", "unidades_dibujo", "historial_vaca", "rotativa_tablet"))
         self.assertLess(dibujo, ficha)
+        self.assertLess(unidades, tablet)
         self.assertLess(ficha, tablet)
         self.assertIn("css/historial_vaca.css", pagina)
+        self.assertIn("css/sala.css", pagina)
         self.assertRegex(pagina, r'<script[^>]*src="https://[^"]*chart(?:\.umd)?(?:\.min)?\.js"')
 
     def test_lleva_la_rueda_la_lista_para_revisar_y_la_ventana_de_la_ficha(self):
@@ -358,7 +362,7 @@ class TestLaWebUsaElMismoDibujo(Base):
     en la web y en la tablet. Si la página volviera a declarar algo de ahí, con `const` o `let` se rompe TODA la web y con
     `function` la web y la tablet empiezan a decir cosas distintas sin que nada lo avise."""
 
-    COMPARTIDOS = ("rotativa_dibujo", "historial_vaca")
+    COMPARTIDOS = ("rotativa_dibujo", "unidades_dibujo", "historial_vaca")
 
     def _guion_principal(self):
         pagina = self.jefe().get("/").get_data(as_text=True)

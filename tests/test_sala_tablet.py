@@ -31,7 +31,7 @@ import tambos
 CONVENCIONALES = ("lamartina_local", "san_jose")
 PARTES = test_sala_dibujo.LaPantallaEnVivo.PARTES      # los lugares que comparten la web y la tablet
 PANTALLA = "/sala/revision?tambo=lamartina_local"
-GUIONES = ("rotativa_dibujo", "sala_dibujo", "historial_vaca", "sala_tablet")
+GUIONES = ("rotativa_dibujo", "unidades_dibujo", "sala_dibujo", "historial_vaca", "sala_tablet")
 
 
 def destino(respuesta_http):

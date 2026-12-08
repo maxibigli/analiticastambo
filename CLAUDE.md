@@ -5293,3 +5293,27 @@ por litro de más, litros libres y conversión de menos.
 
 Pruebas: `tests/test_conversion_todas_las_vacas.py`. Visto en una vista aislada con la copia local de La Martina y mixer y
 precios inventados. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
+
+## Rotativa: las unidades que están fallando, igual que en la sala convencional (08/12/2026)
+
+Pedido del tambo: «lo mismo en la sala rotativa con respecto a falla de unidades y formato más gráfico». En la rotativa la unidad
+es el puesto de la rueda.
+
+  * **El puntaje es el de la pestaña «Unidades»** con los dos últimos días, hasta el de la última visita:
+    `GET /api/rotativa/unidades` (admin, operario y la tablet; en una convencional contesta 409). Va aparte de `/api/ordeno` y se
+    pide una vez por minuto (cada pocos segundos mientras se calcula). Mientras no llega dice «Calculando…», no cero.
+  * **Web, «Ordeño en vivo»**: la llave 🔧 en la rueda y en las tarjetas de los puestos (aunque estén vacíos) y la tarjeta nueva
+    «Unidades a mirar», con las mismas tarjetas que la sala convencional. **Tablet**: pestañas «Para revisar» y «Unidades»;
+    tocar una llave de la rueda abre la lista (con la tablet parada, además la sube hasta arriba).
+  * **«Alarmas críticas de unidades»** (deslizamiento > 15 % o bloqueo > 6 % de los ordeños de las últimas 24 horas) pasó de tabla
+    a tarjetas con barras y la raya del umbral, y dice hasta qué momento llegan. **Límite de antes, sigue igual: solo mira los
+    puestos que tienen una vaca en la lectura actual.**
+  * El dibujo de las unidades es uno solo para las dos salas: `static/js/unidades_dibujo.js`.
+  * **La rotativa lee las unidades de a un día** (`salas.rotativa.UNIDADES_DE_A_UN_DIA`, `app._traer_unidades`): las dos semanas en
+    una consulta tardaron 131 s en la copia local y, como las consultas van de a una por servidor, mientras tanto no entraba
+    ninguna otra, tampoco el ordeño en vivo. De a un día cada una tarda alrededor de 1 s. También vale para la pestaña
+    «Unidades» de la web.
+
+Pruebas: `tests/test_rotativa_unidades.py` y `tests/test_rotativa_unidades_dibujo.py`. Visto en una vista aislada con la copia
+local de La Ponderosa y con datos inventados (web, tablet y celular, claro y oscuro). **Falta actualizar SERVER-DELPRO** (cambian
+`.py`: `actualizar.bat` como Administrador), medir allá la lectura y verlo en una tablet de verdad.

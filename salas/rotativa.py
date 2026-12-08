@@ -197,6 +197,9 @@ def sql_devolucion(desde: str, hasta: str) -> str:
     """
 
 
+UNIDADES_DE_A_UN_DIA = True    # las dos semanas en una consulta tardan minutos (ver `app._traer_unidades`)
+
+
 def sql_unidades(desde: str, hasta: str) -> str:
     """Un renglón por ordeño con lo que registró la unidad (las columnas de `unidades.COLUMNAS`), para el análisis por
     unidad de ordeño. En la rotativa la unidad es el puesto de la plataforma (`MilkingDeviceVisit.Place`)."""

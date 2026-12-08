@@ -181,9 +181,10 @@ _PANTALLAS_SOLO_CHECKLIST = frozenset({
 _NIVELES_RESTRINGIDOS = {
     auth.ROL_CHECKLIST: (_PANTALLAS_SOLO_CHECKLIST, "checklist_pagina", "Tu usuario es solo para el check-list."),
     # La tablet de la sala (05/12/2026 la de la rotativa; un solo nivel desde el 06/12; la convencional desde el 08/12): su
-    # pantalla, los datos en vivo, la ficha de la vaca que se toca (el historial: `api_animal_historico`) y salir.
+    # pantalla, los datos en vivo (con las unidades a mirar), la ficha de la vaca que se toca (el historial:
+    # `api_animal_historico`) y salir.
     auth.ROL_TABLET: (frozenset({"rotativa_revision", "rotativa_manifest", "sala_revision", "sala_manifest", "api_ordeno",
-                                 "api_sala", "api_sala_panel", "api_animal_historico", "logout"}),
+                                 "api_rotativa_unidades", "api_sala", "api_sala_panel", "api_animal_historico", "logout"}),
                       "rotativa_revision", "Tu usuario es solo para la tablet de la sala."),
 }
 
@@ -6068,6 +6069,7 @@ UNIDADES_VENTANA_MIN = 14          # lo que se trae como mínimo
 UNIDADES_MAX_DIAS = 28
 UNIDADES_MAX_FILAS = 400_000       # 28 días de la rotativa son ~145.000 ordeños
 UNIDADES_GUARDADOS = 3             # armados por tambo
+UNIDADES_PAUSA_ENTRE_DIAS_S = 0.05  # respiro entre días, para que entre lo que estaba esperando la base
 _errores_unidades: dict[str, str] = {}   # por qué falló la última lectura de cada clave (se borra cuando una sale bien)
 
 
@@ -6109,6 +6111,35 @@ def _clave_unidades(tambo: str, ventana_desde: datetime.date, hasta: datetime.da
     return f"{tambo}:unidades:{ventana_desde}:{hasta}:{sala}:{lados}x{por_lado}:{int(compartidas)}"
 
 
+def _traer_unidades(tambo: str, ventana_desde: datetime.date, hasta: datetime.date) -> dict:
+    """Los ordeños de la ventana, como los contesta `sql_unidades` de la sala (`dia` contado desde `ventana_desde`).
+
+    En la rotativa se piden de a un día: las dos semanas en una sola consulta tardaron 131 s en la copia local (08/12/2026)
+    y, como las consultas van de a una por servidor, mientras tanto no entraba ninguna otra, tampoco el ordeño en vivo. De a
+    un día cada una tarda alrededor de 1 s y entre una y otra pasan las demás."""
+    sala = salas.de(tambo)
+
+    def pedir(desde: datetime.date, hasta_dia: datetime.date) -> dict:
+        return db.run_query(sala.sql_unidades(desde.isoformat(), hasta_dia.isoformat()), tambo=tambo,
+                            max_rows=UNIDADES_MAX_FILAS)
+
+    if not sala.UNIDADES_DE_A_UN_DIA:
+        return pedir(ventana_desde, hasta)
+    columnas, filas, cortado = [], [], False
+    for n in range((hasta - ventana_desde).days + 1):
+        if n:
+            time.sleep(UNIDADES_PAUSA_ENTRE_DIAS_S)
+        dia = ventana_desde + datetime.timedelta(days=n)
+        data = pedir(dia, dia)
+        columnas = data["columns"]
+        columna = columnas.index("dia")
+        for fila in data["rows"]:
+            fila[columna] = n
+        filas.extend(data["rows"])
+        cortado = cortado or bool(data.get("truncated"))
+    return {"columns": columnas, "rows": filas, "truncated": cortado}
+
+
 def _refrescar_unidades(tambo: str, clave: str, ventana_desde: datetime.date, hasta: datetime.date, sala: str,
                         lados: int, por_lado: int, compartidas: bool):
     with _cache_lock:
@@ -6118,8 +6149,7 @@ def _refrescar_unidades(tambo: str, clave: str, ventana_desde: datetime.date, ha
 
     def worker():
         try:
-            data = db.run_query(salas.de(tambo).sql_unidades(ventana_desde.isoformat(), hasta.isoformat()),
-                                tambo=tambo, max_rows=UNIDADES_MAX_FILAS)
+            data = _traer_unidades(tambo, ventana_desde, hasta)
             agregado = unidades.agregar(data["columns"], data["rows"], sala, (hasta - ventana_desde).days + 1, lados,
                                         por_lado, compartidas, PUESTOS_ROTATIVA if sala == "rotativa" else 0)
             _cache_set(clave, {"agregado": agregado, "truncado": bool(data.get("truncated")), "leido": time.time()})
@@ -9846,7 +9876,7 @@ def api_sala():
 SALA_TURNO_TTL_S = 30             # el turno en curso
 SALA_MARCAS_TTL_S = 120           # «No ordeñar», leche aparte y tratamientos
 SALA_UNIDADES_TTL_S = 1800        # dos semanas de ordeños: las unidades cambian de a poco
-SALA_UNIDADES_DIAS = 2            # las unidades se juzgan con los dos últimos días
+SALA_UNIDADES_DIAS = 2            # las unidades se juzgan con los dos últimos días (las dos salas)
 SALA_TURNO_MAX_FILAS = 50_000     # 48 h de ordeños, con mucho margen (La Martina: ~6.000)
 
 
@@ -9898,10 +9928,9 @@ def _traer_turno_sala(tambo: str) -> dict:
     return datos
 
 
-def _unidades_del_panel(tambo: str, hasta: datetime.date, avisos: list) -> tuple:
+def _unidades_del_panel(tambo: str, sala: str, hasta: datetime.date, avisos: list) -> tuple:
     """`(las unidades a mirar o None, si todavía se están leyendo, problema de la configuración)`. Comparte lo leído con
     la pestaña «Unidades»: el puntaje es el mismo."""
-    sala = "convencional"
     cfg, problema = unidades_config.leer(tambo, sala)
     lados, por_lado = _forma_unidades(tambo, sala)
     desde = hasta - datetime.timedelta(days=SALA_UNIDADES_DIAS - 1)
@@ -9989,7 +10018,7 @@ def api_sala_panel():
     except Exception as exc:  # noqa: BLE001
         avisos.append(f"No se pudo calcular el puntaje de la rutina: {exc}")
 
-    unidades_panel, calculando, problema_config = _unidades_del_panel(tambo, momento.date(), avisos)
+    unidades_panel, calculando, problema_config = _unidades_del_panel(tambo, "convencional", momento.date(), avisos)
     return jsonify({
         **salida, "momento": momento.strftime("%Y-%m-%d %H:%M:%S"), "hace": _hace_texto(minutos),
         "en_vivo": minutos <= 20, "ordenando": minutos <= sala_convencional.VIVO_LIMITE_MIN,
@@ -9997,6 +10026,44 @@ def api_sala_panel():
         "restricciones_calculando": marcas is None and not fallo_marcas, "problema_config": problema_config,
         "avisos": avisos,
     })
+
+
+# --- Las unidades a mirar de la rotativa (08/12/2026) -----------------------
+# Lo mismo que muestra «Sala en vivo», para «Ordeño en vivo» y la tablet de la rotativa, donde la unidad es el puesto de la
+# rueda. Va aparte de `/api/ordeno`: cambia de a poco y se pide mucho menos.
+def _no_es_sala_rotativa(tambo: str):
+    """None si el tambo es de sala rotativa; si no, la respuesta de error lista para devolver."""
+    if tambos.tipo_sala(tambo) == "rotativa":
+        return None
+    nombre = tambos.TAMBOS.get(tambo, {}).get("nombre", tambo)
+    return jsonify({"error": f"{nombre} es una sala convencional: sus unidades salen en «Sala en vivo».",
+                    "no_aplica": True}), 409
+
+
+@app.get("/api/rotativa/unidades")
+def api_rotativa_unidades():
+    """Las unidades de ordeño a mirar de la rotativa: el puntaje de la pestaña «Unidades» con los dos últimos días, hasta el
+    de la última visita (ver `sala_panel.unidades_a_mirar`)."""
+    tambo = _tambo_del_request()
+    error = _no_es_sala_rotativa(tambo)
+    if error:
+        return error
+    # Hasta qué día: el de la última visita que ya tiene leída el ordeño en vivo (acá no se consulta aparte).
+    visitas, al_dia = _cache_get(_clave(tambo, "ordeno_vivo"), allow_stale=True, ttl=_VIVO_TTL_S)
+    if not al_dia:
+        _refresh_async(tambo, "ordeno_vivo")
+    if visitas is None:
+        visitas, _ = _cache_get(_clave(tambo, "ordeno"), allow_stale=True)
+    avisos, unidades_panel, calculando, problema_config = [], None, False, None
+    if visitas is None:
+        calculando = True
+    elif not visitas["rows"]:
+        avisos.append("Todavía no hay ordeños en la base para mirar las unidades.")
+    else:
+        ultimo = datetime.date.fromisoformat(str(visitas["rows"][0][0])[:10])      # momento_ordeno
+        unidades_panel, calculando, problema_config = _unidades_del_panel(tambo, "rotativa", ultimo, avisos)
+    return jsonify({"unidades": unidades_panel, "unidades_calculando": calculando,
+                    "problema_config": problema_config, "avisos": avisos})
 
 
 if __name__ == "__main__":

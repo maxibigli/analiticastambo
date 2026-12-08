@@ -37,7 +37,8 @@ class LaFichaEnLaSala(unittest.TestCase):
 
     def tocar(self, objetivo, antes=""):
         codigo = [MUNDO, PAGINA, f"const CUERPO = {json.dumps(historico()['cuerpo'])};",
-                  leer("static", "js", "rotativa_dibujo.js"), leer("static", "js", "sala_dibujo.js"),
+                  leer("static", "js", "rotativa_dibujo.js"), leer("static", "js", "unidades_dibujo.js"),
+                  leer("static", "js", "sala_dibujo.js"),
                   leer("static", "js", "historial_vaca.js"), f"let salaData = {json.dumps(grilla(self.VACAS))};", ENLACE,
                   "(async () => {\n" + antes + f"\nawait tocar({objetivo});\n"
                   "console.log(JSON.stringify({ abierta: !els['hv-fondo'].hidden, titulo: texto('hv-titulo'), sub: texto('hv-sub'),"

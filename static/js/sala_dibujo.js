@@ -1,7 +1,8 @@
 /* La sala convencional (espina de pescado) dibujada, cómo va el ordeño y las listas de lo que hay que atender. La
    comparten la web (templates/index.html) y la tablet de la sala (templates/sala_tablet.html): lo que se cambie acá
    cambia en las dos. Va después de static/js/rotativa_dibujo.js, del que usa las alarmas, los avisos, los colores y la
-   tarjeta del puesto. Usa lo que pone cada página: `fmt` y `escHtml`. El estilo está en static/css/sala.css.
+   tarjeta del puesto, y de static/js/unidades_dibujo.js, que dibuja las unidades a mirar (lo mismo que en la rotativa).
+   Usa lo que pone cada página: `fmt` y `escHtml`. El estilo está en static/css/sala.css.
 
    `d` es la respuesta de /api/sala (una fila por puesto) y `panel` la de /api/sala/panel (o null si todavía no llegó). */
 
@@ -38,11 +39,6 @@ function estadoPuesto(f, idx) {
 function esLerda(f, idx, panel) {
   const umbral = panel && panel.lerdas && panel.lerdas.umbral_seg;
   return !!(umbral && f[idx.rp] && f[idx.terminado] === 1 && f[idx.dur_seg] > umbral);
-}
-
-function unidadDelPuesto(p, panel) {
-  const lista = (panel && panel.unidades && panel.unidades.lista) || [];
-  return lista.find(u => (u.marcar || []).includes(p)) || null;
 }
 
 function insigniasPuesto(p, f, idx, panel) {
@@ -219,27 +215,7 @@ function renglonSala({ puesto, rp, titulo, detalle, clase }) {
     `<span class="sc-item-tit">${titulo}</span>${detalle ? `<span class="sc-item-det">${detalle}</span>` : ''}</${etiqueta}>`;
 }
 
-const sinNada = texto => `<div class="sc-vacio">${texto}</div>`;
 const hayMas = (total, mostradas) => total > mostradas ? `<p class="sc-explica">y ${total - mostradas} más</p>` : '';
-
-// Una unidad a mirar: ella adelante, con los puestos que atiende (en color donde se ve la falla) y su puntaje; abajo, lo que
-// restó, en renglones como los de la rutina: la barra es lo que midió y la raya, lo esperado. `tope` es el largo de la barra
-// de cada medida, el mismo en todas las tarjetas, así se pueden comparar.
-function tarjetaUnidad(u, tope) {
-  const puestos = (u.puestos || []).map(p =>
-    `<span class="sc-uni-puesto${(u.marcar || []).includes(p) ? ' falla' : ''}">${p}</span>`).join('');
-  const largo = (v, medida) => `${Math.round(1000 * Math.max(0, v || 0) / tope[medida]) / 10}%`;
-  const filas = (u.perdidas || []).map(x => `<div class="sc-uni-fila"><span class="sc-uni-que">${escHtml(x.nombre)}</span>` +
-    `<span class="sc-uni-barra"><i style="width: ${largo(x.obs, x.medida)}"></i><em style="left: ${largo(x.esp, x.medida)}">` +
-    `</em></span><b>${escHtml(x.obs_texto)}</b><span class="sc-uni-det">se esperaba ${escHtml(x.esp_texto)} · ` +
-    `−${fmt(x.puntos)} puntos${x.lugar ? ' · ' + escHtml(x.lugar) : ''}</span></div>`).join('');
-  // Sin el detalle (el servidor todavía no se reinició), lo escrito.
-  const cuerpo = filas || `<div class="sc-item-det">${(u.motivos || []).map(escHtml).join('<br>')}</div>`;
-  return `<div class="sc-uni"><div class="sc-uni-cab">` +
-    `<div class="sc-uni-quien"><span class="sc-etq">Unidad</span><span class="sc-uni-num">${u.unidad}</span></div>` +
-    `<div class="sc-uni-donde"><span>${(u.puestos || []).length > 1 ? 'puestos' : 'puesto'}</span>${puestos}</div>` +
-    `<div class="sc-uni-puntaje"><b>${fmt(u.puntaje)}</b><span>puntos</span></div></div>${cuerpo}</div>`;
-}
 
 const LISTAS_SALA = {
   alarmas(d) {
@@ -303,22 +279,7 @@ const LISTAS_SALA = {
   },
 
   unidades(d, panel) {
-    const u = panel && panel.unidades;
-    if (!u) {
-      return sinNada(!panel || panel.unidades_calculando ? 'Calculando el puntaje de las unidades…'
-        : 'No hay datos de las unidades.');
-    }
-    const config = panel.problema_config ? `<p class="sc-explica">${escHtml(panel.problema_config)}</p>` : '';
-    if (u.problema) return config + sinNada(escHtml(u.problema));
-    const explica = `<p class="sc-explica">Con los ordeños del ${escHtml(u.texto)}. Las peores primero. La raya marca lo ` +
-      `esperado; en color, el puesto donde se ve la falla.</p>`;
-    if (!u.lista.length) return config + explica + sinNada('Ninguna unidad para mirar. ✔');
-    const tope = {};
-    u.lista.forEach(x => (x.perdidas || []).forEach(p => {
-      tope[p.medida] = Math.max(tope[p.medida] || 0, 1.08 * Math.max(p.obs || 0, p.esp || 0)) || 1;
-    }));
-    return config + explica + u.lista.map(x => tarjetaUnidad(x, tope)).join('') +
-      (u.otras ? `<p class="sc-explica">y ${u.otras} más</p>` : '');
+    return htmlUnidades(panel);
   },
 };
 
@@ -329,13 +290,13 @@ function listaSala(pestania, d, panel) {
 
 // Cuántas hay en cada pestaña; null = todavía no se sabe (no es cero).
 function contarPestanias(d, panel) {
-  const r = panel && panel.restricciones, u = panel && panel.unidades;
+  const r = panel && panel.restricciones;
   return {
     alarmas: d ? conAlarma(d).length : null,
     lerdas: panel && panel.lerdas && panel.lerdas.cantidad != null ? panel.lerdas.cantidad : null,
     sinid: panel && panel.sin_identificar ? panel.sin_identificar.cantidad : null,
     manejo: r ? new Set(['no_ordenar', 'descartar', 'tratar'].flatMap(k => (r[k] || []).map(v => v.rp))).size : null,
-    unidades: u && !u.problema ? u.lista.length + (u.otras || 0) : null,
+    unidades: cuantasUnidades(panel),
   };
 }
 
@@ -401,7 +362,7 @@ function ahoraSala(p, f, idx, panel) {
     linea(`Duró ${minSeg(f[idx.dur_seg])}`);
   }
   const u = unidadDelPuesto(p, panel);
-  if (u) linea(`🔧 Unidad ${u.unidad} a mirar: ${(u.motivos || []).map(escHtml).join(' · ')}`);
+  if (u) linea(lineaUnidad(u));
   if (f[idx.rp]) return tarjetaPuesto(p, f, idx, false, extras.join(''));
   // Sin identificar no hay vaca: solo lo que midió el equipo.
   const kg = f[idx.produccion_kg] != null ? `${fmt(f[idx.produccion_kg])} kg` : '—';

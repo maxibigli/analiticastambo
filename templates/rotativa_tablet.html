@@ -18,6 +18,8 @@
 <meta name="theme-color" content="#0b1016">
 <link rel="stylesheet" href="/static/css/lactia-tokens.css?v={{ v }}">
 <link rel="stylesheet" href="/static/css/historial_vaca.css?v={{ v }}">
+{# Las pestañas y las tarjetas de las unidades, las mismas de la web y de la sala convencional. #}
+<link rel="stylesheet" href="/static/css/sala.css?v={{ v }}">
 {# Los gráficos de la ficha de la vaca (los mismos de la web). Sin internet no se bajan y la ficha sale sin ellos: por eso no frena la pantalla. #}
 <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
 <style>
@@ -72,6 +74,9 @@
   #lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 10px;
     align-items: start; }
   .nada { color: var(--text-secondary); }
+  /* Las dos pestañas de la lista (vacas y unidades), más grandes que en la web: se tocan con el dedo. */
+  .sc-tabs { margin-bottom: 8px; }
+  .sc-tabs button.sc-tab { font-size: 15px; min-height: 42px; }
   .puesto-card { display: grid; grid-template-columns: 52px 1fr; gap: 2px 10px; align-items: start;
     background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
   .puesto-card.alerta { border: 2px solid var(--critical); }
@@ -132,16 +137,26 @@
       <div id="rot-leyenda"></div>
       <div id="rueda"></div>
     </section>
-    <section class="col-lista" aria-label="Vacas para revisar">
-      <div id="resumen"></div>
-      <div class="ayuda">Tocá una vaca para ver su historial</div>
-      <div id="lista"></div>
+    <section class="col-lista" aria-label="Vacas para revisar y unidades a mirar">
+      <div class="sc-tabs">
+        <button type="button" class="sc-tab activa" id="tab-vacas">Para revisar <b id="n-vacas"></b></button>
+        <button type="button" class="sc-tab" id="tab-unidades">Unidades <b id="n-unidades" hidden></b></button>
+      </div>
+      <div id="vista-vacas">
+        <div id="resumen"></div>
+        <div class="ayuda">Tocá una vaca para ver su historial</div>
+        <div id="lista"></div>
+      </div>
+      <div id="vista-unidades" hidden>
+        <div id="unidades" class="sc-lista"></div>
+      </div>
     </section>
   </div>
 </main>
 {% include '_historial_vaca.html' %}
 <script>window.CONFIG_TABLET = {{ config|tojson }};</script>
 <script src="/static/js/rotativa_dibujo.js?v={{ v }}"></script>
+<script src="/static/js/unidades_dibujo.js?v={{ v }}"></script>
 <script src="/static/js/historial_vaca.js?v={{ v }}"></script>
 <script src="/static/js/rotativa_tablet.js?v={{ v }}"></script>
 </body>

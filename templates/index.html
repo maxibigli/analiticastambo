@@ -382,7 +382,6 @@
   .mant-barra > div.ambar { background: var(--warning); }
   .mant-barra > div.critico { background: var(--critical); }
   .mant-vacio, .alarmas-unid-vacio { color: var(--text-secondary); font-size: 13px; margin-top: 10px; }
-  .alarmas-unid-tabla td.critico, .alarmas-unid-tabla th.critico { color: var(--critical); font-weight: 700; }
   .rotativa-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
   /* La rueda se lleva el ancho (los números se tienen que leer de lejos); el panel de al lado, lo que sobra. */
   #rotativa { flex: 999 1 560px; min-width: 0; max-width: 880px; display: flex; justify-content: center; }
@@ -2412,10 +2411,19 @@
     </div>
   </section>
 
+  <section class="card" id="rot-unidades-card">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">Unidades a mirar</h2>
+      <span class="aviso">Las que están fallando, por lo que midieron en los últimos días.</span>
+    </div>
+    {# Las mismas tarjetas que en la sala convencional (static/js/unidades_dibujo.js). #}
+    <div id="rot-unidades" class="sc-lista"></div>
+  </section>
+
   <section class="card" id="alarmas-unidades-card">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <h2 style="margin:0">Alarmas críticas de unidades</h2>
-      <span class="aviso">Deslizamiento &gt;15% o bloqueo &gt;6% de los ordeños del día, por puesto.</span>
+      <span class="aviso">Deslizamiento &gt;15% o bloqueo &gt;6% de los ordeños, por puesto.</span>
     </div>
     <div id="alarmas-unidades-cuerpo"></div>
   </section>
@@ -4968,6 +4976,7 @@
 {% include '_historial_vaca.html' %}
 
 <script src="/static/js/rotativa_dibujo.js?v={{ v }}"></script>
+<script src="/static/js/unidades_dibujo.js?v={{ v }}"></script>
 <script src="/static/js/sala_dibujo.js?v={{ v }}"></script>
 <script src="/static/js/historial_vaca.js?v={{ v }}"></script>
 <script>
@@ -5210,7 +5219,7 @@ const NOMBRE_PROCESO = [
   [/\/api\/reproduccion\/gestacion/, 'Análisis de gestación'],
   [/\/api\/reproduccion\/parametros/, 'Parámetros'],
   [/\/api\/rutina\/devolucion/, 'Devolución semanal'],
-  [/\/api\/rutina\/unidades/, 'Unidades de ordeño'],
+  [/\/api\/(rutina|rotativa)\/unidades/, 'Unidades de ordeño'],
   [/\/api\/rutina\/rendimiento/, 'Rendimiento de sala'],
   [/\/api\/rutina/, 'Rutina de ordeño'],
   [/\/api\/ordeno|\/api\/incidentes/, 'Ordeño'],
@@ -9942,10 +9951,10 @@ function pintarResumenIncidencias(porPuesto, idx, N, umbrales) {
     `${b} bloqueos · ${pa} patadas. Mediana por puesto: ${umbrales.mediana}${detalle}`;
 }
 
-// Alarmas críticas por unidad: % de ordeños del día con deslizamiento/bloqueo,
-// usando los mismos conteos de incidencias (desliz/bloqueos/ordenos_dia) que ya
-// trae el ordeño, pero como PORCENTAJE fijo (no relativo a la mediana) — son los
-// umbrales de referencia de la rotativa (deslizamiento >15%, bloqueo >6%).
+// Alarmas críticas por unidad: % de ordeños de las últimas 24 horas con deslizamiento/bloqueo, usando los mismos conteos
+// de incidencias (desliz/bloqueos/ordenos_dia) que ya trae el ordeño, pero como PORCENTAJE fijo (no relativo a la mediana):
+// son los umbrales de referencia de la rotativa (deslizamiento >15%, bloqueo >6%). Cada una es una tarjeta con sus barras y
+// la raya del umbral.
 function pintarAlarmasUnidades() {
   const cont = document.getElementById('alarmas-unidades-cuerpo');
   if (!cont) return;
@@ -9955,29 +9964,75 @@ function pintarAlarmasUnidades() {
   const porPuesto = {};
   ordenoData.rows.forEach(r => { porPuesto[r[idx.posicion]] = r; });
   const filas = [];
+  let conVacas = false, conDatos = false;
   for (let p = 1; p <= 80; p++) {
     const f = porPuesto[p]; if (!f) continue;
+    conVacas = true;
     const n = f[idx.ordenos_dia] || 0; if (n <= 0) continue;
-    const pctDesliz = 100 * (f[idx.ordenos_con_desliz] || 0) / n;
-    const pctBloq = 100 * (f[idx.ordenos_con_bloqueo] || 0) / n;
-    if (pctDesliz > UMBRAL_DESLIZ_PCT || pctBloq > UMBRAL_BLOQ_PCT) {
-      filas.push({ p, n, pctDesliz, pctBloq });
-    }
+    conDatos = true;
+    const medidas = [
+      { nombre: 'Deslizamiento', pct: 100 * (f[idx.ordenos_con_desliz] || 0) / n, umbral: UMBRAL_DESLIZ_PCT },
+      { nombre: 'Bloqueo', pct: 100 * (f[idx.ordenos_con_bloqueo] || 0) / n, umbral: UMBRAL_BLOQ_PCT }];
+    if (medidas.some(m => m.pct > m.umbral)) filas.push({ unidad: p, ordenos: n, medidas });
   }
+  // Con vacas pero sin ningún conteo, las incidencias todavía no se calcularon: no es que no haya ninguna.
+  if (!conDatos) { cont.innerHTML = conVacas ? sinNada('Calculando las incidencias de las unidades…') : ''; return; }
+  // Hasta cuándo llegan los ordeños contados (en la simulación, la hora del dato es la de ahora y no sirve).
+  const hasta = ordenoData.momento && !ordenoData.simulacion
+    ? `de las 24 horas hasta el ${fechaCortaIot(String(ordenoData.momento).replace(' ', 'T'))}`
+    : 'de las últimas 24 horas con datos';
   if (!filas.length) {
-    cont.innerHTML = `<div class="alarmas-unid-vacio">✔ Ninguna unidad supera los umbrales críticos hoy.</div>`;
+    cont.innerHTML = `<div class="alarmas-unid-vacio">✔ Ninguna unidad supera los umbrales en los ordeños ${hasta}.</div>`;
     return;
   }
-  filas.sort((a, b) => Math.max(b.pctDesliz - UMBRAL_DESLIZ_PCT, b.pctBloq - UMBRAL_BLOQ_PCT) -
-                       Math.max(a.pctDesliz - UMBRAL_DESLIZ_PCT, a.pctBloq - UMBRAL_BLOQ_PCT));
-  cont.innerHTML = `<div class="tabla-scroll alarmas-unid-tabla" style="max-height:300px;margin-top:12px">
-    <table><thead><tr><th>Puesto</th><th>Ordeños hoy</th><th>Deslizamiento</th><th>Bloqueo</th></tr></thead><tbody>` +
-    filas.map(x => `<tr>
-      <td>${x.p}</td><td>${x.n}</td>
-      <td class="${x.pctDesliz > UMBRAL_DESLIZ_PCT ? 'critico' : ''}">${x.pctDesliz.toFixed(0)}%</td>
-      <td class="${x.pctBloq > UMBRAL_BLOQ_PCT ? 'critico' : ''}">${x.pctBloq.toFixed(0)}%</td>
-    </tr>`).join('') + `</tbody></table></div>`;
+  const exceso = a => Math.max(...a.medidas.map(m => m.pct - m.umbral));
+  filas.sort((a, b) => exceso(b) - exceso(a));
+  // El largo de las barras de cada medida es el mismo en todas las tarjetas, así se comparan.
+  const topes = [0, 1].map(i => 1.08 * Math.max(...filas.map(a => Math.max(a.medidas[i].pct, a.medidas[i].umbral))));
+  cont.innerHTML = `<p class="sc-explica">Ordeños ${hasta}. La raya marca el umbral.</p>` +
+    `<div class="sc-lista">${filas.map(a => tarjetaAlarmaUnidad(a, topes)).join('')}</div>`;
 }
+
+// --- Unidades a mirar (rotativa) --------------------------------------------
+// Las que están fallando según lo que midieron en los últimos días (/api/rotativa/unidades): las mismas tarjetas que en la
+// sala convencional, y la llave 🔧 en la rueda y en las tarjetas de los puestos. Cambian muy poco: se piden aparte y de vez
+// en cuando; mientras el servidor las calcula, cada pocos segundos.
+let rotUnidades = null;
+let rotUnidadesError = '', rotUnidadesTambo = null, rotUnidadesPedidasEl = 0, rotUnidadesPidiendo = null;
+
+function pintarUnidadesRotativa() {
+  const caja = document.getElementById('rot-unidades');
+  const html = !rotUnidades && rotUnidadesError ? sinNada(escHtml(rotUnidadesError)) : htmlUnidadesRotativa(rotUnidades);
+  if (caja._html !== html) caja.innerHTML = caja._html = html;     // sin cambios no se toca: no salta lo que se está leyendo
+}
+
+async function cargarUnidadesRotativa() {
+  const tambo = tamboActual;
+  if (tambo !== rotUnidadesTambo) {              // las del otro tambo no se muestran ni un momento
+    rotUnidadesTambo = tambo;
+    rotUnidades = null;
+    rotUnidadesError = '';
+    rotUnidadesPedidasEl = 0;
+    pintarUnidadesRotativa();
+  }
+  const cada = rotUnidades && rotUnidades.unidades_calculando ? 5000 : 60000;
+  if (rotUnidadesPidiendo === tambo || Date.now() - rotUnidadesPedidasEl < cada) return;
+  rotUnidadesPidiendo = tambo;
+  rotUnidadesPedidasEl = Date.now();
+  let panel = null, motivo = '';
+  try {
+    panel = await pedirJSON('/api/rotativa/unidades?tambo=' + encodeURIComponent(tambo));
+  } catch (e) {
+    motivo = e.message;
+  }
+  if (rotUnidadesPidiendo === tambo) rotUnidadesPidiendo = null;
+  if (tambo !== tamboActual) return;             // llegó tarde: ya se está mirando otro tambo
+  if (panel) rotUnidades = panel;                // si falló, quedan las que ya estaban
+  rotUnidadesError = motivo;
+  pintarUnidadesRotativa();
+  if (ordenoData && esGrafica()) renderRotativa();       // las llaves de la rueda y de las tarjetas
+}
+// --- Fin de las unidades a mirar (rotativa)
 
 // El dibujo de la rueda y la tarjeta de cada puesto están en static/js/rotativa_dibujo.js (los comparten las tablets).
 pintarLeyendaRotativa();
@@ -10058,13 +10113,17 @@ function renderRotativa() {
   const umbrales = calcularUmbrales(porPuesto, idx, N);
   pintarResumenIncidencias(porPuesto, idx, N, umbrales);
   pintarPanelAlarmas(porPuesto, idx, N);
-  cont.innerHTML = dibujoRueda(porPuesto, idx, [desde, hasta]);
+  cont.innerHTML = dibujoRueda(porPuesto, idx, [desde, hasta], puestosAMirar(rotUnidades));
   renderRotativaDetalle(porPuesto, idx, desde, hasta);
 }
 
 function renderRotativaDetalle(porPuesto, idx, desde, hasta) {
   let html = '';
-  for (let p = desde; p <= hasta; p++) html += tarjetaPuesto(p, porPuesto[p], idx, true);
+  for (let p = desde; p <= hasta; p++) {
+    const unidad = unidadDelPuesto(p, rotUnidades);
+    html += tarjetaPuesto(p, porPuesto[p], idx, true,
+      unidad ? `<div class="pmeta unidad-aviso">${lineaUnidad(unidad)}</div>` : '');
+  }
   document.getElementById('rotativa-detalle').innerHTML = html;
 }
 
@@ -10141,6 +10200,7 @@ function renderOrdeno() {
 
 async function cargarOrdeno() {
   clearTimeout(ordenoReintento);
+  cargarUnidadesRotativa();                 // sin esperarlas: la primera vez el servidor puede tardar en calcularlas
   const vivo = esGrafica() || modoVivo();   // la rotativa gráfica siempre usa la plataforma
   let modo = '';
   if (modoSim()) {

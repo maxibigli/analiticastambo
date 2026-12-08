@@ -1,7 +1,9 @@
 /* La sala convencional (espina de pescado): la comparten la web (templates/index.html) y la tablet de la sala
-   (templates/sala_tablet.html). El marcado lo arma static/js/sala_dibujo.js. Usa los nombres de color de las dos páginas
-   (--surface-1, --text-primary, --border, --accent, --critical…). Los selectores van con etiqueta (button.…, span.…) para
-   que no los pisen las reglas generales de la web (los botones azules, la clase .aviso). */
+   (templates/sala_tablet.html). El marcado lo arma static/js/sala_dibujo.js. Las pestañas y las tarjetas de las unidades
+   (static/js/unidades_dibujo.js) las usa también la rotativa, en la web y en su tablet (templates/rotativa_tablet.html).
+   Usa los nombres de color de esas páginas (--surface-1, --text-primary, --border, --accent, --critical…). Los selectores
+   van con etiqueta (button.…, span.…) para que no los pisen las reglas generales de la web (los botones azules, la clase
+   .aviso). */
 :root { --sinid: #ff33cc; }
 
 /* --- La espina: un lado, la fosa y el otro, con los puestos en diagonal como se paran las vacas ----------------- */
@@ -169,5 +171,13 @@ span.sc-uni-puesto.falla { background: var(--warning); color: #17181a; }
 .sc-hallazgos { margin: 10px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
 @media (max-width: 640px) { .sc-rutina { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 
+/* Las alarmas por umbral de la rotativa («Alarmas críticas de unidades»): en rojo la medida que pasa su umbral. */
+.sc-uni-fila.critica .sc-uni-barra i { background: var(--critical); }
+.sc-uni-fila.critica b { color: var(--critical); }
+.sc-uni-fila.normal .sc-uni-barra i { background: var(--baseline); }
+
 /* La vaca de ahora, en la cabecera de la ficha. */
 .puesto-card .pmeta.sc-critico { color: var(--critical); font-weight: 600; }
+/* El puesto cuya unidad está fallando, en las tarjetas de la rotativa. */
+.puesto-card .pmeta.unidad-aviso { color: var(--lac-warn-fg); font-weight: 600; }
+.puesto-card.vacio.avisa { opacity: 1; }

@@ -88,8 +88,10 @@ class LaPagina(Base):
     def test_carga_el_estilo_y_el_dibujo_de_la_sala_antes_de_usarlos(self):
         pagina = self.pagina()
         self.assertIn('href="/static/css/sala.css', pagina)
-        rueda, sala, principal = (pagina.index(t) for t in ("js/rotativa_dibujo.js", "js/sala_dibujo.js", "function renderRotativa("))
+        rueda, unidades, sala, principal = (pagina.index(t) for t in (
+            "js/rotativa_dibujo.js", "js/unidades_dibujo.js", "js/sala_dibujo.js", "function renderRotativa("))
         self.assertLess(rueda, sala)
+        self.assertLess(unidades, sala)                     # sala_dibujo.js usa las tarjetas de las unidades
         self.assertLess(sala, principal)
 
     @unittest.skipUnless(NODE, "hace falta node para compilar el JavaScript de la pantalla")
@@ -98,11 +100,13 @@ class LaPagina(Base):
         propios = re.finditer(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", pagina, re.S)
         principal = next(m.group(1) for m in propios if "function renderRotativa(" in m.group(1))
         declaracion = r"^(?:async )?(?:function|const|let|var|class) "
-        nombres = re.findall(declaracion + r"(\w+)", leer("static", "js", "sala_dibujo.js"), re.M)
+        nombres = [n for archivo in ("unidades_dibujo.js", "sala_dibujo.js")
+                   for n in re.findall(declaracion + r"(\w+)", leer("static", "js", archivo), re.M)]
         self.assertIn("pintarSalaEnVivo", nombres)
+        self.assertIn("htmlUnidades", nombres)
         self.assertEqual([n for n in nombres if re.search(declaracion + rf"{n}\b", principal, re.M)], [])
-        junto = "\n".join([leer("static", "js", f"{n}.js") for n in ("rotativa_dibujo", "sala_dibujo", "historial_vaca")]
-                          + [principal])
+        junto = "\n".join([leer("static", "js", f"{n}.js")
+                           for n in ("rotativa_dibujo", "unidades_dibujo", "sala_dibujo", "historial_vaca")] + [principal])
         with tempfile.TemporaryDirectory() as carpeta:
             ruta = os.path.join(carpeta, "pagina.js")
             with open(ruta, "w", encoding="utf-8") as f:
@@ -243,8 +247,8 @@ class ElRefrescoDeLaSala(unittest.TestCase):
     def correr(self, respuestas, pasos):
         web = leer("templates", "index.html")
         return correr_node([MUNDO, FORMATO, PAGINA, _funcion(web, "async function pedirJSON("),
-                            leer("static", "js", "rotativa_dibujo.js"), leer("static", "js", "sala_dibujo.js"),
-                            leer("static", "js", "historial_vaca.js"), seccion_sala(),
+                            leer("static", "js", "rotativa_dibujo.js"), leer("static", "js", "unidades_dibujo.js"),
+                            leer("static", "js", "sala_dibujo.js"), leer("static", "js", "historial_vaca.js"), seccion_sala(),
                             f"colaRespuestas.push(...{json.dumps(respuestas)});",
                             "const cargar = async () => { cargarSala(); await asentar(); await asentar(); };",
                             "const tocarPestania = tab => els['sala-pestanias'].oyentes.click("

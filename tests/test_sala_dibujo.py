@@ -114,6 +114,7 @@ class Dibujo(unittest.TestCase):
             FORMATO,
             f"let ordenoData = {json.dumps(modo_ordeno)};",
             leer("static", "js", "rotativa_dibujo.js"),
+            leer("static", "js", "unidades_dibujo.js"),
             leer("static", "js", "sala_dibujo.js"),
             f"const d = {json.dumps(d if d is not None else grilla([]))};",
             f"const p = {json.dumps(p)};",
@@ -427,7 +428,7 @@ class LaPantallaEnVivo(unittest.TestCase):
 
     def correr(self, pasos, d=None, p=None):
         codigo = [MUNDO, FORMATO, "let ordenoData = null;", leer("static", "js", "rotativa_dibujo.js"),
-                  leer("static", "js", "sala_dibujo.js"),
+                  leer("static", "js", "unidades_dibujo.js"), leer("static", "js", "sala_dibujo.js"),
                   f"const d = {json.dumps(d)};", f"const p = {json.dumps(p)};",
                   f"const todo = () => Object.fromEntries({json.dumps(list(self.PARTES))}.map(id => [id, html(id)]));", pasos]
         r = subprocess.run([NODE, "-"], input="\n".join(codigo), capture_output=True, text=True, encoding="utf-8", timeout=60)

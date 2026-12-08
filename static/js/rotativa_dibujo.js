@@ -84,7 +84,8 @@ function pintarLeyendaRotativa() {
   // El puesto vacío es casi del color del fondo: lleva un borde para que el punto se vea.
   document.getElementById('rot-leyenda').innerHTML = LEYENDA_PLAZA.map(([clave, texto]) =>
     `<span class="leyenda-punto" style="background:${plaza[clave][0]}` +
-    `${clave === 'vacia' ? ';box-shadow:0 0 0 1px var(--muted)' : ''}"></span>${texto}`).join(' · ');
+    `${clave === 'vacia' ? ';box-shadow:0 0 0 1px var(--muted)' : ''}"></span>${texto}`).join(' · ') +
+    ' · 🔧 unidad a mirar';
 }
 
 // Aviso de tratamiento como lo muestra D+ Advisor: Tratar / Revisar / Liberar.
@@ -195,8 +196,17 @@ function centroRueda(desde, hasta, pal) {
   return dibujo;
 }
 
+// La llave de una unidad que está fallando, por dentro de su puesto (la unidad de la rotativa es el puesto).
+function marcaUnidad(a, unidad) {
+  const [x, y] = puntoRueda(a, RUEDA.ri - 20);
+  return `<g class="unidad-mirar" data-unidad="${unidad.unidad}"><title>${lineaUnidad(unidad)}</title>` +
+    `<circle cx="${x}" cy="${y}" r="8.5" fill="var(--warning)"/>` +
+    `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="10">🔧</text></g>`;
+}
+
 // La rueda entera, como SVG. `foco` = [desde, hasta]: los puestos que se detallan al costado (las tablets no tienen).
-function dibujoRueda(porPuesto, idx, foco) {
+// `aMirar` = {puesto: unidad}: las unidades que están fallando (puestosAMirar, de unidades_dibujo.js).
+function dibujoRueda(porPuesto, idx, foco, aMirar) {
   const N = 80, [desde, hasta] = foco || [1, 0];
   const pal = paletaRueda();
   const step = 2 * Math.PI / N, halfW = step * 0.45;
@@ -204,9 +214,10 @@ function dibujoRueda(porPuesto, idx, foco) {
   let svg = '';
   for (let p = 1; p <= N; p++) {
     const a = ang(p), a1 = a - halfW, a2 = a + halfW;
-    const fila = porPuesto[p], c = colorPlaza(fila, idx);
+    const fila = porPuesto[p], c = colorPlaza(fila, idx), unidad = aMirar && aMirar[p];
+    const titulo = tituloPlaza(p, fila, idx) + (unidad ? '\n' + lineaUnidad(unidad) : '');
     // Cuña (sector anular). Solo las que tienen vaca abren el histórico (data-p).
-    svg += `<path class="plaza" data-puesto="${p}" ${fila ? `data-p="${p}"` : ''} d="${cuniaRueda(a1, a2, RUEDA.ri, RUEDA.ro)}" fill="${c.fill}"><title>${tituloPlaza(p, fila, idx)}</title></path>`;
+    svg += `<path class="plaza" data-puesto="${p}" ${fila ? `data-p="${p}"` : ''} d="${cuniaRueda(a1, a2, RUEDA.ri, RUEDA.ro)}" fill="${c.fill}"><title>${titulo}</title></path>`;
     // Foco: una banda por dentro de los puestos que se detallan al costado.
     if (p >= desde && p <= hasta) {
       svg += `<path class="foco" data-puesto="${p}" d="${cuniaRueda(a1, a2, RUEDA.ri - 7, RUEDA.ri - 3)}" fill="${pal.foco}"/>`;
@@ -214,6 +225,8 @@ function dibujoRueda(porPuesto, idx, foco) {
     // Número del puesto (chico, en el borde interno).
     const [nx, ny] = puntoRueda(a, RUEDA.ri + 10);
     svg += `<text x="${nx}" y="${ny + 3.5}" text-anchor="middle" font-size="10" font-weight="600" fill="${c.txt}" opacity="0.85" style="pointer-events:none">${p}</text>`;
+    // La unidad que falla se marca tenga o no una vaca ahora.
+    if (unidad) svg += marcaUnidad(a, unidad);
     if (!fila) continue;
     // RP de la vaca, grande y a lo largo del puesto.
     svg += textoRadial(a, 325, fila[idx.rp] === 0 ? '?' : fila[idx.rp],
@@ -295,10 +308,12 @@ function bloqueTratamiento(f, idx) {
 }
 
 // La tarjeta de un puesto. `conHistorial`: en la web, tocarla abre el histórico de la vaca; en las tablets no. `extra`: lo
-// que la pantalla quiera agregar al pie (las tablets, las alarmas: la web las muestra en el panel de al lado).
+// que la pantalla quiera agregar al pie (las tablets, las alarmas: la web las muestra en el panel de al lado). Un puesto
+// vacío con algo que avisar no se atenúa.
 function tarjetaPuesto(p, f, idx, conHistorial, extra) {
   if (!f) {
-    return `<div class="puesto-card vacio"><div class="pnum">${p}</div><div><div class="prp">— vacío —</div></div></div>`;
+    return `<div class="puesto-card vacio${extra ? ' avisa' : ''}"><div class="pnum">${p}</div>` +
+      `<div><div class="prp">— vacío —</div>${extra || ''}</div></div>`;
   }
   const chips = [];
   if (f[idx.permiso] === 'NO ordeñar') chips.push('<span class="chip rojo">sin permiso</span>');

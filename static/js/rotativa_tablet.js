@@ -1,8 +1,9 @@
-/* La pantalla de la tablet de la rotativa (templates/rotativa_tablet.html): la rueda con sus 80 puestos, al lado las vacas
-   para revisar y, al tocar una vaca (en la rueda o en la lista), su ficha completa, la misma de la web. El dibujo y las
-   tarjetas son los de la web (rotativa_dibujo.js) y la ficha también (historial_vaca.js): los dos se cargan antes que este
-   guion y usan lo que se declara acá (ordenoData, tamboActual, fmt, escHtml, css, hoyISO, menosDias, pedirJSON).
-   Acá van los datos en vivo, el cartel de estado y la lista. */
+/* La pantalla de la tablet de la rotativa (templates/rotativa_tablet.html): la rueda con sus 80 puestos y al lado, en dos
+   pestañas, las vacas para revisar y las unidades que están fallando; al tocar una vaca (en la rueda o en la lista), su ficha
+   completa, la misma de la web. El dibujo y las tarjetas son los de la web (rotativa_dibujo.js y unidades_dibujo.js) y la
+   ficha también (historial_vaca.js): se cargan antes que este guion y usan lo que se declara acá (ordenoData, tamboActual,
+   fmt, escHtml, css, hoyISO, menosDias, pedirJSON).
+   Acá van los datos en vivo, el cartel de estado, las listas y las pestañas. */
 
 const CONFIG = window.CONFIG_TABLET;                 // {pantalla, tambo, simulacion, puestos, salir}
 const PUESTOS = CONFIG.puestos;
@@ -84,10 +85,12 @@ function urgencia(f, idx) {
   return accion === 'Liberar' ? 5 : null;
 }
 
-// La tarjeta de la web con las alarmas del ordeño al pie (la web las muestra en el panel de al lado).
+// La tarjeta de la web con las alarmas del ordeño al pie (la web las muestra en el panel de al lado) y, si la unidad de
+// ese puesto está fallando, cuál es y por qué.
 function fichaDe(p, f, idx) {
-  const alarmas = alarmasDe(f, idx);
-  return tarjetaPuesto(p, f, idx, false, alarmas.length ? `<div class="alarmas">⚠ ${alarmas.join(' · ')}</div>` : '');
+  const alarmas = alarmasDe(f, idx), unidad = unidadDelPuesto(p, unidadesData);
+  return tarjetaPuesto(p, f, idx, false, (unidad ? `<div class="pmeta unidad-aviso">${lineaUnidad(unidad)}</div>` : '') +
+    (alarmas.length ? `<div class="alarmas">⚠ ${alarmas.join(' · ')}</div>` : ''));
 }
 
 function pintarLista(porPuesto, idx) {
@@ -99,6 +102,7 @@ function pintarLista(porPuesto, idx) {
   vacas.sort((a, b) => a.u - b.u || a.p - b.p);
   document.getElementById('resumen').textContent =
     vacas.length === 1 ? '1 vaca para revisar' : `${vacas.length} vacas para revisar`;
+  contar('n-vacas', vacas.length);
   document.getElementById('lista').innerHTML = vacas.length
     ? vacas.map(v => fichaDe(v.p, porPuesto[v.p], idx)).join('')
     : '<div class="nada">Ninguna vaca de la rueda para revisar ✔</div>';
@@ -109,8 +113,58 @@ function pintar() {
   const idx = Object.fromEntries(ordenoData.columns.map((c, i) => [c, i]));
   const porPuesto = {};
   ordenoData.rows.forEach(r => { porPuesto[r[idx.posicion]] = r; });
-  document.getElementById('rueda').innerHTML = dibujoRueda(porPuesto, idx);
+  document.getElementById('rueda').innerHTML = dibujoRueda(porPuesto, idx, null, puestosAMirar(unidadesData));
   pintarLista(porPuesto, idx);
+}
+
+// --- Las pestañas ------------------------------------------------------------
+// La cantidad al lado del nombre de la pestaña; sin número mientras no se sabe (no es cero).
+function contar(id, cuantas) {
+  const marca = document.getElementById(id);
+  marca.hidden = cuantas === null;
+  marca.textContent = cuantas === null ? '' : String(cuantas);
+  marca.className = cuantas ? 'hay' : '';
+}
+
+function elegirPestania(cual) {
+  for (const p of ['vacas', 'unidades']) {
+    document.getElementById('tab-' + p).className = 'sc-tab' + (p === cual ? ' activa' : '');
+    document.getElementById('vista-' + p).hidden = p !== cual;
+  }
+}
+
+// --- Las unidades que están fallando -----------------------------------------
+// Salen de lo que midió cada una en los últimos días (/api/rotativa/unidades): cambian muy poco, así que se piden aparte y
+// de vez en cuando. Mientras el servidor las calcula, cada pocos segundos.
+const CADA_UNIDADES_MS = { listas: 60000, calculando: 5000 };
+let unidadesData = null, unidadesError = '', unidadesPedidasEl = 0, pidiendoUnidades = false, otraVezUnidades = null;
+
+function pintarUnidades() {
+  const caja = document.getElementById('unidades');
+  const html = !unidadesData && unidadesError ? sinNada(escHtml(unidadesError)) : htmlUnidadesRotativa(unidadesData);
+  if (caja._html !== html) caja.innerHTML = caja._html = html;     // sin cambios no se toca: no salta lo que se está leyendo
+  contar('n-unidades', cuantasUnidades(unidadesData));
+}
+
+async function leerUnidades() {
+  if (pidiendoUnidades || saliendo || document.visibilityState === 'hidden') return;
+  pidiendoUnidades = true;
+  clearTimeout(otraVezUnidades);
+  unidadesPedidasEl = Date.now();
+  let calculando = false;
+  try {
+    unidadesData = await pedirJSON('/api/rotativa/unidades?tambo=' + encodeURIComponent(CONFIG.tambo));
+    unidadesError = '';
+    calculando = unidadesData.unidades_calculando;
+  } catch (e) {                                       // quedan las que ya estaban
+    unidadesError = e.message;
+    calculando = e.calentando;
+  } finally {
+    pidiendoUnidades = false;
+  }
+  if (calculando) otraVezUnidades = setTimeout(leerUnidades, CADA_UNIDADES_MS.calculando);
+  pintarUnidades();
+  pintar();                                           // las marcas de la rueda y de las tarjetas
 }
 
 // --- Los datos ---------------------------------------------------------------
@@ -160,6 +214,8 @@ async function actualizar() {
     pidiendo = false;
     if (espera) proxima = setTimeout(actualizar, espera);
   }
+  // Las unidades van detrás de la rueda y sin esperarlas: la primera vez el servidor puede tardar en calcularlas.
+  if (Date.now() - unidadesPedidasEl >= CADA_UNIDADES_MS.listas) leerUnidades();
 }
 
 // --- Arranque ----------------------------------------------------------------
@@ -182,7 +238,18 @@ if (selectorTambo) {
   });
 }
 
+document.getElementById('tab-vacas').addEventListener('click', () => elegirPestania('vacas'));
+document.getElementById('tab-unidades').addEventListener('click', () => elegirPestania('unidades'));
+// Tocar la llave de una unidad en la rueda abre su lista. En una pantalla angosta está debajo de la rueda y sube hasta
+// arriba (el corte es el de las dos columnas, en rotativa_tablet.html).
+document.getElementById('rueda').addEventListener('click', ev => {
+  if (!ev.target.closest('[data-unidad]')) return;
+  elegirPestania('unidades');
+  document.getElementById('tab-unidades').scrollIntoView({ block: window.innerWidth < 900 ? 'start' : 'nearest' });
+});
+
 pintarLeyendaRotativa();
 hvEnlazar('#rueda [data-p], #lista [data-p]');       // tocar una vaca abre su ficha (historial_vaca.js)
+pintarUnidades();
 pintar();
 actualizar();

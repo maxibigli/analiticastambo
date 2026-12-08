@@ -33,8 +33,8 @@ def leer() -> str:
         return f.read()
 
 
-def compartido() -> str:
-    with open(os.path.join(RAIZ, "static", "js", "rotativa_dibujo.js"), encoding="utf-8") as f:
+def compartido(nombre: str = "rotativa_dibujo.js") -> str:
+    with open(os.path.join(RAIZ, "static", "js", nombre), encoding="utf-8") as f:
         return f.read()
 
 
@@ -103,7 +103,8 @@ class Pantalla(unittest.TestCase):
             "function pintarResumenIncidencias() {}",
             "function renderRotativaDetalle() {}",
             funcion(html, "function rangoRotativa("), funcion(html, "function fmt("), funcion(html, "function escHtml("),
-            compartido(), funcion(html, "function renderRotativa("),
+            compartido(), compartido("unidades_dibujo.js"), "let rotUnidades = null;",
+            funcion(html, "function renderRotativa("),
             "function pintarPanelAlarmas() {}",
             "pintarLeyendaRotativa();",
             "renderRotativa();",
@@ -111,7 +112,8 @@ class Pantalla(unittest.TestCase):
             "console.log(JSON.stringify({ svg: els['rotativa'].innerHTML, leyenda: els['rot-leyenda'].innerHTML,",
             "  tabla: (els['ordeno-tabla'] || {}).innerHTML || '' }));",
         ])
-        r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        # Por la entrada estándar y no con -e: los guiones enteros no entran en una línea de comandos de Windows.
+        r = subprocess.run([NODE, "-"], input=codigo, capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
