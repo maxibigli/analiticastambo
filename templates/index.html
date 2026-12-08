@@ -11862,24 +11862,26 @@ function pintarSaludResumen(d, listos) {
     cartas.push(c);
   }
 
-  // Producción: variación del kg por ordeño del tambo, último día completo
-  // contra el anterior (ponderada por ordeños de cada rodeo).
+  // Producción: kg por ordeño del tambo en las dos últimas fechas que hay
+  // (ponderado por los ordeños de cada rodeo y solo con los rodeos que tienen
+  // las dos), nombradas porque los datos pueden ser de hace días.
   {
     const c = base('prod', 'Producción de leche', 6), x = d.prod;
     if (x && x.rodeos) {
-      const tot = periodo => {
-        let kg = 0, n = 0;
-        for (const r of x.rodeos) {
-          const f = (r.filas || []).find(f => f.periodo === periodo);
-          if (f && f.kg_por_ordeno != null && f.ordenos) { kg += f.kg_por_ordeno * f.ordenos; n += f.ordenos; }
+      const dia = iso => `${_DIAS_SEM[new Date(iso + 'T00:00:00').getDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+      const [ultima, previa] = [...new Set(x.rodeos.flatMap(r => (r.filas || []).map(f => f.fecha)).filter(Boolean))].sort().reverse();
+      let kg = 0, n = 0, kgPrevia = 0, nPrevia = 0;
+      for (const r of x.rodeos) {
+        const [a, b] = [ultima, previa].map(fecha => (r.filas || []).find(f => f.fecha === fecha));
+        if (a?.kg_por_ordeno != null && a.ordenos && b?.kg_por_ordeno != null && b.ordenos) {
+          kg += a.kg_por_ordeno * a.ordenos; n += a.ordenos;
+          kgPrevia += b.kg_por_ordeno * b.ordenos; nPrevia += b.ordenos;
         }
-        return n ? kg / n : null;
-      };
-      const hoy = tot('Últimas 24 h'), ayer = tot('Ayer');
-      if (hoy != null && ayer) {
-        const v = 100 * (hoy - ayer) / ayer;
+      }
+      if (n && kgPrevia) {
+        const actual = kg / n, antes = kgPrevia / nPrevia, v = 100 * (actual - antes) / antes;
         c.estado = 'ok'; c.valorTxt = `${v > 0 ? '+' : ''}${fmt1(v)}%`; c.sinBarra = true;
-        c.sub = `kg por ordeño del tambo (${fmt1(hoy)} kg) vs. el día anterior (${fmt1(ayer)} kg)`;
+        c.sub = `kg por ordeño del tambo: ${fmt1(actual)} el ${dia(ultima)} y ${fmt1(antes)} el ${dia(previa)}`;
       }
     }
     cartas.push(c);

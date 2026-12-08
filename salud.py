@@ -16,6 +16,8 @@ de producción por rodeo) sí sale de datos reales y es directamente comparable.
 import datetime
 import re
 
+import veredicto_baja
+
 # `salas.de(tambo).sql_grupos()` viene armado para correr SOLO (trae su
 # propio ORDER BY + OPTION de memoria, ver salas/convencional.py) — SQL Server
 # no permite NINGUNO de los dos dentro de una subquery/derived table sin
@@ -964,12 +966,15 @@ def _variacion_pct(actual, previo):
 
 def resumen_por_rodeo(columns, rows) -> list:
     """Arma la tabla "Estadística de producción de leche": por cada rodeo, la
-    producción por ordeño de los últimos días sueltos + los promedios de la
-    semana pasada y la previa, cada uno con su variación.
+    producción por ordeño de los últimos días sueltos + los promedios de los 7
+    más recientes y de los 7 anteriores a esos, cada uno con su variación.
 
     La variación se calcula contra el período inmediatamente anterior de la
     misma duración (día vs. día anterior, semana vs. semana previa), que es la
-    lectura útil: "¿venimos mejor o peor que recién?"."""
+    lectura útil: "¿venimos mejor o peor que recién?".
+
+    `periodo` es lo que se lee en la pantalla y dice fechas: los datos pueden ser
+    de hace días y «Ayer» querría decir otra cosa para quien lo lee."""
     idx = {c: i for i, c in enumerate(columns)}
     por_grupo: dict = {}
     for r in rows:
@@ -996,9 +1001,8 @@ def resumen_por_rodeo(columns, rows) -> list:
         # Días sueltos, cada uno comparado con el día anterior.
         for i, f in enumerate(fechas[:DIAS_DETALLE_RODEO]):
             hoy_d, ayer_d = dias[f], dias.get(fechas[i + 1]) if i + 1 < len(fechas) else None
-            etiqueta = "Últimas 24 h" if i == 0 else ("Ayer" if i == 1 else f)
             filas.append({
-                "periodo": etiqueta, "fecha": f,
+                "periodo": veredicto_baja.fecha_corta(f), "fecha": f,
                 "kg_por_ordeno": round(hoy_d["kg"], 2) if hoy_d["kg"] is not None else None,
                 "ordenos": hoy_d["ordenos"],
                 "var_leche": _variacion_pct(hoy_d["kg"], ayer_d["kg"] if ayer_d else None),
@@ -1010,10 +1014,14 @@ def resumen_por_rodeo(columns, rows) -> list:
             vals = [dias[f][clave] for f in lista if dias[f][clave] is not None]
             return sum(vals) / len(vals) if vals else None
 
+        def _rotulo(lista):          # `lista` va de la fecha más nueva a la más vieja
+            nueva = veredicto_baja.fecha_corta(lista[0])
+            return f"Promedio {nueva}" if len(lista) == 1 else f"Promedio {veredicto_baja.fecha_corta(lista[-1])} a {nueva}"
+
         sem1, sem2 = fechas[:7], fechas[7:14]
         if sem1:
             filas.append({
-                "periodo": "Semana pasada", "fecha": None,
+                "periodo": _rotulo(sem1), "fecha": None,
                 "kg_por_ordeno": round(_prom(sem1, "kg"), 2) if _prom(sem1, "kg") else None,
                 "ordenos": None,
                 "var_leche": _variacion_pct(_prom(sem1, "kg"), _prom(sem2, "kg")),
@@ -1022,7 +1030,7 @@ def resumen_por_rodeo(columns, rows) -> list:
         if sem2:
             sem3 = fechas[14:21]
             filas.append({
-                "periodo": "Semana previa", "fecha": None,
+                "periodo": _rotulo(sem2), "fecha": None,
                 "kg_por_ordeno": round(_prom(sem2, "kg"), 2) if _prom(sem2, "kg") else None,
                 "ordenos": None,
                 "var_leche": _variacion_pct(_prom(sem2, "kg"), _prom(sem3, "kg")),

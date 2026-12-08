@@ -5382,10 +5382,11 @@ clásico perdía casi un día de sus tres (151 con alerta contra 197).
     pasa de 419 a 506 con alerta).
   * **Medido en las copias**: La Ponderosa queda en el jue 19/11/2026 (clásico 197 de 1.872, experimental 506 de 1.873), La
     Martina en el jue 03/12 y San José en el lun 05/10.
-  * **Sin tocar**: la tabla de producción por rodeo rotula sus dos primeras filas «Últimas 24 h» y «Ayer» aunque sean de otra
-    fecha (`salud.resumen_por_rodeo`; `index.html` las busca por ese texto).
+  * **La tabla de producción por rodeo dice fechas** («jue 19/11», «Promedio vie 13/11 a jue 19/11») en vez de «Últimas 24 h»,
+    «Ayer» y «Semana pasada/previa». La tarjeta «Producción de leche» del Resumen compara las dos últimas fechas, las nombra y
+    usa solo los rodeos que tienen las dos (antes un rodeo sin ordeños recientes metía sus días viejos en el «último día»).
   * **Sin tocar, decide el tambo**: en San José el umbral de conductividad (115) cae en el medio del rodeo: lo superan 181 de
     433 vacas, que son casi todas las que marca el clásico ahí (199).
 
-Pruebas: `tests/test_salud_ultimo_dia.py`. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como
-Administrador).
+Pruebas: `tests/test_salud_ultimo_dia.py` y `tests/test_salud_produccion_fechas.py` (con el JavaScript real, con Node).
+**Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
