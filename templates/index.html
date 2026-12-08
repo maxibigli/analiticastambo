@@ -889,6 +889,7 @@
   .cam-modal-jog { width: 200px; max-width: 50vw; }
   /* Salud del rodeo > Resumen: una tarjeta por sección, que abre su pestaña */
   .salud-res-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .salud-res-grid[hidden] { display: none; }   /* si no, el display de arriba la deja a la vista en las otras pestañas */
   .salud-res-card {
     display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left;
     padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--border);
