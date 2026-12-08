@@ -139,20 +139,34 @@ PESOS_INCIDENTES = {
 
 def sql_grupos() -> str:
     """Grupos con producción real y sostenida, con nombre y número — mismo
-    shape que `rutina.SQL_GRUPOS`, para el selector "qué grupos incluir"."""
+    shape que `rutina.SQL_GRUPOS`, para el selector "qué grupos incluir".
+
+    Los días se cuentan desde el ÚLTIMO día con leche de la base, no desde hoy: con un backup restaurado de más de un
+    mes la lista salía vacía (08/12/2026). Lo fechado en el futuro no corre la ventana. Sin `ORDER BY` ni `WITH` adentro:
+    `salas.grupos_subquery` la usa como tabla derivada."""
     return f"""
         SELECT ad.AnimalGroup AS grupo, ag.Number AS numero, ag.Name AS nombre,
                COUNT(DISTINCT ad.BasicAnimal) AS cantidad
         FROM AnimalDaily ad
         JOIN AbstractGroup ag ON ag.OID = ad.AnimalGroup AND ag.GCRecord IS NULL
         WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
-          AND ad.Date >= DATEADD(day, -{resumen.GRUPO_DIAS}, CAST(GETDATE() AS date))
+          AND ad.Date >= DATEADD(day, -{resumen.GRUPO_DIAS}, (
+              SELECT MAX(u.Date) FROM AnimalDaily u
+              WHERE u.GCRecord IS NULL AND u.IsYieldValid = 1 AND u.TotalYield > 0
+                AND u.Date <= CAST(GETDATE() AS date)))
           AND ad.AnimalGroup IS NOT NULL
         GROUP BY ad.AnimalGroup, ag.Number, ag.Name
         HAVING COUNT(DISTINCT ad.BasicAnimal) >= {sala_convencional.GRUPO_MIN_VACAS}
         ORDER BY ag.Number
         OPTION (MAX_GRANT_PERCENT = 20)
     """
+
+
+# Si ni así aparece un rodeo, no se puede separar por rodeo: se analiza todo y las pantallas lo dicen. Antes la lista
+# vacía dejaba afuera todo lo que tenía rodeo y la nota salía solo de las vacas sin identificar.
+AVISO_SIN_RODEOS = (f"No se encontraron rodeos de ordeñe (ninguno con {sala_convencional.GRUPO_MIN_VACAS} vacas o más "
+                    f"con leche en los últimos {resumen.GRUPO_DIAS} días con datos): se cuentan todos los ordeños, sin "
+                    f"separar por rodeo.")
 
 
 def sql_grupos_resumen(dias: int = 30) -> str:
@@ -674,7 +688,8 @@ def analizar_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
     # ESTA sala, no el de rutina.py): sin esto, `rutina.normalizar_pesos`
     # completa contra el universo de la rotativa y le cuela "paradas_rotativa"
     # a la convencional, que no tiene brazo automático que reemplazar a mano.
-    return rutina.analizar_dia(columns, rows, fecha, grupos, pesos or PESOS, max_sesiones,
+    # `grupos or None`: una lista vacía es «no se encontró ningún rodeo» (ver AVISO_SIN_RODEOS), no «ninguno».
+    return rutina.analizar_dia(columns, rows, fecha, grupos or None, pesos or PESOS, max_sesiones,
                                nombres, identificacion_pct=identificacion_pct,
                                pesos_incidentes=pesos_incidentes or PESOS_INCIDENTES,
                                pesos_defecto=PESOS,
@@ -684,7 +699,7 @@ def analizar_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
 def resumen_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
                 max_sesiones=None, nombres=None, umbral_prep_s=None,
                 identificacion_pct=None, pesos_incidentes=None):
-    return rutina.resumen_dia(columns, rows, fecha, grupos, pesos or PESOS, max_sesiones,
+    return rutina.resumen_dia(columns, rows, fecha, grupos or None, pesos or PESOS, max_sesiones,
                               nombres, identificacion_pct=identificacion_pct,
                               pesos_incidentes=pesos_incidentes or PESOS_INCIDENTES,
                               pesos_defecto=PESOS,

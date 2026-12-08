@@ -13361,7 +13361,8 @@ async function cargarRutina(fecha) {
     info.textContent = (d.sesiones.length
       ? `${d.sesiones.length} sesión(es) el ${d.fecha}`
       : `Sin ordeños registrados el ${d.fecha}.`)
-      + (d.incompleto ? ' ⚠ Día con muchísimo movimiento: el análisis puede estar incompleto.' : '');
+      + (d.incompleto ? ' ⚠ Día con muchísimo movimiento: el análisis puede estar incompleto.' : '')
+      + (d.aviso_rodeos ? ' ⚠ ' + d.aviso_rodeos : '');
     // "Sin identificar" sale de una consulta aparte que se calienta en
     // segundo plano (ver api_rutina en app.py): a diferencia de la consulta
     // principal, esta NO frena la pantalla con un 202 "calentando" -- llega
@@ -14167,7 +14168,8 @@ async function cargarEvolucion() {
       : '';
     info.textContent = (d.listas < d.total_puntos
       ? `Procesando historial: ${d.listas}/${d.total_puntos} fechas listas (${rango})… (esto tarda porque el SQL de esta PC es lento)`
-      : `${d.puntos.length} de ${d.total_puntos} fechas con datos (${rango}).`) + avisoIncompletos;
+      : `${d.puntos.length} de ${d.total_puntos} fechas con datos (${rango}).`) + avisoIncompletos
+      + (d.aviso_rodeos ? ' ⚠ ' + d.aviso_rodeos : '');
     pintarRendimiento(d.sesiones || []);
     pintarRendimientoLinea(d.puntos || []);
     if (d.calculando) evolucionTimer = setTimeout(cargarEvolucion, 5000);

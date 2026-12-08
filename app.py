@@ -5245,6 +5245,12 @@ def _grupos_de_request(tambo: str) -> list:
     return _grupos_ordene(tambo)
 
 
+def _aviso_rodeos(tambo: str, grupos) -> str | None:
+    """Lo que hay que decir cuando no se encontró ningún rodeo de ordeñe. Tienen el texto las salas que en ese caso igual
+    analizan todo (ver `salas.convencional.AVISO_SIN_RODEOS`)."""
+    return None if grupos else getattr(salas.de(tambo), "AVISO_SIN_RODEOS", None)
+
+
 UMBRAL_PREP_S_MIN, UMBRAL_PREP_S_MAX = calificacion.UMBRAL_PREP_MIN_S, calificacion.UMBRAL_PREP_MAX_S
 
 
@@ -5530,6 +5536,7 @@ def api_rutina():
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": str(exc)}), 500
     resultado["incompleto"] = data.get("truncated", False)
+    resultado["aviso_rodeos"] = _aviso_rodeos(tambo, grupos)
     # Ordeños sin NINGUNA lectura de collar (ver rutina.sql_sin_id): invisibles
     # para `sql_rutina` a propósito (no hay tramo identificación→colocación
     # que puntuar), pero el tambo necesita verlos para investigar la causa, no
@@ -5648,7 +5655,7 @@ def api_rutina_evolucion():
         "puntos": puntos, "sesiones": sesiones_todas, "desde": fechas[0] if fechas else None,
         "hasta": fechas[-1] if fechas else None, "intervalo_dias": intervalo_dias,
         "total_puntos": len(fechas), "listas": listas, "calculando": listas < len(fechas),
-        "dias_incompletos": dias_incompletos,
+        "dias_incompletos": dias_incompletos, "aviso_rodeos": _aviso_rodeos(tambo, grupos),
     })
 
 
@@ -9957,6 +9964,10 @@ def api_sala_panel():
         if marcas is not None:
             avisos.append("No se pudo saber cuáles son los rodeos de ordeñe: las marcas muestran solo las vacas que "
                           "ya pasaron.")
+    else:
+        sin_rodeos = _aviso_rodeos(tambo, grupos_ordene)
+        if sin_rodeos:
+            avisos.append(sin_rodeos + (" Las marcas muestran solo las vacas que ya pasaron." if marcas is not None else ""))
     salida = sala_panel.analizar(turno["columns"], turno["rows"], max_sesiones=max_sesiones, nombres=nombres,
                                  marcas=marcas, grupos_ordene=grupos_ordene)
     salida.update(_de_cuando(_clave(tambo, "sala_turno"), SALA_VIEJA_S))
