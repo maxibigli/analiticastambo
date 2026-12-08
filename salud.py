@@ -368,12 +368,15 @@ def sql_rcs_dinamica(grupos_sql: str) -> str:
 # leída de su gráfico de referencia): objetivo por tramo de DEL, tolerancia
 # fija de ±0,25 puntos a cada lado — no independiente por punto, así que no se
 # guardan tres curvas sino una sola (el objetivo) más un margen constante.
+# El 08/12/2026 se vio que DelPro tiene esa misma curva cargada
+# (`BcsBreedGoals`) salvo a los 300 días: 3,25 y no el 3,30 leído del gráfico.
+# El usuario eligió 3,25.
 _OBJETIVO_BCS_PUNTOS = [
     (0, 3.50),      # preparto/seca: objetivo estable, no depende del DEL
     (30, 3.00),     # caída post-parto en marcha
     (100, 2.75),    # mínimo fisiológico, pico de producción
     (200, 3.00),    # recuperación
-    (300, 3.30),
+    (300, 3.25),
     (350, 3.50),    # de vuelta al objetivo de seca, y se mantiene
 ]
 TOLERANCIA_BCS = 0.25  # banda aceptable: objetivo ± esto
@@ -386,7 +389,7 @@ def objetivo_bcs(dim) -> float | None:
     valor del extremo — no tiene sentido extrapolar una curva de lactancia
     más allá de sus puntos medidos. None si no hay DEL (no hay con qué
     comparar; ver `sql_bcs_vacas`, `d.DIM` puede venir NULL si el animal no
-    tiene un `AnimalDaily` reciente)."""
+    tiene ningún registro en `AnimalDaily`)."""
     if dim is None:
         return None
     puntos = _OBJETIVO_BCS_PUNTOS
@@ -406,6 +409,11 @@ def objetivo_bcs(dim) -> float | None:
 # 'Invalid object name' → db.TablaNoDisponibleError; el llamador (app.py) lo
 # captura puntualmente y muestra "sin cámara BCS" en vez de reintentar para
 # siempre.
+#
+# El DEL y la lactancia salen del último registro diario de cada vaca SIN pedir
+# `IsYieldValid`: ese campo habla de la leche, no del DEL, y una recién parida
+# todavía no tiene leche válida (quedaba sin DEL, o con el de la lactancia
+# anterior; visto el 08/12/2026).
 def sql_bcs_vacas(grupos_sql: str) -> str:
     return f"""
         WITH bcs AS (
@@ -418,7 +426,7 @@ def sql_bcs_vacas(grupos_sql: str) -> str:
           SELECT ad.BasicAnimal, ad.DIM, ad.LactationNumber,
                  ROW_NUMBER() OVER (PARTITION BY ad.BasicAnimal ORDER BY ad.Date DESC) AS rn
           FROM AnimalDaily ad
-          WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1
+          WHERE ad.GCRecord IS NULL
         )
         SELECT b.Number AS rp, g.Name AS grupo, d.DIM AS del, d.LactationNumber AS lactancia,
                bc.BcsValue AS score, CONVERT(varchar(10), bc.fecha, 120) AS fecha_score,

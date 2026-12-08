@@ -1060,8 +1060,21 @@ entre puntos, constante antes del primero y después del último):
     30      3,00
     100     2,75   (mínimo fisiológico, pico de producción)
     200     3,00
-    300     3,30
+    300     3,25
     ≥350    3,50   (de vuelta al objetivo de seca)
+
+**El punto de los 300 días pasó de 3,30 a 3,25 (08/12/2026).** DelPro tiene cargada
+esta misma curva (`BcsBreedGoals`, la de la raza de las vacas de La Ponderosa, con
+mínimo y máximo a ±0,25) y la única diferencia era ese punto, leído del gráfico como
+3,30. El usuario eligió 3,25. **La app no lee esa tabla**: si cambian la curva en
+DelPro hay que cambiarla acá.
+
+**El DEL de esta pantalla sale del último registro diario de cada vaca, tenga o no
+leche válida** (`salud.sql_bcs_vacas`, sin `IsYieldValid = 1`, 08/12/2026). Pidiendo
+leche válida, 9 recién paridas quedaban sin DEL (y sin comparar) y la 16471, parida
+el mié 18/11/2026, figuraba con 458 DEL de la lactancia anterior. En la copia del
+vie 20/11/2026, con los dos arreglos: 776 de 1.873 fuera de rango (antes 786).
+Pruebas: `tests/test_salud_bcs.py`.
 
 **Tolerancia ±0,25 fija** (confirmada, no independiente por punto — por eso es
 UNA curva objetivo más un margen constante, no tres curvas digitalizadas por
