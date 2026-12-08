@@ -4972,16 +4972,69 @@
 <script src="/static/js/historial_vaca.js?v={{ v }}"></script>
 <script>
 const ia_disp = {% if ia_disponible %}true{% else %}false{% endif %};
-const oscuro = matchMedia('(prefers-color-scheme: dark)').matches;
-// Paleta de gráficas alineada a la identidad DeLaval: azul de marca a la cabeza,
-// seguido de tonos afines (navy, celeste) y acentos para distinguir series.
-const SERIES = oscuro
-  ? ['#4f97e8','#8fbdec','#123563','#c98500','#3fae82','#e66767','#9085e9','#d55181']
-  : ['#1c5cb8','#5a8fd6','#0f2f5c','#eda100','#1baf7a','#d03b3b','#4a3aa7','#e87ba4'];
+// Paletas de gráficas alineadas a la identidad DeLaval: azul de marca a la cabeza,
+// seguido de tonos afines (navy, celeste) y acentos para distinguir series. Cuál
+// va lo dice el tema de la app (el botón de arriba, data-theme), no el del
+// sistema operativo.
+const PALETAS_SERIES = {
+  light: ['#1c5cb8','#5a8fd6','#0f2f5c','#eda100','#1baf7a','#d03b3b','#4a3aa8','#e87ba4'],
+  dark:  ['#4f97e8','#8fbdec','#123563','#c98500','#3fae82','#e66767','#9085e9','#d55181'],
+};
+const temaDeLaApp = () => document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+// La paleta puesta. Es siempre el mismo arreglo: al cambiar de tema se le cambia el contenido.
+const SERIES = [...PALETAS_SERIES[temaDeLaApp()]];
+// El color de una serie para pintar HTML (leyendas, bordes de tabla): al ser variable CSS sigue al tema sin redibujar.
+const varSerie = i => `var(--serie-${i % SERIES.length})`;
+const publicarSeries = () => SERIES.forEach((color, i) => document.documentElement.style.setProperty(`--serie-${i}`, color));
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+publicarSeries();
 Chart.defaults.color = css('--muted');
 Chart.defaults.borderColor = css('--grid');
 Chart.defaults.font.family = css('--lac-font-body') || 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+// Chart.js guarda los colores adentro de cada gráfico al crearlo, y update() no los cambia. Al tocar el botón de tema se
+// reemplaza en cada gráfico cada color del tema anterior por el que le toca en el nuevo: los de la paleta y estas variables.
+// Se los reconoce por su valor, así que ninguno puede ser igual a otro color de un gráfico (por eso el violeta claro de la
+// paleta es #4a3aa8 y no #4a3aa7, que es --violeta y no cambia con el tema).
+const VARS_DE_GRAFICO = ['--surface-1', '--text-primary', '--text-secondary', '--muted', '--grid', '--baseline', '--accent'];
+const coloresDelTema = () => [...PALETAS_SERIES[temaDeLaApp()], ...VARS_DE_GRAFICO.map(css)];
+let coloresPuestos = coloresDelTema();
+
+// Devuelve `v` con los colores cambiados, también los que van dentro de otro texto ('#rrggbb66', color-mix()). Los objetos se
+// corrigen en el lugar; `data` (los valores del gráfico) no se mira.
+function recolorear(v, cambios) {
+  if (typeof v === 'string') return v.replace(/#[0-9a-fA-F]{6}/g, c => cambios.get(c) ?? c);
+  if (Array.isArray(v)) {
+    const nuevo = v.map(x => recolorear(x, cambios));
+    return nuevo.some((x, i) => x !== v[i]) ? nuevo : v;
+  }
+  const proto = v && typeof v === 'object' ? Object.getPrototypeOf(v) : undefined;
+  if (proto === Object.prototype || proto === null) {
+    Object.keys(v).filter(clave => clave !== 'data').forEach(clave => {
+      const nuevo = recolorear(v[clave], cambios);
+      if (nuevo !== v[clave]) v[clave] = nuevo;
+    });
+  }
+  return v;
+}
+
+function repintarGraficos() {
+  const antes = coloresPuestos;
+  coloresPuestos = coloresDelTema();
+  const cambios = new Map(antes.map((color, i) => [color, coloresPuestos[i]]));
+  SERIES.splice(0, SERIES.length, ...PALETAS_SERIES[temaDeLaApp()]);
+  publicarSeries();
+  Chart.defaults.color = css('--muted');
+  Chart.defaults.borderColor = css('--grid');
+  Object.values(Chart.instances).forEach(grafico => {
+    try {
+      recolorear(grafico.config.data.datasets, cambios);
+      recolorear(grafico.config.options, cambios);
+      // 'resize' redibuja sin animación y actualiza el estilo que comparten los puntos; con 'none' quedaban del color anterior.
+      grafico.update('resize');
+    } catch (e) {}
+  });
+}
 
 // Plugin de Chart.js: número grande en el centro de una dona, con la
 // primera categoría como titular (la "34% preñadas" de Estado reproductivo).
@@ -6479,7 +6532,7 @@ async function cargarRendimiento() {
     // Cada rodeo arranca con una línea de su color, el MISMO que usa en los
     // gráficos de arriba: con seis rodeos por tres sesiones la tabla es ancha y
     // sin eso no se ve dónde termina uno y empieza el otro.
-    const rfBorde = i => `border-left:2px solid ${SERIES[i % SERIES.length]}`;
+    const rfBorde = i => `border-left:2px solid ${varSerie(i)}`;
     const rfNum = v => v == null ? '—' : fmt(v);
     const rfFila = (etq, celda, totalGrupo, totalFila, negrita) => {
       const peso = negrita ? ';font-weight:600' : '';
@@ -6967,7 +7020,7 @@ function pintarRodeos() {
   document.getElementById('rod-chips').innerHTML = ['total', ...D.claves].map(c => `
     <label class="aviso" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
       <input type="checkbox" data-rod="${c}"${rodSel.has(c) ? ' checked' : ''}>
-      <span style="width:10px;height:10px;border-radius:2px;background:${rodColor(c)}"></span>
+      <span style="width:10px;height:10px;border-radius:2px;background:${c === 'total' ? 'var(--text-primary)' : varSerie(D.claves.indexOf(c))}"></span>
       ${escHtml(c === 'total' ? 'Todo el tambo' : D.nombres.get(c))}
     </label>`).join('');
 
@@ -7194,7 +7247,7 @@ function pintarProdRodeo() {
   prodEl('prod-r-chips').innerHTML = ['total', ...D.claves].map(c => `
     <label class="aviso" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
       <input type="checkbox" data-prod-rod="${c}"${prodRSel.has(c) ? ' checked' : ''}>
-      <span style="width:10px;height:10px;border-radius:2px;background:${prodColor(c)}"></span>${escHtml(prodNombre(c))}
+      <span style="width:10px;height:10px;border-radius:2px;background:${c === 'total' ? 'var(--text-primary)' : varSerie(D.claves.indexOf(c))}"></span>${escHtml(prodNombre(c))}
     </label>`).join('');
 
   const met = prodEl('prod-r-metrica').value;
@@ -9239,11 +9292,12 @@ function mdSimple(texto) {
 // sobre papel blanco no se verían.
 function agenteConfigGrafico(g, claro) {
   const labels = g.etiquetas;
-  const color = k => SERIES[k % 8];
+  const paleta = claro ? PALETAS_SERIES.light : SERIES;   // al imprimir van los colores del tema claro
+  const color = k => paleta[k % 8];
   const tinta = claro ? '#222' : null;
   if (g.tipo === 'pie') {
     return { type: 'doughnut',
-      data: { labels, datasets: [{ data: g.series[0].valores, backgroundColor: SERIES.slice(0, labels.length),
+      data: { labels, datasets: [{ data: g.series[0].valores, backgroundColor: paleta.slice(0, labels.length),
         borderColor: claro ? '#fff' : css('--surface-1'), borderWidth: 2 }] },
       options: { responsive: true, maintainAspectRatio: false, cutout: '58%', animation: claro ? false : undefined,
         color: tinta || undefined,
@@ -19317,10 +19371,8 @@ cargarTambos().then(() => irAPagina(location.hash.slice(1) || PAGINAS[0]));
     pintarLeyendaRotativa();
     if (ordenoData && esGrafica()) renderRotativa();
     // Chart.js dibuja sobre canvas: los colores ya renderizados NO se
-    // actualizan solos al cambiar el CSS. Se redibuja lo que esté a la vista.
-    if (window.Chart && Chart.instances) {
-      Object.values(Chart.instances).forEach(c => { try { c.update(); } catch (e) {} });
-    }
+    // actualizan solos al cambiar el CSS.
+    if (window.Chart && Chart.instances) repintarGraficos();
   });
 
   pintar();
