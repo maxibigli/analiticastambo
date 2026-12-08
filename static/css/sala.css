@@ -31,13 +31,18 @@
 .espina button.puesto-sala:focus-visible { outline: none; }
 .espina button.puesto-sala:focus-visible::before { outline: 3px solid var(--text-primary); outline-offset: 1px; }
 .espina .puesto-sala.vacia::before { opacity: .75; }
+/* La vaca sin identificar titila: hay que ir a ver quién es. */
+.espina .puesto-sala.titila { animation: sc-titila 1.2s infinite; }
+@keyframes sc-titila { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .espina .puesto-sala.titila { animation: none; } }
 
 /* Las marcas van siempre en un renglón: en dos, ese puesto quedaba corrido respecto de los vecinos. */
 .ps-marcas { display: flex; justify-content: center; align-items: flex-start; width: 100%; min-height: 17px;
   transform: translateX(6px); }
 .ps-marcas span.insignia + span.insignia { margin-left: -2px; }
+/* `--digitos` lo pone sala_dibujo.js cuando el número tiene más de 4 cifras (con 4 queda como siempre: 1,44 / 4 = .36). */
 .ps-rp { font-family: var(--lac-font-display); font-weight: 700; letter-spacing: -.01em;
-  font-size: clamp(12px, calc(100cqi / var(--cols) * .36), 24px); }
+  font-size: clamp(10px, calc(100cqi / var(--cols) * 1.44 / var(--digitos, 4)), 24px); }
 .ps-kg { font-size: clamp(10px, calc(100cqi / var(--cols) * .24), 15px); }
 .ps-num { font-size: clamp(10px, calc(100cqi / var(--cols) * .22), 13px); font-weight: 600; opacity: .72;
   transform: translateX(-6px); }
@@ -121,6 +126,36 @@ h4.sc-grupo b { font-variant-numeric: tabular-nums; color: var(--text-secondary)
 .sc-explica { font-size: 12.5px; color: var(--text-secondary); }
 .sc-vacio { font-size: 13.5px; color: var(--text-secondary); padding: 8px 2px; }
 .sc-aviso { margin-top: 8px; font-size: 12.5px; color: var(--warning); }
+
+/* --- Las unidades a mirar: la unidad adelante y lo que midió en barras, como la rutina ------------------------- */
+.sc-uni { container-type: inline-size; align-self: stretch; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--lac-radius-control); }
+.sc-uni-cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.sc-uni-quien, .sc-uni-puntaje { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
+.sc-uni-num { font-family: var(--lac-font-display); font-size: 38px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sc-uni-puntaje b { font-family: var(--lac-font-display); font-size: 24px; font-variant-numeric: tabular-nums; }
+.sc-uni-puntaje span, .sc-uni-donde > span:first-child { font-size: 12px; color: var(--text-secondary); }
+.sc-uni-donde { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* Los puestos de la unidad: en color, aquel donde se ve la falla. */
+span.sc-uni-puesto { min-width: 34px; padding: 5px 8px; border-radius: 5px; background: var(--grid);
+  color: var(--text-secondary); font-size: 14px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+span.sc-uni-puesto.falla { background: var(--warning); color: #17181a; }
+/* Las columnas son fijas para que todas las barras midan lo mismo: si no, no se comparan entre unidades. */
+.sc-uni-fila { display: grid; grid-template-columns: 38% minmax(0, 1fr) 6em; grid-template-areas: "que barra valor" "det det det";
+  gap: 1px 8px; align-items: center; font-size: 13px; }
+.sc-uni-que { grid-area: que; }
+.sc-uni-barra { grid-area: barra; position: relative; display: block; height: 10px; border-radius: 5px;
+  background: var(--grid); }
+.sc-uni-barra i { display: block; height: 100%; border-radius: 5px; background: var(--warning); }
+.sc-uni-barra em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px;
+  background: var(--text-primary); }
+.sc-uni-fila b { grid-area: valor; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sc-uni-det { grid-area: det; font-size: 12px; color: var(--text-secondary); }
+/* En una tarjeta angosta (celular), la barra va abajo del nombre, a todo el ancho. */
+@container (max-width: 320px) {
+  .sc-uni-fila { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "que valor" "barra barra" "det det";
+    gap: 4px 8px; }
+}
 
 /* --- La rutina ------------------------------------------------------------------------------------------------- */
 .sc-rutina { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; }

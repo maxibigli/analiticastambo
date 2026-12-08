@@ -65,16 +65,19 @@ function insigniasPuesto(p, f, idx, panel) {
   return marcas.join('');
 }
 
-// Un puesto. Con vaca es un botón (abre su ficha). Adentro van solo `span`.
+// Un puesto. Con vaca es un botón (abre su ficha). Adentro van solo `span`. La vaca sin identificar titila, tenga el color
+// que tenga. Un número de más de 4 cifras achica la letra (`--digitos`, ver sala.css): si no, se sale del puesto.
 function puestoSala(p, f, idx, panel) {
   const estado = estadoPuesto(f, idx);
   const [fondo, letra] = estado === 'sinid' ? ['var(--sinid)', '#17181a'] : paletaRueda().plaza[estado];
-  const rp = f ? (f[idx.rp] ? escHtml(String(f[idx.rp])) : '?') : '';
+  const rp = f ? (f[idx.rp] ? String(f[idx.rp]) : '?') : '';
+  const cifras = rp.length > 4 ? `; --digitos: ${rp.length}` : '';
+  const titila = f && !f[idx.rp] ? ' titila' : '';
   const kg = f && f[idx.produccion_kg] != null ? fmt(f[idx.produccion_kg]) : '';
   const etiqueta = f ? 'button' : 'div';
-  return `<${etiqueta}${f ? ' type="button"' : ''} class="puesto-sala ${estado}" data-puesto="${p}"` +
-    `${f ? ` data-p="${p}"` : ''} style="--fondo: ${fondo}; --letra: ${letra}" title="${tituloPlaza(p, f, idx)}">` +
-    `<span class="ps-marcas">${insigniasPuesto(p, f, idx, panel)}</span><span class="ps-rp">${rp}</span>` +
+  return `<${etiqueta}${f ? ' type="button"' : ''} class="puesto-sala ${estado}${titila}" data-puesto="${p}"` +
+    `${f ? ` data-p="${p}"` : ''} style="--fondo: ${fondo}; --letra: ${letra}${cifras}" title="${tituloPlaza(p, f, idx)}">` +
+    `<span class="ps-marcas">${insigniasPuesto(p, f, idx, panel)}</span><span class="ps-rp">${escHtml(rp)}</span>` +
     `<span class="ps-kg">${kg}</span><span class="ps-num">${p}</span></${etiqueta}>`;
 }
 
@@ -218,7 +221,25 @@ function renglonSala({ puesto, rp, titulo, detalle, clase }) {
 
 const sinNada = texto => `<div class="sc-vacio">${texto}</div>`;
 const hayMas = (total, mostradas) => total > mostradas ? `<p class="sc-explica">y ${total - mostradas} más</p>` : '';
-const puestosTexto = puestos => (puestos || []).length > 1 ? `puestos ${puestos.join(' y ')}` : `puesto ${(puestos || [])[0]}`;
+
+// Una unidad a mirar: ella adelante, con los puestos que atiende (en color donde se ve la falla) y su puntaje; abajo, lo que
+// restó, en renglones como los de la rutina: la barra es lo que midió y la raya, lo esperado. `tope` es el largo de la barra
+// de cada medida, el mismo en todas las tarjetas, así se pueden comparar.
+function tarjetaUnidad(u, tope) {
+  const puestos = (u.puestos || []).map(p =>
+    `<span class="sc-uni-puesto${(u.marcar || []).includes(p) ? ' falla' : ''}">${p}</span>`).join('');
+  const largo = (v, medida) => `${Math.round(1000 * Math.max(0, v || 0) / tope[medida]) / 10}%`;
+  const filas = (u.perdidas || []).map(x => `<div class="sc-uni-fila"><span class="sc-uni-que">${escHtml(x.nombre)}</span>` +
+    `<span class="sc-uni-barra"><i style="width: ${largo(x.obs, x.medida)}"></i><em style="left: ${largo(x.esp, x.medida)}">` +
+    `</em></span><b>${escHtml(x.obs_texto)}</b><span class="sc-uni-det">se esperaba ${escHtml(x.esp_texto)} · ` +
+    `−${fmt(x.puntos)} puntos${x.lugar ? ' · ' + escHtml(x.lugar) : ''}</span></div>`).join('');
+  // Sin el detalle (el servidor todavía no se reinició), lo escrito.
+  const cuerpo = filas || `<div class="sc-item-det">${(u.motivos || []).map(escHtml).join('<br>')}</div>`;
+  return `<div class="sc-uni"><div class="sc-uni-cab">` +
+    `<div class="sc-uni-quien"><span class="sc-etq">Unidad</span><span class="sc-uni-num">${u.unidad}</span></div>` +
+    `<div class="sc-uni-donde"><span>${(u.puestos || []).length > 1 ? 'puestos' : 'puesto'}</span>${puestos}</div>` +
+    `<div class="sc-uni-puntaje"><b>${fmt(u.puntaje)}</b><span>puntos</span></div></div>${cuerpo}</div>`;
+}
 
 const LISTAS_SALA = {
   alarmas(d) {
@@ -289,12 +310,15 @@ const LISTAS_SALA = {
     }
     const config = panel.problema_config ? `<p class="sc-explica">${escHtml(panel.problema_config)}</p>` : '';
     if (u.problema) return config + sinNada(escHtml(u.problema));
-    const explica = `<p class="sc-explica">Con los ordeños del ${escHtml(u.texto)}. Las peores primero.</p>`;
+    const explica = `<p class="sc-explica">Con los ordeños del ${escHtml(u.texto)}. Las peores primero. La raya marca lo ` +
+      `esperado; en color, el puesto donde se ve la falla.</p>`;
     if (!u.lista.length) return config + explica + sinNada('Ninguna unidad para mirar. ✔');
-    return config + explica + u.lista.map(x => renglonSala({
-      titulo: `Unidad ${x.unidad} · ${puestosTexto(x.puestos)} · ${fmt(x.puntaje)} puntos`,
-      detalle: (x.motivos || []).map(escHtml).join('<br>'),
-    })).join('') + (u.otras ? `<p class="sc-explica">y ${u.otras} más</p>` : '');
+    const tope = {};
+    u.lista.forEach(x => (x.perdidas || []).forEach(p => {
+      tope[p.medida] = Math.max(tope[p.medida] || 0, 1.08 * Math.max(p.obs || 0, p.esp || 0)) || 1;
+    }));
+    return config + explica + u.lista.map(x => tarjetaUnidad(x, tope)).join('') +
+      (u.otras ? `<p class="sc-explica">y ${u.otras} más</p>` : '');
   },
 };
 

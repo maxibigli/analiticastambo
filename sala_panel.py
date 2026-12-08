@@ -278,9 +278,18 @@ def _motivo(unidad: dict, perdida: dict, factores: dict, medidas: dict) -> str:
     return f"{texto} · {lugar}" if lugar else texto
 
 
+def _perdida(unidad: dict, perdida: dict, medidas: dict) -> dict:
+    """Lo mismo que dice `_motivo`, por partes, para dibujarlo en barras."""
+    medida = perdida["medida"]
+    return {"medida": medida, "nombre": medidas[medida]["nombre"], "puntos": perdida["puntos"],
+            "obs": perdida["obs"], "esp": perdida["esp"], "obs_texto": _valor(medida, perdida["obs"], medidas),
+            "esp_texto": _valor(medida, perdida["esp"], medidas),
+            "lugar": _lugar((unidad.get("donde") or {}).get(perdida["factor"]))}
+
+
 def unidades_a_mirar(analisis: dict, maximo: int = MAX_UNIDADES) -> dict:
     """Las unidades que perdieron puntos (lo que devuelve `unidades.analizar`, peores primero), con el porqué y los
-    puestos de la sala a marcar."""
+    puestos de la sala a marcar. `perdidas` es todo lo que restó (para dibujarlo); `motivos`, lo principal escrito."""
     factores = {f["clave"]: f for f in analisis.get("factores") or []}
     medidas = analisis.get("medidas") or {}
     con_falla = [u for u in analisis.get("unidades") or [] if u.get("puntaje") is not None and u["puntaje"] < 100]
@@ -291,7 +300,8 @@ def unidades_a_mirar(analisis: dict, maximo: int = MAX_UNIDADES) -> dict:
             donde = (u.get("donde") or {}).get(perdida["factor"])
             marcar.update(donde if isinstance(donde, list) else u["puestos"])
         lista.append({"unidad": u["unidad"], "puestos": u["puestos"], "marcar": sorted(marcar), "puntaje": u["puntaje"],
-                      "motivos": [_motivo(u, p, factores, medidas) for p in u["perdidas"][:2]]})
+                      "motivos": [_motivo(u, p, factores, medidas) for p in u["perdidas"][:2]],
+                      "perdidas": [_perdida(u, p, medidas) for p in u["perdidas"]]})
     return {"lista": lista, "otras": len(con_falla) - len(lista), "problema": analisis.get("problema_sala")}
 
 

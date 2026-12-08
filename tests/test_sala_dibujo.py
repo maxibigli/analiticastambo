@@ -56,6 +56,12 @@ def grilla(vacas, lados=2, por_lado=4, **otros):
     return d
 
 
+def perdida_bloqueos(puntos, obs, obs_texto, lugar):
+    """Una pérdida de puntos de una unidad, como la manda /api/sala/panel."""
+    return {"medida": "bloqueos", "nombre": "Bloqueos", "puntos": puntos, "obs": obs, "esp": 3.0, "obs_texto": obs_texto,
+            "esp_texto": "3 %", "lugar": lugar}
+
+
 def panel(**otros):
     """Como contesta /api/sala/panel."""
     p = {
@@ -84,7 +90,8 @@ def panel(**otros):
                                              "info": "98 %"}],
                    "hallazgos": ["El lado 2 tardó 6 min en cambiar de mangada a las 20:14."]},
         "unidades": {"lista": [{"unidad": 3, "puestos": [5, 6], "marcar": [6], "puntaje": 72,
-                                "motivos": ["Bloqueos −28 · 71 % (se esperaba 3 %) · solo el puesto 6"]}],
+                                "motivos": ["Bloqueos −28 · 71 % (se esperaba 3 %) · solo el puesto 6"],
+                                "perdidas": [perdida_bloqueos(28, 71.0, "71 %", "solo el puesto 6")]}],
                      "otras": 1, "problema": None, "texto": "mar 02/12 y mié 03/12"},
         "unidades_calculando": False, "restricciones_calculando": False, "problema_config": None, "avisos": [],
     }
@@ -145,9 +152,28 @@ class LaEspina(Dibujo):
 
     def test_la_vaca_sin_identificar_se_ve_como_tal(self):
         puesto = self.puestos(self.correr("dibujoSala(d, null)", d=grilla([vaca(3, 0, sin_id=1)])))[3]
-        self.assertIn('class="puesto-sala sinid"', puesto)
+        self.assertIn('class="puesto-sala sinid titila"', puesto)
         self.assertIn(">?<", puesto)
         self.assertIn("var(--sinid)", puesto)
+
+    def test_la_sin_identificar_titila_aunque_ademas_tenga_una_alarma(self):
+        # Pedido del 08/12/2026: «estaria bueno que la vaca sin identificar titile».
+        vacas = [vaca(1, 111), vaca(2, 0, sin_id=1, a_sangre=1), vaca(3, 0, sin_id=1)]
+        puestos = self.puestos(self.correr("dibujoSala(d, null)", d=grilla(vacas)))
+        self.assertEqual([n for n, s in sorted(puestos.items()) if "titila" in s], [2, 3])      # ni las otras ni los vacíos
+        css = leer("static", "css", "sala.css")
+        self.assertRegex(css, r"\.puesto-sala\.titila\s*\{[^}]*animation:")
+        # Con las animaciones apagadas en el equipo queda quieta (la regla de toda la app), también en la tablet.
+        self.assertRegex(css, r"prefers-reduced-motion[^{]*\{\s*[^{}]*\.titila\s*\{\s*animation:\s*none")
+
+    def test_un_numero_de_cinco_cifras_achica_la_letra_para_entrar_en_el_puesto(self):
+        # Medido el 08/12/2026: con 5 cifras el número quedaba 14 a 22 % más ancho que el puesto.
+        puestos = self.puestos(self.correr("dibujoSala(d, null)", d=grilla([vaca(1, 12345), vaca(2, 1234), vaca(3, 123456)])))
+        self.assertIn(">12345<", puestos[1])
+        self.assertIn("--digitos: 5", puestos[1])
+        self.assertIn("--digitos: 6", puestos[3])
+        self.assertNotIn("--digitos", puestos[2])                      # hasta 4 cifras la letra no cambia
+        self.assertRegex(leer("static", "css", "sala.css"), r"\.ps-rp\s*\{[^}]*font-size:[^;}]*var\(--digitos, 4\)")
 
     def test_el_color_de_cada_puesto_sigue_la_prioridad_de_la_rotativa(self):
         vacas = [vaca(1, 101),                                             # sin novedad
@@ -286,10 +312,32 @@ class LasListas(Dibujo):
         p["restricciones_calculando"] = True
         self.assertIn("Leyendo", self.lista("manejo", p=p))
 
-    def test_las_unidades_a_mirar_con_su_motivo(self):
+    def test_cada_unidad_es_una_tarjeta_con_la_unidad_adelante_y_lo_medido_en_barras(self):
+        # Pedido del 08/12/2026: «mas grafica, foco en la unidad y los valores en forma lineal como la rutina».
         html = self.lista("unidades")
-        for texto in ("Unidad 3", "puestos 5 y 6", "72", "Bloqueos −28", "mar 02/12 y mié 03/12", "1 más"):
+        self.assertIn('<span class="sc-uni-num">3</span>', html)
+        self.assertIn('<span class="sc-uni-puesto">5</span>', html)
+        self.assertIn('<span class="sc-uni-puesto falla">6</span>', html)          # el puesto donde se ve la falla
+        self.assertRegex(html, r'class="sc-uni-puntaje"><b>72</b>')
+        self.assertIn('<i style="width: 92.6%"></i><em style="left: 3.9%"></em>', html)   # lo medido y la raya de lo esperado
+        for texto in ("Unidad", "Bloqueos", "71 %", "se esperaba 3 %", "−28 puntos", "solo el puesto 6", "La raya",
+                      "mar 02/12 y mié 03/12", "1 más"):
             self.assertIn(texto, html, texto)
+
+    def test_la_misma_medida_usa_la_misma_escala_en_todas_las_tarjetas(self):
+        p = panel()
+        p["unidades"]["lista"].append({"unidad": 4, "puestos": [4, 8], "marcar": [4, 8], "puntaje": 80, "motivos": ["x"],
+                                       "perdidas": [perdida_bloqueos(20, 35.5, "36 %", "en los dos puestos")]})
+        anchos = re.findall(r'<i style="width: ([\d.]+)%"></i>', self.lista("unidades", p=p))
+        self.assertEqual(anchos, ["92.6", "46.3"])
+
+    def test_sin_el_detalle_para_las_barras_muestra_el_motivo_escrito(self):
+        # Un `git pull` sin reiniciar deja la pantalla nueva con el servidor de antes, que manda solo `motivos`.
+        p = panel()
+        del p["unidades"]["lista"][0]["perdidas"]
+        html = self.lista("unidades", p=p)
+        self.assertIn('<span class="sc-uni-num">3</span>', html)
+        self.assertIn("Bloqueos −28", html)
 
     def test_unidades_calculandose_o_con_problema(self):
         self.assertIn("Calculando", self.lista("unidades", p=panel(unidades=None, unidades_calculando=True)))
@@ -332,10 +380,11 @@ class LasListas(Dibujo):
         p = panel()
         p["restricciones"]["no_ordenar"][0].update(rodeo="<s>r</s>", motivo='<img src=x onerror="a()">')
         p["unidades"]["lista"][0]["motivos"] = ["<b>x</b>"]
+        p["unidades"]["lista"][0]["perdidas"][0].update(nombre="<s>n", obs_texto="<s>o", esp_texto="<s>e", lugar="<s>l")
         d = grilla([vaca(1, 111, tratamiento="Sí", tratamiento_det="<i>y</i>", grupo_nombre="<u>z</u>")])
         html = self.lista("manejo", p=p, d=d) + self.lista("unidades", p=p, d=d) + self.correr(
             "dibujoSala(d, p) + ahoraSala(1, d.rows[0], indiceDe(d), p)", d=d, p=p)
-        for crudo in ("<s>r", "<img", "<b>x", "<i>y", "<u>z"):
+        for crudo in ("<s>r", "<img", "<b>x", "<i>y", "<u>z", "<s>n", "<s>o", "<s>e", "<s>l"):
             self.assertNotIn(crudo, html, crudo)
 
 

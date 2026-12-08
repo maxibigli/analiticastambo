@@ -242,6 +242,24 @@ class TestUnidades(unittest.TestCase):
         self.assertEqual(r["lista"][1]["motivos"],
                          ["Flujo y leche −9 · 88 % de lo previsto (se esperaba 100 %) · repartido entre los dos"])
 
+    def test_cada_perdida_va_ademas_por_separado_para_dibujarla(self):
+        perdidas = sala_panel.unidades_a_mirar(self.ANALISIS)["lista"][0]["perdidas"]
+        self.assertEqual(perdidas, [
+            {"medida": "bloqueos", "nombre": "Bloqueos", "puntos": 30, "obs": 78.4, "esp": 2.13, "obs_texto": "78 %",
+             "esp_texto": "2,1 %", "lugar": "en los dos puestos"},
+            {"medida": "bajo_arranque", "nombre": "Tiempo con flujo bajo", "puntos": 8, "obs": 14.0, "esp": 6.0,
+             "obs_texto": "14 %", "esp_texto": "6 %", "lugar": "solo el puesto 51"}])
+
+    def test_se_dibuja_todo_lo_que_resto_aunque_el_motivo_escrito_nombre_solo_dos(self):
+        # El puntaje es 100 menos todo lo perdido: con dos barras solas no cerraría.
+        tres = [{"factor": "bloqueos", "puntos": p, "medida": "bloqueos", "obs": 50.0, "esp": 2.0} for p in (20, 10, 5)]
+        analisis = {**self.ANALISIS, "unidades": [
+            {"unidad": 9, "puestos": [9, 39], "puntaje": 65, "ordenos": 180, "donde": {}, "perdidas": tres}]}
+        u = sala_panel.unidades_a_mirar(analisis)["lista"][0]
+        self.assertEqual([x["puntos"] for x in u["perdidas"]], [20, 10, 5])
+        self.assertEqual(len(u["motivos"]), 2)
+        self.assertEqual(u["perdidas"][0]["lugar"], "")
+
     def test_marca_en_la_sala_los_puestos_donde_se_ve_la_falla(self):
         r = sala_panel.unidades_a_mirar(self.ANALISIS)
         self.assertEqual(r["lista"][0]["marcar"], [21, 51])      # los bloqueos se ven en los dos

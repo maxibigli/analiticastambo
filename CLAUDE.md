@@ -5248,6 +5248,15 @@ contesta el servidor tiene más de 3 minutos (`SALA_VIEJA_S`, campos `vencido`/`
   * **Rodeos**: las que ya pasaron contra las que pasaron en el turno anterior (por eso puede dar más: «185 de 178»).
   * **Vacas por hora**: recién desde los 20 minutos. El puntaje de la rutina es el de «Rutina» para esa sesión.
 
+**En pantalla (web y tablet):**
+  * **La vaca sin identificar titila**, aunque además tenga una alarma. Con las animaciones apagadas en el equipo queda quieta
+    (misma regla que en la rotativa) y se distingue por el color y el «?».
+  * **Número de cinco cifras o más**: en ese puesto la letra se achica para entrar (antes se salía); con cuatro no cambia nada.
+    La rueda de la rotativa ya los aguantaba.
+  * **«Para atender» › «Unidades»**: una tarjeta por unidad (número grande, puntaje y sus puestos, en color el de la falla) y una
+    barra por cada cosa que le restó, con una raya en lo esperado. La misma medida usa la misma escala en todas las tarjetas: si
+    no, no se comparan. `sala_panel.unidades_a_mirar` manda `perdidas` además de `motivos`.
+
 **Falta** (probado con las copias locales de La Martina y San José, mostrando un ordeño viejo como en curso):
   * **«En vivo» solo es en vivo donde LactIA lee la base que DelPro está escribiendo.** La Martina en SERVER-DELPRO es un backup
     restaurado: ahí se ve el último ordeño de la copia.
