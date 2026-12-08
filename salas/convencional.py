@@ -270,7 +270,15 @@ def sql_rutina(fecha: str) -> str:
     esta sala (ver `PESOS_INCIDENTES`). Las otras cuatro SÍ son reales acá:
     `SessionMilkYieldEx` las trae con datos variados y no nulos (medido en
     La Martina: 6,6%/34,2%/17,3%/4,8% de los ordeños con recolocación/
-    deslizamiento/bloqueo/patada en dos semanas)."""
+    deslizamiento/bloqueo/patada en dos semanas).
+
+    EL RECORTE POR `y.BeginTime` es para no recorrer las tablas enteras:
+    `IdTimestamp` no tiene índice y, filtrando solo por la hora de arriba, la
+    consulta tardaba unos 2 minutos en San José (con él, menos de 1 s). No
+    cambia qué filas salen: entre la identificación y la leche se midieron como
+    mucho 25 h (copias de San José y La Martina, 08/12/2026) y el recorte deja
+    entrar hasta 66. El empate de hora se ordena por número de registro, igual
+    que en `app._traer_turno_sala`: el puntaje cambia según cómo queden."""
     return f"""
         SELECT ex.MPCNo AS puesto, b.Number AS rp, b.[Group] AS grupo,
                COALESCE(ex.IdTimestamp, y.BeginTime) AS hora_id,
@@ -287,9 +295,10 @@ def sql_rutina(fecha: str) -> str:
         FROM SessionMilkYield y
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         JOIN BasicAnimal b ON b.OID = y.BasicAnimal
-        WHERE COALESCE(ex.IdTimestamp, y.BeginTime) >= DATEADD(hour, -6, '{fecha}')
+        WHERE y.BeginTime >= DATEADD(day, -3, '{fecha}') AND y.BeginTime < DATEADD(day, 4, '{fecha}')
+          AND COALESCE(ex.IdTimestamp, y.BeginTime) >= DATEADD(hour, -6, '{fecha}')
           AND COALESCE(ex.IdTimestamp, y.BeginTime) < DATEADD(hour, 6, DATEADD(day, 1, '{fecha}'))
-        ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime)
+        ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime), y.OID
         OPTION (MAX_GRANT_PERCENT = 25)
     """
 
