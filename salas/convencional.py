@@ -239,6 +239,25 @@ def _sin_fin_suficiente(nombre: str, cobertura: float) -> str:
             f"no se sabe cuándo quedó libre cada puesto. No se puntúa.")
 
 
+# Las consultas por visita buscan por la hora del ordeño: la de la identificación y, sin ella, la de la leche.
+# `IdTimestamp` no tiene índice, y filtrando solo por esa hora SQL recorre las dos tablas enteras (en la copia local de
+# San José, minutos). El recorte por `y.BeginTime`, que sí lo tiene, no cambia qué filas salen: entre las dos horas se
+# midieron como mucho 25 (copias de San José y La Martina, 08/12/2026) y entran hasta `_HOLGURA_LECHE_H`.
+# Quien ordene por la hora desempata con `y.OID` (como `app._traer_turno_sala`): el resultado cambia según cómo queden.
+_HOLGURA_LECHE_H = 66
+
+
+def _en_ventana(desde: str, hasta: str, antes_h: int, despues_h: int) -> str:
+    """El WHERE de una consulta por visita: de `antes_h` horas antes de que empiece `desde` a `despues_h` horas después
+    de que termine `hasta`."""
+    inicio = f"DATEADD(hour, -{antes_h}, '{desde}')"
+    fin = f"DATEADD(hour, {despues_h}, DATEADD(day, 1, '{hasta}'))"
+    return f"""y.BeginTime >= DATEADD(hour, -{_HOLGURA_LECHE_H}, {inicio})
+          AND y.BeginTime < DATEADD(hour, {_HOLGURA_LECHE_H}, {fin})
+          AND COALESCE(ex.IdTimestamp, y.BeginTime) >= {inicio}
+          AND COALESCE(ex.IdTimestamp, y.BeginTime) < {fin}"""
+
+
 def sql_rutina(fecha: str) -> str:
     """Visitas de un día (+6h de margen a cada lado, mismo criterio que
     `rutina.sql_rutina`). `lado`/`bloque` viajan además de las columnas comunes:
@@ -270,15 +289,7 @@ def sql_rutina(fecha: str) -> str:
     esta sala (ver `PESOS_INCIDENTES`). Las otras cuatro SÍ son reales acá:
     `SessionMilkYieldEx` las trae con datos variados y no nulos (medido en
     La Martina: 6,6%/34,2%/17,3%/4,8% de los ordeños con recolocación/
-    deslizamiento/bloqueo/patada en dos semanas).
-
-    EL RECORTE POR `y.BeginTime` es para no recorrer las tablas enteras:
-    `IdTimestamp` no tiene índice y, filtrando solo por la hora de arriba, la
-    consulta tardaba unos 2 minutos en San José (con él, menos de 1 s). No
-    cambia qué filas salen: entre la identificación y la leche se midieron como
-    mucho 25 h (copias de San José y La Martina, 08/12/2026) y el recorte deja
-    entrar hasta 66. El empate de hora se ordena por número de registro, igual
-    que en `app._traer_turno_sala`: el puntaje cambia según cómo queden."""
+    deslizamiento/bloqueo/patada en dos semanas)."""
     return f"""
         SELECT ex.MPCNo AS puesto, b.Number AS rp, b.[Group] AS grupo,
                COALESCE(ex.IdTimestamp, y.BeginTime) AS hora_id,
@@ -295,9 +306,7 @@ def sql_rutina(fecha: str) -> str:
         FROM SessionMilkYield y
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         JOIN BasicAnimal b ON b.OID = y.BasicAnimal
-        WHERE y.BeginTime >= DATEADD(day, -3, '{fecha}') AND y.BeginTime < DATEADD(day, 4, '{fecha}')
-          AND COALESCE(ex.IdTimestamp, y.BeginTime) >= DATEADD(hour, -6, '{fecha}')
-          AND COALESCE(ex.IdTimestamp, y.BeginTime) < DATEADD(hour, 6, DATEADD(day, 1, '{fecha}'))
+        WHERE {_en_ventana(fecha, fecha, 6, 6)}
         ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime), y.OID
         OPTION (MAX_GRANT_PERCENT = 25)
     """
@@ -1068,9 +1077,8 @@ def sql_rendimiento(desde: str, hasta: str) -> str:
         FROM SessionMilkYield y
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         JOIN BasicAnimal b ON b.OID = y.BasicAnimal
-        WHERE COALESCE(ex.IdTimestamp, y.BeginTime) >= DATEADD(hour, -6, '{desde}')
-          AND COALESCE(ex.IdTimestamp, y.BeginTime) < DATEADD(hour, 6, DATEADD(day, 1, '{hasta}'))
-        ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime)
+        WHERE {_en_ventana(desde, hasta, 6, 6)}
+        ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime), y.OID
         OPTION (MAX_GRANT_PERCENT = 25)
     """
 
@@ -1093,9 +1101,8 @@ def sql_devolucion(desde: str, hasta: str) -> str:
         FROM SessionMilkYield y
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         JOIN BasicAnimal b ON b.OID = y.BasicAnimal
-        WHERE COALESCE(ex.IdTimestamp, y.BeginTime) >= DATEADD(hour, -12, '{desde}')
-          AND COALESCE(ex.IdTimestamp, y.BeginTime) < DATEADD(hour, 18, DATEADD(day, 1, '{hasta}'))
-        ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime)
+        WHERE {_en_ventana(desde, hasta, 12, 18)}
+        ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime), y.OID
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
 

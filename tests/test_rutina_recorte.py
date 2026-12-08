@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Sala convencional: el recorte por la hora de la leche que hace rápida a `sql_rutina` no deja ningún ordeño afuera.
+"""Sala convencional: el recorte por la hora de la leche que hace rápidas a las consultas por visita («Rutina»,
+«Rendimiento Sala» y «Devolución semanal») no deja ningún ordeño afuera.
 
-La consulta se corre de verdad contra una base SQLite en memoria (la de `test_fin_de_relleno`)."""
+Las consultas se corren de verdad contra una base SQLite en memoria (la de `test_fin_de_relleno`)."""
 import datetime
 import unittest
 
@@ -9,6 +10,14 @@ from salas import convencional
 from tests.test_fin_de_relleno import DIA, base_con, correr
 
 MEDIANOCHE = datetime.datetime.fromisoformat(f"{DIA} 00:00:00")
+SEIS_DIAS_ANTES = (MEDIANOCHE - datetime.timedelta(days=6)).date().isoformat()
+
+# nombre: (consulta, hora en que empieza su ventana y hora en que termina, contadas desde las 00:00 de `DIA`)
+CONSULTAS = {
+    "rutina": (convencional.sql_rutina(DIA), -6, 30),
+    "rendimiento": (convencional.sql_rendimiento(SEIS_DIAS_ANTES, DIA), -6 * 24 - 6, 30),
+    "devolucion": (convencional.sql_devolucion(SEIS_DIAS_ANTES, DIA), -6 * 24 - 12, 42),
+}
 
 
 def horas(n: float) -> datetime.datetime:
@@ -19,33 +28,33 @@ def ordeno(leche: datetime.datetime, identificada: datetime.datetime) -> tuple:
     return leche, leche + datetime.timedelta(minutes=5), leche + datetime.timedelta(minutes=6), identificada
 
 
-def traidos(base, columna: str = "puesto") -> list:
-    """Lo que trae «Rutina» de `DIA`, en el orden en que viene. El puesto es el lugar en la lista: 1, el primero."""
-    columnas, filas = correr(base, convencional.sql_rutina(DIA))
-    return [f[columnas.index(columna)] for f in filas]
-
-
-def puestos(ordenos: list) -> list:
-    return traidos(base_con(ordenos))
+def traidos(base, consulta: str) -> list:
+    """Los ordeños que trae la consulta, en el orden en que vienen. Cada uno por su lugar en la lista: 1, el primero."""
+    columnas, filas = correr(base, consulta)
+    return [f[columnas.index("puesto")] for f in filas]
 
 
 class TestQueOrdenosEntran(unittest.TestCase):
     def test_la_ventana_la_sigue_marcando_la_identificacion(self):
-        # De 18:00 del día anterior a 06:00 del siguiente, cada una identificada 5 minutos antes de la leche.
         cinco = datetime.timedelta(minutes=5)
-        momentos = [horas(-6.5), horas(-6), horas(12), horas(29.9), horas(30)]
-        self.assertEqual(puestos([ordeno(m + cinco, m) for m in momentos]), [2, 3, 4])
+        for nombre, (consulta, inicio, fin) in CONSULTAS.items():
+            with self.subTest(nombre):
+                momentos = [horas(inicio - 0.5), horas(inicio), horas(12), horas(fin - 0.1), horas(fin)]
+                self.assertEqual(traidos(base_con([ordeno(m + cinco, m) for m in momentos]), consulta), [2, 3, 4])
 
     def test_aunque_la_leche_quede_lejos_de_la_identificacion(self):
         # En las dos puntas de la ventana, con la leche hasta 66 horas antes o después de la identificación.
-        casos = [ordeno(horas(-6 - 66), horas(-6)), ordeno(horas(-6 + 66), horas(-6)),
-                 ordeno(horas(29.9 - 66), horas(29.9)), ordeno(horas(29.9 + 66), horas(29.9))]
-        self.assertEqual(sorted(puestos(casos)), [1, 2, 3, 4])
+        for nombre, (consulta, inicio, fin) in CONSULTAS.items():
+            with self.subTest(nombre):
+                casos = [ordeno(horas(id_ + d), horas(id_)) for id_ in (inicio, fin - 0.1) for d in (-66, 66)]
+                self.assertEqual(sorted(traidos(base_con(casos), consulta)), [1, 2, 3, 4])
 
     def test_sin_identificacion_manda_la_hora_de_la_leche(self):
-        base = base_con([ordeno(h, h) for h in (horas(-6.1), horas(-6), horas(29.9), horas(30))])
-        base.execute("UPDATE SessionMilkYieldEx SET IdTimestamp = NULL")
-        self.assertEqual((traidos(base), traidos(base, "sin_id")), ([2, 3], [1, 1]))
+        for nombre, (consulta, inicio, fin) in CONSULTAS.items():
+            with self.subTest(nombre):
+                base = base_con([ordeno(h, h) for h in map(horas, (inicio - 0.1, inicio, fin - 0.1, fin))])
+                base.execute("UPDATE SessionMilkYieldEx SET IdTimestamp = NULL")
+                self.assertEqual(traidos(base, consulta), [2, 3])
 
 
 class TestOrden(unittest.TestCase):
@@ -54,7 +63,9 @@ class TestOrden(unittest.TestCase):
         # El número de registro al revés de como están guardadas las filas: sin el desempate saldría primero la 1.
         for tabla in ("SessionMilkYield", "SessionMilkYieldEx"):
             base.execute(f"UPDATE {tabla} SET OID = 100 - OID")
-        self.assertEqual(traidos(base), [2, 1])
+        for nombre, (consulta, _, _) in CONSULTAS.items():
+            with self.subTest(nombre):
+                self.assertEqual(traidos(base, consulta), [2, 1])
 
 
 if __name__ == "__main__":
