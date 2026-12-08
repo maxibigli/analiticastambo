@@ -352,8 +352,8 @@ def sql_tiempo_fuera(desde: str, hasta: str) -> str:
     """Por día: segundos promedio por vaca entre bajadas del mismo día, y
     cuántas vacas aportaron al menos un hueco válido ese día.
 
-    Descarta días con menos de {VACAS_FUERA_MIN} vacas con dato (mismo
-    criterio que `resumen.SQL_PRODUCCION_DIARIA`, `HAVING vacas... >= 50`):
+    Descarta días con menos de {VACAS_FUERA_MIN} vacas con dato (el mismo
+    mínimo que `resumen.VACAS_MIN_DIA`):
     un día con la base a medio cargar daría un promedio armado con un puñado
     de vacas, y ese promedio pesa igual de "un día" que uno completo si no se
     lo saca -- se prefiere mostrar el día ausente en el gráfico antes que un

@@ -5317,3 +5317,27 @@ es el puesto de la rueda.
 Pruebas: `tests/test_rotativa_unidades.py` y `tests/test_rotativa_unidades_dibujo.py`. Visto en una vista aislada con la copia
 local de La Ponderosa y con datos inventados (web, tablet y celular, claro y oscuro). **Falta actualizar SERVER-DELPRO** (cambian
 `.py`: `actualizar.bat` como Administrador), medir allá la lectura y verlo en una tablet de verdad.
+
+## Dashboard: qué días cuentan como completos (08/12/2026)
+
+Con la copia local de La Martina el Dashboard daba como último día completo el jue 03/12/2026, con 553 kg y 51 vacas de 986:
+le alcanzaba con 50 vacas con el total del día cerrado.
+
+  * **`resumen.SQL_DIAS_COMPLETOS` es la lista única**: al menos `VACAS_MIN_DIA` (50) vacas con el total cerrado Y al menos la
+    mitad de las que dieron leche (`alimentacion.FRACCION_VACAS_COMPLETAS`). Si ningún día llega a la mitad, valen los que pasan
+    el mínimo. Mira los últimos 60 días. La usan las tarjetas, los gráficos de producción del Dashboard y «producción 30 días».
+    De la fecha de las tarjetas sale también el día por defecto de «Rutina» y «Evolución».
+  * **Las tarjetas son dos consultas a propósito** (`resumen.SQL_ULTIMO_DIA_COMPLETO` y después `app.sql_kpis(fecha)`). Juntas
+    piden 8 MB de memoria y en la PC de desarrollo, con menos de 500 MB libres, una corrida esperó 176 s a que SQL Express se
+    los diera. Separadas piden 2 y 0,5 MB (la de antes pedía 4,5).
+  * **La lista cuenta FILAS, no vacas distintas** (`AnimalDaily` tiene una por vaca y día: sin repetidas en las tres copias
+    desde junio de 2026): contar distintos pide mucha más memoria. Los cuatro gráficos piden ahora de 3,5 a 4,5 MB (antes 1,5
+    a 4): al sumarles una condición, mirar `SET SHOWPLAN_XML` antes de darlo por bueno.
+  * **Medido en las copias**: en La Martina queda como último día el mié 02/12 (909 vacas, 33.584 kg) y de las curvas de
+    promedio sale además el jue 12/11. La Ponderosa y San José: tarjetas iguales; en La Ponderosa solo sale del promedio
+    general el vie 20/11, a medio cargar.
+  * **No cambió** `conciliacion.ultimo_dia_completo` (Tablero, alimentación, devolución). **Sin revisar**: `salud._ANCLA` toma
+    el último día con alguna vaca cerrada, así que «Salud del rodeo» podría tener el mismo problema.
+
+Pruebas: `tests/test_dashboard_dias_completos.py`. Visto en una vista aislada con la copia local de La Martina. **Falta
+actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).

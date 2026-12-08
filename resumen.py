@@ -16,11 +16,46 @@ referencia — no hay un campo explícito "novilla"/"vaca" en DDM, se infiere):
   Novilla sin preñar  = novilla AND NOT IsPregnant.
 """
 
+from alimentacion import FRACCION_VACAS_COMPLETAS
+
 PRODUCCION_DIAS = 7          # días a graficar
 PRODUCCION_MARGEN_DIAS = 12  # se piden de más por si algún día queda incompleto
 GRUPO_DIAS = 30
 GRUPOS_TOP_N = 6             # grupos más numerosos a graficar (evita saturar el gráfico)
 VACAS_MIN_DIA = 50           # por debajo de esto, el día se considera incompleto (copia parcial)
+DIAS_VENTANA_COMPLETOS = 60  # hasta dónde se mira para saber qué días están completos
+
+# Qué días valen para el Dashboard (08/12/2026): por lo menos `VACAS_MIN_DIA` vacas con el total del día cerrado Y que
+# sean al menos la mitad de las que dieron leche, como en Alimentación (`alimentacion.dias_sin_total`). Con solo el mínimo
+# fijo entraba el jue 03/12/2026 en La Martina: 51 vacas cerradas de 986, 553 kg. En 90 días de las copias locales así
+# quedan afuera 5 días de La Martina y ninguno de La Ponderosa ni de San José. Si NINGÚN día llega a la mitad, la marca no
+# sirve en ese tambo y valen los que pasan el mínimo. Las tarjetas y las curvas filtran todas con esta misma lista.
+# Cuenta FILAS y no vacas distintas: `AnimalDaily` tiene una por vaca y día (sin repetidas en las tres copias desde junio
+# de 2026), y contar distintos pide a SQL Express bastante más memoria, que es lo que le falta.
+SQL_DIAS_COMPLETOS = f"""
+    SELECT c.Date FROM (
+        SELECT d.Date, d.llega, MAX(d.llega) OVER () AS alguno_llega
+        FROM (
+            SELECT x.Date,
+                   CASE WHEN SUM(CASE WHEN x.IsYieldValid = 1 THEN 1 ELSE 0 END)
+                             >= {FRACCION_VACAS_COMPLETAS} * COUNT(*) THEN 1 ELSE 0 END AS llega
+            FROM AnimalDaily x
+            WHERE x.GCRecord IS NULL AND x.TotalYield > 0
+              AND x.Date >= DATEADD(day, -{DIAS_VENTANA_COMPLETOS}, CAST(GETDATE() AS date))
+              AND NOT EXISTS (SELECT 1 FROM BasicAnimal w  -- sin la leche sin identificar
+                              WHERE w.OID = x.BasicAnimal AND w.Number = 0)
+            GROUP BY x.Date
+            HAVING SUM(CASE WHEN x.IsYieldValid = 1 THEN 1 ELSE 0 END) >= {VACAS_MIN_DIA}
+        ) d
+    ) c
+    WHERE c.llega = 1 OR c.alguno_llega = 0
+"""
+
+# El último de esos días: el que muestran las tarjetas (`app._calcular_kpis`).
+SQL_ULTIMO_DIA_COMPLETO = f"""
+    SELECT MAX(dc.Date) AS d FROM ({SQL_DIAS_COMPLETOS}) dc
+    OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
+"""
 
 # Dos conteos de vacas, a propósito (ver también `produccion.py`):
 #   `vacas_con_leche`  todas las vacas con leche ese día, tengan o no el total del día
@@ -42,8 +77,8 @@ SQL_PRODUCCION_DIARIA = f"""
     JOIN BasicAnimal b ON b.OID = ad.BasicAnimal
     WHERE ad.GCRecord IS NULL AND ad.TotalYield > 0
       AND ad.Date >= DATEADD(day, -{PRODUCCION_DIAS + PRODUCCION_MARGEN_DIAS}, CAST(GETDATE() AS date))
+      AND ad.Date IN ({SQL_DIAS_COMPLETOS})
     GROUP BY ad.Date
-    HAVING COUNT(DISTINCT CASE WHEN b.Number > 0 AND ad.IsYieldValid = 1 THEN b.OID END) >= {VACAS_MIN_DIA}
     ORDER BY ad.Date
     OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
 """
@@ -100,6 +135,7 @@ SQL_PRODUCCION_GRUPO_30D = f"""
     FROM AnimalDaily ad
     WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
       AND ad.Date >= DATEADD(day, -{GRUPO_DIAS}, CAST(GETDATE() AS date))
+      AND ad.Date IN ({SQL_DIAS_COMPLETOS})
       AND ad.AnimalGroup IS NOT NULL
     GROUP BY ad.Date, ad.AnimalGroup
     ORDER BY ad.Date, ad.AnimalGroup
@@ -112,6 +148,7 @@ SQL_PRODUCCION_PROMEDIO_GENERAL = f"""
     FROM AnimalDaily ad
     WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
       AND ad.Date >= DATEADD(day, -{GRUPO_DIAS}, CAST(GETDATE() AS date))
+      AND ad.Date IN ({SQL_DIAS_COMPLETOS})
     GROUP BY ad.Date
     ORDER BY ad.Date
     OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)

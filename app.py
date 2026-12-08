@@ -392,20 +392,13 @@ _VIVO_TTL_S = 10
 # Por eso se recalcula como mucho cada media hora.
 ORDENO_SESION_TTL_S = 30 * 60
 
-# KPIs del dashboard, en una sola consulta. Se busca el último día con datos
-# completos dentro de los últimos 60 días (el día en curso suele estar parcial).
-KPIS_SQL = """
-    WITH diarios AS (
-      SELECT Date, COUNT(DISTINCT BasicAnimal) AS vacas
-      FROM AnimalDaily
-      WHERE GCRecord IS NULL AND IsYieldValid = 1 AND TotalYield > 0
-        AND Date >= DATEADD(day, -60, CAST(GETDATE() AS date))
-      GROUP BY Date
-    ), ult AS (
-      SELECT MAX(Date) AS d FROM diarios WHERE vacas >= 50
-    )
+# KPIs del dashboard. El día sobre el que se calculan se busca ANTES, aparte (`resumen.SQL_ULTIMO_DIA_COMPLETO`), y acá
+# entra como una fecha. Con la búsqueda metida en esta misma consulta SQL Server pedía 8 MB de memoria y, con la PC
+# apretada, quedaba hasta 3 minutos esperándolos (08/12/2026); partido pide 2 y 0,5.
+def sql_kpis(fecha) -> str:
+    dia = f"'{datetime.date.fromisoformat(str(fecha)[:10]).isoformat()}'" if fecha else "NULL"
+    return f"""
     SELECT
-      (SELECT d FROM ult) AS fecha_dato,
       -- Los kg del día salían de acá SIN separar la leche sin identificar, y
       -- el dashboard los mostraba al lado de "Producción diaria" (que sí la
       -- separa): dos números distintos del mismo día, uno arriba del otro.
@@ -423,9 +416,9 @@ KPIS_SQL = """
          JOIN BasicAnimal b ON b.OID = ad.BasicAnimal
          WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
            AND b.GCRecord IS NULL AND b.Number > 0
-           AND ad.Date = (SELECT d FROM ult)) AS vacas_en_ordeno,
+           AND ad.Date = {dia}) AS vacas_en_ordeno,
       (SELECT COUNT(*) FROM SessionMilkYield
-         WHERE CAST(BeginTime AS date) = (SELECT d FROM ult)) AS ordenos_ultimo_dia,
+         WHERE CAST(BeginTime AS date) = {dia}) AS ordenos_ultimo_dia,
       (SELECT COUNT(*) FROM BasicAnimal
          WHERE GCRecord IS NULL AND ExitDate IS NULL) AS animales_activos,
       (SELECT COUNT(*) FROM AnimalReproductionInfo r
@@ -614,8 +607,11 @@ def _consulta_al_dia(consulta_id: str, tambo: str, sql: str | None = None, **opc
 
 
 def _calcular_kpis(tambo: str) -> dict:
-    kpis = db.run_query(KPIS_SQL, validate=False, tambo=tambo)
+    ultimo = db.run_query(resumen.SQL_ULTIMO_DIA_COMPLETO, tambo=tambo)
+    fecha = ultimo["rows"][0][0] if ultimo["rows"] else None
+    kpis = db.run_query(sql_kpis(fecha), validate=False, tambo=tambo)
     fila = dict(zip(kpis["columns"], kpis["rows"][0])) if kpis["rows"] else {}
+    fila["fecha_dato"] = fecha
     _cache_set(_clave(tambo, "__kpis__"), fila)
     return fila
 

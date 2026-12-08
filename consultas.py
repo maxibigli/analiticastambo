@@ -1,18 +1,20 @@
 # -*- coding: utf-8 -*-
 """Catálogo de consultas predefinidas (funcionan sin API de IA)."""
 
+from resumen import SQL_DIAS_COMPLETOS
+
 CONSULTAS = {
     "produccion_30d": {
         "titulo": "Producción de leche por día (últimos 30 días)",
         "grafica": {"tipo": "line", "eje_x": "fecha", "series": ["kg_leche"]},
-        "sql": """
+        "sql": f"""
             SELECT Date AS fecha, ROUND(SUM(TotalYield), 0) AS kg_leche,
                    COUNT(DISTINCT BasicAnimal) AS vacas_ordenadas
             FROM AnimalDaily
             WHERE GCRecord IS NULL AND IsYieldValid = 1
               AND Date >= DATEADD(day, -30, CAST(GETDATE() AS date))
+              AND Date IN ({SQL_DIAS_COMPLETOS})  -- sin los días incompletos
             GROUP BY Date
-            HAVING COUNT(DISTINCT BasicAnimal) >= 50  -- excluye días incompletos
             ORDER BY Date
         """,
     },
