@@ -174,15 +174,21 @@ try:
     grupos_sql = salas.de(TAMBO).sql_grupos()
     con_alarmas = tambos.tipo_sala(TAMBO) == "rotativa"
     con_bcs = A._tiene_bcs_de(TAMBO)
+    try:
+        ancla = A._ancla_salud(TAMBO)
+        print(f"    último día con los ordeños completos: {ancla}")
+    except Exception:
+        ancla = None      # cada consulta la busca entonces adentro
+        traceback.print_exc()
 
     CASOS_SQL = [
-        ("Atención (clásico)", salud.sql_atencion_datos(grupos_sql)),
-        ("Atención (experimental)", salud.sql_atencion_v2(grupos_sql, con_alarmas, con_bcs)),
+        ("Atención (clásico)", salud.sql_atencion_datos(grupos_sql, ancla)),
+        ("Atención (experimental)", salud.sql_atencion_v2(grupos_sql, con_alarmas, con_bcs, ancla)),
         ("RCS por rodeo", salud.sql_rcs_por_grupo(grupos_sql)),
-        ("Vacas con RCS alto", salud.sql_rcs_vacas(grupos_sql)),
+        ("Vacas con RCS alto", salud.sql_rcs_vacas(grupos_sql, ancla)),
         ("Condición corporal (BCS)", salud.sql_bcs_vacas(grupos_sql)),
-        ("Conductividad", salud.sql_conductividad_rebanio(grupos_sql)),
-        ("Producción por rodeo", salud.sql_produccion_por_rodeo(grupos_sql)),
+        ("Conductividad", salud.sql_conductividad_rebanio(grupos_sql, ancla)),
+        ("Producción por rodeo", salud.sql_produccion_por_rodeo(grupos_sql, ancla)),
     ]
     for nombre, sql in CASOS_SQL:
         print(f"\n--- {nombre}")

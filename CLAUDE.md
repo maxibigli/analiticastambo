@@ -1325,7 +1325,9 @@ un techo, no una medida: el viejo indicador "15 vacas a revisar" era siempre 15.
 OJO al leer el experimental en la copia local de desarrollo: dio 77%
 (1.282 de 1.656) contra 11% del clásico; con los datos de esa copia (cortan el
 30/07) no se pudo confirmar si es un artefacto de la foto o el comportamiento
-real del índice. Mirarlo en producción antes de interpretarlo.
+real del índice. Mirarlo en producción antes de interpretarlo. (08/12/2026: con
+la copia del 20/11 pasó lo mismo y la causa era el último día a medio cargar,
+ver al final «Salud del rodeo: la fecha de referencia».)
 
 Tres cosas que salen de tener las tarjetas en pestañas ocultas: (1) **un
 gráfico que se dibuja con su tarjeta oculta queda de 0x0** (medido), así que
@@ -5356,8 +5358,34 @@ le alcanzaba con 50 vacas con el total del día cerrado.
   * **Medido en las copias**: en La Martina queda como último día el mié 02/12 (909 vacas, 33.584 kg) y de las curvas de
     promedio sale además el jue 12/11. La Ponderosa y San José: tarjetas iguales; en La Ponderosa solo sale del promedio
     general el vie 20/11, a medio cargar.
-  * **No cambió** `conciliacion.ultimo_dia_completo` (Tablero, alimentación, devolución). **Sin revisar**: `salud._ANCLA` toma
-    el último día con alguna vaca cerrada, así que «Salud del rodeo» podría tener el mismo problema.
+  * **No cambió** `conciliacion.ultimo_dia_completo` (Tablero, alimentación, devolución). «Salud del rodeo» tenía su propia
+    versión del problema (sección siguiente).
 
 Pruebas: `tests/test_dashboard_dias_completos.py`. Visto en una vista aislada con la copia local de La Martina. **Falta
 actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
+
+## Salud del rodeo: la fecha de referencia es el último día con los ordeños completos (08/12/2026)
+
+`salud._ANCLA` (el «hoy» de conductividad, producción, los dos índices de atención y las vacas con RCS alto) era el último día
+con ALGUNA vaca con el total cerrado. En la copia de La Ponderosa anclaba en el vie 20/11/2026, que tenía la primera hora de
+ordeño: **el experimental marcaba 1.384 de 1.872 vacas** (a las que todavía no habían pasado les «faltaban» ordeños) y el
+clásico perdía casi un día de sus tres (151 con alerta contra 197).
+
+  * **Ahora es el último día con al menos el 80 % de los ordeños de un día normal** (la mediana de las últimas 14 jornadas;
+    `ANCLA_DIAS`, `ANCLA_DE_LO_NORMAL`). Se cuenta por ordeños y no por totales cerrados: en La Martina el jue 03/12/2026
+    estaban los ordeños enteros y casi ningún total.
+  * **La fecha se busca aparte** (`salud.SQL_ANCLA`) y las cinco consultas la reciben fija (`ancla=`): `app._sql_salud` la pide
+    en el hilo que refresca, una vez cada 10 minutos. Calculada adentro de cada una les subía la memoria mínima. **Una consulta
+    nueva de Salud anclada tiene que hacer lo mismo.**
+  * **La condición corporal del experimental cuenta 10 días hacia atrás desde esa fecha, no desde hoy**: con la base atrasada no
+    quedaba ninguna lectura y la señal desaparecía sin avisar (La Ponderosa: 0 vacas con dato, ahora 1.711; el experimental
+    pasa de 419 a 506 con alerta).
+  * **Medido en las copias**: La Ponderosa queda en el jue 19/11/2026 (clásico 197 de 1.872, experimental 506 de 1.873), La
+    Martina en el jue 03/12 y San José en el lun 05/10.
+  * **Sin tocar**: la tabla de producción por rodeo rotula sus dos primeras filas «Últimas 24 h» y «Ayer» aunque sean de otra
+    fecha (`salud.resumen_por_rodeo`; `index.html` las busca por ese texto).
+  * **Sin tocar, decide el tambo**: en San José el umbral de conductividad (115) cae en el medio del rodeo: lo superan 181 de
+    433 vacas, que son casi todas las que marca el clásico ahí (199).
+
+Pruebas: `tests/test_salud_ultimo_dia.py`. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como
+Administrador).

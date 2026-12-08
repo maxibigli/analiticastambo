@@ -13,6 +13,7 @@ valores NO coinciden con los del Chi oficial y no deben presentarse como tales.
 Todo lo demás (RCS/células somáticas, conductividad del rebaño y estadística
 de producción por rodeo) sí sale de datos reales y es directamente comparable.
 """
+import datetime
 import re
 
 # `salas.de(tambo).sql_grupos()` viene armado para correr SOLO (trae su
@@ -42,14 +43,48 @@ DIAS_CONDUCTIVIDAD = 30    # ventana del gráfico de conductividad del rebaño
 COND_ALTA = 115            # conductividad relativa sospechosa (>115)
 TOP_ATENCION = 15          # cuántas vacas listar en "Atención vacas"
 
-# Último día con producción VÁLIDA. Se usa como ancla de todas las ventanas en
-# vez de GETDATE(): los datos suelen venir con atraso y el último día cargado
-# está a medio ordeñar (IsYieldValid = 0). Anclando en "hoy" se comparaba media
-# sesión contra la expectativa del día entero y salían caídas de leche falsas.
-_ANCLA = """
-      SELECT MAX(Date) AS d FROM AnimalDaily
-      WHERE GCRecord IS NULL AND IsYieldValid = 1 AND TotalYield > 0
+# El último día con los ORDEÑOS completos. Es el ancla de todas las ventanas en vez de GETDATE(): los datos llegan con
+# atraso y el último día de una copia suele estar a medio ordeñar.
+#
+# Hasta el 08/12/2026 era el último día con algún total diario cerrado, y alcanzaba UNA vaca: en la copia de La Ponderosa
+# anclaba en el vie 20/11/2026, que tenía la primera hora de ordeño, y el índice experimental marcaba 1.384 de 1.872 vacas
+# (a las que no habían pasado les «faltaban» ordeños).
+#
+# Completo = al menos `ANCLA_DE_LO_NORMAL` de los ordeños de un día normal (la mediana de las últimas `ANCLA_DIAS` jornadas):
+# así, con 2 o 3 ordeños por día, a ninguna vaca le falta más de uno por culpa de la copia. No se mira `IsYieldValid`: en
+# La Martina el jue 03/12/2026 tenía los ordeños enteros y casi ningún total cerrado.
+ANCLA_DIAS = 14
+ANCLA_DE_LO_NORMAL = 0.8
+_ANCLA = f"""
+      SELECT MAX(z.d) AS d FROM (
+        SELECT o.d, o.n, MAX(CASE WHEN o.i = o.t / 2 + 1 THEN o.n END) OVER () AS normal
+        FROM (
+          SELECT c.d, c.n, ROW_NUMBER() OVER (ORDER BY c.n) AS i, COUNT(*) OVER () AS t
+          FROM (
+            SELECT CAST(BeginTime AS date) AS d, COUNT(*) AS n
+            FROM SessionMilkYield
+            WHERE BeginTime <= GETDATE()
+              AND BeginTime >= DATEADD(day, -{ANCLA_DIAS - 1}, (SELECT CAST(MAX(BeginTime) AS date)
+                                                        FROM SessionMilkYield WHERE BeginTime <= GETDATE()))
+            GROUP BY CAST(BeginTime AS date)
+          ) c
+        ) o
+      ) z
+      WHERE z.n >= {ANCLA_DE_LO_NORMAL} * z.normal
 """
+
+# La misma cuenta, sola: `app.py` busca la fecha una vez y se la pasa fija a las consultas (`ancla=`). Calculada adentro de
+# cada una, en SQL Express les subía la memoria mínima que piden para arrancar.
+SQL_ANCLA = _ANCLA
+
+
+def _sql_ancla(ancla) -> str:
+    """El contenido de la CTE `ancla`: la fecha ya buscada ('AAAA-MM-DD') o, sin ella, la cuenta entera."""
+    if not ancla:
+        return _ANCLA
+    fecha = datetime.date.fromisoformat(str(ancla)[:10])      # una fecha de verdad o ValueError: nunca texto suelto en el SQL
+    return f"SELECT CAST('{fecha.isoformat()}' AS date) AS d"
+
 
 # --- Controles lecheros: último y anterior RCS de cada vaca -----------------
 # CUIDADO CON ESTE JOIN (se verificó a mano contra el reporte Chi):
@@ -117,9 +152,9 @@ def sql_rcs_por_grupo(grupos_sql: str) -> str:
 
 # --- Secciones "Vacas con RCS altos" y "Crónicas" ---------------------------
 # `cronica` = superó el umbral en el último control Y en el anterior.
-def sql_rcs_vacas(grupos_sql: str) -> str:
+def sql_rcs_vacas(grupos_sql: str, ancla: str | None = None) -> str:
     return f"""
-        WITH ancla AS ({_ANCLA}),
+        WITH ancla AS ({_sql_ancla(ancla)}),
         {_CTE_TESTS},
         dia AS (
           SELECT ad.BasicAnimal, ad.DIM, ad.LactationNumber,
@@ -402,9 +437,9 @@ def sql_bcs_vacas(grupos_sql: str) -> str:
 # --- Sección "Vista del rebaño (conductividad)" -----------------------------
 # Promedio diario de conductividad relativa por grupo. >115 es sospecha de
 # mastitis, así que la curva por rodeo muestra si un lote se está yendo.
-def sql_conductividad_rebanio(grupos_sql: str) -> str:
+def sql_conductividad_rebanio(grupos_sql: str, ancla: str | None = None) -> str:
     return f"""
-        WITH ancla AS ({_ANCLA})
+        WITH ancla AS ({_sql_ancla(ancla)})
         SELECT CAST(s.BeginTime AS date) AS fecha, g.Name AS grupo,
                AVG(CAST(s.RelativeConductivity AS float)) AS cond_promedio,
                SUM(CASE WHEN s.RelativeConductivity > {COND_ALTA} THEN 1 ELSE 0 END) AS vacas_altas,
@@ -425,9 +460,9 @@ def sql_conductividad_rebanio(grupos_sql: str) -> str:
 # conductividad, y la referencia de los 7 días previos. Con esto se arma en
 # Python el índice (ver calcular_atencion), para poder explicar cada motivo.
 DIAS_ATENCION = 3          # días COMPLETOS de ordeño a mirar hacia atrás
-def sql_atencion_datos(grupos_sql: str) -> str:
+def sql_atencion_datos(grupos_sql: str, ancla: str | None = None) -> str:
     return f"""
-        WITH ancla AS ({_ANCLA}),
+        WITH ancla AS ({_sql_ancla(ancla)}),
         reciente AS (
           SELECT s.BasicAnimal,
                  SUM(s.TotalYield) AS kg_real,
@@ -554,7 +589,7 @@ def calcular_atencion(columns, rows, top: int = TOP_ATENCION) -> list:
 # conductividad —lo que sí tiene esa base— estuvieran perfectas. `app.py`
 # decide `con_bcs` chequeando `OBJECT_ID('BcsDailyData')` una vez por proceso
 # (ver `_tiene_bcs_de`), no por tipo de sala.
-def sql_atencion_v2(grupos_sql: str, con_alarmas_rotativa: bool, con_bcs: bool = True) -> str:
+def sql_atencion_v2(grupos_sql: str, con_alarmas_rotativa: bool, con_bcs: bool = True, ancla: str | None = None) -> str:
     if con_alarmas_rotativa:
         columnas_alarma = "c.LowYieldAlarm, c.ConductivityAlarm"
         join_alarma = "JOIN CMSMilkYield c ON c.OID = s.OID"
@@ -567,8 +602,8 @@ def sql_atencion_v2(grupos_sql: str, con_alarmas_rotativa: bool, con_bcs: bool =
         bcs AS (
           SELECT Animal, TrendValueFourWeeks, TrendValueTwoWeeks,
                  ROW_NUMBER() OVER (PARTITION BY Animal ORDER BY DateAndTime DESC) AS rn
-          FROM BcsDailyData
-          WHERE DateAndTime >= DATEADD(day, -10, GETDATE())
+          FROM BcsDailyData CROSS JOIN ancla
+          WHERE DateAndTime >= DATEADD(day, -10, ancla.d)     -- desde el ancla y no desde hoy: si no, atrasada la base se pierde
         )"""
         columnas_bcs = "bc.TrendValueFourWeeks, bc.TrendValueTwoWeeks"
         join_bcs = "LEFT JOIN bcs bc ON bc.Animal = a.BasicAnimal AND bc.rn = 1"
@@ -578,7 +613,7 @@ def sql_atencion_v2(grupos_sql: str, con_alarmas_rotativa: bool, con_bcs: bool =
                         "CAST(NULL AS float) AS TrendValueTwoWeeks")
         join_bcs = ""
     return f"""
-        WITH ancla AS ({_ANCLA}),
+        WITH ancla AS ({_sql_ancla(ancla)}),
         ses AS (
           SELECT s.BasicAnimal,
                  CASE WHEN CAST(s.BeginTime AS date) BETWEEN DATEADD(day, -2, ancla.d) AND ancla.d THEN 'R'
@@ -900,9 +935,9 @@ def calcular_atencion_v2(columns, rows, top: int = TOP_ATENCION,
 # --- Sección "Estadística de producción de leche" ---------------------------
 # Producción por ordeño de cada rodeo, día por día, para calcular después en
 # Python la tendencia (día vs día anterior) y comparar semanas.
-def sql_produccion_por_rodeo(grupos_sql: str) -> str:
+def sql_produccion_por_rodeo(grupos_sql: str, ancla: str | None = None) -> str:
     return f"""
-        WITH ancla AS ({_ANCLA})
+        WITH ancla AS ({_sql_ancla(ancla)})
         SELECT CAST(s.BeginTime AS date) AS fecha, g.Name AS grupo,
                AVG(s.TotalYield) AS kg_por_ordeno,
                AVG(CAST(s.RelativeConductivity AS float)) AS cond_promedio,

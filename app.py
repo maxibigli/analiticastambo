@@ -544,13 +544,15 @@ def _de_cuando(key: str, ttl: float = _CACHE_TTL_S) -> dict:
     return {"vencido": True, "leido": datetime.datetime.fromtimestamp(item[0]).isoformat(timespec="seconds")}
 
 
-def _refresh_async(tambo: str, consulta_id: str, sql: str | None = None):
+def _refresh_async(tambo: str, consulta_id: str, sql=None):
     """Refresca una consulta en segundo plano (una sola vez a la vez).
 
     `sql`: None = la registrada en `_SQL[consulta_id]` (el caso normal, un
     texto fijo para todos los tambos). Algunas pocas consultas SÍ varían según
     el tipo de sala del tambo (p.ej. "qué grupos ordeñan de verdad" — ver
-    `salas/__init__.py`), y ahí el llamador arma el texto en el momento."""
+    `salas/__init__.py`), y ahí el llamador arma el texto en el momento. Puede
+    ser también una función que devuelve el texto: se la llama en el hilo que
+    refresca (ver `_sql_salud`)."""
     key = _clave(tambo, consulta_id)
     with _cache_lock:
         if key in _refreshing:
@@ -559,7 +561,8 @@ def _refresh_async(tambo: str, consulta_id: str, sql: str | None = None):
 
     def worker():
         try:
-            resultado = db.run_query(sql if sql is not None else _SQL[consulta_id], tambo=tambo)
+            texto = sql() if callable(sql) else sql
+            resultado = db.run_query(texto if texto is not None else _SQL[consulta_id], tambo=tambo)
         except db.TablaNoDisponibleError as exc:
             with _cache_lock:
                 _errores_tabla[key] = str(exc)
@@ -2608,10 +2611,12 @@ def api_sensehub_cruce():
 
     fichas = []
     con_alarmas = tambos.tipo_sala(tambo) == "rotativa"
-    sql_v2 = salud.sql_atencion_v2(salas.de(tambo).sql_grupos(), con_alarmas)
     datos_v2, _ = _cache_get(_clave(tambo, "salud_atencion_v2"), allow_stale=True)
     if datos_v2 is None:
-        _refresh_async(tambo, "salud_atencion_v2", sql_v2)
+        # La misma consulta que la pantalla de Salud, porque comparten el caché: sin `con_bcs`, en un tambo sin cámara
+        # fallaría y dejaría allá el índice experimental como «no disponible».
+        _refresh_async(tambo, "salud_atencion_v2",
+                       _sql_salud(tambo, salud.sql_atencion_v2, con_alarmas, _tiene_bcs_de(tambo)))
         salida["salud_calculando"] = True
     else:
         try:
@@ -3159,7 +3164,7 @@ def api_resumen_produccion_grupo():
 # --- Salud del rodeo (réplica del reporte Chi) ------------------------------
 # Todas sirven del caché con el patrón habitual: si el dato todavía no está,
 # se dispara el cálculo en segundo plano y el frontend reintenta (202).
-def _servir_cacheado(tambo: str, consulta_id: str, mensaje: str, sql: str | None = None):
+def _servir_cacheado(tambo: str, consulta_id: str, mensaje: str, sql=None):
     key = _clave(tambo, consulta_id)
     data, fresh = _cache_get(key, allow_stale=True)
     if data is None:
@@ -3176,6 +3181,24 @@ def _servir_cacheado(tambo: str, consulta_id: str, mensaje: str, sql: str | None
     if not fresh:
         _refresh_async(tambo, consulta_id, sql)
     return data, None
+
+
+# Las secciones que miran los últimos días se anclan en el último día con los ordeños completos (`salud.SQL_ANCLA`). La
+# fecha se busca una vez, aparte, y cada consulta la recibe fija: calculada adentro de cada una pedía más memoria.
+_ancla_salud_lock = threading.Lock()
+
+
+def _ancla_salud(tambo: str) -> str | None:
+    """'AAAA-MM-DD', con no más de `_CACHE_TTL_S` de vieja. None si no hay ordeños."""
+    with _ancla_salud_lock:      # las secciones se refrescan juntas: la busca una y las otras la encuentran hecha
+        filas = _consulta_al_dia("salud_ancla", tambo, salud.SQL_ANCLA)["rows"]
+    return filas[0][0] if filas else None
+
+
+def _sql_salud(tambo: str, armar, *opciones):
+    """La consulta de una de esas secciones, como FUNCIÓN: la fecha se busca en el hilo que refresca, no en el pedido."""
+    grupos = salas.de(tambo).sql_grupos()
+    return lambda: armar(grupos, *opciones, ancla=_ancla_salud(tambo))
 
 
 @app.get("/api/salud/rcs_grupo")
@@ -3214,8 +3237,8 @@ def api_salud_rcs_vacas():
     """Vacas con RCS por encima del umbral, separando las crónicas (altas en
     el último control Y en el anterior)."""
     tambo = _tambo_del_request()
-    sql = salud.sql_rcs_vacas(salas.de(tambo).sql_grupos())
-    data, espera = _servir_cacheado(tambo, "salud_rcs_vacas", "Calculando vacas con RCS alto…", sql)
+    data, espera = _servir_cacheado(tambo, "salud_rcs_vacas", "Calculando vacas con RCS alto…",
+                                    _sql_salud(tambo, salud.sql_rcs_vacas))
     if espera:
         return espera
     todas = [dict(zip(data["columns"], r)) for r in data["rows"]]
@@ -3331,8 +3354,8 @@ def api_salud_rcs_dinamica():
 def api_salud_conductividad():
     """Conductividad promedio diaria por rodeo (vista del rebaño)."""
     tambo = _tambo_del_request()
-    sql = salud.sql_conductividad_rebanio(salas.de(tambo).sql_grupos())
-    data, espera = _servir_cacheado(tambo, "salud_conductividad", "Calculando conductividad…", sql)
+    data, espera = _servir_cacheado(tambo, "salud_conductividad", "Calculando conductividad…",
+                                    _sql_salud(tambo, salud.sql_conductividad_rebanio))
     if espera:
         return espera
     return jsonify({**data, "umbral": salud.COND_ALTA})
@@ -3343,8 +3366,8 @@ def api_salud_conductividad():
 def api_salud_produccion_rodeo():
     """Estadística de producción por rodeo con tendencias (día y semana)."""
     tambo = _tambo_del_request()
-    sql = salud.sql_produccion_por_rodeo(salas.de(tambo).sql_grupos())
-    data, espera = _servir_cacheado(tambo, "salud_produccion_rodeo", "Calculando producción por rodeo…", sql)
+    data, espera = _servir_cacheado(tambo, "salud_produccion_rodeo", "Calculando producción por rodeo…",
+                                    _sql_salud(tambo, salud.sql_produccion_por_rodeo))
     if espera:
         return espera
     return jsonify({"rodeos": salud.resumen_por_rodeo(data["columns"], data["rows"])})
@@ -3374,8 +3397,8 @@ def api_salud_atencion():
     OJO: no es el score del add-on Chi (ese se calcula dentro de su ejecutable
     y no queda en la base). Usa las mismas señales, con pesos definidos acá."""
     tambo = _tambo_del_request()
-    sql = salud.sql_atencion_datos(salas.de(tambo).sql_grupos())
-    data, espera = _servir_cacheado(tambo, "salud_atencion", "Calculando índice de atención…", sql)
+    data, espera = _servir_cacheado(tambo, "salud_atencion", "Calculando índice de atención…",
+                                    _sql_salud(tambo, salud.sql_atencion_datos))
     if espera:
         return espera
     # Se calcula la lista COMPLETA y recién después se recorta al tope de
@@ -3407,8 +3430,8 @@ def api_salud_atencion_v2():
     tambo = _tambo_del_request()
     con_alarmas = tambos.tipo_sala(tambo) == "rotativa"
     con_bcs = _tiene_bcs_de(tambo)
-    sql = salud.sql_atencion_v2(salas.de(tambo).sql_grupos(), con_alarmas, con_bcs)
-    data, espera = _servir_cacheado(tambo, "salud_atencion_v2", "Calculando índice experimental…", sql)
+    data, espera = _servir_cacheado(tambo, "salud_atencion_v2", "Calculando índice experimental…",
+                                    _sql_salud(tambo, salud.sql_atencion_v2, con_alarmas, con_bcs))
     if espera:
         return espera
     # El riesgo heredado se inyecta como función (no se importa dentro de
