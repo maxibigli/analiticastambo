@@ -18,10 +18,8 @@
 <meta name="theme-color" content="#0b1016">
 <link rel="stylesheet" href="/static/css/lactia-tokens.css?v={{ v }}">
 <link rel="stylesheet" href="/static/css/historial_vaca.css?v={{ v }}">
-{% if not sin_rotativa %}
 {# Los gráficos de la ficha de la vaca (los mismos de la web). Sin internet no se bajan y la ficha sale sin ellos: por eso no frena la pantalla. #}
 <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
-{% endif %}
 <style>
   :root { color-scheme: dark; }
   :root[data-theme="light"] { color-scheme: light; }
@@ -120,8 +118,8 @@
   {% else %}
   <span class="tambo">{{ nombre_tambo }}</span>
   {% endif %}
-  <div id="estado" role="status">{{ '' if sin_rotativa else 'Cargando…' }}</div>
-  {% if not sin_rotativa %}<button type="button" id="completa">⛶ Pantalla completa</button>{% endif %}
+  <div id="estado" role="status">Cargando…</div>
+  <button type="button" id="completa">⛶ Pantalla completa</button>
   {% if config.salir %}
   <a class="boton" href="/logout" onclick="return confirm('¿Salir? Para volver hay que ingresar la contraseña.')">Salir</a>
   {% else %}
@@ -129,9 +127,6 @@
   {% endif %}
 </header>
 <main>
-{% if sin_rotativa %}
-  <p>Este tambo no tiene rotativa: esta pantalla es para una sala rotativa.</p>
-{% else %}
   <div class="panel">
     <section class="col-rueda" aria-label="Rueda de la rotativa">
       <div id="rot-leyenda"></div>
@@ -143,14 +138,11 @@
       <div id="lista"></div>
     </section>
   </div>
-{% endif %}
 </main>
-{% if not sin_rotativa %}
 {% include '_historial_vaca.html' %}
 <script>window.CONFIG_TABLET = {{ config|tojson }};</script>
 <script src="/static/js/rotativa_dibujo.js?v={{ v }}"></script>
 <script src="/static/js/historial_vaca.js?v={{ v }}"></script>
 <script src="/static/js/rotativa_tablet.js?v={{ v }}"></script>
-{% endif %}
 </body>
 </html>

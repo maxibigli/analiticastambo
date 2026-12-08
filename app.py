@@ -22,6 +22,7 @@ import sqlite3
 import zlib
 
 import os
+from urllib.parse import parse_qs, quote, urlsplit
 
 import agente
 import ai
@@ -101,6 +102,7 @@ import salud_rcs_informe
 import produccion
 import rutina
 import sala_convencional
+import sala_panel
 import salas
 import salud
 import sensehub
@@ -178,11 +180,26 @@ _PANTALLAS_SOLO_CHECKLIST = frozenset({
 # Niveles que abren solo unas pocas rutas: rol -> (lo que puede, a dónde se lo manda si pide otra cosa, qué se le dice).
 _NIVELES_RESTRINGIDOS = {
     auth.ROL_CHECKLIST: (_PANTALLAS_SOLO_CHECKLIST, "checklist_pagina", "Tu usuario es solo para el check-list."),
-    # La tablet de la rotativa (05/12/2026; un solo nivel desde el 06/12): su pantalla, los datos en vivo, la ficha de la vaca
-    # que se toca (el historial: `api_animal_historico`) y salir.
-    auth.ROL_TABLET: (frozenset({"rotativa_revision", "rotativa_manifest", "api_ordeno", "api_animal_historico", "logout"}),
-                      "rotativa_revision", "Tu usuario es solo para la tablet de la rotativa."),
+    # La tablet de la sala (05/12/2026 la de la rotativa; un solo nivel desde el 06/12; la convencional desde el 08/12): su
+    # pantalla, los datos en vivo, la ficha de la vaca que se toca (el historial: `api_animal_historico`) y salir.
+    auth.ROL_TABLET: (frozenset({"rotativa_revision", "rotativa_manifest", "sala_revision", "sala_manifest", "api_ordeno",
+                                 "api_sala", "api_sala_panel", "api_animal_historico", "logout"}),
+                      "rotativa_revision", "Tu usuario es solo para la tablet de la sala."),
 }
+
+# Las dos pantallas de la tablet de la sala. Para volver a una después de entrar o al salir se acepta SOLO esa ruta y, de sus
+# parámetros, el tambo: sin él, la tablet de un tambo que no es el de por defecto abriría la sala de otro.
+_PANTALLAS_DE_TABLET = {"/rotativa/revision": "rotativa_revision", "/sala/revision": "sala_revision"}
+
+
+def _destino_de_tablet(siguiente):
+    """La pantalla de tablet a la que apunta `siguiente`, con su tambo; None si no apunta a ninguna."""
+    partes = urlsplit(auth.destino_propio(siguiente) or "")
+    vista = _PANTALLAS_DE_TABLET.get(partes.path)
+    if not vista:
+        return None
+    tambo = parse_qs(partes.query).get("tambo")
+    return url_for(vista, tambo=tambo[0]) if tambo else url_for(vista)
 
 
 @app.before_request
@@ -201,7 +218,7 @@ def _requerir_login():
     if "usuario" not in session:
         if request.path.startswith("/api/"):
             return jsonify({"error": "No autenticado"}), 401
-        return redirect(url_for("login", siguiente=request.path))
+        return redirect(url_for("login", siguiente=_destino_de_tablet(request.full_path) or request.path))
     restringido = _NIVELES_RESTRINGIDOS.get(session.get("rol"))
     if restringido and request.endpoint not in restringido[0]:
         if request.path.startswith("/api/"):
@@ -224,12 +241,14 @@ def _motivo_legible_por_el_tunel(respuesta):
 @app.route("/login", methods=["GET", "POST"])
 def login():
     siguiente = auth.destino_propio(request.args.get("siguiente"))
-    para_checklist = (siguiente or "").startswith("/checklist/")
-    para_tablet = (siguiente or "").startswith("/rotativa/")
+    ruta = siguiente or ""
+    para_checklist = ruta.startswith("/checklist/")
+    # Quien viene desde la pantalla de una tablet ve a cuál está entrando: (título, nombre corto) o None.
+    tablet = (_PANTALLAS_ROTATIVA if ruta.startswith("/rotativa/")
+              else _PANTALLAS_SALA if ruta.startswith("/sala/") else {}).get("revision")
 
     def pantalla(error, codigo=200):
-        return render_template("login.html", error=error, para_checklist=para_checklist,
-                               para_tablet=para_tablet), codigo
+        return render_template("login.html", error=error, para_checklist=para_checklist, tablet=tablet), codigo
 
     if request.method == "POST":
         ip = auth.ip_cliente()
@@ -246,7 +265,7 @@ def login():
             session["rol"] = rol
             session["sello"] = auth.sello_de(usuario)
             if rol in auth.ROLES_DE_TABLET:
-                siguiente = url_for("rotativa_revision")
+                siguiente = _destino_de_tablet(siguiente) or url_for("rotativa_revision")
             elif rol == auth.ROL_CHECKLIST and not para_checklist:
                 siguiente = url_for("checklist_pagina")
             return redirect(siguiente or url_for("index"))
@@ -259,22 +278,35 @@ def login():
 def logout():
     rol = session.get("rol")
     session.clear()
-    # El que tiene una sola pantalla vuelve al ingreso de esa pantalla.
+    # El que tiene una sola pantalla vuelve al ingreso de esa pantalla (`volver`: la tablet dice en cuál estaba).
     if rol in auth.ROLES_DE_TABLET:
-        return redirect(url_for("login", siguiente=url_for("rotativa_revision")))
+        volver = _destino_de_tablet(request.args.get("volver")) or url_for("rotativa_revision")
+        return redirect(url_for("login", siguiente=volver))
     return redirect(url_for("login", siguiente="/checklist/") if rol == auth.ROL_CHECKLIST else url_for("login"))
 
 
 # --- Usuarios (⚙ Configuración › 👥 Usuarios) --------------------------------
 # Solo el administrador. Se aceptan únicamente cuerpos JSON: así un formulario armado en otra página no puede mandarlos.
 
+def _enlaces_de_tablets(base: str) -> list:
+    """Dónde abre su pantalla el usuario de una tablet: la de la rueda y una por cada tambo de sala convencional."""
+    todos, enlaces = tambos.lista(), []
+    for rol, nombre in auth.NIVELES:
+        if rol not in auth.ROLES_DE_TABLET:
+            continue
+        if any(t["sala"] == "rotativa" for t in todos):
+            enlaces.append({"rol": rol, "nombre": nombre, "url": f"{base}/rotativa/{rol}"})
+        enlaces += [{"rol": rol, "nombre": f"{nombre} · {t['nombre']}", "url": f"{base}/sala/{rol}?tambo={quote(t['id'])}"}
+                    for t in todos if t["sala"] == "convencional"]
+    return enlaces
+
+
 def _usuarios_para_el_panel() -> dict:
     base = os.environ.get("LACTIA_URL_PUBLICA", "https://www.analiticastambo.com").rstrip("/")
     return {"usuarios": auth.listar(), "yo": auth.usuario_actual(),
             "niveles": [{"id": i, "nombre": n} for i, n in auth.NIVELES],
             "min_contrasena": auth.MIN_CONTRASENA, "enlace_checklist": f"{base}/checklist/",
-            "enlaces_tablets": [{"rol": r, "nombre": n, "url": f"{base}/rotativa/{r}"}
-                                for r, n in auth.NIVELES if r in auth.ROLES_DE_TABLET]}
+            "enlaces_tablets": _enlaces_de_tablets(base)}
 
 
 @app.get("/api/usuarios")
@@ -2246,15 +2278,14 @@ _PANTALLAS_ROTATIVA = {"revision": ("Rotativa del tambo", "Rotativa")}          
 @app.get("/rotativa/revision")
 def rotativa_revision():
     tambo = _tambo_del_request()
+    # Cada sala tiene su pantalla: la de una convencional es la espina (`sala_revision`).
+    if tambos.tipo_sala(tambo) != "rotativa":
+        return redirect(url_for("sala_revision", tambo=tambo))
     es_tablet = session.get("rol") in auth.ROLES_DE_TABLET
-    # Para cambiar de tambo desde la pantalla: los que tienen rotativa y el que se pidió (aunque no la tenga, para que el
-    # selector diga dónde está parada la pantalla).
-    con_rotativa = [{"id": t["id"], "nombre": t["nombre"]} for t in tambos.lista()
-                    if t["sala"] == "rotativa" or t["id"] == tambo]
     return render_template(
-        "rotativa_tablet.html", pantalla="revision", titulo=_PANTALLAS_ROTATIVA["revision"][0],
-        sin_rotativa=tambos.tipo_sala(tambo) != "rotativa", v=_version_estaticos(),
-        tambos_rotativa=con_rotativa, nombre_tambo=tambos.nombre_de(tambo),
+        "rotativa_tablet.html", pantalla="revision", titulo=_PANTALLAS_ROTATIVA["revision"][0], v=_version_estaticos(),
+        tambos_rotativa=[{"id": t["id"], "nombre": t["nombre"]} for t in tambos.lista() if t["sala"] == "rotativa"],
+        nombre_tambo=tambos.nombre_de(tambo),
         # `salir`: la tablet cierra su sesión; el que entró con su usuario de la web vuelve a LactIA. La simulación es para
         # probarla desde la web sin ordeño en curso.
         config={"pantalla": "revision", "tambo": tambo, "puestos": 80, "salir": es_tablet,
@@ -2274,13 +2305,49 @@ def rotativa_manifest(pantalla):
     """Para instalar cada pantalla en su tablet como una app (ver `checklist_manifest`)."""
     if pantalla not in _PANTALLAS_ROTATIVA:
         return jsonify({"error": "No existe esa pantalla."}), 404
-    titulo, corto = _PANTALLAS_ROTATIVA[pantalla]
+    return _manifest_de_tablet(_PANTALLAS_ROTATIVA[pantalla], f"/rotativa/{pantalla}", f"/rotativa/{pantalla}")
+
+
+def _manifest_de_tablet(nombres: tuple, inicio: str, alcance: str):
+    titulo, corto = nombres
     return jsonify({
-        "name": titulo, "short_name": corto,
-        "start_url": f"/rotativa/{pantalla}", "scope": f"/rotativa/{pantalla}",
+        "name": titulo, "short_name": corto, "start_url": inicio, "scope": alcance,
         "display": "standalone", "background_color": "#0b1016", "theme_color": "#0b1016",
         "icons": [{"src": "/static/img/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}],
     })
+
+
+# --- La tablet de la sala convencional (08/12/2026) -----------------------------------------------------------------------
+# Lo mismo que la de la rotativa, para una sala convencional: la espina puesto por puesto, cómo va el ordeño y la rutina, lo
+# que hay que atender y, tocando una vaca, su ficha. El mismo nivel de usuario («revision»). Los datos salen de /api/sala y
+# /api/sala/panel y el dibujo es el de «Sala en vivo» de la web (static/js/sala_dibujo.js).
+_PANTALLAS_SALA = {"revision": ("Sala del tambo", "Sala")}                      # (título, nombre corto del ícono)
+
+
+@app.get("/sala/revision")
+def sala_revision():
+    tambo = _tambo_del_request()
+    if tambos.tipo_sala(tambo) == "rotativa":
+        return redirect(url_for("rotativa_revision", tambo=tambo))
+    es_tablet = session.get("rol") in auth.ROLES_DE_TABLET
+    return render_template(
+        "sala_tablet.html", pantalla="revision", titulo=_PANTALLAS_SALA["revision"][0], v=_version_estaticos(),
+        tambos_sala=[{"id": t["id"], "nombre": t["nombre"]} for t in tambos.lista() if t["sala"] == "convencional"],
+        nombre_tambo=tambos.nombre_de(tambo),
+        # La tablet cierra su sesión y queda en el ingreso de ESTA sala.
+        salida=url_for("logout", volver=url_for("sala_revision", tambo=tambo)),
+        config={"pantalla": "revision", "tambo": tambo, "salir": es_tablet})
+
+
+@app.get("/sala/<pantalla>/manifest.webmanifest")
+def sala_manifest(pantalla):
+    """Para instalar la sala en su tablet como una app: arranca en el tambo con el que se instaló."""
+    if pantalla not in _PANTALLAS_SALA:
+        return jsonify({"error": "No existe esa pantalla."}), 404
+    tambo = request.args.get("tambo", "")
+    inicio = (url_for("sala_revision", tambo=tambo)
+              if tambos.existe(tambo) and tambos.tipo_sala(tambo) == "convencional" else f"/sala/{pantalla}")
+    return _manifest_de_tablet(_PANTALLAS_SALA[pantalla], inicio, f"/sala/{pantalla}")
 
 
 # --- Check-list de control (la mini app del celular) ------------------------
@@ -6021,6 +6088,11 @@ def _forma_unidades(tambo: str, sala: str) -> tuple:
     return cfg["lados"], cfg["puestos_por_lado"]
 
 
+def _clave_unidades(tambo: str, ventana_desde: datetime.date, hasta: datetime.date, sala: str, lados: int,
+                    por_lado: int, compartidas: bool) -> str:
+    return f"{tambo}:unidades:{ventana_desde}:{hasta}:{sala}:{lados}x{por_lado}:{int(compartidas)}"
+
+
 def _refrescar_unidades(tambo: str, clave: str, ventana_desde: datetime.date, hasta: datetime.date, sala: str,
                         lados: int, por_lado: int, compartidas: bool):
     with _cache_lock:
@@ -6069,7 +6141,7 @@ def api_rutina_unidades():
     cfg, problema = unidades_config.leer(tambo, sala)
     lados, por_lado = _forma_unidades(tambo, sala)
     ventana_desde = min(desde, hasta - datetime.timedelta(days=UNIDADES_VENTANA_MIN - 1))
-    clave = f"{tambo}:unidades:{ventana_desde}:{hasta}:{sala}:{lados}x{por_lado}:{int(cfg['compartidas'])}"
+    clave = _clave_unidades(tambo, ventana_desde, hasta, sala, lados, por_lado, cfg["compartidas"])
     if request.args.get("reintentar"):                    # lo pidió una persona: no espera
         with _cache_lock:
             _fallos.pop(clave, None)
@@ -9570,6 +9642,9 @@ def api_alimentacion_conversion_historica():
     return jsonify(salida)
 
 
+SALA_VIEJA_S = 180      # una lectura de la sala con más que esto se avisa (`vencido`): la pantalla no la muestra como de ahora
+
+
 def _refresh_sala_async(tambo: str, consulta_id: str, vivo: bool):
     """Recalcula la sala convencional en segundo plano. No usa el registro
     `_SQL` porque la consulta depende de tambo/ventana configurada, no es un
@@ -9624,7 +9699,7 @@ def _no_es_sala_convencional(tambo: str):
     if tambos.tipo_sala(tambo) == "convencional":
         return None
     nombre = tambos.TAMBOS.get(tambo, {}).get("nombre", tambo)
-    return jsonify({"error": f"«Ordeño en Vivo Sala CMS» es solo para salas convencionales — "
+    return jsonify({"error": f"«Sala en vivo» es solo para salas convencionales — "
                              f"{nombre} es una sala rotativa. Usá «Ordeño en vivo» en su lugar.",
                     "no_aplica": True}), 409
 
@@ -9669,7 +9744,8 @@ def api_sala():
     error = _no_es_sala_convencional(tambo)
     if error:
         return error
-    vivo = request.args.get("modo") == "vivo"
+    # El «último ordeño» completo es una consulta pesada: una tablet no la dispara.
+    vivo = request.args.get("modo") == "vivo" or session.get("rol") in auth.ROLES_DE_TABLET
     cfg = sala_convencional.configuracion(tambo)
     # La clave incluye la ventana vigente: si el tambo la cambia, la consulta
     # vieja queda en otra clave y no se sirve por error (misma lección que
@@ -9720,6 +9796,10 @@ def api_sala():
     columns = columns + sala_convencional.INC_COLS
     defecto_inc = [0] * len(sala_convencional.INC_COLS)
     rows = [r + (mapa_inc.get((r[il], r[ip])) or defecto_inc) for r in rows]
+    if "grupo" in columns:                 # el nombre del rodeo como lo muestra DelPro, para la tarjeta y la ficha
+        ig, nombres = columns.index("grupo"), _nombres_grupos(tambo)
+        columns = columns + ["grupo_nombre"]
+        rows = [r + [nombres.get(r[ig])] for r in rows]
 
     en_vivo, hace, ordenando = False, "", False
     if momento:
@@ -9738,6 +9818,163 @@ def api_sala():
         "vacas": len(rows), "columns": columns, "rows": rows,
         "config": cfg,
         "truncated": data.get("truncated", False),
+        **(_de_cuando(key, SALA_VIEJA_S) if vivo else {}),
+    })
+
+
+# --- El panel de la sala convencional (08/12/2026) --------------------------
+# Lo que acompaña a la sala en vivo: cómo va el turno, las vacas sin identificar, las lerdas, las que tienen una marca de
+# manejo, las unidades a mirar y el puntaje de la rutina. El cálculo es `sala_panel.py` (puro). Cada lectura va por su
+# cuenta y en segundo plano: la que falla se avisa y el resto sale igual.
+SALA_TURNO_TTL_S = 30             # el turno en curso
+SALA_MARCAS_TTL_S = 120           # «No ordeñar», leche aparte y tratamientos
+SALA_UNIDADES_TTL_S = 1800        # dos semanas de ordeños: las unidades cambian de a poco
+SALA_UNIDADES_DIAS = 2            # las unidades se juzgan con los dos últimos días
+SALA_TURNO_MAX_FILAS = 50_000     # 48 h de ordeños, con mucho margen (La Martina: ~6.000)
+
+
+def _leer_en_segundo_plano(clave: str, traer):
+    """Guarda `traer()` en `clave` con la hora en que se leyó. Si falla queda lo último bueno y el motivo en
+    `<clave>:error`, que borra la siguiente lectura que sale bien."""
+    with _cache_lock:
+        if clave in _refreshing:
+            return
+        _refreshing.add(clave)
+
+    def worker():
+        try:
+            _cache_set(clave, {**traer(), "leido": time.time()})
+            with _cache_lock:
+                _cache.pop(f"{clave}:error", None)
+        except Exception as exc:  # noqa: BLE001
+            _cache_set(f"{clave}:error", {"error": str(exc)})
+        finally:
+            with _cache_lock:
+                _refreshing.discard(clave)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+def _lectura_sala(tambo: str, consulta: str, ttl: float, traer) -> tuple:
+    """`(lo último leído o None, por qué falló la última lectura o None)`; si venció, se vuelve a leer aparte."""
+    clave = _clave(tambo, consulta)
+    datos, fresca = _cache_get(clave, allow_stale=True, ttl=ttl)
+    fallo, _ = _cache_get(f"{clave}:error", allow_stale=True)
+    if not fresca:
+        _leer_en_segundo_plano(clave, traer)
+    return datos, (fallo or {}).get("error")
+
+
+def _traer_turno_sala(tambo: str) -> dict:
+    datos = db.run_query(sala_convencional.sql_sala_turno(), tambo=tambo, max_rows=SALA_TURNO_MAX_FILAS)
+    # La consulta no ordena. Por hora de ingreso y, en el empate (la antena lee varias en el mismo segundo), por
+    # número de registro: así el puntaje de la rutina es el de la pantalla «Rutina».
+    hora, registro = datos["columns"].index("hora_id"), datos["columns"].index("registro")
+    datos["rows"].sort(key=lambda fila: (str(fila[hora]), fila[registro]))
+    # Lo chico que acompaña (nombres de rodeo, grupos de ordeñe, ordeños por día) queda leído acá, en segundo plano:
+    # así el pedido de la pantalla no espera a la base.
+    for leer in (_nombres_grupos, _grupos_ordene, _max_sesiones):
+        try:
+            leer(tambo)
+        except Exception:  # noqa: BLE001
+            pass
+    return datos
+
+
+def _unidades_del_panel(tambo: str, hasta: datetime.date, avisos: list) -> tuple:
+    """`(las unidades a mirar o None, si todavía se están leyendo, problema de la configuración)`. Comparte lo leído con
+    la pestaña «Unidades»: el puntaje es el mismo."""
+    sala = "convencional"
+    cfg, problema = unidades_config.leer(tambo, sala)
+    lados, por_lado = _forma_unidades(tambo, sala)
+    desde = hasta - datetime.timedelta(days=SALA_UNIDADES_DIAS - 1)
+    ventana = hasta - datetime.timedelta(days=UNIDADES_VENTANA_MIN - 1)
+    clave = _clave_unidades(tambo, ventana, hasta, sala, lados, por_lado, cfg["compartidas"])
+    datos, fresca = _cache_get(clave, allow_stale=True, ttl=SALA_UNIDADES_TTL_S)
+    if (datos is None or not fresca) and not _en_espera(clave):
+        _refrescar_unidades(tambo, clave, ventana, hasta, sala, lados, por_lado, cfg["compartidas"])
+    with _cache_lock:
+        fallo = _errores_unidades.get(clave)
+    if datos is None:
+        if fallo:
+            avisos.append("No se pudieron leer las unidades de ordeño.")
+        return None, not fallo, problema
+    try:
+        resultado = sala_panel.unidades_a_mirar(unidades.analizar(datos["agregado"], ventana, desde, hasta, cfg))
+    except Exception as exc:  # noqa: BLE001
+        avisos.append(f"No se pudieron analizar las unidades de ordeño: {exc}")
+        return None, False, problema
+    if fallo:
+        avisos.append(f"No se pudieron actualizar las unidades de ordeño: se leyeron el {_fecha_y_hora(datos['leido'])}.")
+    if datos["truncado"]:
+        avisos.append("La base devolvió demasiadas filas: faltan ordeños en el análisis de las unidades.")
+    resultado["texto"] = f"{sala_panel.texto_fecha(desde)} y {sala_panel.texto_fecha(hasta)}"
+    return resultado, False, problema
+
+
+@app.get("/api/sala/panel")
+def api_sala_panel():
+    """El panel de la sala convencional: el turno en curso contra el comparable del día antes, las vacas sin identificar,
+    las lerdas, las que tienen una marca de manejo, las unidades a mirar y el puntaje de la rutina (ver `sala_panel.py`)."""
+    tambo = _tambo_del_request()
+    error = _no_es_sala_convencional(tambo)
+    if error:
+        return error
+    turno, fallo_turno = _lectura_sala(tambo, "sala_turno", SALA_TURNO_TTL_S, lambda: _traer_turno_sala(tambo))
+    marcas, fallo_marcas = _lectura_sala(
+        tambo, "sala_marcas", SALA_MARCAS_TTL_S,
+        lambda: db.run_query(sala_convencional.sql_sala_marcas(), tambo=tambo, max_rows=5000))
+    if turno is None:
+        if fallo_turno:
+            return jsonify({"error": f"No se pudo leer la base de datos: {fallo_turno}"}), 502
+        return jsonify({"calentando": True, "mensaje": "Leyendo los ordeños del turno…"}), 202
+
+    avisos = []
+    if fallo_turno:
+        avisos.append(f"No se pudo actualizar desde la base: lo que se ve se leyó el {_fecha_y_hora(turno['leido'])}.")
+    if turno.get("truncated"):
+        avisos.append("La base devolvió demasiadas filas: faltan ordeños del turno.")
+    if fallo_marcas:
+        avisos.append("No se pudieron leer las marcas de no ordeñar, leche aparte y tratamientos."
+                      if marcas is None else
+                      f"Las marcas de no ordeñar y leche aparte se leyeron el {_fecha_y_hora(marcas['leido'])}.")
+    nombres = _nombres_grupos(tambo)
+    max_sesiones = _max_sesiones(tambo)
+    try:
+        grupos_ordene = _grupos_ordene(tambo)
+    except Exception:  # noqa: BLE001
+        grupos_ordene = []
+        if marcas is not None:
+            avisos.append("No se pudo saber cuáles son los rodeos de ordeñe: las marcas muestran solo las vacas que "
+                          "ya pasaron.")
+    salida = sala_panel.analizar(turno["columns"], turno["rows"], max_sesiones=max_sesiones, nombres=nombres,
+                                 marcas=marcas, grupos_ordene=grupos_ordene)
+    salida.update(_de_cuando(_clave(tambo, "sala_turno"), SALA_VIEJA_S))
+    if not salida["turno"]:
+        return jsonify({**salida, "avisos": avisos})
+
+    i = turno["columns"].index("hora_coloc")
+    momento = max(t for t in (rutina._parse(r[i]) for r in turno["rows"]) if t)
+    minutos = int((datetime.datetime.now() - momento).total_seconds() // 60)
+
+    puntaje = None
+    try:
+        dia = salida["turno"]["dia"]
+        analisis = salas.de(tambo).analizar_dia(
+            tambo, turno["columns"], turno["rows"], dia, grupos_ordene or None, calificacion.pesos_guardados(tambo),
+            max_sesiones=max_sesiones, nombres=nombres, umbral_prep_s=_umbral_prep_guardado(tambo),
+            identificacion_pct=_identificacion_pct_de(tambo, dia, dia, dia))
+        puntaje = sala_panel.resumen_rutina(analisis, rutina._parse(salida["turno"]["inicio"]))
+    except Exception as exc:  # noqa: BLE001
+        avisos.append(f"No se pudo calcular el puntaje de la rutina: {exc}")
+
+    unidades_panel, calculando, problema_config = _unidades_del_panel(tambo, momento.date(), avisos)
+    return jsonify({
+        **salida, "momento": momento.strftime("%Y-%m-%d %H:%M:%S"), "hace": _hace_texto(minutos),
+        "en_vivo": minutos <= 20, "ordenando": minutos <= sala_convencional.VIVO_LIMITE_MIN,
+        "rutina": puntaje, "unidades": unidades_panel, "unidades_calculando": calculando,
+        "restricciones_calculando": marcas is None and not fallo_marcas, "problema_config": problema_config,
+        "avisos": avisos,
     })
 
 

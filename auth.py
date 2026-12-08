@@ -11,9 +11,10 @@ Roles:
   "operario"  -- ve Ordeño, Rutina, Tareas y Consultas. NO ve Dashboard (alertas,
                  integraciones CICLA/La Serenísima) ni Evolución.
   "checklist" -- solo el check-list del celular (ver `app._PANTALLAS_SOLO_CHECKLIST`).
-  "revision"  -- la tablet de la rotativa: abre solo su pantalla (/rotativa/revision; ver `app._NIVELES_RESTRINGIDOS`).
-                 Hasta el 06/12/2026 eran tres niveles («palco», «revision» y «puesto»): los usuarios que ya estaban
-                 guardados con los otros dos valen como «revision» (ver `ROLES_ANTIGUOS_DE_TABLET`).
+  "revision"  -- la tablet de la sala: abre solo su pantalla (/rotativa/revision en una rotativa, /sala/revision en una
+                 convencional; ver `app._NIVELES_RESTRINGIDOS`). Hasta el 06/12/2026 eran tres niveles («palco»,
+                 «revision» y «puesto»): los usuarios que ya estaban guardados con los otros dos valen como «revision»
+                 (ver `ROLES_ANTIGUOS_DE_TABLET`).
 
 Cada usuario es {"password_hash", "rol", "activo", "sello"}. El `sello` cambia al
 cambiar la contraseña o al darlo de baja, y con eso se cortan las sesiones que
@@ -34,7 +35,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 _RUTA_USUARIOS = os.path.join(os.path.dirname(__file__), "usuarios.json")
 
 ROL_CHECKLIST = "checklist"
-ROL_TABLET = "revision"                                 # el mismo nombre que su pantalla (/rotativa/revision)
+ROL_TABLET = "revision"                                 # el mismo nombre que su pantalla (/rotativa o /sala/revision)
 ROLES_DE_TABLET = (ROL_TABLET,)
 # Los dos niveles de tablet que hubo el 05/12/2026 y se unificaron en «revision». No se pueden elegir (no están en ROLES),
 # pero un usuario guardado con ellos sigue entrando y se lo trata como «revision» (ver `_con_niveles_vigentes`).

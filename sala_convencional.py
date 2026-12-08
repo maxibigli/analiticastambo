@@ -47,11 +47,13 @@ DE DÓNDE SALEN LOS DATOS — esto es la diferencia real con la rotativa:
 
 QUÉ NO SE REPLICÓ DE LA ROTATIVA, Y POR QUÉ:
 
-    - `IsAnimalFlaggedDoNotMilk` / `IsAnimalFlaggedDumpMilk` (permiso/descarte
-      de leche): en la rotativa viven en `MilkingDeviceVisit`, acá no hay
-      equivalente poblado (`AbstractMilkingPermissions` está vacía y
-      `SessionMilkYield.Destination` es NULL en las 210.074 filas). No se
-      inventa: esas dos columnas no están en este módulo.
+    - `IsAnimalFlaggedDoNotMilk` / `IsAnimalFlaggedDumpMilk` por VISITA: en la
+      rotativa viven en `MilkingDeviceVisit`, acá no existe (y
+      `AbstractMilkingPermissions` está vacía, `SessionMilkYield.Destination`
+      es NULL en las 210.074 filas). Lo que sí hay es la marca del ANIMAL que
+      carga DelPro (`AnimalTreat`: «No ordeñar» y «Desechar leche», con desde y
+      hasta, una fila por animal): de ahí salen `permiso` y `descartar`. Es el
+      estado de AHORA, no el que había en el momento del ordeño.
     - "Apartar": la rotativa usa `CMSManualSorting.SortArea` como bandera de
       apartado PENDIENTE. Acá existe `SortResultEvent` + `SortGateDevice`, pero
       es un LOG de aparatados ya ejecutados (tiene `CutTimestamp`, no un
@@ -167,6 +169,49 @@ DIA_HORAS = 24             # ventana de incidencias por puesto
 INC_COLS = ["desliz", "patadas", "bloqueos", "recoloc", "ordenos_dia",
             "ordenos_con_desliz", "ordenos_con_bloqueo"]
 
+# El fin del ordeño DE VERDAD. `EndTime` a veces es un relleno: el fijo de
+# medianoche UTC, que cae antes del comienzo (ver `salas.convencional`), o un
+# «comienzo + 480 s» grabado ANTES de que esa hora llegue (medido: 1,5 % de los
+# ordeños en La Martina, 0,5 % en San José). Un retiro posterior a la grabación
+# del registro no puede ser un dato: queda desconocido.
+_FIN_REAL = ("CASE WHEN y.EndTime > y.BeginTime AND (y.SystemEntryTimeStamp IS NULL "
+             "OR y.EndTime <= DATEADD(second, 60, y.SystemEntryTimeStamp)) THEN y.EndTime END")
+
+
+def _vigente(marca: str) -> str:
+    """La marca de manejo del animal (`DoNotMilk` o `DumpMilk` de `AnimalTreat`, con alias `nm`) vigente ahora, con la
+    misma fórmula que usa DelPro."""
+    return (f"nm.{marca}StartTime <= GETDATE() AND (nm.{marca}EndTime IS NULL "
+            f"OR nm.{marca}EndTime >= GETDATE())")
+
+
+# El aviso de tratamiento de la rotativa, tal cual (`ordeno.py`; una prueba
+# controla que no se aparten): Tratar = tratamiento vigente, Revisar = terminó
+# pero sigue el retiro de leche, Liberar = el retiro venció en las últimas 24 h.
+_CTE_AVISO = """
+    aviso AS (
+      SELECT a.BasicAnimal,
+             COALESCE(NULLIF(LTRIM(RTRIM(tn.ItemValue)), ''),
+                      NULLIF(LTRIM(RTRIM(dg.Description)), '')) AS diagnostico,
+             tr.Name AS tratamiento_nombre,
+             e.DumpMilkEndDate,
+             CASE WHEN ISNULL(e.IsTreatmentStopped, 0) = 0 AND e.TreatmentEndDate >= GETDATE() THEN 'Tratar'
+                  WHEN e.DumpMilkEndDate >= GETDATE() THEN 'Revisar'
+                  ELSE 'Liberar' END AS accion,
+             ROW_NUMBER() OVER (PARTITION BY a.BasicAnimal ORDER BY
+               CASE WHEN ISNULL(e.IsTreatmentStopped, 0) = 0 AND e.TreatmentEndDate >= GETDATE() THEN 0
+                    WHEN e.DumpMilkEndDate >= GETDATE() THEN 1 ELSE 2 END,
+               a.DateAndTime DESC) rn
+      FROM DiagnosisTreatmentEvent e JOIN AbstractAnimalEvent a ON a.OID = e.OID
+      LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
+      LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
+      LEFT JOIN Treatment tr ON tr.OID = e.Treatment
+      WHERE a.GCRecord IS NULL
+        AND ((ISNULL(e.IsTreatmentStopped, 0) = 0 AND e.TreatmentEndDate >= GETDATE())
+             OR e.DumpMilkEndDate >= DATEADD(DAY, -1, GETDATE()))
+    )
+"""
+
 # CTEs de tratamiento/drogas/SCC — IDÉNTICAS a las de ordeno.py: son tablas de
 # manejo del animal, no de la sala, y el esquema coincide columna por columna.
 _VIA = """CASE via.ItemValue
@@ -219,7 +264,30 @@ _CTES_COMUNES = f"""
       JOIN Treatment tr ON tr.OID = e.Treatment
       WHERE a.GCRecord IS NULL AND a.DateAndTime >= DATEADD(month, -24, GETDATE())
         AND tr.Name IS NOT NULL AND tr.Name <> 'N/A'
-    )
+    ),
+""" + _CTE_AVISO
+
+
+def _tanda(particion: str, desde: str) -> str:
+    """El CTE `tanda`: los ordeños desde `desde` (contado hacia atrás de la última colocación), numerados para quedarse
+    con el último de cada `particion`."""
+    return f"""
+    tanda AS (
+      SELECT y.BasicAnimal AS Animal, ex.SideNo, ex.MPCNo, ex.BatchNo,
+             y.TotalYield, y.ExpectedYield, y.RelativeConductivity, y.BeginTime,
+             CASE WHEN ex.IdTimestamp IS NULL THEN 1 ELSE 0 END AS sin_id,
+             DATEDIFF(second, y.BeginTime, {_FIN_REAL}) AS dur_seg,
+             CASE WHEN {_FIN_REAL} IS NULL THEN 0 ELSE 1 END AS terminado,
+             ISNULL(ex.LowYield, 0) AS a_baja,
+             ISNULL(ex.ConductivityAlarm, 0) AS a_cond,
+             ISNULL(ex.BloodAlarm, 0) AS a_sangre,
+             ISNULL(CAST(ex.ForcedRetract AS int), 0) AS a_retirada,
+             ROW_NUMBER() OVER (PARTITION BY {particion} ORDER BY y.BeginTime DESC) rn
+      FROM SessionMilkYield y CROSS JOIN fin
+      JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
+      LEFT JOIN BasicAnimal bb ON bb.OID = y.BasicAnimal
+      WHERE y.BeginTime >= DATEADD({desde}, fin.f)
+    ),
 """
 
 
@@ -250,7 +318,19 @@ def _select_tail(src: str, alias: str) -> str:
       ut.ult_nombre AS ult_tratamiento,
       ut.ult_fecha AS ult_tratamiento_fecha,
       {alias}.ExpectedYield AS esperada_kg,
-      {alias}.a_baja, {alias}.a_cond, {alias}.a_sangre, {alias}.a_retirada
+      {alias}.a_baja, {alias}.a_cond, {alias}.a_sangre, {alias}.a_retirada,
+      -- Con los mismos nombres que usan la tarjeta y la ficha de la rotativa.
+      {alias}.MPCNo AS posicion,
+      CASE WHEN {_vigente('DoNotMilk')} THEN 'NO ordeñar' ELSE 'OK' END AS permiso,
+      CASE WHEN ({_vigente('DumpMilk')}) OR t.BasicAnimal IS NOT NULL THEN 'Sí' ELSE 'No' END AS tratamiento,
+      CASE WHEN {_vigente('DumpMilk')} THEN 1 ELSE 0 END AS descartar,
+      '' AS apartar,
+      {alias}.TotalYield AS real_kg,
+      av.accion AS aviso_accion,
+      av.diagnostico AS aviso_diag,
+      av.tratamiento_nombre AS aviso_trat,
+      CAST(av.DumpMilkEndDate AS date) AS aviso_fin_retiro,
+      {alias}.sin_id, {alias}.dur_seg, {alias}.terminado
     FROM {src} {alias}
     JOIN BasicAnimal b ON b.OID = {alias}.Animal
     LEFT JOIN AnimalReproductionInfo r ON r.Animal = {alias}.Animal AND r.GCRecord IS NULL
@@ -258,6 +338,8 @@ def _select_tail(src: str, alias: str) -> str:
     LEFT JOIN drogas dr2 ON dr2.trat_oid = t.trat_oid
     LEFT JOIN scc sc ON sc.Animal = {alias}.Animal AND sc.rn = 1
     LEFT JOIN ult_trat ut ON ut.BasicAnimal = {alias}.Animal AND ut.rn = 1
+    LEFT JOIN AnimalTreat nm ON nm.Animal = {alias}.Animal AND nm.GCRecord IS NULL
+    LEFT JOIN aviso av ON av.BasicAnimal = {alias}.Animal AND av.rn = 1
     WHERE {alias}.rn = 1
 """
 
@@ -274,21 +356,14 @@ def sql_sala_sesion() -> str:
     `BasicAnimal.[Group]` no sea NULL, y DelPro lo deja en NULL al dar de baja
     un animal — una vaca recién ordeñada pero ya marcada de baja quedaba
     invisible en la pantalla en vivo sin ningún aviso.
+
+    Una fila por vaca (su último ordeño). El «comodín» es UN solo animal con
+    número 0: cada ordeño sin identificar es una fila aparte.
     """
+    una_por_vaca = "y.BasicAnimal, CASE WHEN ISNULL(bb.Number, 0) = 0 THEN y.OID END"
     return f"""
     WITH fin AS (SELECT MAX(BeginTime) AS f FROM SessionMilkYield),
-    tanda AS (
-      SELECT y.BasicAnimal AS Animal, ex.SideNo, ex.MPCNo, ex.BatchNo,
-             y.TotalYield, y.ExpectedYield, y.RelativeConductivity, y.BeginTime,
-             ISNULL(ex.LowYield, 0) AS a_baja,
-             ISNULL(ex.ConductivityAlarm, 0) AS a_cond,
-             ISNULL(ex.BloodAlarm, 0) AS a_sangre,
-             ISNULL(CAST(ex.ForcedRetract AS int), 0) AS a_retirada,
-             ROW_NUMBER() OVER (PARTITION BY y.BasicAnimal ORDER BY y.BeginTime DESC) rn
-      FROM SessionMilkYield y CROSS JOIN fin
-      JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
-      WHERE y.BeginTime >= DATEADD(hour, -{VENTANA_HORAS}, fin.f)
-    ),
+    {_tanda(una_por_vaca, f"hour, -{VENTANA_HORAS}")}
     {_CTES_COMUNES}
     {_select_tail('tanda', 'ta')}
     ORDER BY CASE WHEN ta.SideNo IS NULL THEN 1 ELSE 0 END, ta.SideNo, ta.MPCNo
@@ -305,21 +380,94 @@ def sql_sala_vivo(tambo: str) -> str:
     ventana = configuracion(tambo)["ventana_vivo_min"]
     return f"""
     WITH fin AS (SELECT MAX(BeginTime) AS f FROM SessionMilkYield),
-    tanda AS (
-      SELECT y.BasicAnimal AS Animal, ex.SideNo, ex.MPCNo, ex.BatchNo,
-             y.TotalYield, y.ExpectedYield, y.RelativeConductivity, y.BeginTime,
-             ISNULL(ex.LowYield, 0) AS a_baja,
-             ISNULL(ex.ConductivityAlarm, 0) AS a_cond,
-             ISNULL(ex.BloodAlarm, 0) AS a_sangre,
-             ISNULL(CAST(ex.ForcedRetract AS int), 0) AS a_retirada,
-             ROW_NUMBER() OVER (PARTITION BY ex.SideNo, ex.MPCNo ORDER BY y.BeginTime DESC) rn
-      FROM SessionMilkYield y CROSS JOIN fin
-      JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
-      WHERE y.BeginTime >= DATEADD(minute, -{ventana}, fin.f)
-    ),
+    {_tanda("ex.SideNo, ex.MPCNo", f"minute, -{ventana}")}
     {_CTES_COMUNES}
     {_select_tail('tanda', 'ta')}
     ORDER BY ta.SideNo, ta.MPCNo
+    OPTION (MAX_GRANT_PERCENT = 20)
+"""
+
+
+# --- El turno completo y las marcas de manejo, para el panel (`sala_panel`) --
+def sql_sala_turno(horas: int = 48) -> str:
+    """Los ordeños de las últimas `horas`, uno por fila: el turno en curso y los
+    anteriores, para compararlo.
+
+    Las columnas de «Rutina» salen igual que en `salas.convencional.sql_rutina`
+    (el panel puntúa con la misma cuenta; una prueba controla que no se
+    aparten). Además trae `fin_real` (`_FIN_REAL`, para las lerdas), el animal y
+    la leche. Sin filtro de rebaño: ver la nota de `sql_sala_sesion`.
+
+    La pantalla en vivo la repite cada 30 s sobre la base de DelPro, así que
+    pide lo menos posible: lee las dos tablas desde el primer `OID` de la
+    ventana (están ordenadas por `OID`; filtrando solo por la hora SQL las
+    recorría enteras) y no ordena ni cruza por «hash», que reservan memoria de
+    trabajo: las filas vienen en cualquier orden y `registro` es para que quien
+    las lea desempate. La condición sobre el `OID` no cambia qué filas salen:
+    la cumple toda fila de la ventana.
+    """
+    return f"""
+    WITH fin AS (SELECT MAX(BeginTime) AS f FROM SessionMilkYield),
+    ventana AS (
+      SELECT MIN(p.OID) AS desde, MIN(fin.f) AS f FROM SessionMilkYield p CROSS JOIN fin
+      WHERE p.BeginTime >= DATEADD(hour, -{int(horas)}, fin.f)
+    )
+    SELECT
+      ex.MPCNo AS puesto,
+      ISNULL(b.Number, 0) AS rp,
+      b.[Group] AS grupo,
+      COALESCE(ex.IdTimestamp, y.BeginTime) AS hora_id,
+      CASE WHEN ex.IdTimestamp IS NULL THEN 1 ELSE 0 END AS sin_id,
+      y.BeginTime AS hora_coloc,
+      CASE WHEN y.EndTime > y.BeginTime THEN y.EndTime END AS hora_fin,
+      CAST(ex.ForcedRetract AS int) AS retirada_forzada,
+      ex.NoOfReattaches AS recolocaciones,
+      ex.Slips AS deslizamientos,
+      ex.Blocks AS bloqueos,
+      ex.KickOffs AS patadas,
+      ex.SideNo AS lado,
+      ex.BatchNo AS bloque,
+      ex.FlowZerotoFifteen * 0.01 AS f0_15,
+      ex.FlowFifteentoThirty * 0.01 AS f15_30,
+      {_FIN_REAL} AS fin_real,
+      y.BasicAnimal AS animal,
+      y.TotalYield AS kg,
+      y.ExpectedYield AS esperada_kg,
+      y.OID AS registro
+    FROM ventana w
+    JOIN SessionMilkYield y WITH (FORCESEEK) ON y.OID >= w.desde
+    JOIN SessionMilkYieldEx ex WITH (FORCESEEK) ON ex.OID = y.OID AND ex.OID >= w.desde
+    LEFT JOIN BasicAnimal b ON b.OID = y.BasicAnimal
+    WHERE y.BeginTime >= DATEADD(hour, -{int(horas)}, w.f)
+    OPTION (LOOP JOIN, FORCE ORDER, MAX_GRANT_PERCENT = 20)
+"""
+
+
+def sql_sala_marcas() -> str:
+    """Las vacas del tambo (sin las dadas de baja) con una marca de manejo
+    vigente: «No ordeñar», «Desechar leche» o un tratamiento con aviso. Qué
+    vacas se muestran lo decide `sala_panel` (rodeos de ordeñe y las que pasaron
+    por la sala)."""
+    return f"""
+    WITH {_CTE_AVISO}
+    SELECT
+      b.OID AS animal,
+      b.Number AS rp,
+      b.[Group] AS grupo,
+      CASE WHEN {_vigente('DoNotMilk')} THEN 1 ELSE 0 END AS no_ordenar,
+      CASE WHEN {_vigente('DoNotMilk')} THEN CAST(nm.DoNotMilkEndTime AS date) END AS no_ordenar_hasta,
+      CASE WHEN {_vigente('DumpMilk')} THEN 1 ELSE 0 END AS descartar,
+      CASE WHEN {_vigente('DumpMilk')} THEN CAST(nm.DumpMilkEndTime AS date) END AS descartar_hasta,
+      CASE WHEN av.DumpMilkEndDate >= GETDATE() THEN 1 ELSE 0 END AS retiro_activo,
+      av.accion AS aviso_accion,
+      av.diagnostico AS aviso_diag,
+      av.tratamiento_nombre AS aviso_trat,
+      CAST(av.DumpMilkEndDate AS date) AS aviso_fin_retiro
+    FROM BasicAnimal b
+    LEFT JOIN AnimalTreat nm ON nm.Animal = b.OID AND nm.GCRecord IS NULL
+    LEFT JOIN aviso av ON av.BasicAnimal = b.OID AND av.rn = 1
+    WHERE b.GCRecord IS NULL AND b.ExitDate IS NULL AND b.Number > 0
+      AND (({_vigente('DoNotMilk')}) OR ({_vigente('DumpMilk')}) OR av.BasicAnimal IS NOT NULL)
     OPTION (MAX_GRANT_PERCENT = 20)
 """
 

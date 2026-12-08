@@ -402,6 +402,7 @@ class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
               querySelector: s => s === '#alim-tabs [aria-pressed="true"]' ? pestana : null };
             const nada = () => {}, localStorage = { setItem: nada }, ULTIMO_TAMBO_KEY = 'k';
             const actualizarBotonTablet = nada, aplicarCandadoProduccion = nada, cargarDatosDePagina = nada;
+            const aplicarMenuDeSala = nada, limpiarSala = nada, paginaDeLaSala = id => id;
             const paginasCargadas = new Set(), RUTINA_TABS_PREPARADAS = new Set();
         """ + cambiar + """
             sel.onchange();
@@ -449,6 +450,7 @@ class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
             const paginasCargadas = new Set(['alimentacion', 'configuracion']);
             const location = { hash: '' }, history = { replaceState() {} }, nada = () => {};
             const cerrarMenuMovil = nada, cargarDatosDePagina = nada, detenerPodalVivo = nada, detenerIotVivo = nada;
+            const paginaDeLaSala = id => id, pararRefrescoSala = nada;
             let paginaActual = 'configuracion', ordenoTimer, salaTimer, saludReintento, prodReintento, prodFlujoReintento,
               fluReintento, rendReintento, rendDiaReintento, salaReintento, proyReintento, reproReintento, tabReintento;
         """ + ir + """

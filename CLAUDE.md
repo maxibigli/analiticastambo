@@ -5222,3 +5222,37 @@ sacar estos datos sino de acá». Arriba de **Alimentación › Eficiencia de co
 cargar su cuenta en ⚙ Configuración › Alimentación en SERVER-DELPRO. Pruebas: `tests/test_conversion_contra_mixer.py` (14).
 Visto en una vista aislada con números inventados. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como
 Administrador).
+
+## Sala convencional en vivo y su tablet (08/12/2026)
+
+Pedido del tambo, con una captura de «Ordeño en Vivo — Sala CMS»: lo mismo que en la rotativa pero para la espina (ficha al tocar
+una vaca, avance del ordeño y de la rutina, sin identificar, unidades con problemas, las que no se ordenan, lerdas), una tablet
+para la sala, y que el menú muestre «Sala en vivo» en un tambo convencional y la rotativa en uno rotativo (nunca las dos).
+
+**Piezas**: `sala_panel.py` (cálculo puro), `sala_convencional.sql_sala_turno` / `sql_sala_marcas`, `GET /api/sala/panel`,
+`static/js/sala_dibujo.js` y `static/css/sala.css` (**los comparten la web y la tablet**), `templates/sala_tablet.html` y
+`static/js/sala_tablet.js`. La ficha de la vaca salió de la rotativa a `static/js/historial_vaca.js` y
+`templates/_historial_vaca.html`, que usan las dos salas.
+
+**La tablet** es `/sala/revision?tambo=…` (botón «📱 Vista tablet» al lado del tambo), con el mismo nivel de usuario que la de la
+rotativa, «Tablet: revisión»: abre solo su pantalla. La dirección de la otra sala redirige a la que corresponde. Si lo que
+contesta el servidor tiene más de 3 minutos (`SALA_VIEJA_S`, campos `vencido`/`leido`) la pantalla dice de cuándo es.
+
+**Cómo se mide** (el turno es el de «Rutina»; el anterior, el que empezó a la misma hora ±4 h un día antes):
+  * **Lerda**: tardó más de 1,5 veces la mediana del turno (`rutina.UMBRAL_LERDA`). Hacen falta 10 ordeños terminados y que el
+    90 % tenga hora de retiro real (`_FIN_REAL`): `EndTime` a veces es un relleno (comienzo + 480 s grabado antes de esa hora).
+  * **Unidades a mirar**: las que la pestaña «🔧 Unidades» deja con menos de 100 en los dos últimos días; se marcan en su puesto
+    las 10 peores. En La Martina, con la copia local, quedaban 20 de 30.
+  * **No ordeñar / leche aparte / tratar / liberar**: las marcas de DelPro, solo de los rodeos de ordeñe o de las que pasaron por
+    la sala. En las copias locales no había ninguna.
+  * **Rodeos**: las que ya pasaron contra las que pasaron en el turno anterior (por eso puede dar más: «185 de 178»).
+  * **Vacas por hora**: recién desde los 20 minutos. El puntaje de la rutina es el de «Rutina» para esa sesión.
+
+**Falta** (probado con las copias locales de La Martina y San José, mostrando un ordeño viejo como en curso):
+  * **«En vivo» solo es en vivo donde LactIA lee la base que DelPro está escribiendo.** La Martina en SERVER-DELPRO es un backup
+    restaurado: ahí se ve el último ordeño de la copia.
+  * Actualizar SERVER-DELPRO (cambian `.py`: `actualizar.bat` como Administrador), crear allá los usuarios de tablet, medir las
+    consultas en vivo, confirmar la forma de cada sala (puestos por lado) y probar en una tablet de verdad.
+
+Pruebas: `tests/test_sala_panel.py`, `test_sala_panel_api.py`, `test_sala_convencional_sql.py`, `test_sala_dibujo.py`,
+`test_sala_ficha.py`, `test_sala_web.py` y `test_sala_tablet.py` (las de pantalla corren el JavaScript real con Node).

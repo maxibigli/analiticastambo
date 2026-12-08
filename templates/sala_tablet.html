@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ titulo }} — LactIA</title>
+<script>
+  /* El mismo tema que se eligió en la web; arriba de todo para que no parpadee. */
+  (function () {
+    try {
+      var t = localStorage.getItem('lactia-tema');
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) { /* storage bloqueado: oscuro */ }
+  })();
+</script>
+<link rel="icon" type="image/svg+xml" href="/static/img/logo.svg">
+<link rel="manifest" href="/sala/{{ pantalla }}/manifest.webmanifest?tambo={{ config.tambo|urlencode }}" crossorigin="use-credentials">
+<meta name="theme-color" content="#0b1016">
+<link rel="stylesheet" href="/static/css/lactia-tokens.css?v={{ v }}">
+<link rel="stylesheet" href="/static/css/historial_vaca.css?v={{ v }}">
+<link rel="stylesheet" href="/static/css/sala.css?v={{ v }}">
+{# Los gráficos de la ficha de la vaca (los mismos de la web). Sin internet no se bajan y la ficha sale sin ellos: por eso no frena la pantalla. #}
+<script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  :root[data-theme="light"] { color-scheme: light; }
+  /* Los mismos nombres de color que la web: el dibujo de la sala, las tarjetas y la ficha de la vaca los usan. */
+  :root {
+    --surface-1: var(--lac-surface); --page: var(--lac-bg);
+    --text-primary: var(--lac-fg); --text-secondary: var(--lac-fg-muted); --muted: var(--lac-fg-subtle);
+    --grid: var(--lac-border); --baseline: var(--lac-border-strong); --border: var(--lac-border);
+    --accent: var(--lac-accent); --good: var(--lac-ok); --critical: var(--lac-danger);
+    --warning: var(--lac-warn); --violeta: #4a3aa7;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--page); color: var(--text-primary); font-family: var(--lac-font-body); font-size: 16px; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px;
+    border-bottom: 1px solid var(--border); }
+  header img { width: 26px; height: 26px; }
+  h1 { margin: 0; font-size: 19px; font-family: var(--lac-font-display); }
+  h2 { margin: 0 0 8px; font-size: 13px; font-family: var(--lac-font-display); text-transform: uppercase;
+    letter-spacing: var(--lac-track-eyebrow); color: var(--accent); }
+  .tambo { font-size: 15px; font-weight: 650; color: var(--accent); display: inline-flex; align-items: center; gap: 6px; }
+  #estado { flex: 1 1 240px; font-size: 15px; color: var(--text-secondary); }
+  #estado.vivo { color: var(--good); font-weight: 600; }
+  #estado.mal { color: var(--critical); font-weight: 600; }
+  button, a.boton, select { font: inherit; font-size: 15px; min-height: 40px; padding: 6px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer;
+    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+  select { padding: 6px 10px; }
+  /* Sin la espera del doble toque: una vaca se abre apenas se la toca. */
+  button, a.boton, select, [data-p], [data-rp] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  main { padding: 10px 14px 20px; }
+
+  /* La sala y cómo va el ordeño, con lo que hay que atender al lado (debajo si la pantalla es angosta). */
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 10px; }
+  @media (min-width: 1000px) {
+    .panel { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); }
+    .col-lista { position: sticky; top: 10px; max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px);
+      overflow-y: auto; padding-right: 2px; }
+  }
+  .col-sala { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .col-sala .rutina-titulo { margin: 6px 0 -4px; }
+  .ayuda { font-size: 13.5px; color: var(--text-secondary); margin: 8px 0 0; }
+
+  /* La tarjeta de la vaca, arriba de su ficha: la misma de la web. */
+  .puesto-card { display: grid; grid-template-columns: 52px 1fr; gap: 2px 10px; align-items: start;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+  .puesto-card.alerta { border: 2px solid var(--critical); }
+  .puesto-card .pnum { font-size: 26px; font-weight: 700; color: var(--text-secondary); text-align: center; }
+  .puesto-card .prp { font-size: 20px; font-weight: 700; }
+  .puesto-card .pmeta { font-size: 14.5px; color: var(--text-secondary); margin-top: 3px; }
+  .chip { display: inline-block; font-size: 13px; font-weight: 600; padding: 1px 9px; border-radius: 20px;
+    margin-left: 4px; vertical-align: middle; }
+  .chip.rojo { background: color-mix(in srgb, var(--critical) 18%, transparent); color: var(--critical); }
+  .chip.ambar { background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning); }
+  .chip.violeta { background: color-mix(in srgb, var(--violeta) 20%, transparent); color: var(--violeta); }
+  .aviso-trat { margin-top: 5px; padding: 5px 10px; border-radius: 7px; font-size: 15px; border-left: 4px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .aviso-trat.tratar { border-left-color: var(--critical); background: color-mix(in srgb, var(--critical) 14%, transparent); }
+  .aviso-trat.revisar { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 16%, transparent); }
+  .trat-box { margin-top: 7px; padding: 7px 10px; border-radius: 8px; border-left: 3px solid var(--warning);
+    background: color-mix(in srgb, var(--warning) 14%, transparent); }
+  .trat-titulo { font-size: 15px; font-weight: 700; color: var(--warning); }
+  .trat-det { font-size: 14px; color: var(--text-secondary); margin-top: 2px; }
+  .trat-det b { color: var(--text-primary); }
+  .trat-drogas { font-size: 16px; margin-top: 3px; }
+  .trat-drogas b { color: var(--warning); }
+  .alarmas { margin-top: 6px; font-size: 14.5px; font-weight: 600; color: var(--critical); }
+
+  /* La ficha de la vaca (historial_vaca.css) usa estas dos clases de la web. */
+  .aviso { color: var(--text-secondary); font-size: 13px; }
+  .tabla-scroll { max-height: 380px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; }
+  .hv-fondo { padding: 12px 8px; }
+  .hv-cerrar { width: 44px; height: 44px; font-size: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/static/img/logo.svg" alt="">
+  <h1>{{ titulo }}</h1>
+  {% if tambos_sala|length > 1 %}
+  <label class="tambo">Tambo
+    <select id="tambo" aria-label="Tambo">
+      {% for t in tambos_sala %}<option value="{{ t.id }}"{{ ' selected' if t.id == config.tambo }}>{{ t.nombre }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% else %}
+  <span class="tambo">{{ nombre_tambo }}</span>
+  {% endif %}
+  <div id="estado" role="status">Cargando…</div>
+  <button type="button" id="completa">⛶ Pantalla completa</button>
+  {% if config.salir %}
+  <a class="boton" href="{{ salida }}" onclick="return confirm('¿Salir? Para volver hay que ingresar la contraseña.')">Salir</a>
+  {% else %}
+  <a class="boton" href="/">← LactIA</a>
+  {% endif %}
+</header>
+<main>
+  {# Lo que sale de static/js/sala_dibujo.js: lo mismo que ve la web en «Sala en vivo». #}
+  <div id="sala-avisos"></div>
+  <div id="sala-cifras"></div>
+  <div class="panel">
+    <section class="col-sala" aria-label="La sala">
+      <div id="sala-grafica"></div>
+      <div id="sala-leyenda" class="sc-leyenda"></div>
+      <div id="sala-rodeos"></div>
+      <h2 class="rutina-titulo">Cómo va la rutina</h2>
+      <div id="sala-rutina"></div>
+    </section>
+    <section class="col-lista" aria-label="Para atender">
+      <div id="sala-pestanias"></div>
+      <div class="ayuda">Tocá un puesto o una vaca para ver su ficha</div>
+      <div id="sala-lista" class="sc-lista"></div>
+    </section>
+  </div>
+</main>
+{% include '_historial_vaca.html' %}
+<script>window.CONFIG_TABLET = {{ config|tojson }};</script>
+<script src="/static/js/rotativa_dibujo.js?v={{ v }}"></script>
+<script src="/static/js/sala_dibujo.js?v={{ v }}"></script>
+<script src="/static/js/historial_vaca.js?v={{ v }}"></script>
+<script src="/static/js/sala_tablet.js?v={{ v }}"></script>
+</body>
+</html>

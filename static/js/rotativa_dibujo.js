@@ -22,7 +22,11 @@ function bajaProduccion(f, idx) {
   // Con el ordeño EN CURSO (vivo o simulación) la vaca todavía no terminó:
   // comparar contra la producción esperada final marcaría "baja" a casi todas.
   // Ahí solo vale la alarma oficial (a_baja); el % queda como dato informativo.
-  const enCurso = ordenoData && (ordenoData.simulacion || (ordenoData.modo === 'vivo' && ordenoData.ordenando));
+  // La sala convencional dice por cada fila si ese ordeño terminó (`terminado` 1 o 0) y eso manda; en la rotativa
+  // `terminado` no está (o trae la hora) y vale el modo de la pantalla.
+  const marca = f[idx.terminado];
+  const enCurso = typeof marca === 'number' ? marca === 0
+    : !!(ordenoData && (ordenoData.simulacion || (ordenoData.modo === 'vivo' && ordenoData.ordenando)));
   const baja = f[idx.a_baja] === 1 || (!enCurso && pct < 80);
   return { baja, pct, kg: dif, txt: `${fmt(real)}kg (${dif >= 0 ? '+' : ''}${fmt(dif)}kg) ${pct}%` };
 }
@@ -305,7 +309,8 @@ function tarjetaPuesto(p, f, idx, conHistorial, extra) {
   if (f[idx.bloqueos] > 0) chips.push(`<span class="chip ambar">bloqueos ×${f[idx.bloqueos]}</span>`);
   if (f[idx.recoloc] > 0) chips.push(`<span class="chip violeta">recoloc ×${f[idx.recoloc]}</span>`);
   const kg = f[idx.produccion_kg] != null ? fmt(f[idx.produccion_kg]) + ' kg' : '—';
-  const rp = f[idx.rp] === 0 ? 'sin ID' : fmt(f[idx.rp]);
+  // El número de la vaca es su nombre, no una cantidad: va sin punto de miles, como en la rueda y en las listas.
+  const rp = f[idx.rp] === 0 ? 'sin ID' : (f[idx.rp] ?? '');
   const parto = f[idx.ultimo_parto] ? ` · últ. parto ${escHtml(f[idx.ultimo_parto])}` : '';
   return `<div class="puesto-card${filaConAlerta(f, idx) ? ' alerta' : ''}" data-p="${p}"${conHistorial ? ' title="Clic: histórico de la vaca"' : ''}>
     <div class="pnum">${p}</div>
@@ -315,7 +320,7 @@ function tarjetaPuesto(p, f, idx, conHistorial, extra) {
         const det = [av.diag, av.trat].filter(x => x).map(escHtml).join(' | ');
         const fin = av.fin ? ` · retiro hasta ${escHtml(av.fin)} (${diasTxt(av.fin)})` : '';
         return `<div class="aviso-trat ${av.clase}"><b>${av.accion}</b>${det ? ' | ' + det : ''}${fin}</div>`; })()}
-      <div class="pmeta">Grupo ${escHtml(fmt(f[idx.grupo]))} · ${fmt(f[idx.dias])} días · ${kg} · ${escHtml(f[idx.reproductivo])}${parto}</div>
+      <div class="pmeta">${f[idx.grupo_nombre] ? escHtml(f[idx.grupo_nombre]) : `Grupo ${escHtml(fmt(f[idx.grupo]))}`} · ${fmt(f[idx.dias])} días · ${kg} · ${escHtml(f[idx.reproductivo])}${parto}</div>
       ${lineaProduccion(f, idx)}
       ${saludUbre(f, idx)}
       ${lineaUltTrat(f, idx)}

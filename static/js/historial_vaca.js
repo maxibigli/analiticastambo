@@ -1,12 +1,14 @@
 /* La ficha de una vaca (historial gráfico): producción diaria y eventos, células somáticas, reproducción y tratamientos con
-   medicamentos, todo sobre el mismo eje de fechas para leerlo de corrido. Se abre al tocar un puesto (el aro de la rueda o su
-   tarjeta). La comparten la web (templates/index.html) y la tablet de la rotativa (templates/rotativa_tablet.html).
+   medicamentos, todo sobre el mismo eje de fechas para leerlo de corrido. Se abre al tocar un puesto (de la rueda o de la sala
+   convencional, o su tarjeta) o una vaca de una lista. La comparten la web (templates/index.html) y las tablets
+   (rotativa_tablet.html y sala_tablet.html).
    Datos: /api/animal/historico. El marcado está en templates/_historial_vaca.html y el estilo en static/css/historial_vaca.css.
 
    Se carga ANTES que el guion de la página y usa lo que ese guion (y static/js/rotativa_dibujo.js) declara, recién al abrir una
    ficha: ordenoData (la última respuesta de /api/ordeno), tamboActual, pedirJSON, css, hoyISO, menosDias, escHtml y avisoDe.
-   La página lo conecta con hvEnlazar(<qué puestos se pueden tocar>). Los gráficos son de Chart.js: si no se pudo cargar
-   (sin internet), la ficha sale igual, sin ellos. */
+   La página lo conecta con hvEnlazar(<qué se puede tocar>); la sala convencional le pasa además de dónde salen sus filas y
+   la tarjeta con lo de este ordeño. Los gráficos son de Chart.js: si no se pudo cargar (sin internet), la ficha sale igual,
+   sin ellos. */
 let hvChartProd = null, hvChartScc = null, hvSeq = 0, hvPluginListo = false;
 
 // Lo que Chart.js necesita antes del primer gráfico de la ficha, una sola vez y recién cuando ya se bajó (sin internet no hay):
@@ -58,27 +60,44 @@ function cerrarHistorialVaca() {
   if (hvChartScc) { hvChartScc.destroy(); hvChartScc = null; }
 }
 
-async function abrirHistorialVaca(p) {
-  if (!ordenoData || !ordenoData.rows) return;
-  const idx = Object.fromEntries(ordenoData.columns.map((c, i) => [c, i]));
-  const f = ordenoData.rows.find(r => r[idx.posicion] === p);
+// La vaca del puesto `p`. `datos`: de dónde salen las filas (por defecto, la rotativa). `ahora(p, fila, idx)`: la tarjeta
+// con lo de este ordeño, que va arriba del historial.
+function abrirHistorialVaca(p, datos = ordenoData, ahora = null) {
+  if (!datos || !datos.rows) return;
+  const idx = Object.fromEntries(datos.columns.map((c, i) => [c, i]));
+  const f = datos.rows.find(r => r[idx.posicion] === p);
   if (!f) return;
   const rp = f[idx.rp];
-  const fondo = document.getElementById('hv-fondo'), cuerpo = document.getElementById('hv-cuerpo');
-  document.getElementById('hv-titulo').textContent = rp ? `Vaca RP ${rp} · puesto ${p}` : `Puesto ${p} · sin identificar`;
-  const sub = [f[idx.grupo] != null ? 'Grupo ' + f[idx.grupo] : null, f[idx.dias] != null ? f[idx.dias] + ' días en leche' : null, f[idx.reproductivo]]
+  const titulo = rp ? `Vaca RP ${rp} · puesto ${p}` : `Puesto ${p} · sin identificar`;
+  const rodeo = f[idx.grupo_nombre] || (f[idx.grupo] != null ? 'Grupo ' + f[idx.grupo] : null);
+  // Sin identificar, los datos de la fila son del «comodín» de DelPro: no se muestran.
+  const sub = !rp ? '' : [rodeo, f[idx.dias] != null ? f[idx.dias] + ' días en leche' : null, f[idx.reproductivo]]
     .filter(x => x).join(' · ');
+  const tarjeta = ahora ? ahora(p, f, idx) : '';
+  // La tarjeta ya trae el aviso (tratar, revisar, liberar): no se repite abajo.
+  return abrirFichaVaca(rp, titulo, sub, tarjeta, tarjeta ? null : avisoDe(f, idx));
+}
+
+// Una vaca de una lista que ya no está en ningún puesto: solo su historial.
+function abrirHistorialRp(rp) {
+  return abrirFichaVaca(rp, `Vaca RP ${rp}`, '', '', null);
+}
+
+async function abrirFichaVaca(rp, titulo, sub, tarjeta, aviso) {
+  const fondo = document.getElementById('hv-fondo'), cuerpo = document.getElementById('hv-cuerpo');
+  document.getElementById('hv-titulo').textContent = titulo;
   document.getElementById('hv-sub').textContent = sub;
+  document.getElementById('hv-ahora').innerHTML = tarjeta;
   fondo.hidden = false;
   if (hvChartProd) { hvChartProd.destroy(); hvChartProd = null; }
   if (hvChartScc) { hvChartScc.destroy(); hvChartScc = null; }
-  if (!rp) { cuerpo.innerHTML = '<div class="aviso">Esta vaca no fue identificada (sin ID): no hay historial para mostrar.</div>'; return; }
   const mi = ++hvSeq;
+  if (!rp) { cuerpo.innerHTML = '<div class="aviso">Esta vaca no fue identificada (sin ID): no hay historial para mostrar.</div>'; return; }
   cuerpo.innerHTML = '<div class="aviso">Cargando historial…</div>';
   try {
     const d = await pedirJSON(`/api/animal/historico?rp=${encodeURIComponent(rp)}&tambo=${encodeURIComponent(tamboActual)}`);
     if (mi !== hvSeq) return;
-    hvPintar(d, avisoDe(f, idx));
+    hvPintar(d, aviso);
   } catch (e) {
     if (mi !== hvSeq) return;
     cuerpo.innerHTML = `<div class="aviso" style="color:var(--critical)">${e.calentando ? 'La base está ocupada, probá de nuevo en unos segundos.' : escHtml(e.message)}</div>`;
@@ -183,12 +202,13 @@ function hvPintar(d, av) {
 }
 
 // Tocar un puesto (el aro de la rueda o su tarjeta) abre la ficha de esa vaca; tocar el fondo o la ✕, o Escape, la cierra.
-// `puestos` dice cuáles se pueden tocar en la página (un selector de CSS). Va delegado en el documento porque la rueda se
-// vuelve a dibujar entera en cada refresco.
-function hvEnlazar(puestos) {
+// `puestos` dice cuáles se pueden tocar en la página (un selector de CSS); lo tocado dice el puesto (`data-p`) o, si la vaca
+// ya no está en ninguno, su número (`data-rp`). Va delegado en el documento porque todo se vuelve a dibujar en cada refresco.
+function hvEnlazar(puestos, { datos = () => ordenoData, ahora = null } = {}) {
   document.addEventListener('click', e => {
     const el = e.target.closest && e.target.closest(puestos);
-    if (el) abrirHistorialVaca(Number(el.dataset.p));
+    if (el && el.dataset.p != null) abrirHistorialVaca(Number(el.dataset.p), datos(), ahora);
+    else if (el) abrirHistorialRp(Number(el.dataset.rp));
     else if (e.target.id === 'hv-fondo' || e.target.id === 'hv-cerrar') cerrarHistorialVaca();
   });
   document.addEventListener('keydown', e => {

@@ -1,0 +1,138 @@
+/* La sala convencional (espina de pescado): la comparten la web (templates/index.html) y la tablet de la sala
+   (templates/sala_tablet.html). El marcado lo arma static/js/sala_dibujo.js. Usa los nombres de color de las dos páginas
+   (--surface-1, --text-primary, --border, --accent, --critical…). Los selectores van con etiqueta (button.…, span.…) para
+   que no los pisen las reglas generales de la web (los botones azules, la clase .aviso). */
+:root { --sinid: #ff33cc; }
+
+/* --- La espina: un lado, la fosa y el otro, con los puestos en diagonal como se paran las vacas ----------------- */
+.espina { container-type: inline-size; display: flex; flex-direction: column; gap: 4px; }
+.lado { --sesgo: -11deg; }
+.lado-2 { --sesgo: 11deg; display: flex; flex-direction: column-reverse; }
+.lado-nombre { font-size: 12px; font-weight: 650; color: var(--text-secondary); padding: 2px 12px; }
+.puestos-lado { --cols: var(--n); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 4px 3px; padding: 0 12px; }
+/* Con muchos puestos por lado y poca pantalla, cada lado va en dos filas; en un celular, de a seis. */
+@container (max-width: 1300px) { .espina .puestos-lado { --cols: var(--medio); } }
+@container (max-width: 620px) { .espina .puestos-lado { --cols: 6; } }
+
+.fosa { height: 24px; margin: 2px 0; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  background: var(--lac-inst-well); color: var(--lac-inst-fg-muted); font-family: var(--lac-font-display);
+  font-size: 10.5px; font-weight: 700; letter-spacing: .6em; text-transform: uppercase; }
+
+.espina button.puesto-sala, .espina div.puesto-sala { position: relative; isolation: isolate; display: flex;
+  flex-direction: column; align-items: center; justify-content: space-between; gap: 1px; min-width: 0; min-height: 94px;
+  margin: 0; padding: 4px 0 3px; border: 0; border-radius: 0; background: none; color: var(--letra);
+  font: inherit; font-variant-numeric: tabular-nums; line-height: 1.15; text-align: center; }
+.espina button.puesto-sala { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* La forma inclinada es el fondo; lo escrito queda derecho. */
+.espina .puesto-sala::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 6px;
+  background: var(--fondo); transform: skewX(var(--sesgo)); }
+.espina button.puesto-sala:hover::before { filter: brightness(1.12); }
+.espina button.puesto-sala:focus-visible { outline: none; }
+.espina button.puesto-sala:focus-visible::before { outline: 3px solid var(--text-primary); outline-offset: 1px; }
+.espina .puesto-sala.vacia::before { opacity: .75; }
+
+/* Las marcas van siempre en un renglón: en dos, ese puesto quedaba corrido respecto de los vecinos. */
+.ps-marcas { display: flex; justify-content: center; align-items: flex-start; width: 100%; min-height: 17px;
+  transform: translateX(6px); }
+.ps-marcas span.insignia + span.insignia { margin-left: -2px; }
+.ps-rp { font-family: var(--lac-font-display); font-weight: 700; letter-spacing: -.01em;
+  font-size: clamp(12px, calc(100cqi / var(--cols) * .36), 24px); }
+.ps-kg { font-size: clamp(10px, calc(100cqi / var(--cols) * .24), 15px); }
+.ps-num { font-size: clamp(10px, calc(100cqi / var(--cols) * .22), 13px); font-weight: 600; opacity: .72;
+  transform: translateX(-6px); }
+/* El número de puesto va del lado de la fosa: en el lado 2, arriba. */
+.lado-2 .ps-num { order: -1; }
+.lado-2 .ps-marcas { order: 1; align-items: flex-end; }
+
+span.insignia { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 17px;
+  height: 17px; padding: 0 2px; border-radius: 9px; border: 1px solid rgba(0, 0, 0, .45); background: #fff; color: #17181a;
+  font-family: var(--lac-font-body); font-size: 10px; font-weight: 800; line-height: 1; }
+span.insignia.noordenar { color: #c62828; }
+span.insignia.aparte { color: #4a3aa7; }
+span.insignia.aviso { color: #111; }
+span.insignia.unidad { background: #17181a; }
+.espina-aviso { margin-top: 6px; font-size: 12.5px; color: var(--warning); }
+
+.sc-leyenda { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 12.5px;
+  color: var(--text-secondary); }
+.sc-ley { display: inline-flex; align-items: center; gap: 5px; }
+.sc-ley i { display: inline-block; width: 10px; height: 13px; border-radius: 2px; transform: skewX(-11deg); }
+.sc-ley i.vacia { box-shadow: 0 0 0 1px var(--muted); }
+
+/* --- Cómo va el ordeño ----------------------------------------------------------------------------------------- */
+.sc-turno { font-size: 14px; color: var(--text-secondary); margin-bottom: 8px; }
+.sc-turno b { color: var(--text-primary); }
+/* Si no entran todas en un renglón, las de abajo se estiran: no queda una sola con un hueco al lado. La letra del número
+   se achica con la tarjeta para que no se corte. */
+.sc-cifras { display: flex; flex-wrap: wrap; gap: 10px; }
+.sc-cifra { flex: 1 1 128px; min-width: 0; container-type: inline-size; background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: var(--lac-radius-card); padding: 10px 12px;
+  box-shadow: var(--lac-shadow-sm); }
+.sc-etq { font-family: var(--lac-font-display); font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: var(--lac-track-eyebrow); color: var(--text-secondary); }
+.sc-num { font-family: var(--lac-font-display); font-size: 32px; font-size: clamp(20px, 19.5cqi, 32px); font-weight: 700;
+  line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sc-num small { font-size: 15px; font-weight: 600; color: var(--text-secondary); }
+.sc-nota { font-size: 12px; color: var(--text-secondary); min-height: 15px; }
+.sc-nota b { color: var(--text-primary); }
+.sc-cifra.sinid { border-color: var(--sinid); }
+.sc-cifra.sinid .sc-num { color: var(--sinid); }
+
+.sc-rodeos-que { margin-bottom: 6px; }
+.sc-rodeos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 6px 28px; }
+.sc-rodeo { display: grid; grid-template-columns: minmax(72px, 130px) minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  font-size: 13px; }
+.sc-rodeo-nombre { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-rodeo-cuenta { font-variant-numeric: tabular-nums; color: var(--text-secondary); text-align: right; min-width: 72px; }
+.sc-barra { display: block; height: 8px; border-radius: 5px; background: var(--grid); overflow: hidden; }
+.sc-barra i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+
+/* --- Las listas de lo que hay que atender ---------------------------------------------------------------------- */
+.sc-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-tabs button.sc-tab { min-height: 38px; padding: 7px 14px; border-radius: var(--lac-radius-pill); cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); font: inherit;
+  font-size: 13.5px; font-weight: 600; touch-action: manipulation; }
+.sc-tabs button.sc-tab.activa { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sc-tab b { display: inline-block; min-width: 20px; margin-left: 4px; padding: 0 6px; border-radius: 10px;
+  background: var(--grid); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.sc-tab b.hay { background: var(--text-primary); color: var(--page); }
+
+.sc-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 8px;
+  align-items: start; margin-top: 10px; }
+.sc-lista > h4, .sc-lista > p, .sc-lista > .sc-vacio { grid-column: 1 / -1; margin: 0; }
+button.sc-item, div.sc-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;
+  margin: 0; padding: 8px 12px; text-align: left; font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-left: 4px solid var(--baseline); border-radius: var(--lac-radius-control); }
+button.sc-item { cursor: pointer; touch-action: manipulation; }
+button.sc-item:hover { border-color: var(--accent); }
+.sc-item-tit { font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sc-item-det { font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+.sc-item-det b { color: var(--text-primary); }
+button.sc-item.alarma, div.sc-item.alarma, button.sc-item.no_ordenar { border-left-color: var(--critical); }
+button.sc-item.sinid, div.sc-item.sinid { border-left-color: var(--sinid); }
+button.sc-item.descartar { border-left-color: var(--violeta); }
+button.sc-item.tratar { border-left-color: var(--warning); }
+button.sc-item.liberar { border-left-color: var(--accent); }
+/* Ya pasó por la sala y está marcada: es la que hay que ir a buscar. */
+button.sc-item.paso { background: color-mix(in srgb, var(--warning) 12%, var(--surface-1)); }
+h4.sc-grupo { font-size: 13px; font-weight: 700; margin-top: 4px; }
+h4.sc-grupo b { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.sc-explica { font-size: 12.5px; color: var(--text-secondary); }
+.sc-vacio { font-size: 13.5px; color: var(--text-secondary); padding: 8px 2px; }
+.sc-aviso { margin-top: 8px; font-size: 12.5px; color: var(--warning); }
+
+/* --- La rutina ------------------------------------------------------------------------------------------------- */
+.sc-rutina { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; }
+.sc-puntaje { display: flex; flex-direction: column; align-items: center; min-width: 110px; }
+.sc-puntaje b { font-family: var(--lac-font-display); font-size: 54px; line-height: 1; font-variant-numeric: tabular-nums; }
+.sc-puntaje span { font-size: 12px; color: var(--text-secondary); text-align: center; }
+.sc-componentes { display: flex; flex-direction: column; gap: 6px; }
+.sc-comp { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 34px; gap: 10px; align-items: center;
+  font-size: 13px; }
+.sc-comp b { text-align: right; font-variant-numeric: tabular-nums; }
+.sc-hallazgos { margin: 10px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
+@media (max-width: 640px) { .sc-rutina { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+
+/* La vaca de ahora, en la cabecera de la ficha. */
+.puesto-card .pmeta.sc-critico { color: var(--critical); font-weight: 600; }

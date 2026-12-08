@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="/static/css/lactia-tokens.css?v={{ v }}">
 <link rel="stylesheet" href="/static/css/lactia-components.css?v={{ v }}">
 <link rel="stylesheet" href="/static/css/historial_vaca.css?v={{ v }}">
+<link rel="stylesheet" href="/static/css/sala.css?v={{ v }}">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
 <!-- Botones "Transmitir <sector>" de ⚙ Configuración › Modo televisor.
      Se carga siempre (es liviano y async): sin Application ID configurado
@@ -391,24 +392,6 @@
   .rotativa-col { flex: 1 1 280px; min-width: 250px; max-width: 400px; display: flex; flex-direction: column; gap: 10px; }
   #rotativa-detalle { display: flex; flex-direction: column; gap: 7px; }
 
-  /* Sala convencional (espina de pescado): dos filas de puestos, una por
-     lado, en vez de la plataforma circular de la rotativa. */
-  .sala-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
-  #sala-grafica { flex: 2 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
-  .sala-col { flex: 1 1 280px; min-width: 250px; max-width: 400px; }
-  .sala-lado-titulo { font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 600; }
-  .sala-puestos { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
-  .sala-puesto {
-    border: 1.5px solid var(--muted); border-radius: 6px; padding: 5px 2px; text-align: center;
-    font-size: 11px; cursor: pointer; background: transparent; line-height: 1.35; color: var(--text-secondary);
-  }
-  .sala-puesto .n { font-weight: 700; font-size: 13px; color: var(--text-primary); display: block; }
-  .sala-puesto.vacio { border-style: dashed; }
-  .sala-puesto.ocupado { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-  .sala-puesto.tratamiento { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 16%, transparent); }
-  .sala-puesto.alerta { border-color: var(--critical); background: color-mix(in srgb, var(--critical) 18%, transparent); border-width: 2px; }
-  .sala-puesto.seleccionado { outline: 2px solid var(--text-primary); outline-offset: 1px; }
-  #sala-detalle { display: flex; flex-direction: column; gap: 7px; }
   #panel-alarmas:empty { display: none; }
   .panel-alarmas {
     background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
@@ -970,6 +953,7 @@
     font: inherit; font-size: 14px; font-weight: 500; line-height: 1.25; text-align: left; cursor: pointer;
     transition: background-color var(--lac-dur-fast) var(--lac-ease), color var(--lac-dur-fast) var(--lac-ease);
   }
+  .nav-item[hidden] { display: none; }
   .nav-item > span { flex: 1; min-width: 0; }
   .nav-item:hover { background: var(--side-hover); color: var(--side-fg-fuerte); }
   .nav-item.activa { background: var(--side-activo); color: var(--side-fg-fuerte); font-weight: 600; }
@@ -1099,7 +1083,7 @@
     {% if 'informes' in paginas_visibles %}<button class="nav-item" data-pagina="informes"><svg class="nav-ico" aria-hidden="true"><use href="#i-informes"/></svg><span>Informes</span></button>{% endif %}
     {% if 'tablero' in paginas_visibles %}<button class="nav-item" data-pagina="tablero"><svg class="nav-ico" aria-hidden="true"><use href="#i-tablero"/></svg><span>Tablero de Diagnóstico</span></button>{% endif %}
     {% if 'ordeno' in paginas_visibles %}<button class="nav-item" data-pagina="ordeno"><svg class="nav-ico" aria-hidden="true"><use href="#i-ordeno"/></svg><span>Ordeño en vivo</span></button>{% endif %}
-    {% if 'sala_cms' in paginas_visibles %}<button class="nav-item" data-pagina="sala_cms"><svg class="nav-ico" aria-hidden="true"><use href="#i-sala_cms"/></svg><span>Ordeño en Vivo Sala CMS</span></button>{% endif %}
+    {% if 'sala_cms' in paginas_visibles %}<button class="nav-item" data-pagina="sala_cms"><svg class="nav-ico" aria-hidden="true"><use href="#i-sala_cms"/></svg><span>Sala en vivo</span></button>{% endif %}
     {% if 'rutina' in paginas_visibles %}<button class="nav-item" data-pagina="rutina"><svg class="nav-ico" aria-hidden="true"><use href="#i-rutina"/></svg><span>Rutina de ordeño</span></button>{% endif %}
     {% if 'produccion' in paginas_visibles %}<button class="nav-item" data-pagina="produccion"><svg class="nav-ico" aria-hidden="true"><use href="#i-produccion"/></svg><span>Análisis de Producción</span></button>{% endif %}
     {# "Rendimiento Sala", "Flujos de ordeño" y "Evolución" ya NO son entradas
@@ -1129,10 +1113,10 @@
         Tambo:
         <select id="sel-tambo" style="padding:5px 8px"></select>
       </label>
-      {# Para tablet o pantalla táctil: la rotativa del tambo elegido, con la rueda, las vacas para revisar y la ficha al tocar
-         una vaca (rotativa_tablet.html). Se ofrece solo si ese tambo tiene rotativa (ver actualizarBotonTablet). #}
+      {# Para tablet o pantalla táctil: la sala del tambo elegido (la rueda de la rotativa, rotativa_tablet.html, o la sala
+         convencional, sala_tablet.html), con las vacas para atender y la ficha al tocar una. Ver actualizarBotonTablet. #}
       <a id="btn-vista-tablet" href="/rotativa/revision" hidden
-         title="Abre la rotativa en la pantalla para tablet o pantalla táctil: la rueda, las vacas para revisar y, tocando una vaca, su ficha"
+         title="Abre la sala en la pantalla para tablet o pantalla táctil: las vacas para revisar y, tocando una vaca, su ficha"
          style="padding:6px 12px;border-radius:999px;font-size:14px;color:var(--accent);border:1px solid var(--border);text-decoration:none;white-space:nowrap">📱 Vista tablet</a>
       <span class="sub" id="ia-estado">{% if ia_disponible %}IA activa{% else %}IA no configurada — solo consultas predefinidas{% endif %}</span>
       <span class="sub" style="margin-left:auto;display:flex;align-items:center;gap:10px">
@@ -2411,8 +2395,6 @@
           <div id="rotativa-detalle"></div>
         </div>
       </div>
-      <!-- Histórico gráfico de la vaca (se abre al hacer clic en un puesto); la misma ventana la usa la tablet de la rotativa -->
-      {% include '_historial_vaca.html' %}
     </div>
 
     <!-- Vista tabla -->
@@ -2470,7 +2452,7 @@
   <div class="page" id="page-sala_cms" hidden>
   <section class="card" id="sala-card">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🐟 Ordeño en Vivo — Sala CMS</h2>
+      <h2 style="margin:0">🐟 Sala en vivo</h2>
       <span id="sala-badge" class="badge historico">—</span>
       <span id="sala-info" class="aviso"></span>
       <div class="segmentado" style="margin-left:auto">
@@ -2485,15 +2467,8 @@
     </div>
 
     <p class="explica" style="margin-top:10px">
-      <b>Sala convencional (espina de pescado), no rotativa.</b> Las vacas entran por <b>tanda</b>:
-      mientras un lado está ordeñando, el otro lado se llena. Cada tanda alterna de lado — se ve en el
-      número de <b>bloque</b> de cada puesto.
-      <br><b>"En vivo"</b> muestra la última visita de cada puesto dentro de la ventana configurada
-      (por defecto cubre un ciclo completo de ida y vuelta del mismo lado). Sin esa marca, se ve la
-      sesión completa del último ordeño.
-      <br><b>Lo que este módulo NO tiene</b>, porque la base de este tambo no lo registra: la bandera
-      de "no ordeñar" / "descartar leche" que sí tiene la rotativa, y el apartado en vivo (acá solo
-      queda un registro histórico de apartados ya hechos, no una bandera pendiente).
+      Cada puesto muestra la vaca que está ordeñando y sus avisos: tocalo para ver su ficha. <b>«En vivo»</b> muestra la
+      última vaca de cada puesto dentro de la ventana configurada; sin esa marca, el último ordeño completo.
     </p>
 
     <div id="sala-config" hidden style="margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:8px">
@@ -2511,19 +2486,18 @@
       </div>
       <span class="aviso" style="display:block;margin-top:6px">La ventana tiene que cubrir un ciclo
         completo ida y vuelta del mismo lado: si un lado no aparece en la sala, agrandala. Puestos por
-        lado es solo para dibujar la grilla — no filtra datos, así que un número de menos simplemente
-        no muestra algunos puestos con vacas reales.</span>
+        lado es solo para dibujar la sala — no filtra datos: si es menor que la real, las vacas que no
+        entran se nombran debajo del dibujo.</span>
     </div>
 
-    <div id="sala-resumen" class="resumen-inc" style="margin-top:10px"></div>
+    {# Lo que sale de static/js/sala_dibujo.js: lo mismo que ve la tablet de la sala. #}
+    <div id="sala-avisos"></div>
+    <div id="sala-cifras" style="margin-top:12px"></div>
+    <div id="sala-rodeos" style="margin-top:10px"></div>
 
     <div id="sala-grafica-wrap">
-      <div class="sala-layout">
-        <div id="sala-grafica"></div>
-        <div class="sala-col">
-          <div id="sala-detalle"></div>
-        </div>
-      </div>
+      <div id="sala-grafica" style="margin-top:12px"></div>
+      <div id="sala-leyenda" class="sc-leyenda" style="margin-top:8px"></div>
     </div>
 
     <div id="sala-tabla-wrap" hidden>
@@ -2535,6 +2509,17 @@
       </div>
       <div class="tabla-scroll" style="max-height:440px;margin-top:12px"><table id="sala-tabla"></table></div>
     </div>
+  </section>
+
+  <section class="card" id="sala-lateral">
+    <h2>Para atender</h2>
+    <div id="sala-pestanias"></div>
+    <div id="sala-lista" class="sc-lista"></div>
+  </section>
+
+  <section class="card" id="sala-rutina-card">
+    <h2>Cómo va la rutina</h2>
+    <div id="sala-rutina"></div>
   </section>
   </div>
 
@@ -4539,8 +4524,9 @@
       sesión abierta. Dar de baja no borra nada y se puede reactivar.
       <br>Los usuarios valen para todos los tambos de esta instalación. Los del tambo se crean entrando por
       <code>www.analiticastambo.com</code>.
-      <br><b>Tablet: revisión</b> (solo sala rotativa): un usuario por tablet. Al entrar abre la rueda de la rotativa con las
-      vacas para revisar al lado, y al tocar una vaca muestra su historial, igual que en esta pantalla.
+      <br><b>Tablet: revisión</b>: un usuario por tablet o pantalla táctil de la sala; no ve nada más que su pantalla. En una
+      rotativa, la rueda con las vacas para revisar al lado; en una sala convencional, la sala puesto por puesto con cómo va el
+      ordeño y lo que hay que atender. Al tocar una vaca muestra su historial, igual que en esta pantalla.
     </p>
     <div class="aviso" style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       Enlace para el que carga el check-list:
@@ -4977,7 +4963,12 @@
   </div>
 </div>
 
+<!-- Histórico gráfico de la vaca (se abre al tocar un puesto de la rotativa o de la sala). Va fuera de las páginas: dentro de
+     una, en las demás quedaría oculto. La misma ventana la usan las tablets de la sala. -->
+{% include '_historial_vaca.html' %}
+
 <script src="/static/js/rotativa_dibujo.js?v={{ v }}"></script>
+<script src="/static/js/sala_dibujo.js?v={{ v }}"></script>
 <script src="/static/js/historial_vaca.js?v={{ v }}"></script>
 <script>
 const ia_disp = {% if ia_disponible %}true{% else %}false{% endif %};
@@ -13069,13 +13060,29 @@ function aplicarCandadoProduccion() {
 // el caché de un tambo (el default) y después el que realmente se quería ver.
 const ULTIMO_TAMBO_KEY = 'delpro_ultimo_tambo';
 
-// El botón «📱 Vista tablet» del encabezado abre la rotativa del tambo elegido en la pantalla para tablet o pantalla táctil.
-// Solo se ofrece si ese tambo tiene rotativa.
+// La pantalla en vivo de cada tipo de sala. El menú muestra solo la del tambo elegido, y pedir la de la otra lleva a la suya.
+const PAGINAS_DE_ORDENO = { rotativa: 'ordeno', convencional: 'sala_cms' };
+
+function paginaDeLaSala(id) {
+  const sala = (tambosInfo[tamboActual] || {}).sala;
+  if (!sala || (id !== 'ordeno' && id !== 'sala_cms')) return id;
+  return PAGINAS_DE_ORDENO[sala] || id;
+}
+
+function aplicarMenuDeSala() {
+  const sala = (tambosInfo[tamboActual] || {}).sala;
+  Object.entries(PAGINAS_DE_ORDENO).forEach(([tipo, pagina]) => {
+    const boton = document.querySelector(`.nav-item[data-pagina="${pagina}"]`);
+    if (boton) boton.hidden = !!sala && tipo !== sala;      // sin saber el tipo, se ven las dos
+  });
+}
+
+// El botón «📱 Vista tablet» del encabezado abre la sala del tambo elegido en la pantalla para tablet o pantalla táctil.
 function actualizarBotonTablet() {
   const boton = document.getElementById('btn-vista-tablet');
-  const tambo = tambosInfo[tamboActual];
-  boton.hidden = !tambo || tambo.sala !== 'rotativa';
-  boton.href = '/rotativa/revision?tambo=' + encodeURIComponent(tamboActual);
+  const sala = (tambosInfo[tamboActual] || {}).sala;
+  boton.hidden = !sala;
+  boton.href = (sala === 'convencional' ? '/sala/revision' : '/rotativa/revision') + '?tambo=' + encodeURIComponent(tamboActual);
 }
 
 async function cargarTambos() {
@@ -13098,10 +13105,12 @@ async function cargarTambos() {
       `<option value="${t.id}"${t.id === tamboActual ? ' selected' : ''}>${t.nombre}${t.produccion ? ' (producción)' : ''}</option>`).join('');
     aplicarCandadoProduccion();
     actualizarBotonTablet();
+    aplicarMenuDeSala();
     // `onchange` y no `addEventListener`: cada vuelta sumaba otro oyente y cambiar de tambo repetía todos los pedidos.
     sel.onchange = () => {
       tamboActual = sel.value;
       actualizarBotonTablet();
+      aplicarMenuDeSala();
       try { localStorage.setItem(ULTIMO_TAMBO_KEY, tamboActual); } catch (e) { /* modo privado, etc. */ }
       document.getElementById('resultado').hidden = true;  // el resultado era de otro tambo
       ultimoResultado = null;
@@ -13129,14 +13138,14 @@ async function cargarTambos() {
       // limpian los dos, mientras carga el tambo nuevo se ve media fila con
       // números del anterior (el bug que ya pasó en Salud del rodeo).
       dashKpis = dashResumen = dashRepro = dashAnimales = null;
-      cargarDatosDePagina(paginaActual);
+      limpiarSala();      // la sala en vivo es del tambo anterior
+      // En un tambo con otro tipo de sala, la pantalla en vivo que estaba a la vista no es la suya: irAPagina la cambia.
+      if (paginaDeLaSala(paginaActual) !== paginaActual) irAPagina(paginaActual);
+      else cargarDatosDePagina(paginaActual);
       // La pestaña de Alimentación que está a la vista todavía muestra lo del tambo anterior: se la pide de nuevo.
       if (paginaActual === 'alimentacion') document.querySelector('#alim-tabs [aria-pressed="true"]')?.click();
       // La evolución NO se recarga sola: es pesada, se dispara solo con
       // "Aplicar" o "Ver mes completo".
-      // Reanuda el auto-refresco de Sala CMS si un tambo incompatible lo
-      // había frenado (ver el catch de cargarSala) y se volvió a uno bueno.
-      if (paginaActual === 'sala_cms') reprogramarRefrescoSala();
       // Si el panel de "Configurar análisis" está abierto, mostrar ya los grupos de este tambo.
       const panelCfg = document.getElementById('rutina-config-panel');
       if (panelCfg && !panelCfg.hidden) cargarGruposRutina();
@@ -15973,21 +15982,45 @@ function activarAPedido(contId, fn, titulo, detalle) {
 const DEMORA = 'Consulta pesada: puede tardar un rato la primera vez, después queda en memoria.';
 
 // ---------------------------------------------------------------------------
-// Ordeño en Vivo — Sala CMS (espina de pescado). Módulo aparte de la
-// rotativa: acá las vacas entran por TANDA (bloque), alternando de lado, no
-// por una vuelta continua. Ver `sala_convencional.py`.
+// Sala en vivo (sala convencional, espina de pescado). El dibujo, las cifras y las listas son de
+// static/js/sala_dibujo.js (los mismos de la tablet de la sala); acá van los pedidos, el refresco, la forma de la
+// sala y la tabla. Los datos: /api/sala y /api/sala/panel (ver `sala_convencional.py` y `sala_panel.py`).
 // ---------------------------------------------------------------------------
-let salaData = null, salaConfig = null, salaTimer = null, salaReintento = null;
-let salaVista = 'grafica';
-let salaSeleccion = null;   // {lado, puesto} del puesto clickeado, para el detalle
+let salaData = null, salaPanel = null, salaConfig = null, salaTimer = null, salaReintento = null;
+let salaErrorSala = '', salaErrorPanel = '', salaSerie = 0, salaPedido = 0;
+let salaVista = 'grafica', salaPestania = 'alarmas';
 const SALA_REFRESCO_MS = 8000;
 
 function salaEsGrafica() { return salaVista === 'grafica'; }
 function salaEsVivo() { return document.getElementById('sala-vivo').checked; }
 
+// Un solo ciclo de refresco. La vuelta siguiente se programa recién cuando termina la anterior (una base lenta no
+// amontona pedidos), y `salaSerie` descarta la vuelta que quedó a mitad cuando se reprogramó o se frenó.
 function reprogramarRefrescoSala() {
-  clearInterval(salaTimer);
-  refrescoSinSolape(cargarSala, SALA_REFRESCO_MS, id => { salaTimer = id; });
+  clearTimeout(salaTimer);
+  const serie = ++salaSerie;
+  const vuelta = async () => {
+    await cargarSala();
+    if (serie === salaSerie) salaTimer = setTimeout(vuelta, SALA_REFRESCO_MS);
+  };
+  salaTimer = setTimeout(vuelta, SALA_REFRESCO_MS);
+}
+
+function pararRefrescoSala() {
+  salaSerie++;
+  clearTimeout(salaTimer);
+}
+
+// Al cambiar de tambo no queda a la vista nada del anterior.
+function limpiarSala() {
+  salaData = salaPanel = null;
+  salaErrorSala = salaErrorPanel = '';
+  clearTimeout(salaReintento);
+  const badge = document.getElementById('sala-badge');
+  badge.className = 'badge historico';
+  badge.textContent = '—';
+  document.getElementById('sala-info').textContent = '';
+  renderSala();
 }
 
 async function cargarSalaConfig() {
@@ -16017,145 +16050,43 @@ async function guardarSalaConfig() {
 
 async function cargarSala() {
   clearTimeout(salaReintento);
-  const modo = salaEsVivo() ? '&modo=vivo' : '';
-  try {
-    const d = await pedirJSON('/api/sala?tambo=' + encodeURIComponent(tamboActual) + modo);
-    salaData = d;
-    const badge = document.getElementById('sala-badge');
-    if (d.en_vivo) { badge.className = 'badge vivo'; badge.textContent = 'EN VIVO'; }
-    else { badge.className = 'badge historico'; badge.textContent = d.modo === 'vivo' ? 'Sin ordeño ahora' : 'Último ordeño'; }
-    document.getElementById('sala-info').textContent =
-      (d.momento ? `${d.momento} (${d.hace}) · ` : '') + `${d.vacas} vacas`;
-    renderSala();
-  } catch (e) {
-    if (e.calentando) {
-      document.getElementById('sala-badge').textContent = 'cargando…';
-      salaReintento = setTimeout(cargarSala, 3000);
-    } else {
-      // Error real (no "calentando"): no tiene sentido seguir reintentando
-      // cada 8s contra algo que no va a cambiar solo (p.ej. el selector de
-      // tambo pasó a uno rotativo mientras esta página seguía de fondo) — se
-      // frena el auto-refresco en vez de repetir el mismo error sin parar.
-      clearInterval(salaTimer);
-      const badge = document.getElementById('sala-badge');
-      badge.className = 'badge historico';
-      badge.textContent = 'No disponible';
-      document.getElementById('sala-info').textContent = e.message;
-      salaData = null;
-      document.getElementById('sala-grafica').innerHTML = '';
-      document.getElementById('sala-detalle').innerHTML = '';
-      document.getElementById('sala-resumen').innerHTML = '';
-    }
+  const tambo = tamboActual, mio = ++salaPedido, q = '?tambo=' + encodeURIComponent(tambo);
+  const [grilla, panel] = await Promise.allSettled([
+    pedirJSON('/api/sala' + q + (salaEsVivo() ? '&modo=vivo' : '')),
+    pedirJSON('/api/sala/panel' + q),
+  ]);
+  if (mio !== salaPedido || tambo !== tamboActual) return;     // llegó tarde: ya hay otro pedido, u otro tambo
+
+  // Lo que ya había llegado queda a la vista: lo que falla solo deja dicho el motivo. «Calentando» no es un error.
+  const motivo = r => r.status === 'rejected' && !r.reason.calentando ? r.reason.message : '';
+  if (grilla.status === 'fulfilled') salaData = grilla.value;
+  if (panel.status === 'fulfilled') salaPanel = panel.value;
+  salaErrorSala = motivo(grilla);
+  salaErrorPanel = motivo(panel);
+
+  const badge = document.getElementById('sala-badge'), info = document.getElementById('sala-info');
+  if (salaErrorSala) {
+    badge.className = 'badge historico';
+    badge.textContent = 'No disponible';
+    info.textContent = salaErrorSala;
+  } else if (grilla.status === 'fulfilled') {
+    const d = salaData;
+    badge.className = d.en_vivo ? 'badge vivo' : 'badge historico';
+    badge.textContent = d.en_vivo ? 'EN VIVO' : d.modo === 'vivo' ? 'Sin ordeño ahora' : 'Último ordeño';
+    info.textContent = (d.momento ? `${d.momento} (${d.hace}) · ` : '') + `${d.vacas} vacas`;
+  } else if (!salaData) {
+    badge.textContent = 'cargando…';
   }
-}
-
-function salaEstado(fila, idx) {
-  if (!fila) return 'vacio';
-  if (fila[idx.a_baja] || fila[idx.a_cond] || fila[idx.a_sangre] || fila[idx.a_retirada]) return 'alerta';
-  if (fila[idx.tratamiento_det]) return 'tratamiento';
-  return 'ocupado';
-}
-
-function salaResumen() {
-  const d = salaData;
-  const cont = document.getElementById('sala-resumen');
-  if (!d || !d.rows.length) { cont.innerHTML = ''; return; }
-  const idx = Object.fromEntries(d.columns.map((c, i) => [c, i]));
-  const total = d.rows.length;
-  const conTrat = d.rows.filter(f => f[idx.tratamiento_det]).length;
-  const conAlerta = d.rows.filter(f =>
-    f[idx.a_baja] || f[idx.a_cond] || f[idx.a_sangre] || f[idx.a_retirada]).length;
-  const cfg = salaConfig || {};
-  const capacidad = (cfg.lados || 0) * (cfg.puestos_por_lado || 0);
-  cont.innerHTML =
-    `<b>${total}</b> vacas en sala` +
-    (capacidad ? ` de <b>${capacidad}</b> puestos configurados` : '') +
-    ` · <b class="${conTrat ? 'malo' : ''}">${conTrat}</b> con tratamiento` +
-    ` · <b class="${conAlerta ? 'malo' : ''}">${conAlerta}</b> con alerta`;
-}
-
-// El MPCNo real de este tambo numera CORRIDO entre lados (verificado: lado 1
-// = puestos 1-16, lado 2 = 17-32, sin superponerse) — por eso el puesto
-// "visual" p del lado L se busca en la fila real como (L-1)*puestos+p. Un
-// tambo nuevo con otra convención de numeración (p.ej. cada lado arrancando
-// de nuevo en 1) rompería este cálculo: revisar acá si la grilla sale vacía
-// en una instalación distinta a San José.
-function salaPuestoReal(lado, p, puestosPorLado) {
-  return (lado - 1) * puestosPorLado + p;
-}
-
-function pintarSalaGrafica() {
-  const d = salaData;
-  const cont = document.getElementById('sala-grafica');
-  if (!d) { cont.innerHTML = ''; return; }
-  const idx = Object.fromEntries(d.columns.map((c, i) => [c, i]));
-  const porPuesto = {};
-  d.rows.forEach(f => { porPuesto[`${f[idx.lado]}-${f[idx.puesto]}`] = f; });
-  const cfg = salaConfig || { lados: 2, puestos_por_lado: 16 };
-  let html = '';
-  for (let lado = 1; lado <= cfg.lados; lado++) {
-    html += `<div class="sala-lado"><div class="sala-lado-titulo">Lado ${lado}</div><div class="sala-puestos">`;
-    for (let p = 1; p <= cfg.puestos_por_lado; p++) {
-      const real = salaPuestoReal(lado, p, cfg.puestos_por_lado);
-      const fila = porPuesto[`${lado}-${real}`];
-      const clase = salaEstado(fila, idx);
-      const sel = salaSeleccion && salaSeleccion.lado === lado && salaSeleccion.puesto === real ? ' seleccionado' : '';
-      const rp = fila ? fila[idx.rp] : '';
-      const kg = fila && fila[idx.produccion_kg] != null ? fmtDec(fila[idx.produccion_kg], 1) + ' kg' : '';
-      html += `<button type="button" class="sala-puesto ${clase}${sel}" data-lado="${lado}" data-puesto="${real}">` +
-        `<span class="n">${real}</span>${rp || '—'}${kg ? '<br>' + kg : ''}</button>`;
-    }
-    html += `</div></div>`;
+  renderSala();
+  // La base todavía está preparando algo: se vuelve a pedir antes que en la vuelta normal.
+  if (paginaActual === 'sala_cms' && [grilla, panel].some(r => r.status === 'rejected' && r.reason.calentando)) {
+    salaReintento = setTimeout(cargarSala, 3000);
   }
-  cont.innerHTML = html;
-  cont.querySelectorAll('.sala-puesto').forEach(b => b.addEventListener('click', () => {
-    salaSeleccion = { lado: Number(b.dataset.lado), puesto: Number(b.dataset.puesto) };
-    renderSala();
-  }));
-}
-
-function pintarSalaDetalle() {
-  const d = salaData;
-  const cont = document.getElementById('sala-detalle');
-  if (!d || !salaSeleccion) {
-    cont.innerHTML = '<div class="aviso">Tocá un puesto para ver la vaca.</div>';
-    return;
-  }
-  const idx = Object.fromEntries(d.columns.map((c, i) => [c, i]));
-  const fila = d.rows.find(f => f[idx.lado] === salaSeleccion.lado && f[idx.puesto] === salaSeleccion.puesto);
-  if (!fila) {
-    cont.innerHTML = `<div class="aviso">Lado ${salaSeleccion.lado}, puesto ${salaSeleccion.puesto}: vacío en esta ventana.</div>`;
-    return;
-  }
-  const v = c => fila[idx[c]];
-  const filas = [
-    ['RP', v('rp')], ['Grupo', v('grupo')], ['Bloque', v('bloque')],
-    ['Días', v('dias')], ['Producción', v('produccion_kg') != null ? fmtDec(v('produccion_kg'), 1) + ' kg' : '—'],
-    ['Esperada', v('esperada_kg') != null ? fmtDec(v('esperada_kg'), 1) + ' kg' : '—'],
-    ['Conductividad', v('conductividad') ?? '—'], ['SCC', v('scc') != null ? fmt(v('scc') * 1000) : '—'],
-    ['Reproductivo', v('reproductivo')],
-    ['Tratamiento', v('tratamiento_det') || 'Ninguno'],
-    ['Droga/dosis', v('droga_dosis') || '—'],
-    ['Retiro de leche hasta', v('retiro_leche') || '—'],
-    ['No faenar hasta', v('no_faenar') || '—'],
-    ['Último parto', v('ultimo_parto') || '—'],
-    ['Último tratamiento', v('ult_tratamiento') ? `${v('ult_tratamiento')} (${v('ult_tratamiento_fecha')})` : '—'],
-  ];
-  const alarmas = [];
-  if (v('a_baja')) alarmas.push('Producción baja');
-  if (v('a_cond')) alarmas.push('Conductividad');
-  if (v('a_sangre')) alarmas.push('Sangre');
-  if (v('a_retirada')) alarmas.push('Retirada forzada');
-  cont.innerHTML =
-    `<div style="font-weight:700;font-size:15px">RP ${v('rp')} · Lado ${salaSeleccion.lado}, puesto ${salaSeleccion.puesto}</div>` +
-    (alarmas.length ? `<div class="aviso" style="color:var(--critical)">⚠ ${alarmas.join(' · ')}</div>` : '') +
-    filas.slice(1).map(([l, val]) => `<div class="aviso"><b>${l}:</b> ${val ?? '—'}</div>`).join('');
 }
 
 function pintarSalaTabla() {
   const d = salaData;
-  if (!d) return;
-  const idx = Object.fromEntries(d.columns.map((c, i) => [c, i]));
+  if (!d) { document.getElementById('sala-tabla').innerHTML = ''; return; }
   const soloAlerta = document.getElementById('sala-alertas').checked;
   const buscar = (document.getElementById('sala-buscar').value || '').trim();
   let filas = d.rows.map(f => Object.fromEntries(d.columns.map((c, i) => [c, f[i]])));
@@ -16166,7 +16097,7 @@ function pintarSalaTabla() {
     { clave: 'puesto', titulo: 'Puesto', tipo: 'num' },
     { clave: 'bloque', titulo: 'Bloque', tipo: 'num' },
     { clave: 'rp', titulo: 'RP', tipo: 'num' },
-    { clave: 'grupo', titulo: 'Grupo' },
+    { clave: 'grupo_nombre', titulo: 'Rodeo' },
     { clave: 'dias', titulo: 'Días', tipo: 'num' },
     { clave: 'produccion_kg', titulo: 'Kg', fmt: v => fmtDec(v, 1) },
     { clave: 'esperada_kg', titulo: 'Esperada', fmt: v => fmtDec(v, 1) },
@@ -16185,8 +16116,8 @@ function pintarSalaTabla() {
 function renderSala() {
   document.getElementById('sala-grafica-wrap').hidden = !salaEsGrafica();
   document.getElementById('sala-tabla-wrap').hidden = salaEsGrafica();
-  salaResumen();
-  if (salaEsGrafica()) { pintarSalaGrafica(); pintarSalaDetalle(); } else { pintarSalaTabla(); }
+  pintarSalaEnVivo({ d: salaData, panel: salaPanel, pestania: salaPestania, errorPanel: salaErrorPanel, errorSala: salaErrorSala });
+  if (!salaEsGrafica()) pintarSalaTabla();
 }
 
 document.getElementById('sala-vista-grafica').addEventListener('click', () => {
@@ -16210,6 +16141,15 @@ document.getElementById('sala-config-toggle').addEventListener('click', () => {
 document.getElementById('sala-cfg-guardar').addEventListener('click', guardarSalaConfig);
 document.getElementById('sala-alertas').addEventListener('change', renderSala);
 document.getElementById('sala-buscar').addEventListener('input', renderSala);
+document.getElementById('sala-pestanias').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  salaPestania = b.dataset.tab;
+  renderSala();
+});
+// Tocar un puesto o una vaca de las listas abre su ficha, con lo de este ordeño arriba.
+hvEnlazar('#sala-grafica [data-p], #sala-lista [data-p], #sala-lista [data-rp]',
+  { datos: () => salaVisible(salaData), ahora: (p, f, idx) => ahoraSala(p, f, idx, salaPanel) });
 
 function cargarDatosDePagina(id) {
   if (paginasCargadas.has(id)) return;
@@ -16345,6 +16285,9 @@ function irAPagina(id) {
   const mudada = PAGINAS_MUDADAS[id] || null;
   if (mudada) id = mudada.pagina;
   if (!PAGINAS.includes(id)) id = PAGINAS[0];
+  // La pantalla en vivo es la de la sala del tambo: la rotativa («ordeno») o la convencional («sala_cms»).
+  const deSala = paginaDeLaSala(id);
+  if (PAGINAS.includes(deSala)) id = deSala;
   if (id === paginaActual) { if (mudada) abrirTabMudada(mudada); return; }
   paginaActual = id;
   PAGINAS.forEach(p => { document.getElementById('page-' + p).hidden = p !== id; });
@@ -16365,7 +16308,7 @@ function irAPagina(id) {
   if (mudada) abrirTabMudada(mudada);
   // El auto-refresco del ordeño solo tiene sentido con esa página a la vista.
   if (id === 'ordeno') reprogramarRefrescoOrdeno(); else clearInterval(ordenoTimer);
-  if (id === 'sala_cms') reprogramarRefrescoSala(); else clearInterval(salaTimer);
+  if (id === 'sala_cms') reprogramarRefrescoSala(); else pararRefrescoSala();
   // El reintento de Salud solo tiene sentido con esa página a la vista.
   if (id !== 'salud') clearTimeout(saludReintento);
   if (id !== 'produccion') { clearTimeout(prodReintento); clearTimeout(prodFlujoReintento); }
@@ -17051,7 +16994,7 @@ document.getElementById('cfg-usu-form').addEventListener('submit', async ev => {
     const tablet = (cfgUsu.enlaces_tablets || []).some(t => t.rol === rol);
     usuAviso(`Usuario «${nombre.value.trim()}» creado.`
       + (rol === 'checklist' ? ' Pasale el enlace de arriba y su contraseña.'
-        : tablet ? ' En su tablet, abrí el enlace de arriba y entrá con su contraseña.' : ''));
+        : tablet ? ' En su tablet, abrí el enlace de arriba que sea de su sala y entrá con su contraseña.' : ''));
     nombre.value = clave.value = '';
   } catch (e) {
     usuAviso('No se pudo: ' + e.message);

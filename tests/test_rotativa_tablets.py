@@ -31,8 +31,10 @@ import tambos
 TUNEL = {"CF-Connecting-IP": "203.0.113.9"}          # así llega un pedido por internet
 ROL = "revision"
 VISTA = "rotativa_revision"
-# Lo único que abre ese nivel: su pantalla, el manifest para instalarla, los datos en vivo, la ficha de una vaca y salir.
-PERMITIDAS = {VISTA, "rotativa_manifest", "api_ordeno", "api_animal_historico", "logout"}
+# Lo único que abre ese nivel: su pantalla (la de la rueda o la de la sala convencional), el manifest para instalarla, los
+# datos en vivo, la ficha de una vaca y salir.
+PERMITIDAS = {VISTA, "rotativa_manifest", "sala_revision", "sala_manifest", "api_ordeno", "api_sala", "api_sala_panel",
+              "api_animal_historico", "logout"}
 VIEJOS = ("palco", "puesto")                         # los niveles de antes de unificar las tablets
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node") or next((n for n in (r"C:\Program Files\nodejs\node.exe", "/usr/bin/node") if os.path.exists(n)), None)
@@ -126,7 +128,7 @@ class TestLaTabletAbreSoloLoSuyo(Base):
     def test_administrador_y_operario_abren_la_pantalla_y_su_manifest(self):
         for cliente in (self.jefe(), self.tambero()):
             pasaron, _, _ = self.alcanzadas(cliente)
-            self.assertLessEqual({VISTA, "rotativa_manifest"}, pasaron)
+            self.assertLessEqual({VISTA, "rotativa_manifest", "sala_revision", "sala_manifest"}, pasaron)
 
     def test_al_entrar_va_directo_a_su_pantalla(self):
         for pedido in (None, "/", "/checklist/", "/rotativa/otra", "/rotativa/palco"):
@@ -326,11 +328,10 @@ class TestLaPantalla(Base):
         self.assertEqual((m["start_url"], m["scope"], m["display"]), (f"/rotativa/{ROL}",) * 2 + ("standalone",))
         self.assertEqual(self.jefe().get("/rotativa/otra/manifest.webmanifest").status_code, 404)
 
-    def test_un_tambo_sin_rotativa_lo_dice_y_no_pide_nada(self):
+    def test_un_tambo_sin_rotativa_lleva_a_la_pantalla_de_su_sala(self):
         with mock.patch.object(tambos, "tipo_sala", lambda tambo: "convencional"):
-            pagina = self.pagina(self.jefe())
-        self.assertIn("no tiene rotativa", pagina)
-        self.assertNotIn("rotativa_tablet.js", pagina)
+            r = self.jefe().get(f"/rotativa/{ROL}")
+        self.assertEqual((r.status_code, r.headers["Location"]), (302, f"/sala/{ROL}?tambo={tambos.DEFAULT_TAMBO}"))
 
     def test_con_varias_rotativas_se_elige_el_tambo_y_con_una_sola_se_dice_cual_es(self):
         # En estas pruebas todos los tambos son rotativas.
@@ -427,7 +428,7 @@ class TestPanelDeUsuarios(Base):
 
 
 class TestLaVistaTabletEnLaWeb(Base):
-    """Al lado del selector de tambo, un botón abre la rotativa en la pantalla para tablet o pantalla táctil."""
+    """Al lado del selector de tambo, un botón abre la sala del tambo (rotativa o convencional) en la pantalla para tablet."""
 
     def test_el_boton_esta_justo_despues_del_selector_de_tambo_para_todos_los_que_entran_a_la_web(self):
         for cliente in (self.jefe(), self.tambero()):
@@ -439,7 +440,7 @@ class TestLaVistaTabletEnLaWeb(Base):
         return _funcion(_leer("templates", "index.html"), "function actualizarBotonTablet(")
 
     @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la página")
-    def test_apunta_al_tambo_elegido_y_solo_se_ofrece_si_ese_tambo_tiene_rotativa(self):
+    def test_apunta_a_la_pantalla_de_la_sala_del_tambo_elegido(self):
         guion = self._funcion_del_boton() + r"""
 const boton = { hidden: true, href: '' };
 const document = { getElementById: id => id === 'btn-vista-tablet' ? boton : null };
@@ -457,8 +458,8 @@ console.log(JSON.stringify(salida));
         salida = json.loads(r.stdout)
         self.assertEqual(salida["ponderosa"], [False, "/rotativa/revision?tambo=ponderosa"])
         self.assertEqual(salida["san josé"], [False, "/rotativa/revision?tambo=san%20jos%C3%A9"])
-        self.assertTrue(salida["lamartina"][0])
-        self.assertTrue(salida["desconocido"][0])
+        self.assertEqual(salida["lamartina"], [False, "/sala/revision?tambo=lamartina"])
+        self.assertTrue(salida["desconocido"][0])          # sin saber de qué tipo es la sala no se ofrece
         self.assertTrue(salida[""][0])
 
     def test_se_actualiza_al_cargar_los_tambos_y_cada_vez_que_se_cambia_de_tambo(self):
