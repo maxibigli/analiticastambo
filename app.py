@@ -1177,9 +1177,10 @@ def _poner_al_dia(tambo: str, claves: set, *, insistir: bool = False):
         return not _cache_get(key, ttl=ttl)[1] and (insistir or not _en_espera(key))
 
     # 1. Lo que no sale de la base de DelPro.
-    usuario, password = os.environ.get("LASER_USUARIO"), os.environ.get("LASER_PASSWORD")
-    if "ufc" in claves and usuario and password and hace_falta("laser:actual", LASER_CACHE_TTL_S):
-        _recalcular("laser:actual", lambda: _laser_traer(usuario, password))
+    if "ufc" in claves:
+        cx, _ = _conexion_laser(tambo)
+        if cx and hace_falta(_clave_laser(tambo, cx), LASER_CACHE_TTL_S):
+            _recalcular(_clave_laser(tambo, cx), lambda: _laser_traer(cx))
     comida = f"{tambo}:tablero_comida"
     if "retraso_comida" in claves and hace_falta(comida, TABLERO_COMIDA_TTL_S):
         _recalcular(comida, lambda: alimentacion_dia.desde_el_proveedor(proveedores.de(tambo),
@@ -1257,15 +1258,13 @@ def _calentar_tablero(tambo: str, faltan: set):
 def _entregas_para_solidos(tambo: str) -> tuple:
     """Las entregas de la usina para la grasa, la proteína y la lactosa de la conversión: (entregas, por qué no hay).
 
-    La Serenísima solo está conectada para La Ponderosa: a otro tambo NO se le da la leche de ese. Que no conteste nunca
-    rompe la conversión: se sigue con las otras fuentes y se dice por qué."""
-    if tambo not in laserenisima.TAMBOS_CUBIERTOS:
-        return [], "La Serenísima solo está conectada para La Ponderosa (tambo 1565)."
-    usuario, password = os.environ.get("LASER_USUARIO"), os.environ.get("LASER_PASSWORD")
-    if not usuario or not password:
-        return [], "Faltan las variables LASER_USUARIO / LASER_PASSWORD en el servidor."
+    Cada tambo recibe SOLO las suyas (ver `laserenisima.conexion`). Que no conteste nunca rompe la conversión: se sigue
+    con las otras fuentes y se dice por qué."""
+    cx, motivo = _conexion_laser(tambo)
+    if cx is None:
+        return [], motivo
     try:
-        return _entregas_laser(usuario, password).get("entregas") or [], None
+        return _entregas_laser(tambo, cx).get("entregas") or [], None
     except Exception as exc:  # noqa: BLE001
         return [], f"No se pudo consultar La Serenísima: {exc}"
 
@@ -1782,9 +1781,15 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
 
     # --- UFC: de la usina, NO de DelPro ------------------------------------
     try:
-        data, _ = _cache_get("laser:actual", allow_stale=True, ttl=LASER_CACHE_TTL_S)
-        anotar(("ufc",), _de_cuando("laser:actual", LASER_CACHE_TTL_S))
-        if data is None:
+        cx, motivo = _conexion_laser(tambo)
+        data = None
+        if cx:
+            clave = _clave_laser(tambo, cx)
+            data, _ = _cache_get(clave, allow_stale=True, ttl=LASER_CACHE_TTL_S)
+            anotar(("ufc",), _de_cuando(clave, LASER_CACHE_TTL_S))
+        if cx is None:
+            poner("ufc", falta=motivo)
+        elif data is None:
             poner("ufc", calculando=True,
                   falta="Todavía no se consultaron las entregas de la usina.")
         else:
@@ -2116,7 +2121,7 @@ def _estado_archivos(tambo: str) -> dict:
     return salida
 
 
-_CONTRASENAS_DE_CONFIGURACION = ("contrasena", "nvr_contrasena", "mixerone_contrasena")
+_CONTRASENAS_DE_CONFIGURACION = ("contrasena", "nvr_contrasena", "mixerone_contrasena", "laser_contrasena")
 
 
 def _config_para_el_navegador(tambo: str, cfg: dict) -> dict:
@@ -2131,6 +2136,11 @@ def _config_para_el_navegador(tambo: str, cfg: dict) -> dict:
     cfg["mixerone_cuenta"], cfg["mixerone_cliente_variable"] = cuenta["cuenta"], cuenta["cliente_variable"]
     # Lo que rige hoy (lo elegido o, si no se eligió, lo confirmado para este tambo), para el selector.
     cfg["precios_mixerone_en_uso"] = "usd_tn" if mixerone.usa_precios_en_usd_tn(tambo) else "no"
+    # La Serenísima: lo que rige hoy (La Ponderosa viene conectada sin haberlo elegido) y con qué cuenta entra.
+    cfg["laser_tambo_conocido"] = laserenisima.TAMBOS_CONOCIDOS.get(tambo)
+    cfg["laser_cuenta"] = ("tambo" if cfg.get("laser_usuario") or cfg["laser_contrasena_configurada"] else
+                           "entorno" if laserenisima.cuenta_del_entorno()[0] else None)
+    cfg["usina_lactea"] = "la_serenisima" if laserenisima.elegida(tambo, cfg) else "sin_datos"
     return cfg
 
 
@@ -2202,22 +2212,24 @@ def api_guardar_configuracion():
     sensibles = ("precio_leche", "tipo_cambio", "sistema_alimentacion",
                  "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente", "precios_mixerone")
     antes = [cfg_anterior.get(c) for c in sensibles]
+    usina_antes = _conexion_laser(tambo)             # con qué se consultaba La Serenísima (o por qué no se podía)
     # Campo de UI, no de configuracion_tambo.guardar(): si el usuario no tocó
     # el campo contraseña (lo dejó en blanco a propósito, ver el frontend),
     # no hay que pisar la que ya estaba guardada con un vacío.
     for campo in _CONTRASENAS_DE_CONFIGURACION:
         if not datos.get(campo):
             datos.pop(campo, None)
-    # Borrar el usuario de MixerOne es volver a la cuenta del servidor: la contraseña guardada se va con él (suelta,
-    # dejaría al tambo sin ninguna de las dos cuentas).
-    if ("mixerone_usuario" in datos and not str(datos["mixerone_usuario"] or "").strip()
-            and "mixerone_contrasena" not in datos):
-        datos["mixerone_contrasena"] = None
+    # Borrar el usuario de MixerOne o de La Serenísima es volver a la cuenta del servidor: la contraseña guardada se va
+    # con él (suelta, dejaría al tambo sin ninguna de las dos cuentas).
+    for usuario, contrasena in (("mixerone_usuario", "mixerone_contrasena"), ("laser_usuario", "laser_contrasena")):
+        if usuario in datos and not str(datos[usuario] or "").strip() and contrasena not in datos:
+            datos[contrasena] = None
     try:
         cfg = configuracion_tambo.guardar(tambo, datos)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
-    if tambos.conexion(tambo).get("database") != base_anterior or [cfg.get(c) for c in sensibles] != antes:
+    if (tambos.conexion(tambo).get("database") != base_anterior or [cfg.get(c) for c in sensibles] != antes
+            or _conexion_laser(tambo) != usina_antes):
         _olvidar_datos_de(tambo)
     return jsonify({"config": _config_para_el_navegador(tambo, cfg), "catalogos": CATALOGOS_CONFIGURACION,
                     **_estado_archivos(tambo)})
@@ -7327,6 +7339,16 @@ def api_cicla_cargas():
 LASER_CACHE_TTL_S = 900  # 15 min
 
 
+def _conexion_laser(tambo: str) -> tuple:
+    """La Serenísima de ESTE tambo según ⚙ Configuración: (conexión, None) o (None, por qué no hay)."""
+    return laserenisima.conexion(tambo, configuracion_tambo.config_de(tambo))
+
+
+def _clave_laser(tambo: str, cx: dict) -> str:
+    """Caché de las entregas de un tambo. Lleva su prefijo: `_olvidar_datos_de` la tira si cambia su cuenta."""
+    return _clave(tambo, f"laser:{cx['tambo']}")
+
+
 def _promedio(items, clave):
     vals = [x[clave] for x in items if x.get(clave) is not None]
     return round(sum(vals) / len(vals), 2) if vals else None
@@ -7338,18 +7360,18 @@ def _fecha_ar_a_iso(txt):
     return f"{a}-{m.zfill(2)}-{d.zfill(2)}"
 
 
-def _laser_traer(usuario, password):
+def _laser_traer(cx):
     """Los dos períodos de La Serenísima con un solo login. `entregas` es la lista
     COMBINADA (anterior + actual, ya en orden cronológico) para quien necesita mirar
     por fechas —el cruce con CICLA y el UFC del Tablero—: el período actual arranca
     vacío cada mes y se llena con días de demora, y sin esto esas dos cosas quedaban
     ciegas los primeros días de cada mes."""
-    p = laserenisima.obtener_periodos(usuario, password, ("anterior", "actual"))
+    p = laserenisima.obtener_periodos(cx["usuario"], cx["password"], cx["tambo"], ("anterior", "actual"))
     return {"entregas": p["anterior"] + p["actual"], "actual": p["actual"], "anterior": p["anterior"]}
 
 
-def _refresh_laser_async():
-    key = "laser:actual"
+def _refresh_laser_async(tambo, cx):
+    key = _clave_laser(tambo, cx)
     with _cache_lock:
         if key in _refreshing:
             return
@@ -7357,9 +7379,7 @@ def _refresh_laser_async():
 
     def worker():
         try:
-            usuario = os.environ.get("LASER_USUARIO")
-            password = os.environ.get("LASER_PASSWORD")
-            _cache_set(key, _laser_traer(usuario, password))
+            _cache_set(key, _laser_traer(cx))
         except Exception:  # noqa: BLE001
             pass
         finally:
@@ -7372,30 +7392,29 @@ def _refresh_laser_async():
 @app.get("/api/laser/entregas")
 @auth.requiere_rol("admin")
 def api_laser_entregas():
-    """Litros/grasa/proteínas/UFC/temperatura OFICIALES de La Serenísima
-    (comprador) para el tambo 1565. Login vía LASER_USUARIO/LASER_PASSWORD (env).
+    """Litros/grasa/proteínas/UFC/temperatura OFICIALES de La Serenísima (comprador) del tambo elegido, con su cuenta y
+    su número de ⚙ Configuración (ver `laserenisima.conexion`).
 
     `?periodo=actual|anterior` pide uno a mano. Sin parámetro devuelve el actual, y si
     todavía no tiene entregas (el mes recién arranca y La Serenísima publica con días de
     demora) devuelve el anterior con un `aviso`, en vez de una pantalla en cero."""
-    usuario = os.environ.get("LASER_USUARIO")
-    password = os.environ.get("LASER_PASSWORD")
-    if not usuario or not password:
-        return jsonify({"error": "Faltan las variables de entorno LASER_USUARIO / "
-                                 "LASER_PASSWORD (ver INSTALL.md)."}), 400
+    tambo = _tambo_del_request()
+    cx, motivo = _conexion_laser(tambo)
+    if cx is None:
+        return jsonify({"error": motivo}), 400
 
-    key = "laser:actual"
+    key = _clave_laser(tambo, cx)
     data, fresh = _cache_get(key, allow_stale=True, ttl=LASER_CACHE_TTL_S)
     if data is None:
         try:
-            data = _laser_traer(usuario, password)
+            data = _laser_traer(cx)
         except laserenisima.LaserError as exc:
             return jsonify({"error": str(exc)}), 502
         except Exception as exc:  # noqa: BLE001
             return jsonify({"error": f"No se pudo consultar La Serenísima: {exc}"}), 502
         _cache_set(key, data)
     elif not fresh:
-        _refresh_laser_async()
+        _refresh_laser_async(tambo, cx)
 
     actual, anterior = data.get("actual") or [], data.get("anterior") or []
     pedido = request.args.get("periodo")
@@ -7411,7 +7430,7 @@ def api_laser_entregas():
         aviso = "Este período no tiene entregas publicadas."
     litros = [e["litros"] for e in entregas if e["litros"] is not None]
     return jsonify({
-        "periodo": mostrado, "aviso": aviso,
+        "periodo": mostrado, "aviso": aviso, "tambo_serenisima": cx["tambo"],
         "desde": entregas[0]["fecha"] if entregas else None,
         "hasta": entregas[-1]["fecha"] if entregas else None,
         "entregas": entregas,
@@ -7453,9 +7472,9 @@ def _cargas_cicla(desde, hasta, usuario, password) -> dict:
     return _cache_o_traer(f"cicla:{desde.isoformat()}:{hasta.isoformat()}", CICLA_CACHE_TTL_S, traer)
 
 
-def _entregas_laser(usuario, password) -> dict:
-    """Entregas de La Serenísima (los dos períodos), cacheadas con la clave `laser:actual`."""
-    return _cache_o_traer("laser:actual", LASER_CACHE_TTL_S, lambda: _laser_traer(usuario, password))
+def _entregas_laser(tambo: str, cx: dict) -> dict:
+    """Entregas de La Serenísima del tambo (los dos períodos), con el mismo caché que su tarjeta."""
+    return _cache_o_traer(_clave_laser(tambo, cx), LASER_CACHE_TTL_S, lambda: _laser_traer(cx))
 
 
 @app.get("/api/entregas/comparar")
@@ -7474,18 +7493,23 @@ def api_entregas_comparar():
     if desde > hasta:
         desde, hasta = hasta, desde
 
+    tambo = _tambo_del_request()
+    if not _tambo_con_milky(tambo):
+        return jsonify({"error": "Milky (el caudalímetro CICLA) no está configurado para este tambo "
+                                 "(⚙ Configuración › Entrega de leche)."}), 400
     cicla_usuario, cicla_pw = cicla.credenciales()
-    laser_usuario, laser_pw = os.environ.get("LASER_USUARIO"), os.environ.get("LASER_PASSWORD")
-    if not (cicla_usuario and cicla_pw and laser_usuario and laser_pw):
-        return jsonify({"error": "Faltan variables de entorno de Milky (MILKY_USUARIO/MILKY_PASSWORD) "
-                                 "y/o de La Serenísima."}), 400
+    if not (cicla_usuario and cicla_pw):
+        return jsonify({"error": "Faltan las variables de entorno de Milky (MILKY_USUARIO/MILKY_PASSWORD)."}), 400
+    cx, motivo = _conexion_laser(tambo)
+    if cx is None:
+        return jsonify({"error": motivo}), 400
 
     try:
         data_c = _cargas_cicla(desde, hasta, cicla_usuario, cicla_pw)
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": f"CICLA: {exc}"}), 502
     try:
-        data_l = _entregas_laser(laser_usuario, laser_pw)
+        data_l = _entregas_laser(tambo, cx)
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": f"La Serenísima: {exc}"}), 502
 
@@ -7550,27 +7574,22 @@ def _tambo_con_milky(tambo: str) -> bool:
     return tambo == tambos.DEFAULT_TAMBO or configuracion_tambo.config_de(tambo).get("caudalimetro") == "cicla"
 
 
-def _tambo_con_serenisima(tambo: str) -> bool:
-    """Ídem para La Serenísima (`LASER_*`, tambo 1565): el por defecto o uno con `usina_lactea` configurada."""
-    return tambo == tambos.DEFAULT_TAMBO or configuracion_tambo.config_de(tambo).get("usina_lactea") == "la_serenisima"
-
-
 CAMION_FUENTES = {"la_serenisima": "La Serenísima", "delpro": "DelPro (despachos)"}
 
 
 def _camion_balance(tambo: str, desde: datetime.date, hasta: datetime.date):
     """El "camión" del Balance (lo que se entregó): -> (litros por día | None, fuente | None, uso interno por día).
 
-    1. La Serenísima, si el tambo la tiene y hay credenciales. Si falla NO se pasa a otra fuente en silencio:
+    1. La Serenísima, si el tambo la tiene conectada (`_conexion_laser`). Si falla NO se pasa a otra fuente en silencio:
        el balance sale sin camión, como siempre. Dos fuentes con nombres distintos que se cambian solas
        harían que el mismo gráfico signifique cosas distintas según el día.
     2. Si no, los despachos cargados en DelPro (menú Leche > Despachos de leche) con la leche de uso interno.
        Lanza `despachos_delpro.DespachosError` si no se pueden leer. Sin despachos en el rango: sin camión.
     """
-    usuario_l, password_l = os.environ.get("LASER_USUARIO"), os.environ.get("LASER_PASSWORD")
-    if usuario_l and password_l and _tambo_con_serenisima(tambo):
+    cx, _ = _conexion_laser(tambo)
+    if cx:
         try:
-            entregas = _entregas_laser(usuario_l, password_l)["entregas"]
+            entregas = _entregas_laser(tambo, cx)["entregas"]
             return balance_leche.litros_comprador_por_dia(entregas), "la_serenisima", {}
         except Exception:  # noqa: BLE001
             return None, None, {}
@@ -8560,10 +8579,10 @@ def _lineas_alertas_puntuales(tambo: str, registrar: bool = False) -> list:
         except Exception as exc:  # noqa: BLE001
             lineas.append(f"⚠️ CICLA: no se pudo revisar ({exc}).")
 
-    usuario, password = os.environ.get("LASER_USUARIO"), os.environ.get("LASER_PASSWORD")
-    if usuario and password:
+    cx, _ = _conexion_laser(tambo)
+    if cx:
         try:
-            entregas = laserenisima.obtener_entregas(usuario, password)
+            entregas = laserenisima.obtener_entregas(cx["usuario"], cx["password"], cx["tambo"])
             altas = [e["ufc"] for e in entregas if e["ufc"] is not None and e["ufc"] > ALERTA_UFC_LASER]
             if altas:
                 lineas.append(f"🧪 La Serenísima: {len(altas)} entrega(s) con U.F.C. sobre el umbral "

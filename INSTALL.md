@@ -412,7 +412,7 @@ si están, las de La Serenísima (sin ellas sale solo sala → tanque). Guarda e
 `balance_leche_avisos.json`: el último día ya avisado por la alerta. Es estado propio de cada instalación (está en
 `.gitignore`); no hay que copiarlo entre PCs.
 
-### La Serenísima (comprador oficial — tambo 1565, período actual)
+### La Serenísima (comprador oficial)
 
 ```powershell
 setx LASER_USUARIO "tu_usuario_de_la_serenisima"
@@ -421,6 +421,10 @@ setx LASER_PASSWORD "tu_contraseña_de_la_serenisima"
 
 Trae litros, grasa, proteínas, U.F.C. y temperatura oficiales por entrega
 (tarjeta "Calidad de leche"), y alimenta la comparación diaria contra CICLA.
+
+Con esas variables La Ponderosa (tambo 1565) anda sin cargar nada. Otro tambo (u otra cuenta) se carga en
+⚙ Configuración › Entrega de leche: usina «La Serenísima», usuario, contraseña y número de tambo. Lo cargado ahí
+manda sobre las variables.
 
 ### Haasten (computadora del mixer — sección "🌾 Alimentación")
 

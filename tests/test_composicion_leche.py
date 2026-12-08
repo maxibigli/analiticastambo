@@ -283,7 +283,7 @@ class LaLactosaDeLaSerenisima(unittest.TestCase):
         derecha = ("<table><tr>" + "".join(f"<td>{v}</td>" for v in valores) + "</tr><tr><td>TOTAL</td></tr></table>")
         sesion = types.SimpleNamespace(get=lambda url, timeout=None: types.SimpleNamespace(
             text=izquierda if "CuerpoLeft" in url else derecha))
-        e = laserenisima._leer_periodo(sesion, "actual")[0]
+        e = laserenisima._leer_periodo(sesion, "1565", "actual")[0]
         self.assertEqual((e["litros"], e["grasa"], e["proteinas"], e["lactosa"]), (23500, 3.73, 3.18, 4.99))
 
 
@@ -478,6 +478,9 @@ class Parchable(unittest.TestCase):
         entorno = mock.patch.dict(os.environ, {"LASER_USUARIO": "prueba", "LASER_PASSWORD": "prueba"})
         entorno.start()
         self.addCleanup(entorno.stop)
+        carpeta = tempfile.TemporaryDirectory()           # nunca la configuración real de esta PC
+        self.addCleanup(carpeta.cleanup)
+        self.parchar(configuracion_tambo, "_RUTA", os.path.join(carpeta.name, "cfg.json"))
         self.laser = mock.MagicMock(return_value={"entregas": ENTREGAS_DE_NOVIEMBRE})
         self.parchar(app, "_laser_traer", self.laser)
 
@@ -493,7 +496,7 @@ class LaUsinaEsSoloDeSuTambo(Parchable):
             with self.subTest(tambo=tambo):
                 entregas, motivo = app._entregas_para_solidos(tambo)
                 self.assertEqual(entregas, [])
-                self.assertIn("La Ponderosa", motivo)
+                self.assertIn("Entrega de leche", motivo)
         self.laser.assert_not_called()
 
     def test_sin_las_variables_lo_dice(self):
@@ -514,9 +517,6 @@ class LaPantallaUsaLoElegido(Parchable):
 
     def setUp(self):
         super().setUp()
-        carpeta = tempfile.TemporaryDirectory()
-        self.addCleanup(carpeta.cleanup)
-        self.parchar(configuracion_tambo, "_RUTA", os.path.join(carpeta.name, "cfg.json"))
         self.parchar(app, "_warmup", lambda *a, **k: None)
         self.parchar(app.conciliacion, "lote_de_grupo", lambda tambo: {1: "Rodeo 1"})
         self.parchar(app.conciliacion, "grupos_de", lambda data: GRUPOS)

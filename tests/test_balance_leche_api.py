@@ -36,6 +36,8 @@ LASER = {"entregas": [{"fecha": "24/10/2026", "litros": 68000}, {"fecha": "25/10
          "actual": [], "anterior": []}
 URL = "?desde=2026-10-24&hasta=2026-10-27"
 TAMBO = app.tambos.DEFAULT_TAMBO
+CX = {"tambo": "1565", "usuario": "u", "password": "p"}          # la conexión a La Serenísima del tambo por defecto
+CACHE_LASER = f"{TAMBO}:laser:1565"
 
 
 class Base(unittest.TestCase):
@@ -235,19 +237,19 @@ class TestCacheVencida(Base):
         app._cache[clave] = (time.time() - 100000, valor)
 
     def test_comprador_vencido_se_vuelve_a_traer(self):
-        self._vencer("laser:actual", {"entregas": [], "viejo": True})
-        self.assertEqual(app._entregas_laser("u", "p"), LASER)
-        self.assertEqual(app._cache["laser:actual"][1], LASER)
+        self._vencer(CACHE_LASER, {"entregas": [], "viejo": True})
+        self.assertEqual(app._entregas_laser(TAMBO, CX), LASER)
+        self.assertEqual(app._cache[CACHE_LASER][1], LASER)
 
     def test_comprador_vencido_y_caido_devuelve_lo_viejo(self):
-        self._vencer("laser:actual", {"viejo": True})
+        self._vencer(CACHE_LASER, {"viejo": True})
         with mock.patch.object(app, "_laser_traer", side_effect=RuntimeError("sin red")):
-            self.assertEqual(app._entregas_laser("u", "p"), {"viejo": True})
+            self.assertEqual(app._entregas_laser(TAMBO, CX), {"viejo": True})
 
     def test_comprador_sin_cache_y_caido_lanza(self):
         with mock.patch.object(app, "_laser_traer", side_effect=RuntimeError("sin red")):
             with self.assertRaises(RuntimeError):
-                app._entregas_laser("u", "p")
+                app._entregas_laser(TAMBO, CX)
 
     def test_milky_vencido_se_vuelve_a_traer(self):
         desde, hasta = datetime.date(2026, 10, 24), datetime.date(2026, 10, 27)
@@ -264,7 +266,8 @@ class TestTamboConMilky(Base):
         self.assertIn("Milky", r.get_json()["error"])
 
     def test_otro_tambo_con_caudalimetro_y_usina_configurados(self):
-        configuracion_tambo.guardar("lamartina_local", {"caudalimetro": "cicla", "usina_lactea": "la_serenisima"})
+        configuracion_tambo.guardar("lamartina_local", {"caudalimetro": "cicla", "usina_lactea": "la_serenisima",
+                                                        "laser_tambo": "2001"})
         r = self.client.get("/api/balance/leche" + URL + "&tambo=lamartina_local")
         self.assertEqual(r.status_code, 200)
         self.assertIs(r.get_json()["comprador_disponible"], True)

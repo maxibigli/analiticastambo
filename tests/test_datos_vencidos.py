@@ -136,6 +136,7 @@ class AvisoDeRutina(Base):
         entorno = mock.patch.dict(os.environ, sin_laser, clear=True)
         entorno.start()
         self.addCleanup(entorno.stop)
+        self.parchar(app, "_conexion_laser", lambda tambo: (None, "sin La Serenísima (prueba)"))   # ni la de ⚙
         self.parchar(app.cicla, "credenciales", lambda: (None, None))
         self.parchar(app, "_lineas_alerta_balance", lambda *a, **k: [])
         self.parchar(app, "_grupos_ordene", lambda tambo: [1])
@@ -491,7 +492,7 @@ FUENTES = {
     "rendimiento": (SEMANA, {"pct_identificacion", "ordenos_hora", "litros_hora", "vueltas_hora", "horas_ordeno",
                              "horas_ordeno_total", "vacas_puesto", "vacas_persona"}),
     "rcs": (f"{TAMBO}:salud_rcs_grupo", {"rcs_altas", "rcs_cronicas"}),
-    "ufc": ("laser:actual", {"ufc"}),
+    "ufc": (f"{TAMBO}:laser:1565", {"ufc"}),
     "rutina": (f"{TAMBO}:rutina:{DIA}", {"rutina_score"}),
     "días abiertos": (f"{TAMBO}:__tablero_abiertos__", {"dias_abiertos"}),
     "mortandad": (f"{TAMBO}:__tablero_mortandad__", {"mortandad_terneros"}),
@@ -541,7 +542,7 @@ class TableroBase(Base):
             f"{TAMBO}:tablero_comida": {"comida": {"retraso": 15}},
             SEMANA: {"visitas": tabla, "ident": tabla},
             f"{TAMBO}:salud_rcs_grupo": {"columns": ["altas_ultimo", "cronicas"], "rows": [[90, 30]]},
-            "laser:actual": {"entregas": [{"ufc": 50, "fecha_entrega": "19/11/2026 10:00"}]},
+            f"{TAMBO}:laser:1565": {"entregas": [{"ufc": 50, "fecha_entrega": "19/11/2026 10:00"}]},
             f"{TAMBO}:__kpis__": {"fecha_dato": DIA},
             f"{TAMBO}:rutina:{DIA}": {"columns": ["score"], "rows": [[80]]},
             f"{TAMBO}:identificacion:{DIA}:{DIA}": {DIA: 98.0},
@@ -560,6 +561,10 @@ class TableroEnPantalla(TableroBase):
 
     def setUp(self):
         super().setUp()
+        # La UFC sale solo si el tambo tiene cuenta de La Serenísima (el corredor seguro borra las `LASER_*`).
+        entorno = mock.patch.dict(os.environ, {"LASER_USUARIO": "prueba", "LASER_PASSWORD": "prueba"})
+        entorno.start()
+        self.addCleanup(entorno.stop)
         self.calentados = []
         self.parchar(app, "_calentar_tablero", lambda tambo, faltan: self.calentados.append(set(faltan)))
         self.parchar(app, "_ultimo_dia_datos", lambda tambo, herd=None, **opciones: ANCLA)
@@ -966,7 +971,7 @@ class PantallaDeConversion(Base):
 
         self.base.side_effect = base
         # La conversión también pide las entregas de la usina: nunca la de verdad.
-        self.parchar(app, "_laser_traer", lambda usuario, password: {"entregas": [], "actual": [], "anterior": []})
+        self.parchar(app, "_laser_traer", lambda cx: {"entregas": [], "actual": [], "anterior": []})
         self.parchar(app.conciliacion, "lote_de_grupo", lambda tambo: {1: 1})
         self.parchar(app.conciliacion, "grupos_de", lambda data: [])
         self.parchar(app.conciliacion, "ultimo_dia_completo", lambda data: {"fecha": DIA})

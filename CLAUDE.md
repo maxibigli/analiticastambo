@@ -512,8 +512,8 @@ nunca por faltar ese dato deje sin análisis del mixer». **Lo que pasaba:** un 
 por grupo y por mes, y la composición (grasa, proteína y lactosa) sale ENTERA de una sola fuente.
   * **Control lechero**: medido en cada vaca. **Usina y a mano son el mismo valor para todas**: ahí los sólidos de cada vaca varían
     solo por sus litros.
-  * **Usina = La Serenísima, y SOLO La Ponderosa** (`laserenisima.TAMBOS_CUBIERTOS`, tambo 1565, con `LASER_USUARIO`/`LASER_PASSWORD`):
-    a ningún otro tambo se le atribuye esa leche. Promedio de las entregas del período pesado por litros (si el período no tiene
+  * **Usina = La Serenísima, la del tambo** (ver «La Serenísima de cada tambo», al final): a ningún tambo se le atribuye la leche
+    de otro. Promedio de las entregas del período pesado por litros (si el período no tiene
     ninguna usa las que haya y lo dice); en la historia, mes por mes sin pasar un mes a otro. La página muestra solo el mes en curso y
     el anterior. Trae lactosa (columna 11), que cuenta como medida: **como La Ponderosa no carga lactosa en el control, con «usina» la
     corrección por energía pasa a tenerla**.
@@ -530,8 +530,8 @@ del otro tambo). Límite: si el pedido del tambo nuevo falla (p. ej. sin lotes m
 anterior quedan debajo.
 
 Pruebas: `tests/test_composicion_leche.py` (48, con el JavaScript real de la plantilla). Visto en una vista aislada con datos
-inventados. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador) y verlo con datos reales; falta
-saber si La Martina o San José entregan a La Serenísima.
+inventados. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador) y verlo con datos reales. Por lo
+que sabe el usuario (07/12/2026), La Martina y San José no entregan a La Serenísima.
 
 ## Usuarios y niveles de acceso: ⚙ Configuración › 👥 Usuarios (04/12/2026)
 
@@ -3854,7 +3854,7 @@ devuelven 0 filas: solo existen `actual` y `anterior`.
 
 Qué se hizo (`laserenisima.py`, `app.py`, tarjeta en `index.html`):
 - `laserenisima.obtener_periodos` trae los dos períodos con UN solo login; `app._laser_traer` los guarda en
-  el caché `laser:actual` como `actual`, `anterior` y `entregas` (combinada, en orden cronológico).
+  el caché `<tambo>:laser:<número>` como `actual`, `anterior` y `entregas` (combinada, en orden cronológico).
 - `/api/laser/entregas` sin parámetro devuelve el actual y, si está vacío, el anterior con un `aviso`;
   `?periodo=actual|anterior` respeta lo pedido. La tarjeta tiene un selector "Período anterior / actual" y
   muestra el rango de fechas y el aviso.
@@ -3956,7 +3956,7 @@ Reglas de cálculo (todas medidas, ver el spec):
   Los días corridos se muestran en violeta y no alertan.
 - **Fechas del comprador sin ceros** (`1/11/2026`): `balance_leche._iso_de_ar` rellena. Se descubrió probando en el
   navegador: los tests con fechas con ceros no lo veían.
-- **Sin comprador** (sin `LASER_*` o si falla): el balance sale sin el tramo del camión. **Sin `MILKY_*`**: error
+- **Sin comprador** (La Serenísima sin conectar para ese tambo, o si falla): el balance sale sin el tramo del camión. **Sin `MILKY_*`**: error
   claro (400) que nombra las variables.
 
 **Alerta** (línea del aviso de alertas puntuales, `_lineas_alerta_balance`): desvío fuera de ±3 % en algún tramo.
@@ -3972,10 +3972,10 @@ Reglas de cálculo (todas medidas, ver el spec):
 - Una fuente caída es una línea "⚠️ Balance de leche: no se pudo revisar" y no corta las demás alertas. Sin `MILKY_*`
   no avisa nada (igual que la alerta de temperatura).
 
-**Alcance por tambo:** Milky (`MILKY_*`) y La Serenísima (`LASER_*`) son de UNA instalación. El balance y su alerta solo
-corren para el tambo por defecto o uno que declare `caudalimetro: cicla` (y `usina_lactea: la_serenisima` para el
-tramo del camión) en ⚙ Configuración; otro tambo recibe un 400 claro. Sin esto, elegir otro tambo en el selector
-cruzaba SU DelPro con los litros de La Ponderosa y mostraba desvíos de decenas de % como si fueran pérdidas.
+**Alcance por tambo:** Milky (`MILKY_*`) es de UNA instalación. El balance y su alerta solo usan el tanque para el
+tambo por defecto o uno que declare `caudalimetro: cicla` en ⚙ Configuración; La Serenísima es la que tenga conectada
+cada tambo (ver «La Serenísima de cada tambo», al final). Sin esto, elegir otro tambo en el selector cruzaba SU DelPro
+con los litros de La Ponderosa y mostraba desvíos de decenas de % como si fueran pérdidas.
 
 **Caché de Milky y del comprador:** `_cache_o_traer` vuelve a traer el dato cuando venció (y devuelve el viejo si falla).
 Antes se usaba `allow_stale=True` a secas y el dato quedaba congelado para siempre: con la alerta leyendo de ahí, el
@@ -3988,8 +3988,8 @@ caché); su respuesta no cambió (hay un test con la respuesta capturada antes d
 Sin Milky no hay tanque: el balance compara la sala DIRECTO con el camión. `_balance_leche` ya no exige Milky;
 `balance_leche.calcular(..., uso_interno=, con_tanque=)` agrega el tramo `sala_camion` SOLO cuando `con_tanque` es
 falso (con Milky el camión se compara contra la venta del tanque como siempre, y La Ponderosa no cambió). Fuente
-del camión (`_camion_balance`, y la respuesta trae `camion_fuente`): **1)** La Serenísima si el tambo la tiene y hay
-`LASER_*`; si falla NO se cambia a otra fuente en silencio (el mismo gráfico no puede significar cosas distintas según
+del camión (`_camion_balance`, y la respuesta trae `camion_fuente`): **1)** La Serenísima si el tambo la tiene
+conectada; si falla NO se cambia a otra fuente en silencio (el mismo gráfico no puede significar cosas distintas según
 el día); **2)** si no, los despachos cargados en DelPro (`despachos_delpro.py`, menú Leche > Despachos de leche). Lo
 que sale de la sala pero NO va en el camión es la leche de **uso interno** (`MilkForInternalUsage`), y se SUMA al
 camión antes de comparar: sin eso cada día daría ~−5 % (en San José el uso interno era ~5 % de lo producido). Un
@@ -5177,3 +5177,26 @@ guardaban en el **navegador** (`localStorage`, clave `delpro_rutina_config_v1`):
   `tests/test_calificacion_ordeno.py`.
 * Quedó sin tocar: los pesos de «Evaluación de Incidentes» siguen fijos en el código; el Tablero puntúa sin el filtro de grupos
   que puede usar la pantalla.
+
+## La Serenísima de cada tambo (07/12/2026)
+
+Pedido del tambo: que quién entrega a La Serenísima, con qué cuenta y con qué número se maneje desde ⚙ Configuración y no
+fijo en el código (hasta ese día era el 1565 para todos). **De paso se corrigió:** el UFC del Tablero y las tarjetas «Comprador»
+y «Caudalímetro vs. Comprador» mostraban lo de La Ponderosa con CUALQUIER tambo elegido, y elegir «La Serenísima» en otro tambo
+metía en su balance los litros de La Ponderosa.
+
+**Dónde:** ⚙ Configuración › Entrega de leche: «Usina láctea» = La Serenísima muestra usuario, contraseña y número de tambo.
+Lo resuelve `laserenisima.conexion(tambo, cfg)` (única puerta; devuelve la conexión o el motivo, que la pantalla muestra):
+  * **El número nunca se adivina.** Solo La Ponderosa tiene el suyo en el código (`laserenisima.TAMBOS_CONOCIDOS`, 1565), así
+    que sigue andando sin cargar nada. Para apagarla ahí hay que elegir «Sin datos» y guardar.
+  * `usina_elegida`: «Sin datos» podía estar escrito en la configuración de La Ponderosa sin que nadie lo eligiera (guardar
+    cualquier otra cosa escribe todos los campos). Solo cuenta como elección desde que se guarda la usina.
+  * Usuario y contraseña son un par; sin ninguno, `LASER_USUARIO`/`LASER_PASSWORD` del servidor. Uno solo NO se completa con
+    esas. La contraseña se guarda en `configuracion_tambos.json` (fuera de git) y no vuelve al navegador, como las otras.
+  * El caché es `<tambo>:laser:<número>`: guardar un cambio lo tira (`_olvidar_datos_de`).
+  * `/api/laser/entregas` y `/api/entregas/comparar` reciben `tambo`; la comparación además exige el caudalímetro de ESE tambo
+    (`_tambo_con_milky`). Las dos tarjetas se borran al cambiar de tambo y ante un error (los gráficos quedaban dibujados).
+
+**No comprobado:** qué devuelve el portal si el número no es de la cuenta (podría contestar con la leche de otro tambo). Al
+cargar un tambo, mirar que las entregas sean las suyas. Pruebas: `tests/test_laserenisima_por_tambo.py` (sin red). **Falta
+actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).

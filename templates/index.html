@@ -2228,7 +2228,7 @@
   <section class="card" id="laser-card">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <h2 style="margin:0">🧪 Comprador: calidad de leche (La Serenísima)</h2>
-      <span class="aviso" id="laser-periodo-txt">Datos oficiales del comprador, tambo 1565.</span>
+      <span class="aviso" id="laser-periodo-txt">Datos oficiales del comprador.</span>
       <div class="lac-segment" id="laser-periodo" role="group" aria-label="Período" style="margin-left:auto">
         <button class="lac-segment__item" data-periodo="anterior" aria-pressed="false">Período anterior</button>
         <button class="lac-segment__item" data-periodo="actual" aria-pressed="false">Período actual</button>
@@ -4141,6 +4141,24 @@
         <select id="cfg-usina-lactea" style="padding:7px 8px"></select>
       </label>
     </div>
+    <!-- La Serenísima de ESTE tambo (07/12/2026): se ve solo si es la usina elegida. Los campos se llenan aunque estén
+         ocultos, así que guardar otra cosa no los borra. `new-password`: como en MixerOne, más abajo. -->
+    <div id="cfg-laser" hidden>
+      <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:10px">
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario de La Serenísima
+          <input type="text" id="cfg-laser-usuario" autocomplete="off" style="width:220px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña de La Serenísima
+          <input type="password" id="cfg-laser-contrasena" autocomplete="new-password" placeholder="(sin cambios)"
+                 style="width:160px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Número de tambo en La Serenísima
+          <input type="text" id="cfg-laser-tambo" inputmode="numeric" autocomplete="off" placeholder="(sin cargar)"
+                 style="width:110px;padding:7px 8px">
+        </label>
+      </div>
+      <div class="aviso" id="config-laser-nota" style="margin-top:6px"></div>
+    </div>
 
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Alimentación</div>
     <div class="controls" style="flex-wrap:wrap;gap:14px">
@@ -4199,8 +4217,9 @@
       </label>
     </div>
     <div class="aviso" style="margin-top:6px">Es para la eficiencia de conversión. El control lechero mide vaca por vaca; La
-      Serenísima (solo La Ponderosa) y lo cargado a mano son un mismo valor para todas. Si a la fuente elegida le falta el dato
-      se usa otra, y la pantalla dice cuál. Sin ninguna, la materia seca, la leche, el costo y los litros libres salen igual.</div>
+      Serenísima (si es la usina del tambo, ver «Entrega de leche») y lo cargado a mano son un mismo valor para todas. Si a la
+      fuente elegida le falta el dato se usa otra, y la pantalla dice cuál. Sin ninguna, la materia seca, la leche, el costo y
+      los litros libres salen igual.</div>
 
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Sala de ordeño</div>
     <div class="controls" style="flex-wrap:wrap;gap:14px">
@@ -8786,7 +8805,16 @@ document.getElementById('alertas-probar-ciclo').addEventListener('click', async 
   }
 });
 
-let chartComparar = null, compararCalculado = false, compararCargando = false;
+let chartComparar = null, compararCalculado = false, compararCargando = false, compararPedido = 0;
+
+// El gráfico queda dibujado aunque se cambie de tambo, y la comparación espera su «Calcular»: se borra al volver a pedir.
+function limpiarComparar() {
+  compararPedido++;
+  compararCargando = compararCalculado = false;
+  chartComparar?.destroy();
+  chartComparar = null;
+  document.getElementById('comparar-recalcular').disabled = false;
+}
 
 // El rango sale de los selectores de ESTA tarjeta. Antes estaba fijo en "los últimos 7 días",
 // así que al cambiar el período en "Entregas de leche (CICLA)" la comparación quedaba en el
@@ -8802,9 +8830,12 @@ async function cargarComparar() {
   if (desde > hasta) [desde, hasta] = [hasta, desde];
   iDesde.value = desde; iHasta.value = hasta;
   compararCalculado = true; compararCargando = true; btn.disabled = true;
+  const pedido = ++compararPedido, tambo = tamboActual;
+  const vigente = () => pedido === compararPedido && tambo === tamboActual;
   info.textContent = 'Consultando CICLA y La Serenísima…';
   try {
-    const d = await pedirJSON(`/api/entregas/comparar?desde=${desde}&hasta=${hasta}`);
+    const d = await pedirJSON(`/api/entregas/comparar?desde=${desde}&hasta=${hasta}&tambo=${encodeURIComponent(tambo)}`);
+    if (!vigente()) return;
     const etiquetas = d.dias.map(p => p.fecha.slice(5));
     chartComparar = graficaUmbral('chart-comparar', chartComparar,
       d.dias.map(p => p.diferencia_pct), etiquetas, d.dias.map(p => p.alerta), [3, -3], 'Diferencia %');
@@ -8817,9 +8848,12 @@ async function cargarComparar() {
              : 'todas las del rango salieron a La Serenísima.') +
       (d.cicla_incompleto ? ' ⚠ CICLA puede estar incompleto para este rango (ver tarjeta de arriba).' : '');
   } catch (e) {
+    if (!vigente()) return;
+    chartComparar?.destroy();
+    chartComparar = null;
     info.textContent = 'Error: ' + e.message;
   } finally {
-    compararCargando = false; btn.disabled = false;
+    if (pedido === compararPedido) { compararCargando = false; btn.disabled = false; }
   }
 }
 document.getElementById('comparar-recalcular').addEventListener('click', cargarComparar);
@@ -9078,7 +9112,20 @@ document.getElementById('balance-factor-guardar').addEventListener('click', asyn
 });
 
 let chartLaserLitros = null, chartLaserGrasa = null, chartLaserProteinas = null,
-    chartLaserUfc = null, chartLaserTemp = null;
+    chartLaserUfc = null, chartLaserTemp = null, laserPedido = 0;
+
+// Los números y los gráficos quedan dibujados aunque se cambie de tambo: antes de mostrar otra cosa (o un error) se borran.
+function limpiarLaser() {
+  laserPedido++;
+  [chartLaserLitros, chartLaserGrasa, chartLaserProteinas, chartLaserUfc, chartLaserTemp].forEach(c => c?.destroy());
+  chartLaserLitros = chartLaserGrasa = chartLaserProteinas = chartLaserUfc = chartLaserTemp = null;
+  document.getElementById('laser-kpis').innerHTML = '';
+  document.getElementById('laser-periodo-txt').textContent = 'Datos oficiales del comprador.';
+  const av = document.getElementById('laser-aviso');
+  av.hidden = true;
+  av.textContent = '';
+  document.querySelectorAll('#laser-periodo [data-periodo]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+}
 
 document.getElementById('laser-periodo')?.addEventListener('click', ev => {
   const b = ev.target.closest('[data-periodo]');
@@ -9086,16 +9133,21 @@ document.getElementById('laser-periodo')?.addEventListener('click', ev => {
 });
 
 async function cargarLaser(periodo) {
+  const pedido = ++laserPedido, tambo = tamboActual;
+  const vigente = () => pedido === laserPedido && tambo === tamboActual;
   try {
     // Sin `periodo` el servidor elige: el actual, o el anterior si el actual todavía no tiene
     // entregas (arranca vacío cada mes). Con `periodo` (botones de la tarjeta) respeta lo pedido.
-    const d = await pedirJSON('/api/laser/entregas' + (periodo ? '?periodo=' + periodo : ''));
+    const d = await pedirJSON('/api/laser/entregas?tambo=' + encodeURIComponent(tambo)
+      + (periodo ? '&periodo=' + periodo : ''));
+    if (!vigente()) return;     // llegó tarde: ya se pidió otra cosa u otro tambo
     const r = d.resumen;
     const etiquetaPeriodo = d.periodo === 'anterior' ? 'período anterior' : 'período actual';
     document.querySelectorAll('#laser-periodo [data-periodo]').forEach(b =>
       b.setAttribute('aria-pressed', String(b.dataset.periodo === d.periodo)));
     document.getElementById('laser-periodo-txt').textContent =
-      `Datos oficiales del comprador — ${etiquetaPeriodo}` + (d.desde ? ` (${d.desde} al ${d.hasta})` : '') + ', tambo 1565.';
+      `Datos oficiales del comprador — ${etiquetaPeriodo}` + (d.desde ? ` (${d.desde} al ${d.hasta})` : '')
+      + `, tambo ${d.tambo_serenisima}.`;
     const av = document.getElementById('laser-aviso');
     av.hidden = !d.aviso;
     av.textContent = d.aviso ? '⚠ ' + d.aviso : '';
@@ -9124,7 +9176,9 @@ async function cargarLaser(periodo) {
       d.entregas.map(e => e.temperatura), etiquetas, d.entregas.map(e => e.temperatura != null && e.temperatura > 4),
       [4], 'Temperatura °C', true);
   } catch (e) {
-    document.getElementById('laser-kpis').innerHTML = `<div class="aviso">Error: ${e.message}</div>`;
+    if (!vigente()) return;
+    limpiarLaser();
+    document.getElementById('laser-kpis').innerHTML = `<div class="aviso">${escHtml(e.message)}</div>`;
   }
 }
 
@@ -16121,6 +16175,9 @@ function cargarDatosDePagina(id) {
     activarAPedido('repro-info', cargarRepro, 'los indicadores reproductivos', DEMORA);
   else if (id === 'alimentacion') cargarConciliacion(false);
   else if (id === 'entregas') {
+    // Lo del comprador que haya dibujado puede ser de otro tambo, o de antes de cambiar la configuración.
+    limpiarLaser();
+    limpiarComparar();
     activarAPedido('cicla-info', cargarCicla, 'las cargas de leche', DEMORA);
     activarAPedido('comparar-info', cargarComparar, 'la comparación con el comprador', DEMORA);
     activarAPedido('balance-info', cargarBalance, 'el balance de leche', DEMORA);
@@ -16359,6 +16416,39 @@ function pintarMixerOne(cfg) {
   mostrarMixerOne();
 }
 
+// --- La Serenísima de este tambo: usuario, contraseña y su número allá ------------------------------------------------
+function mostrarLaser() {
+  document.getElementById('cfg-laser').hidden = document.getElementById('cfg-usina-lactea').value !== 'la_serenisima';
+}
+function pintarLaser(cfg) {
+  document.getElementById('cfg-laser-usuario').value = cfg.laser_usuario || '';
+  document.getElementById('cfg-laser-contrasena').value = '';
+  document.getElementById('cfg-laser-contrasena').placeholder = cfg.laser_contrasena_configurada ? '(sin cambios)' : '';
+  const numero = document.getElementById('cfg-laser-tambo');
+  numero.value = cfg.laser_tambo || '';
+  numero.placeholder = cfg.laser_tambo_conocido || '(sin cargar)';
+  const nota = [];
+  if (cfg.laser_cuenta === 'tambo') {
+    nota.push(cfg.laser_usuario && cfg.laser_contrasena_configurada
+      ? 'Este tambo usa la cuenta cargada acá: dejá la contraseña vacía para conservarla.'
+      : '<b>La cuenta de este tambo está incompleta</b>: cargá usuario y contraseña y guardá.');
+  } else if (cfg.laser_cuenta === 'entorno') {
+    nota.push('Hoy usa la cuenta del servidor (<code>LASER_USUARIO</code>). Lo que cargues acá manda sobre esa.');
+  } else {
+    nota.push('<b>Falta la cuenta de La Serenísima</b>: cargá usuario y contraseña y guardá.');
+  }
+  if (!cfg.laser_tambo) {
+    nota.push(cfg.laser_tambo_conocido
+      ? `Se usa el tambo <b>${escHtml(cfg.laser_tambo_conocido)}</b>.`
+      : '<b>Falta el número de tambo</b>: sin eso no se piden datos.');
+  }
+  nota.push('Después de guardar, mirá en «Entrega de leche» que las entregas sean las de este tambo. La contraseña queda '
+    + 'guardada en este servidor (fuera de git) y no se vuelve a mostrar. Para volver a la cuenta del servidor, borrá el '
+    + 'usuario y guardá.');
+  document.getElementById('config-laser-nota').innerHTML = nota.join(' ');
+  mostrarLaser();
+}
+
 async function cargarConfiguracion() {
   const estado = document.getElementById('config-estado');
   estado.textContent = 'Cargando…';
@@ -16380,6 +16470,7 @@ async function cargarConfiguracion() {
     _llenarSelect('cfg-sistema-actividad', cat.sistema_actividad, cfg.sistema_actividad);
     _llenarSelect('cfg-caudalimetro', cat.caudalimetro, cfg.caudalimetro);
     _llenarSelect('cfg-usina-lactea', cat.usina_lactea, cfg.usina_lactea);
+    pintarLaser(cfg);
     // Estos dos aceptan "sin override" (cfg.sistema_alimentacion/sala === null,
     // cae al defecto de código) — se agrega una opción explícita para eso, en
     // vez de tildar el primero de la lista y sugerir un valor que no se guardó.
@@ -18869,6 +18960,7 @@ document.getElementById('cfg-bases-ver').addEventListener('click', async () => {
 });
 
 document.getElementById('cfg-sistema-alimentacion').addEventListener('change', mostrarMixerOne);
+document.getElementById('cfg-usina-lactea').addEventListener('change', mostrarLaser);
 document.getElementById('cfg-mixerone-ver').addEventListener('click', async () => {
   const boton = document.getElementById('cfg-mixerone-ver');
   const lista = document.getElementById('config-mixerone-lista');
@@ -18917,6 +19009,9 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
     sistema_actividad: document.getElementById('cfg-sistema-actividad').value,
     caudalimetro: document.getElementById('cfg-caudalimetro').value,
     usina_lactea: document.getElementById('cfg-usina-lactea').value,
+    laser_usuario: document.getElementById('cfg-laser-usuario').value.trim() || null,
+    laser_contrasena: document.getElementById('cfg-laser-contrasena').value || null,
+    laser_tambo: document.getElementById('cfg-laser-tambo').value.trim() || null,
     precio_leche: document.getElementById('cfg-precio-leche').value.trim() || null,
     precio_leche_origen: document.getElementById('cfg-precio-leche').value.trim() ? (cotizOrigen.leche || null) : null,
     tipo_cambio: document.getElementById('cfg-tipo-cambio').value.trim() || null,
@@ -18969,6 +19064,7 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
     }
     estado.textContent = 'Guardado.';
     paginasCargadas.delete('configuracion');
+    paginasCargadas.delete('entregas');     // la usina o su cuenta pueden haber cambiado
     await cargarConfiguracion();
     // El tipo de sala / puestos pueden haber cambiado: refresca el listado
     // de tambos (cambia "puestos" en el selector) sin recargar toda la página.

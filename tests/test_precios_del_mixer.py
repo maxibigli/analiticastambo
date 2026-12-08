@@ -294,7 +294,7 @@ class ConApp(Parchable):
         self.parchar(app, "_fallos", {})
         self.parchar(app, "_warmup", lambda *a, **k: None)
         # La conversión también pide las entregas de la usina: nunca la de verdad.
-        self.parchar(app, "_laser_traer", lambda usuario, password: {"entregas": [], "actual": [], "anterior": []})
+        self.parchar(app, "_laser_traer", lambda cx: {"entregas": [], "actual": [], "anterior": []})
         self.parchar(app, "_precios_del_tambo", lambda tambo: planilla(fila("Heno", 100, estimado=True)))
         self.parchar(app.proveedores, "de", lambda tambo: self.proveedor)
         self.parchar(app.db, "run_query", lambda sql, **k: {"columns": [], "rows": []})

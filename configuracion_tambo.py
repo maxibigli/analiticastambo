@@ -13,8 +13,9 @@ archivo, sólo variables de entorno — ver `tambos.py`), ACÁ SÍ se guarda en
 este JSON. Fue una decisión explícita del tambo (2026-07-28): la comodidad de
 cargar todo desde una sola pantalla pesó más que la regla general. El archivo
 queda igual fuera de git (ver `.gitignore`), como `sala_convencional.json` o
-`parametros_reproductivos.json`. Lo mismo vale para las del NVR de cámaras y la de
-MixerOne (`mixerone_contrasena`, pedido del 07/12/2026): ninguna vuelve al navegador.
+`parametros_reproductivos.json`. Lo mismo vale para las del NVR de cámaras, la de
+MixerOne (`mixerone_contrasena`) y la de La Serenísima (`laser_contrasena`), las dos
+a pedido del 07/12/2026: ninguna vuelve al navegador.
 
 `lados`/`puestos_por_lado`/`ventana_vivo_min` de una sala convencional NO se
 duplican acá: siguen viviendo en `sala_convencional.json`/`configuracion()` —
@@ -93,9 +94,13 @@ _CAMPOS_TEXTO = ("nombre", "ip", "usuario", "contrasena", "base_datos", "ruta_to
                  "precio_leche_origen", "tipo_cambio_origen",
                  # La cuenta de MixerOne de este tambo y el número de SU establecimiento (ver proveedores/mixerone.py).
                  # Vacío = las variables de entorno del servidor, como antes.
-                 "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente")
-# El establecimiento es el número que MixerOne le pone («623»), no su nombre.
+                 "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente",
+                 # La cuenta de La Serenísima de este tambo y SU número allá (ver laserenisima.conexion). Mismo criterio.
+                 "laser_usuario", "laser_contrasena", "laser_tambo")
+# El establecimiento es el número que MixerOne le pone («623»), no su nombre. El de La Serenísima también es un número:
+# va dentro de la dirección que se pide, así que solo cifras.
 _RE_MIXERONE_CLIENTE = re.compile(r"[0-9]{1,10}")
+_RE_LASER_TAMBO = _RE_MIXERONE_CLIENTE
 # El nombre de la base va DENTRO de la cadena de conexión (`DATABASE=...;`): un
 # `;` o un `=` colado ahí agregaría atributos de conexión que nadie pidió. Se
 # acepta solo lo que SQL Server permite en un nombre común.
@@ -207,6 +212,11 @@ DEFAULT = {
     "sistema_actividad": "sin_sistema",
     "caudalimetro": "sin_caudalimetro",
     "usina_lactea": "sin_datos",
+    # Verdadero desde que alguien guarda la usina: antes, «sin_datos» podía estar escrito sin que nadie lo eligiera.
+    "usina_elegida": False,
+    # La Serenísima de este tambo (⚙ Configuración › Entrega de leche). None = variables LASER_USUARIO / LASER_PASSWORD
+    # del servidor y, en La Ponderosa, su número (ver laserenisima.TAMBOS_CONOCIDOS).
+    "laser_usuario": None, "laser_contrasena": None, "laser_tambo": None,
     "sistema_alimentacion": None,
     "sala": None,
     "personas": None,
@@ -389,6 +399,8 @@ def guardar(tambo_id: str, datos: dict) -> dict:
             if clave == "mixerone_cliente" and entrantes[clave] and not _RE_MIXERONE_CLIENTE.fullmatch(entrantes[clave]):
                 raise ValueError(f"El establecimiento de MixerOne es un número (por ejemplo 623), no {entrantes[clave]!r}. "
                                  "Tocá «Ver establecimientos» para ver el de cada uno.")
+            if clave == "laser_tambo" and entrantes[clave] and not _RE_LASER_TAMBO.fullmatch(entrantes[clave]):
+                raise ValueError(f"El tambo de La Serenísima es un número (por ejemplo 1565), no {entrantes[clave]!r}.")
         elif clave in _CAMPOS_INT:
             if valor in (None, ""):
                 entrantes[clave] = None
@@ -447,6 +459,8 @@ def guardar(tambo_id: str, datos: dict) -> dict:
             entrantes[clave] = calificacion.validar_pesos(tambo_id, valor)
         # claves desconocidas: se ignoran (URL manual mal armada no rompe nada)
 
+    if "usina_lactea" in entrantes:
+        entrantes["usina_elegida"] = True
     nueva = {**actual, **entrantes}
     if {"solidos_fuente", "solidos_grasa", "solidos_proteina", "solidos_lactosa"} & set(entrantes):
         grasa, proteina = nueva.get("solidos_grasa"), nueva.get("solidos_proteina")
