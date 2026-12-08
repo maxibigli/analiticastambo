@@ -128,6 +128,11 @@
     font-family: var(--lac-font-display); font-size: var(--lac-size-2xl); font-weight: var(--lac-weight-strong);
     letter-spacing: var(--lac-track-tight); font-variant-numeric: tabular-nums; margin-top: var(--lac-space-1);
   }
+  /* La misma cifra contada por LactIA, debajo de la del mixer (Eficiencia de conversión). Son cuatro fichas: de a dos
+     o las cuatro juntas, para que no quede una sola en la segunda fila. */
+  .tile .contra { margin-top: var(--lac-space-1); font-size: 15px; font-variant-numeric: tabular-nums; }
+  #cv-mixer .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (min-width: 1100px) { #cv-mixer .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .card {
     background: var(--surface-1); border: 1px solid var(--border);
     border-radius: var(--lac-radius-card); padding: var(--lac-space-5); margin-top: var(--lac-space-4);
@@ -2038,6 +2043,7 @@
         <button class="secundario" id="cv-aplicar">Aplicar</button>
       </div>
       <div class="aviso" id="cv-info" style="margin-top:8px"></div>
+      <div id="cv-mixer"></div>
       <section class="kpis" id="cv-kpis" style="margin-top:10px"></section>
       <div class="aviso" id="cv-composicion" style="margin-top:8px"></div>
       <div class="aviso" id="cv-energia" style="margin-top:8px"></div>
@@ -13109,7 +13115,7 @@ async function cargarTambos() {
       // Lo cargado en "Rodeos por día" es del tambo anterior: se oculta hasta volver a pedirlo.
       rodDatos = null; rodSel = null;
       tmDatos = null;      // el tablero del mixer también es del tambo anterior: se vuelve a pedir al abrir la pestaña
-      cvDatos = llDatos = chDatos = null;              // ídem las tres de conversión
+      cvDatos = cvMixer = llDatos = chDatos = null;    // ídem las tres de conversión
       [cvReintento, llReintento, chReintento].forEach(clearTimeout);
       opDatos = null;      // ídem los operarios del mixer
       evDatos = null;      // y la entrega contra producción por rodeo
@@ -14480,6 +14486,7 @@ document.getElementById('conc-guardar').addEventListener('click', async () => {
 
 // --- Alimentación: eficiencia de conversión ----------------------------------
 let cvDatos = null, chartCv = null, chartCvLce = null, cvReintento = null;
+let cvMixer = null;             // las cifras de la pantalla de inicio del mixer (null = hay que pedirlas)
 
 // $ con separador de miles y sin decimales: los pesos por vaca/día andan en los
 // miles y los centavos son ruido a esa escala.
@@ -14566,6 +14573,41 @@ function cvTextoComposicion(d) {
   return texto;
 }
 
+// Las cifras de la pantalla de inicio del mixer, tal como él las da, y debajo de cada una la misma cuenta hecha por
+// LactIA (pedido del tambo, 07/12/2026). `m`: lo que contesta /api/alimentacion/tablero (null o vacío: en camino);
+// `d`: el análisis de conversión (null: todavía no llegó, las de LactIA quedan en raya).
+function cvComparacionMixer(m, d) {
+  if (!m || m.disponible === false) return '';          // este sistema de alimentación no da esas cifras
+  const quien = escHtml(m.proveedor || 'el mixer');
+  const falla = m.error || (m.kpis === null ? (m.avisos || []).join(' ') : '');
+  if (falla) {
+    return `<div class="aviso" style="margin-top:8px">
+      <span class="chip ambar">Sin las cifras ${m.proveedor ? 'de ' + quien : 'del mixer'}</span> ${escHtml(falla)}</div>`;
+  }
+  const k = m.kpis;
+  if (!k) return '';
+  const r = (d && d.resumen) || {};
+  const dec = v => fmtDec(v, 2), entero = v => v == null ? '—' : fmt(Math.round(v));
+  const fichas = [
+    ['Vacas en ordeñe', entero(k.vacas), entero(r.vacas_ordene_dia)],
+    ['Producción individual (kg/vaca/día)', dec(k.leche_vaca), dec(r.kg_leche_vaca_dia)],
+    ['Consumo MS (kg/vaca/día)', dec(k.ms_vaca), dec(r.kg_ms_vaca_dia)],
+    ['Conversión (kg leche/kg MS)', dec(k.conversion), dec(r.conversion_leche_tambo)],
+  ].map(([rotulo, suya, nuestra]) => `<div class="tile"><div class="label">${rotulo}</div>` +
+    `<div class="value">${suya}</div><div class="contra">LactIA: ${nuestra}</div></div>`).join('');
+  const fechas = d && d.desde ? `, del ${opDia(d.desde)} al ${opDia(d.hasta)}` : '';
+  return `<h3 class="g-titulo" style="margin-top:12px">Como lo muestra ${quien}, y la cuenta de LactIA</h3>
+    <section class="kpis">${fichas}</section>
+    <div class="aviso" style="margin-top:6px">La cifra grande es la de ${quien}, tal cual: no cambia con el período de
+      arriba, y sus vacas y su consumo por vaca salen de las cabezas cargadas a mano en sus corrales. La de LactIA sale
+      de la leche de DelPro y de las descargas del mixer${fechas}, solo en los grupos de ordeñe con materia seca
+      confiable.</div>`;
+}
+
+function pintarComparacionMixer() {
+  document.getElementById('cv-mixer').innerHTML = cvComparacionMixer(cvMixer, cvDatos);
+}
+
 function pintarConversion() {
   const d = cvDatos, r = d.resumen || {}, cob = d.cobertura || {};
   const conv = r.conversion_tambo;
@@ -14600,6 +14642,7 @@ function pintarConversion() {
     `<div class="value">${v}</div><div class="label">${sub}</div></div>`).join('');
 
   document.getElementById('cv-composicion').innerHTML = cvTextoComposicion(d);
+  pintarComparacionMixer();
 
   // De dónde salió la lactosa de la leche corregida por energía: si no se midió, el número usa la ecuación
   // sin lactosa y no hay que leerlo como si la incluyera.
@@ -14763,10 +14806,23 @@ function lecturaRepetida(antes, ahora) {
   return !!(antes && ahora.vencido && antes.leido === ahora.leido && antes.recalculando === ahora.recalculando);
 }
 
+// Las cifras del mixer para ponerlas al lado de las de LactIA. Se piden aparte (sin trabar el análisis) y una sola vez:
+// `cvMixer` vuelve a null al cambiar de tambo, al guardar la configuración o, si no habían llegado, con «Aplicar».
+async function cargarCifrasDelMixer() {
+  if (cvMixer) return;
+  const pedido = cvMixer = {};
+  pintarComparacionMixer();                             // saca lo anterior (puede ser de otro tambo) mientras llega
+  try {
+    Object.assign(pedido, await pedirJSON('/api/alimentacion/tablero?tambo=' + encodeURIComponent(tamboActual)));
+  } catch (e) { pedido.error = e.message; }
+  if (cvMixer === pedido) pintarComparacionMixer();     // si no, mientras llegaba se cambió de tambo: era de otro
+}
+
 async function cargarConversion() {
   const info = document.getElementById('cv-info');
   clearTimeout(cvReintento);
   const dias = document.getElementById('cv-dias').value;
+  cargarCifrasDelMixer();
   try {
     const nuevo = await pedirJSON('/api/alimentacion/conversion?tambo=' +
       encodeURIComponent(tamboActual) + '&dias=' + dias);
@@ -14783,6 +14839,7 @@ async function cargarConversion() {
 
 document.getElementById('cv-aplicar').addEventListener('click', () => {
   cvDatos = null;
+  if (cvMixer && (cvMixer.error || cvMixer.kpis === null)) cvMixer = null;
   cargarConversion();
 });
 
@@ -19042,7 +19099,7 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
     await postJSON('/api/configuracion?tambo=' + encodeURIComponent(tamboActual), datos);
     // Lo que Alimentación ya tenía cargado se calculó con la configuración anterior (de dónde salen grasa, proteína y
     // lactosa, los precios, la cuenta del mixer): se vuelve a pedir al volver.
-    cvDatos = llDatos = chDatos = null;
+    cvDatos = cvMixer = llDatos = chDatos = null;
     [cvReintento, llReintento, chReintento].forEach(clearTimeout);
     tmDatos = opDatos = evDatos = null;
     // Se manda si la sección de puestos está VISIBLE (la sala es convencional

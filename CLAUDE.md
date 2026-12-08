@@ -5200,3 +5200,25 @@ Lo resuelve `laserenisima.conexion(tambo, cfg)` (única puerta; devuelve la cone
 **No comprobado:** qué devuelve el portal si el número no es de la cuenta (podría contestar con la leche de otro tambo). Al
 cargar un tambo, mirar que las entregas sean las suyas. Pruebas: `tests/test_laserenisima_por_tambo.py` (sin red). **Falta
 actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
+
+## Eficiencia de conversión: las cifras de MixerOne al lado de las de LactIA (07/12/2026)
+
+Pedido del tambo, con la pantalla de inicio de MixerOne de La Martina: «deberíamos acercarnos y dar lo más cerca posible o
+sacar estos datos sino de acá». Arriba de **Alimentación › Eficiencia de conversión** van las cuatro cifras de MixerOne
+(vacas en ordeñe, producción individual, consumo de MS y conversión) y, debajo de cada una, la misma cuenta de LactIA.
+
+  * **La grande es la del mixer, tal cual** (la misma de «Tablero del mixer», `/api/alimentacion/tablero`, caché 10 min). **No
+    cambia con el período** y sus vacas y su MS por vaca salen de las cabezas cargadas a mano en sus corrales.
+  * **La de LactIA** sale de `resumen` del análisis (`vacas_ordene_dia`, `kg_leche_vaca_dia`, `kg_ms_vaca_dia`,
+    `conversion_leche_tambo`): vacas con leche válida en DelPro y MS de las descargas, del período elegido, **solo en los
+    grupos de ordeñe con MS confiable**. La conversión comparable es la de **leche** por kg de MS, no la de sólidos.
+  * **No tienen por qué coincidir.** Si difieren mucho: mirar las cabezas de los corrales en el mixer, descargas sin registrar
+    y grupos que quedaron afuera (tarjeta «Rodeo en ordeñe analizado»). El 1,97 de La Martina de ese día tampoco es 36,88 ÷
+    18,88 (1,95): no se sabe cómo lo calcula MixerOne.
+  * Un sistema sin tablero (Haasten, DelPro) no muestra nada; si falla, sale el motivo y «Aplicar» lo vuelve a pedir. Se pide
+    aparte del análisis (no lo traba) y lo que llega después de cambiar de tambo se descarta.
+
+**No se pudo comprobar con La Martina:** la cuenta de MixerOne de la PC de desarrollo no la ve (solo los de Cereigido). Hay que
+cargar su cuenta en ⚙ Configuración › Alimentación en SERVER-DELPRO. Pruebas: `tests/test_conversion_contra_mixer.py` (14).
+Visto en una vista aislada con números inventados. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como
+Administrador).

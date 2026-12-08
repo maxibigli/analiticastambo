@@ -584,6 +584,8 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
             leche_lactosa_grupo[oid] += kg
 
     filas_grupo, tot_ms, tot_leche = [], 0.0, 0.0
+    # Las vacas de esos grupos: las vacas-día (para las cifras por vaca) y cuántas ordeñan por día (para el total).
+    tot_vacas_dia, tot_vacas_por_dia = 0, 0.0
     # Los sólidos y la energía se dividen SOLO por la materia seca de los grupos que tienen composición.
     tot_ms_comp, tot_sol, tot_lce, tot_leche_comp = 0.0, 0.0, 0.0, 0.0
     tot_leche_lactosa, tot_leche_manual, fuentes_grupos = 0.0, 0.0, []
@@ -634,6 +636,8 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         if confiable:
             tot_ms += a["ms"]
             tot_leche += a["leche"]
+            tot_vacas_dia += a["vacas_dia"]
+            tot_vacas_por_dia += a["vacas_dia"] / a["dias"]
             if comp:
                 tot_ms_comp += a["ms"]
                 tot_sol += a["leche"] * pct
@@ -861,6 +865,11 @@ def analizar(prod_dia, prod_vaca, solidos, ms_lote_dia: dict, grupos: list,
         "resumen": {
             "conversion_tambo": round(tot_sol / tot_ms_comp, 3) if tot_ms_comp else None,
             "conversion_leche_tambo": round(tot_leche / tot_ms, 3) if tot_ms else None,
+            # Las mismas cifras que muestran los mixers en su pantalla de inicio, para ponerlas al lado: cuántas vacas
+            # ordeñan por día y cuánta leche y materia seca le toca a cada una.
+            "vacas_ordene_dia": round(tot_vacas_por_dia) if tot_vacas_dia else None,
+            "kg_leche_vaca_dia": round(tot_leche / tot_vacas_dia, 2) if tot_vacas_dia else None,
+            "kg_ms_vaca_dia": round(tot_ms / tot_vacas_dia, 2) if tot_vacas_dia else None,
             "kg_ms_total": round(tot_ms),
             "kg_solidos_total": round(tot_sol),
             # Corregida por energía. `pct_lactosa_medida`: de la leche que entró al cálculo, cuánta tiene la lactosa
