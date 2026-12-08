@@ -32,7 +32,9 @@ DIAS_VENTANA_COMPLETOS = 60  # hasta dónde se mira para saber qué días están
 # sirve en ese tambo y valen los que pasan el mínimo. Las tarjetas y las curvas filtran todas con esta misma lista.
 # Cuenta FILAS y no vacas distintas: `AnimalDaily` tiene una por vaca y día (sin repetidas en las tres copias desde junio
 # de 2026), y contar distintos pide a SQL Express bastante más memoria, que es lo que le falta.
-SQL_DIAS_COMPLETOS = f"""
+def _sql_dias_completos(ventana_desde: str) -> str:
+    """Los días completos de los `DIAS_VENTANA_COMPLETOS` anteriores a `ventana_desde` (una expresión SQL de fecha)."""
+    return f"""
     SELECT c.Date FROM (
         SELECT d.Date, d.llega, MAX(d.llega) OVER () AS alguno_llega
         FROM (
@@ -41,7 +43,7 @@ SQL_DIAS_COMPLETOS = f"""
                              >= {FRACCION_VACAS_COMPLETAS} * COUNT(*) THEN 1 ELSE 0 END AS llega
             FROM AnimalDaily x
             WHERE x.GCRecord IS NULL AND x.TotalYield > 0
-              AND x.Date >= DATEADD(day, -{DIAS_VENTANA_COMPLETOS}, CAST(GETDATE() AS date))
+              AND x.Date >= DATEADD(day, -{DIAS_VENTANA_COMPLETOS}, {ventana_desde})
               AND NOT EXISTS (SELECT 1 FROM BasicAnimal w  -- sin la leche sin identificar
                               WHERE w.OID = x.BasicAnimal AND w.Number = 0)
             GROUP BY x.Date
@@ -51,11 +53,26 @@ SQL_DIAS_COMPLETOS = f"""
     WHERE c.llega = 1 OR c.alguno_llega = 0
 """
 
-# El último de esos días: el que muestran las tarjetas (`app._calcular_kpis`).
-SQL_ULTIMO_DIA_COMPLETO = f"""
-    SELECT MAX(dc.Date) AS d FROM ({SQL_DIAS_COMPLETOS}) dc
+
+def _sql_ultimo_de(dias_completos: str) -> str:
+    return f"""
+    SELECT MAX(dc.Date) AS d FROM ({dias_completos}) dc
     OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
 """
+
+
+SQL_DIAS_COMPLETOS = _sql_dias_completos("CAST(GETDATE() AS date)")
+
+# El último de esos días: el que muestran las tarjetas (`app._calcular_kpis`).
+SQL_ULTIMO_DIA_COMPLETO = _sql_ultimo_de(SQL_DIAS_COMPLETOS)
+
+# Para una base atrasada (un backup restaurado de hace más de dos meses): si la de arriba no da ningún día, los 60 se
+# cuentan desde el último día con leche de la base. Sin esto no había fecha y «Rutina» sin elegirla quedaba en
+# «Calculando…» para siempre (08/12/2026: San José, datos hasta el lunes 05/10). Lo fechado en el futuro no corre la
+# ventana. Va aparte y no en la lista de siempre porque las curvas del Dashboard ya filtran por su cuenta desde hoy.
+SQL_ULTIMO_DIA_COMPLETO_ATRASADO = _sql_ultimo_de(_sql_dias_completos("""(
+                  SELECT MAX(u.Date) FROM AnimalDaily u
+                  WHERE u.GCRecord IS NULL AND u.TotalYield > 0 AND u.Date <= CAST(GETDATE() AS date))"""))
 
 # Dos conteos de vacas, a propósito (ver también `produccion.py`):
 #   `vacas_con_leche`  todas las vacas con leche ese día, tengan o no el total del día

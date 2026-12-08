@@ -607,8 +607,12 @@ def _consulta_al_dia(consulta_id: str, tambo: str, sql: str | None = None, **opc
 
 
 def _calcular_kpis(tambo: str) -> dict:
-    ultimo = db.run_query(resumen.SQL_ULTIMO_DIA_COMPLETO, tambo=tambo)
-    fecha = ultimo["rows"][0][0] if ultimo["rows"] else None
+    # La segunda consulta solo corre si en los últimos 60 días no hay ningún día completo: una base atrasada.
+    for consulta in (resumen.SQL_ULTIMO_DIA_COMPLETO, resumen.SQL_ULTIMO_DIA_COMPLETO_ATRASADO):
+        ultimo = db.run_query(consulta, tambo=tambo)
+        fecha = ultimo["rows"][0][0] if ultimo["rows"] else None
+        if fecha:
+            break
     kpis = db.run_query(sql_kpis(fecha), validate=False, tambo=tambo)
     fila = dict(zip(kpis["columns"], kpis["rows"][0])) if kpis["rows"] else {}
     fila["fecha_dato"] = fecha
@@ -644,6 +648,20 @@ def _kpis(tambo: str) -> dict | None:
     if not fresco:
         _refresh_kpis_async(tambo)
     return kpis
+
+
+SIN_DIA_COMPLETO = (f"No se encontró ningún día completo en la base (con {resumen.VACAS_MIN_DIA} vacas o más "
+                    f"con el total del día).")
+
+
+def _sin_fecha_por_defecto(kpis: dict | None, como_seguir: str = ""):
+    """La respuesta de las pantallas que abren en el último día completo, cuando `_kpis` no trae fecha.
+
+    Sin indicadores todavía: «calculando» (202, el navegador reintenta). Ya calculados y sin ningún día completo no hay
+    nada que esperar: se dice, en vez de quedar «calculando» para siempre."""
+    if kpis is None:
+        return jsonify({"calentando": True, "mensaje": "Calculando fecha por defecto…"}), 202
+    return jsonify({"error": f"{SIN_DIA_COMPLETO} {como_seguir}".strip()}), 404
 
 
 def _calcular_resumen_animales(tambo: str) -> dict:
@@ -1878,7 +1896,9 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
         de_kpis = _de_cuando(_clave(tambo, "__kpis__"))   # antes de `_kpis`, que lo manda a recalcular
         kpis = _kpis(tambo)
         fecha = str(kpis["fecha_dato"])[:10] if kpis and kpis.get("fecha_dato") else None
-        if not fecha:
+        if not fecha and kpis is not None:      # ya se buscó y no hay: no hay nada que esperar
+            poner("rutina_score", falta=SIN_DIA_COMPLETO)
+        elif not fecha:
             poner("rutina_score", calculando=True,
                   falta="Todavía no se sabe cuál fue el último día con datos.")
         else:
@@ -3096,7 +3116,7 @@ def api_resumen_duraciones():
 
     kpis = _kpis(tambo)
     if not kpis or not kpis.get("fecha_dato"):
-        return jsonify({"calentando": True, "mensaje": "Calculando fecha por defecto…"}), 202
+        return _sin_fecha_por_defecto(kpis)
     fecha_fin = datetime.datetime.strptime(str(kpis["fecha_dato"])[:10], "%Y-%m-%d")
     dias = [(fecha_fin - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
             for i in range(resumen.PRODUCCION_DIAS - 1, -1, -1)]
@@ -5505,8 +5525,7 @@ def api_rutina():
     if not fecha:
         kpis = _kpis(tambo)
         if not kpis or not kpis.get("fecha_dato"):
-            return jsonify({"calentando": True,
-                            "mensaje": "Calculando fecha por defecto…"}), 202
+            return _sin_fecha_por_defecto(kpis, "Elegí una fecha.")
         fecha = str(kpis["fecha_dato"])[:10]
     try:
         fecha = rutina.validar_fecha(fecha)
@@ -5592,8 +5611,7 @@ def api_rutina_evolucion():
     else:
         kpis = _kpis(tambo)
         if not kpis or not kpis.get("fecha_dato"):
-            return jsonify({"calentando": True,
-                            "mensaje": "Calculando fecha por defecto…"}), 202
+            return _sin_fecha_por_defecto(kpis, "Elegí la fecha «Hasta» y tocá «Aplicar».")
         fecha_fin = datetime.datetime.strptime(str(kpis["fecha_dato"])[:10], "%Y-%m-%d")
 
     desde = request.args.get("desde")
