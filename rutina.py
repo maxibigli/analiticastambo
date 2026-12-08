@@ -475,13 +475,27 @@ def _rotaciones_rotativa(visitas: list, duracion_seg: float) -> int | None:
     return round(duracion_seg / t_vuelta) if t_vuelta else None
 
 
-def _resumen_sesion_rendimiento(visitas: list, rotaciones_fn=None) -> dict:
+def _arranques_sin_fin(visitas: list, arranque_creible_s: float | None) -> list:
+    """El arranque de leche de los ordeños sin fin: lo MÍNIMO que duraron, para saber
+    dónde termina la sesión. Lo usa la convencional, donde el fin de relleno llega en
+    NULL (`salas.convencional._FIN_VALIDO`): sin esto la sesión terminaba antes, a veces
+    una o dos horas. No cuenta el de una vaca identificada más de `arranque_creible_s`
+    antes: es un registro roto, que la estiraría hasta el día siguiente. Sin ese
+    parámetro (la rotativa), nada."""
+    if arranque_creible_s is None:
+        return []
+    return [v["hora_coloc"] for v in visitas if v["hora_coloc"] and not v["hora_fin"]
+            and (v["hora_coloc"] - v["hora_id"]).total_seconds() <= arranque_creible_s]
+
+
+def _resumen_sesion_rendimiento(visitas: list, rotaciones_fn=None, arranque_creible_s: float | None = None) -> dict:
     """Métricas de throughput de UNA sesión: rotaciones, producción, ordeños
     por hora, identificados/desconocidos. Réplica gráfica del reporte
     "Rendimiento Sala" de DelPro (el de la tabla densa por sala/fecha/sesión).
 
     `rotaciones_fn(visitas, duracion_seg) -> int | None`: None = el de la
-    rotativa (ver `_rotaciones_rotativa`)."""
+    rotativa (ver `_rotaciones_rotativa`). `arranque_creible_s`: ver
+    `_arranques_sin_fin`."""
     rotaciones_fn = rotaciones_fn or _rotaciones_rotativa
     # La sesión va del ARRANQUE DE LECHE de la primera vaca al FIN DE ORDEÑO de
     # la última, que es como la mide DelPro (00:14:38 → 04:54:34 en la primera
@@ -490,7 +504,7 @@ def _resumen_sesion_rendimiento(visitas: list, rotaciones_fn=None) -> dict:
     # eso daba ~10 minutos larga: la duración se usa para todos los promedios
     # por hora, así que ese error los corría a todos.
     arranques = [v["hora_coloc"] for v in visitas if v["hora_coloc"]]
-    finales = [v["hora_fin"] for v in visitas if v["hora_fin"]]
+    finales = [v["hora_fin"] for v in visitas if v["hora_fin"]] + _arranques_sin_fin(visitas, arranque_creible_s)
     inicio = min(arranques) if arranques else visitas[0]["hora_id"]
     fin = max(finales) if finales else max(v["hora_id"] for v in visitas)
     duracion_seg = max((fin - inicio).total_seconds(), 1)
@@ -850,7 +864,7 @@ def _duracion_activa_grupo(horas: list) -> float:
 
 def analizar_rendimiento(columns, rows, desde: str, hasta: str, max_sesiones: int | None = None,
                          rotaciones_fn=None, nombres: dict | None = None,
-                         grupos_ordene=None) -> list:
+                         grupos_ordene=None, arranque_creible_s: float | None = None) -> list:
     """Versión "Rendimiento Sala" para un RANGO de fechas: separa las visitas
     en sesiones (mismo criterio de gap + fusión que analizar_dia, pero
     corriendo sobre el rango entero) y devuelve una fila por sesión con las
@@ -921,7 +935,7 @@ def analizar_rendimiento(columns, rows, desde: str, hasta: str, max_sesiones: in
             bloques_dia = _fusionar_hasta(bloques_dia, max_sesiones)
         bloques_dia.sort(key=lambda vs: vs[0]["hora_id"])
         for i, vs in enumerate(bloques_dia):
-            resumen = _resumen_sesion_rendimiento(vs, rotaciones_fn)
+            resumen = _resumen_sesion_rendimiento(vs, rotaciones_fn, arranque_creible_s)
             resumen["fecha"] = dia.isoformat()
             resumen["sesion"] = i + 1
             resumen["vacas_dia"] = vacas_dia
@@ -1190,11 +1204,13 @@ def analizar_dia(columns, rows, fecha: str, grupos=None, pesos: dict | None = No
                  identificacion_pct: float | None = None,
                  pesos_incidentes: dict | None = None,
                  pesos_defecto: dict | None = None,
-                 fin_valido_min: float | None = None) -> dict:
+                 fin_valido_min: float | None = None,
+                 arranque_creible_s: float | None = None) -> dict:
     """Separa las visitas del día (+ margen) en sesiones y puntúa cada una.
     Solo se devuelven las sesiones que se solapan con el día pedido.
 
     `fin_valido_min`: ver `_analizar_sesion`. None (la rotativa) = no cambia nada.
+    `arranque_creible_s`: ver `_arranques_sin_fin`. None (la rotativa) = igual.
 
     `grupos`: set de números de grupo a INCLUIR (None = todos). Los animales
     de otros grupos se excluyen de raíz, antes de separar en sesiones, para
@@ -1308,7 +1324,7 @@ def analizar_dia(columns, rows, fecha: str, grupos=None, pesos: dict | None = No
     sesiones = [_analizar_sesion(vs, pesos, nombres, ocupacion_fn, huecos_fn, umbral_prep_s,
                                  mide_colocacion, prep_max_s, prep_label,
                                  sin_prep_info, identificacion_pct,
-                                 pesos_incidentes, fin_valido_min) for vs in del_dia]
+                                 pesos_incidentes, fin_valido_min, arranque_creible_s) for vs in del_dia]
     sesiones.sort(key=lambda s: s["inicio"])
     for i, s in enumerate(sesiones):
         s["indice"] = i
@@ -1427,7 +1443,8 @@ def resumen_dia(columns, rows, fecha: str, grupos=None, pesos: dict | None = Non
                 identificacion_pct: float | None = None,
                 pesos_incidentes: dict | None = None,
                 pesos_defecto: dict | None = None,
-                fin_valido_min: float | None = None):
+                fin_valido_min: float | None = None,
+                arranque_creible_s: float | None = None):
     """Reduce las sesiones de un día a UN punto (promedio ponderado por vacas)
     para graficar la evolución de la rutina a lo largo del tiempo. None si el
     día no tiene ordeños (fin de semana sin datos, feriado, hueco de la copia).
@@ -1437,7 +1454,8 @@ def resumen_dia(columns, rows, fecha: str, grupos=None, pesos: dict | None = Non
     dia = analizar_dia(columns, rows, fecha, grupos, pesos, max_sesiones, nombres,
                        ocupacion_fn, huecos_fn, umbral_prep_s, mide_colocacion,
                        prep_max_s, prep_label, sin_prep_info, incluir_sin_grupo,
-                       identificacion_pct, pesos_incidentes, pesos_defecto, fin_valido_min)
+                       identificacion_pct, pesos_incidentes, pesos_defecto, fin_valido_min,
+                       arranque_creible_s)
     sesiones = dia["sesiones"]
     total_vacas = sum(s["vacas"] for s in sesiones)
     if not sesiones or total_vacas == 0:
@@ -1630,7 +1648,8 @@ def _analizar_sesion(visitas, pesos: dict | None = None, nombres: dict | None = 
                      sin_prep_info: str | None = None,
                      identificacion_pct: float | None = None,
                      pesos_incidentes: dict | None = None,
-                     fin_valido_min: float | None = None) -> dict:
+                     fin_valido_min: float | None = None,
+                     arranque_creible_s: float | None = None) -> dict:
     """`fin_valido_min`: fracción mínima de visitas con duración de ordeño conocida
     (`hora_fin` válido) para puntuar "vacas lerdas". Debajo, el componente queda sin
     dato: la mediana y los lerdas saldrían de las pocas vacas con fin válido, que no
@@ -1695,7 +1714,8 @@ def _analizar_sesion(visitas, pesos: dict | None = None, nombres: dict | None = 
         v["cumple_90"] = (v["prep_seg"] is not None
                            and abs(v["prep_seg"] - umbral_prep_s) <= MARGEN_CUMPLE_PREP_S)
 
-    inicio, fin = visitas[0]["hora_id"], max((v["hora_fin"] or v["hora_id"]) for v in visitas)
+    inicio = visitas[0]["hora_id"]
+    fin = max([v["hora_fin"] or v["hora_id"] for v in visitas] + _arranques_sin_fin(visitas, arranque_creible_s))
     duracion_seg = max((fin - inicio).total_seconds(), 1)
     retiradas_forzadas = sum(1 for v in visitas if v["retirada_forzada"])
     # Evaluación de Incidentes: análisis APARTE del score de manejo de acá

@@ -395,8 +395,9 @@ def sql_sala_turno(horas: int = 48) -> str:
 
     Las columnas de «Rutina» salen igual que en `salas.convencional.sql_rutina`
     (el panel puntúa con la misma cuenta; una prueba controla que no se
-    aparten). Además trae `fin_real` (`_FIN_REAL`, para las lerdas), el animal y
-    la leche. Sin filtro de rebaño: ver la nota de `sql_sala_sesion`.
+    aparten). Además trae `fin_real` (`_FIN_REAL`, para las lerdas: la misma
+    cuenta que `hora_fin`), el animal y la leche. Sin filtro de rebaño: ver la
+    nota de `sql_sala_sesion`.
 
     La pantalla en vivo la repite cada 30 s sobre la base de DelPro, así que
     pide lo menos posible: lee las dos tablas desde el primer `OID` de la
@@ -419,7 +420,7 @@ def sql_sala_turno(horas: int = 48) -> str:
       COALESCE(ex.IdTimestamp, y.BeginTime) AS hora_id,
       CASE WHEN ex.IdTimestamp IS NULL THEN 1 ELSE 0 END AS sin_id,
       y.BeginTime AS hora_coloc,
-      CASE WHEN y.EndTime > y.BeginTime THEN y.EndTime END AS hora_fin,
+      {_FIN_REAL} AS hora_fin,
       CAST(ex.ForcedRetract AS int) AS retirada_forzada,
       ex.NoOfReattaches AS recolocaciones,
       ex.Slips AS deslizamientos,

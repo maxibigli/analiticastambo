@@ -747,6 +747,11 @@ def _resumen_turno(t: dict, sala: str) -> None:
     contados = [v for v in t["visitas"] if v["leche"]] if sala == "rotativa" else t["visitas"]
     t["ordenos"], t["sin_id"] = len(contados), sum(1 for v in contados if v["comodin"])
     partes = [_arranques_y_retiros(pieza, sala) for pieza in t["piezas"]]
+    if sala != "rotativa" and any(retiros for _, retiros in partes):
+        # Un retiro sin registrar (relleno del equipo) no acorta el turno: esa vaca se estaba ordeñando por lo menos
+        # cuando empezó a dar leche. Sin NINGÚN retiro en el turno no se estima nada.
+        partes = [(arranques, retiros + [v["leche"] for v in pieza if v["leche"] and not v["fin"]])
+                  for (arranques, retiros), pieza in zip(partes, t["piezas"])]
     t["desde"] = min((x for arranques, _ in partes for x in arranques), default=None)
     t["hasta"] = max((x for _, retiros in partes for x in retiros), default=None)
     segundos, cubierto = 0, None

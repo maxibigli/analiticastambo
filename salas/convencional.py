@@ -12,7 +12,8 @@ Verificado contra San José (DelPro 10.11):
                                           (= SessionMilkYieldEx.MilkStartTimestamp,
                                           idénticos en las 210.074 filas —
                                           mismo dato, dos nombres)
-    Fin / retiro (triángulo)           = SessionMilkYield.EndTime
+    Fin / retiro (triángulo)           = SessionMilkYield.EndTime, cuando no es
+                                          un relleno (ver `_FIN_VALIDO`)
     `SessionMilkYieldEx.IdTime` = -(IdTimestamp → BeginTime) en segundos: es
     LITERALMENTE el mismo "tiempo de colocación" que mide la rotativa, con
     otro nombre de columna. El resto del motor de puntaje (colocación,
@@ -179,15 +180,24 @@ def cantidad_puestos(tambo: str) -> int:
     return cfg["lados"] * cfg["puestos_por_lado"]
 
 
-# `SessionMilkYield.EndTime` NO SIEMPRE ES UN DATO: en algunos días el equipo graba
-# un relleno fijo (las 21:00:00 locales = medianoche UTC) en lugar del retiro real.
-# Cae ANTES del comienzo en los ordeños que arrancan pasadas las 21:00 (fin < comienzo,
-# duración de hasta -40.000 s) y DESPUÉS por segundos en los que arrancan en los
-# minutos previos (ver `_DUR_SEG` para el detalle medido). Un fin <= comienzo se toma
-# como DESCONOCIDO (NULL): no se inventa una duración ni se reemplaza por otra hora.
-# Es lo único que se puede descartar con seguridad; los componentes que dependen de
-# conocer el fin de CADA vaca exigen además `FIN_VALIDO_MIN` (ver abajo).
-_FIN_VALIDO = "CASE WHEN y.EndTime > y.BeginTime THEN y.EndTime END"
+# `SessionMilkYield.EndTime` NO SIEMPRE ES UN DATO: el equipo deja dos rellenos en
+# lugar del retiro real.
+#   * Las 21:00:00 locales (= medianoche UTC): cae ANTES del comienzo en los ordeños
+#     que arrancan pasadas las 21:00 (duración de hasta -40.000 s) y DESPUÉS por
+#     segundos en los que arrancan en los minutos previos (ver `_DUR_SEG`).
+#   * «Comienzo + 480 s», grabado ANTES de que esa hora llegue.
+# La regla es la de la sala en vivo (una sola definición para las dos pantallas): el
+# fin vale si es posterior al comienzo y el registro no se grabó antes (con 60 s de
+# tolerancia). El que no la cumple es DESCONOCIDO (NULL): no se inventa una duración
+# ni se reemplaza por otra hora. Los componentes que dependen de conocer el fin de
+# CADA vaca exigen además `FIN_VALIDO_MIN` (ver abajo).
+#
+# NO ATRAPA TODO EL RELLENO. Cuando el registro se grabó después de esa hora no hay
+# cómo distinguirlo: medido el 08/12/2026 en las copias locales, la regla descarta
+# 14.923 de los ~19.500 «480 s» de La Martina (los demás son cerca del 1,3 % de sus
+# ordeños) y 1.137 de ~1.400 de San José. Descartar TODO fin a los 480 s justos los
+# sacaría, a cambio de unos ~370 (La Martina) y ~110 (San José) ordeños reales.
+_FIN_VALIDO = sala_convencional._FIN_REAL
 
 # Fracción mínima de visitas con fin válido para puntuar lo que depende de los
 # intervalos ordeño a ordeño: sala parada (`entre_grupos`, `manejo_corral`),
@@ -201,7 +211,7 @@ FIN_VALIDO_MIN = 0.9
 
 
 def _cobertura_fin(visitas: list) -> float:
-    """Fracción de las visitas con arranque y fin de ordeño válidos (fin > arranque)."""
+    """Fracción de las visitas con arranque y fin de ordeño conocidos (el relleno ya llega en NULL: `_FIN_VALIDO`)."""
     if not visitas:
         return 1.0
     ok = sum(1 for v in visitas
@@ -653,7 +663,7 @@ def _opciones_score(umbral_prep_s, tambo=None):
             "umbral_prep_s": umbral, "mide_colocacion": umbral is not None,
             "prep_max_s": PREP_MAX_S, "prep_label": PREP_LABEL,
             "sin_prep_info": PREP_SIN_UMBRAL, "incluir_sin_grupo": True,
-            "fin_valido_min": FIN_VALIDO_MIN}
+            "fin_valido_min": FIN_VALIDO_MIN, "arranque_creible_s": PREP_MAX_S}
 
 
 def analizar_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
@@ -737,18 +747,15 @@ PUBLICA_UMBRAL_RETIRADA = False
 # La duración del ordeño no viene como columna (no hay `IsoDuration`): se
 # calcula del intervalo, que es exactamente lo que esa columna guarda en la
 # rotativa (verificado en su momento: IsoDuration = EndTime - BeginTime).
-# OJO: en algunos días `EndTime` NO es un dato sino un relleno (la medianoche del día
-# del ordeño en UTC, o sea las 21:00 del día anterior en hora local). Medido en La
-# Martina, backup del 02/11: 26/10 526 ordeños, 27/10 1.172 (el 46% del día), 28/10
-# 777, 29/10 53, 30/10 62, 01/11 63; los otros días 0. Con esa fecha la "duración" da de
-# -10.000 a -40.000 s y arrastra el promedio del día a negativo. Un fin menor o igual al
-# comienzo se toma como DESCONOCIDO (NULL, que AVG ignora), no como una duración.
-# (`_FIN_VALIDO` es la misma regla para `hora_fin` de las consultas por visita.)
-# Medido el 27/10: el relleno es SIEMPRE las 21:00:00 locales, y los 40 ordeños que
-# arrancaron en los minutos previos (20:50-20:59) tienen fin > comienzo por 23-204 s: una
-# duración falsa que esta regla no atrapa (40 de ~22.400 filas del 24/10 al 01/11, 0,2%).
-# Atraparlas pide fijar las 21:00 (atado a la zona horaria del tambo), así que quedan sin tocar.
-_DUR_SEG = "CASE WHEN y.EndTime > y.BeginTime THEN DATEDIFF(second, y.BeginTime, y.EndTime) END"
+# Con un fin de relleno (`_FIN_VALIDO` en NULL) da NULL, que AVG ignora.
+# El de las 21:00, medido en La Martina, backup del 02/11: 26/10 526 ordeños, 27/10
+# 1.172 (el 46% del día), 28/10 777, 29/10 53, 30/10 62, 01/11 63; los otros días 0. La
+# "duración" daba de -10.000 a -40.000 s y arrastraba el promedio del día a negativo.
+# Los 40 ordeños que arrancaron en los minutos previos (20:50-20:59) tienen fin >
+# comienzo por 23-204 s: si el registro se grabó después de las 21:00, esa duración
+# falsa pasa igual (40 de ~22.400 filas del 24/10 al 01/11, 0,2%). Atraparla pide
+# fijar las 21:00 (atado a la zona horaria del tambo), así que queda sin tocar.
+_DUR_SEG = f"DATEDIFF(second, y.BeginTime, {_FIN_VALIDO})"
 
 # `LowFlowDurationInSec` (segundos de flujo bajo al inicio) NO TIENE
 # EQUIVALENTE. Lo más parecido es `LowMilkFlowPercentage`, que es un PORCENTAJE
@@ -1165,7 +1172,7 @@ def analizar_rendimiento(tambo: str, columns, rows, desde: str, hasta: str, max_
                          nombres=None, grupos_ordene=None) -> list:
     return rutina.analizar_rendimiento(columns, rows, desde, hasta, max_sesiones,
                                        rotaciones_fn=_rotaciones_tandas, nombres=nombres,
-                                       grupos_ordene=grupos_ordene)
+                                       grupos_ordene=grupos_ordene, arranque_creible_s=PREP_MAX_S)
 
 
 def resumen_grupos_dia(tambo: str, columns, rows, fecha: str, grupos_ordene=None, nombres=None) -> dict:

@@ -352,6 +352,15 @@ class Semana(unittest.TestCase):
         self.assertFalse(any("completa" in a for a in con_la_siguiente["avisos"]))
         self.assertEqual([d and d["ordenos"] for d in con_la_siguiente["turnos"][0]["dias"]], [16] + [None] * 6)
 
+    def test_los_retiros_sin_registrar_del_final_no_acortan_el_turno(self):
+        # Los bretes 3 y 4 quedaron sin hora de retiro (relleno del equipo): el turno llegó por lo menos hasta que la
+        # última vaca empezó a dar leche (10:24:40), no hasta el último retiro que sí quedó (10:18, que daría 58,8).
+        filas = turno_espina(0)
+        filas = filas[:8] + [columna(f, "hora_fin", None) for f in filas[8:]]
+        (t,) = analizar(filas)["turnos"]
+        lunes = t["dias"][0]
+        self.assertEqual((lunes["fin"], lunes["vacas_h"], lunes["pausa_s"]), ("2026-11-23T10:24:40", 41.7, 0))
+
     def test_turno_sin_ningun_retiro_no_rompe(self):
         filas = [columna(f, "hora_fin", None) for f in turno_espina(0)]
         (t,) = analizar(filas)["turnos"]
