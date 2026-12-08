@@ -180,13 +180,50 @@ class ElPedido(Base):
         self.assertTrue(any("demasiadas" in a for a in d["avisos"]), d["avisos"])
         self.assertEqual([u["unidad"] for u in d["unidades"]["lista"]], [3])
 
+    def guardar(self, cliente, cambios):
+        r = cliente.post(f"/api/rutina/unidades/config?tambo={TAMBO}", json={"cambios": cambios})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+
     def test_usa_los_pesos_que_se_cargaron_para_la_sala(self):
         self.ordeno_en_vivo()
         c = self.entrar("jefe")
         self.assertEqual(self.calentado(c)["unidades"]["lista"][0]["unidad"], 3)
-        r = c.post(f"/api/rutina/unidades/config?tambo={TAMBO}", json={"cambios": {"pesos": {"bloqueos": 0}}})
-        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        # Sin que los bloqueos resten puntos sigue en la lista: pasa en más ordeños que su límite de falla crítica.
+        self.guardar(c, {"pesos": {"bloqueos": 0}})
+        (queda,) = self.pedir(c).get_json()["unidades"]["lista"]
+        self.assertEqual((queda["unidad"], queda["critica"], queda["puntaje"]), (3, True, 100))
+        # Sin el límite tampoco: ya no hay por qué listarla.
+        self.guardar(c, {"limites": {"bloqueos": 0}})
         self.assertEqual(self.pedir(c).get_json()["unidades"]["lista"], [])
+
+    def test_con_que_se_arma_la_lista_lo_dice_y_sale_de_la_configuracion(self):
+        self.ordeno_en_vivo()
+        c = self.entrar("jefe")
+        d = self.calentado(c)["unidades"]
+        (u,) = d["lista"]
+        self.assertEqual((u["unidad"], u["critica"], u["perdidas"][0]["limite_texto"]), (3, True, "6 %"))
+        self.assertIn("bloqueos en más del 6 %", d["criterios"])
+        # 100 % no es MÁS que 100 %: deja de ser crítica, pero sigue por los puntos que pierde.
+        self.guardar(c, {"limites": {"bloqueos": 100}})
+        (u,) = self.pedir(c).get_json()["unidades"]["lista"]
+        self.assertEqual((u["unidad"], u["critica"]), (3, False))
+        # Y con el corte en 0 los puntos no listan a nadie.
+        self.guardar(c, {"puntaje_corte": 0})
+        self.assertEqual(self.pedir(c).get_json()["unidades"]["lista"], [])
+
+    def test_cuantos_dias_se_miran_se_elige_en_la_configuracion_sin_volver_a_la_base(self):
+        self.ordeno_en_vivo()
+        c = self.entrar("jefe")
+        self.calentado(c)
+        antes = len(self.base.pedidos)
+        self.guardar(c, {"dias_vivo": 4})
+        d = self.pedir(c).get_json()["unidades"]
+        self.assertEqual(d["texto"], "jue 03/12 al dom 06/12")
+        self.assertEqual([u["unidad"] for u in d["lista"]], [3])
+        self.assertEqual(len(self.base.pedidos), antes)
+
+    def test_los_dias_que_se_pueden_elegir_entran_en_lo_que_se_lee(self):
+        self.assertLessEqual(unidades.DIAS_VIVO_RANGO[1], app.UNIDADES_VENTANA_MIN)
 
     def test_comparte_lo_leido_con_la_pestania_unidades(self):
         self.ordeno_en_vivo()

@@ -129,15 +129,15 @@ h4.sc-grupo b { font-variant-numeric: tabular-nums; color: var(--text-secondary)
 .sc-vacio { font-size: 13.5px; color: var(--text-secondary); padding: 8px 2px; }
 .sc-aviso { margin-top: 8px; font-size: 12.5px; color: var(--warning); }
 
-/* --- Las unidades a mirar: la unidad adelante y lo que midió en barras, como la rutina ------------------------- */
+/* --- Las unidades con fallas: la unidad adelante y lo que midió en barras, como la rutina ---------------------- */
 .sc-uni { container-type: inline-size; align-self: stretch; display: flex; flex-direction: column; gap: 8px;
   padding: 10px 12px; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--lac-radius-control); }
 .sc-uni-cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; }
 .sc-uni-quien, .sc-uni-puntaje { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
 .sc-uni-num { font-family: var(--lac-font-display); font-size: 38px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .sc-uni-puntaje b { font-family: var(--lac-font-display); font-size: 24px; font-variant-numeric: tabular-nums; }
-.sc-uni-puntaje span, .sc-uni-donde > span:first-child { font-size: 12px; color: var(--text-secondary); }
-.sc-uni-donde { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sc-uni-puntaje span, .sc-uni-etq { font-size: 12px; color: var(--text-secondary); }
+.sc-uni-donde, .sc-uni-puestos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 /* Los puestos de la unidad: en color, aquel donde se ve la falla. */
 span.sc-uni-puesto { min-width: 34px; padding: 5px 8px; border-radius: 5px; background: var(--grid);
   color: var(--text-secondary); font-size: 14px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
@@ -171,10 +171,13 @@ span.sc-uni-puesto.falla { background: var(--warning); color: #17181a; }
 .sc-hallazgos { margin: 10px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
 @media (max-width: 640px) { .sc-rutina { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 
-/* Las alarmas por umbral de la rotativa («Alarmas críticas de unidades»): en rojo la medida que pasa su umbral. */
+/* La unidad con una falla crítica (algo pasa en más ordeños que su límite): en rojo ella y la medida que lo pasa. */
+.sc-uni.critica { border-color: var(--critical); border-left-width: 4px; }
+b.sc-uni-chip { padding: 2px 9px; border-radius: var(--lac-radius-pill); background: var(--critical); color: #fff;
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
 .sc-uni-fila.critica .sc-uni-barra i { background: var(--critical); }
 .sc-uni-fila.critica b { color: var(--critical); }
-.sc-uni-fila.normal .sc-uni-barra i { background: var(--baseline); }
+span.insignia.unidad.critica { background: var(--critical); }
 
 /* La vaca de ahora, en la cabecera de la ficha. */
 .puesto-card .pmeta.sc-critico { color: var(--critical); font-weight: 600; }

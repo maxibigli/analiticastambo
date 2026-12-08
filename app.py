@@ -128,7 +128,6 @@ import whatsapp_ia
 from consultas import CONSULTAS
 from ordeno import (ORDENO_SQL, ORDENO_VIVO_SQL, ORDENO_INC_SQL,
                     ORDENO_ALARMAS_SQL, VIVO_LIMITE_MIN,
-                    UMBRAL_DESLIZ_PCT, UMBRAL_BLOQ_PCT,
                     sql_incidentes_diarios)
 from ordeno import PUESTOS as PUESTOS_ROTATIVA
 from tareas import TAREAS
@@ -4959,6 +4958,17 @@ def predefinidas():
     ])
 
 
+def _descripcion_unidades_a_revisar(limites: dict) -> str:
+    """Qué puestos lista Tareas, con los límites de falla crítica del tambo ({medida: %}; 0 = no se usa)."""
+    nombres = {"deslizamientos": "deslizamiento", "bloqueos": "bloqueo"}
+    partes = [f"{nombres[m]} en más del {f'{limite:g}'.replace('.', ',')} %" for m, limite in limites.items() if limite]
+    donde = "(⚙ Configuración › Ordeño en vivo)"
+    if not partes:
+        return f"Los límites de deslizamiento y de bloqueo están en 0 {donde}: no se lista ningún puesto."
+    return (f"Puestos con {' o '.join(partes)} de los ordeños de las últimas 24 horas con datos "
+            f"{donde}.")
+
+
 @app.get("/api/tareas")
 def api_tareas():
     """Listas de tareas pendientes del rodeo (estilo To-Do de DelPro). Cada
@@ -5004,16 +5014,16 @@ def api_tareas():
                        "descripcion": desc_mant, "cantidad": len(filas),
                        "columns": data["columns"], "rows": filas, "truncated": False})
 
-    # Unidades de ordeño con incidencias: mismo caché que la tarjeta "Alarmas
-    # críticas de unidades" de Ordeño en vivo (ordeno_inc), para que el
-    # operario de cada sesión tenga una lista puntual de puestos a revisar
-    # (deslizamiento/bloqueo por encima del umbral crítico de la rotativa).
+    # Unidades de ordeño con incidencias: las últimas 24 h (ordeno_inc, las mismas incidencias de Ordeño en vivo), para que
+    # el operario de cada sesión tenga una lista puntual de puestos a revisar. Los límites son los de falla crítica del
+    # tambo (⚙ Configuración › Ordeño en vivo).
     key = _clave(tambo, "ordeno_inc")
     data, fresca = _cache_get(key, allow_stale=True)
     if not fresca:
         _refresh_async(tambo, "ordeno_inc")   # vencida o sin calcular: se muestra lo último y se recalcula aparte
-    desc_unid = ("Puestos con deslizamiento > %d%% o bloqueo > %d%% de los ordeños del día "
-                 "(umbrales críticos de la rotativa)." % (UMBRAL_DESLIZ_PCT, UMBRAL_BLOQ_PCT))
+    limites = unidades_config.leer(tambo, tambos.tipo_sala(tambo))[0]["limites"]
+    limites = {medida: limites[medida] for medida in ("deslizamientos", "bloqueos")}
+    desc_unid = _descripcion_unidades_a_revisar(limites)
     cols_unid = ["posicion", "ordenos_dia", "deslizamiento_pct", "bloqueo_pct",
                  "patadas", "recolocaciones", "retiradas", "prod_relativa_pct"]
     if data is None:
@@ -5026,16 +5036,17 @@ def api_tareas():
             n = r[idx["ordenos_dia"]] or 0
             if n <= 0:
                 continue
-            pct_desliz = 100 * (r[idx["ordenos_con_desliz"]] or 0) / n
-            pct_bloq = 100 * (r[idx["ordenos_con_bloqueo"]] or 0) / n
-            if pct_desliz > UMBRAL_DESLIZ_PCT or pct_bloq > UMBRAL_BLOQ_PCT:
+            pct = {"deslizamientos": 100 * (r[idx["ordenos_con_desliz"]] or 0) / n,
+                   "bloqueos": 100 * (r[idx["ordenos_con_bloqueo"]] or 0) / n}
+            excesos = [pct[medida] - limite for medida, limite in limites.items() if limite]
+            if excesos and max(excesos) > 0:
                 prod = r[idx["prod_relativa_pct"]]
-                filas.append([r[idx["posicion"]], n, round(pct_desliz), round(pct_bloq),
-                             r[idx["patadas"]], r[idx["recoloc"]], r[idx["retiradas"]],
-                             round(prod) if prod is not None else None])
-        filas.sort(key=lambda f: -max(f[2] - UMBRAL_DESLIZ_PCT, f[3] - UMBRAL_BLOQ_PCT))
+                filas.append((max(excesos), [r[idx["posicion"]], n, round(pct["deslizamientos"]), round(pct["bloqueos"]),
+                                             r[idx["patadas"]], r[idx["recoloc"]], r[idx["retiradas"]],
+                                             round(prod) if prod is not None else None]))
+        filas = [fila for _, fila in sorted(filas, key=lambda f: -f[0])]
         salida.append({"id": "unidades", "titulo": "Unidades de ordeño a revisar",
-                       "descripcion": desc_unid, "cantidad": len(filas),
+                       "descripcion": desc_unid, "cantidad": len(filas), "limites": limites,
                        "columns": cols_unid, "rows": filas, "truncated": False})
 
     pendientes = sum(1 for s in salida if s.get("calculando"))
@@ -6239,15 +6250,21 @@ def api_rutina_unidades_config():
     sala = tambos.tipo_sala(tambo)
     cfg, problema = unidades_config.leer(tambo, sala)
     lados, por_lado = _forma_unidades(tambo, sala)
+    medidas = unidades.medidas_de(sala)
+    limites = [{"medida": m, "nombre": medidas[m]["nombre"], "fabrica": v} for m, v in unidades.limites_defecto(sala).items()]
     return jsonify({"config": cfg, "problema": problema, "sala": sala, "lados": lados, "por_lado": por_lado,
-                    "factores": unidades.factores_de(sala), "medidas": unidades.medidas_de(sala),
-                    "min_ordenos_fabrica": unidades.MIN_ORDENOS})
+                    "factores": unidades.factores_de(sala), "medidas": medidas,
+                    "min_ordenos_fabrica": unidades.MIN_ORDENOS,
+                    # Lo de «Unidades con fallas» (⚙ Configuración › Ordeño en vivo): los de fábrica, para mostrarlos.
+                    "limites": limites, "puntaje_corte_fabrica": unidades.PUNTAJE_CORTE,
+                    "dias_fabrica": unidades.DIAS_VIVO, "dias_rango": list(unidades.DIAS_VIVO_RANGO),
+                    "min_sucesos": unidades.MIN_SUCESOS, "min_datos": unidades.MIN_DATOS})
 
 
 @app.post("/api/rutina/unidades/config")
 @auth.requiere_rol("admin")
 def api_rutina_unidades_config_guardar():
-    """Guarda pesos, tolerancias, mínimo de ordeños o si la espina comparte unidades (solo cuerpo JSON)."""
+    """Guarda lo que se ajusta de las unidades de ordeño (ver `unidades_config.py`): solo cuerpo JSON."""
     cuerpo = _cuerpo_json_o_400()
     if cuerpo is None:
         return jsonify({"error": "Se espera un cuerpo JSON."}), 400
@@ -9890,7 +9907,6 @@ def api_sala():
 SALA_TURNO_TTL_S = 30             # el turno en curso
 SALA_MARCAS_TTL_S = 120           # «No ordeñar», leche aparte y tratamientos
 SALA_UNIDADES_TTL_S = 1800        # dos semanas de ordeños: las unidades cambian de a poco
-SALA_UNIDADES_DIAS = 2            # las unidades se juzgan con los dos últimos días (las dos salas)
 SALA_TURNO_MAX_FILAS = 50_000     # 48 h de ordeños, con mucho margen (La Martina: ~6.000)
 
 
@@ -9943,11 +9959,12 @@ def _traer_turno_sala(tambo: str) -> dict:
 
 
 def _unidades_del_panel(tambo: str, sala: str, hasta: datetime.date, avisos: list) -> tuple:
-    """`(las unidades a mirar o None, si todavía se están leyendo, problema de la configuración)`. Comparte lo leído con
-    la pestaña «Unidades»: el puntaje es el mismo."""
+    """`(las unidades con fallas o None, si todavía se están leyendo, problema de la configuración)`. Comparte lo leído con
+    la pestaña «Unidades»: el puntaje es el mismo. Con qué criterios y de cuántos días, lo dice ⚙ Configuración › Ordeño en
+    vivo (los días que se pueden elegir entran en la ventana que ya se trae)."""
     cfg, problema = unidades_config.leer(tambo, sala)
     lados, por_lado = _forma_unidades(tambo, sala)
-    desde = hasta - datetime.timedelta(days=SALA_UNIDADES_DIAS - 1)
+    desde = hasta - datetime.timedelta(days=cfg["dias_vivo"] - 1)
     ventana = hasta - datetime.timedelta(days=UNIDADES_VENTANA_MIN - 1)
     clave = _clave_unidades(tambo, ventana, hasta, sala, lados, por_lado, cfg["compartidas"])
     datos, fresca = _cache_get(clave, allow_stale=True, ttl=SALA_UNIDADES_TTL_S)
@@ -9960,7 +9977,7 @@ def _unidades_del_panel(tambo: str, sala: str, hasta: datetime.date, avisos: lis
             avisos.append("No se pudieron leer las unidades de ordeño.")
         return None, not fallo, problema
     try:
-        resultado = sala_panel.unidades_a_mirar(unidades.analizar(datos["agregado"], ventana, desde, hasta, cfg))
+        resultado = sala_panel.unidades_a_mirar(unidades.analizar(datos["agregado"], ventana, desde, hasta, cfg), cfg)
     except Exception as exc:  # noqa: BLE001
         avisos.append(f"No se pudieron analizar las unidades de ordeño: {exc}")
         return None, False, problema
@@ -9968,7 +9985,8 @@ def _unidades_del_panel(tambo: str, sala: str, hasta: datetime.date, avisos: lis
         avisos.append(f"No se pudieron actualizar las unidades de ordeño: se leyeron el {_fecha_y_hora(datos['leido'])}.")
     if datos["truncado"]:
         avisos.append("La base devolvió demasiadas filas: faltan ordeños en el análisis de las unidades.")
-    resultado["texto"] = f"{sala_panel.texto_fecha(desde)} y {sala_panel.texto_fecha(hasta)}"
+    hasta_cual = "y" if cfg["dias_vivo"] == 2 else "al"
+    resultado["texto"] = f"{sala_panel.texto_fecha(desde)} {hasta_cual} {sala_panel.texto_fecha(hasta)}"
     return resultado, False, problema
 
 

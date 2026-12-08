@@ -368,7 +368,6 @@
     background: var(--page); border: 1px solid var(--border); color: var(--text-secondary);
   }
   .resumen-inc b { color: var(--text-primary); }
-  .resumen-inc .malo { color: var(--critical); font-weight: 700; }
   .mant-lista { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
   .mant-item { border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px; }
   .mant-item.critico { border-color: var(--critical); }
@@ -381,7 +380,7 @@
   .mant-barra > div { height: 100%; border-radius: 5px; background: var(--good); }
   .mant-barra > div.ambar { background: var(--warning); }
   .mant-barra > div.critico { background: var(--critical); }
-  .mant-vacio, .alarmas-unid-vacio { color: var(--text-secondary); font-size: 13px; margin-top: 10px; }
+  .mant-vacio { color: var(--text-secondary); font-size: 13px; margin-top: 10px; }
   .rotativa-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
   /* La rueda se lleva el ancho (los números se tienen que leer de lejos); el panel de al lado, lo que sobra. */
   #rotativa { flex: 999 1 560px; min-width: 0; max-width: 880px; display: flex; justify-content: center; }
@@ -2413,19 +2412,14 @@
 
   <section class="card" id="rot-unidades-card">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Unidades a mirar</h2>
-      <span class="aviso">Las que están fallando, por lo que midieron en los últimos días.</span>
+      <h2 style="margin:0">Unidades con fallas</h2>
+      <span class="aviso">Todas juntas, las críticas primero.</span>
+      {% if 'configuracion' in paginas_visibles %}
+      <button class="secundario" id="rot-ir-criterios" style="margin-left:auto">⚙ Cambiar criterios</button>
+      {% endif %}
     </div>
     {# Las mismas tarjetas que en la sala convencional (static/js/unidades_dibujo.js). #}
     <div id="rot-unidades" class="sc-lista"></div>
-  </section>
-
-  <section class="card" id="alarmas-unidades-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Alarmas críticas de unidades</h2>
-      <span class="aviso">Deslizamiento &gt;15% o bloqueo &gt;6% de los ordeños, por puesto.</span>
-    </div>
-    <div id="alarmas-unidades-cuerpo"></div>
   </section>
 
   <section class="card" id="incidentes-dia-card">
@@ -4061,6 +4055,7 @@
   <div class="lac-segment" id="config-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
     <button class="lac-segment__item" data-tab="general" aria-pressed="true">⚙ Configuración</button>
     {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="calificacion" aria-pressed="false">⏱️ Calificación de ordeño</button>{% endif %}
+    {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="ordeno_vivo" aria-pressed="false">🔧 Ordeño en vivo</button>{% endif %}
     <button class="lac-segment__item" data-tab="tablero" aria-pressed="false">🚦 Tablero de Diagnóstico</button>
     <button class="lac-segment__item" data-tab="checklist" aria-pressed="false">📋 Check-list de control</button>
     <button class="lac-segment__item" data-tab="usuarios" aria-pressed="false">👥 Usuarios</button>
@@ -4380,6 +4375,48 @@
       <button id="calif-guardar">Guardar calificación</button>
       <button class="secundario" id="calif-fabrica">Volver a los pesos de fábrica</button>
       <span class="aviso" id="calif-estado" role="status"></span>
+    </div>
+  </section>
+
+  {# Con qué criterios «Unidades con fallas» marca una unidad (ver unidades_config.py). Lo que se puede cargar y lo de
+     fábrica llegan del servidor según la sala del tambo. Es también el único editor del puntaje de la pestaña «Unidades». #}
+  <section class="card" id="config-ordeno-vivo-card" hidden>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">🔧 Ordeño en vivo</h2>
+      <span class="aviso" id="ov-tambo"></span>
+    </div>
+    <p class="explica" style="margin-top:10px">
+      Con esto se arma <b>Unidades con fallas</b>: en Ordeño en vivo, en Sala en vivo, en las tablets y en la 🔧 de la rueda y
+      de la sala. <b>Es de este tambo.</b> Lo vacío usa lo de fábrica (el número en gris).
+    </p>
+    <div class="aviso" id="ov-problema" style="color:var(--critical)"></div>
+
+    <label class="aviso" style="display:flex;flex-direction:column;gap:3px;width:fit-content;margin-top:14px">
+      Con los ordeños de cuántos días se juzga cada unidad
+      <input type="text" inputmode="numeric" id="ov-dias" style="width:110px;padding:7px 8px">
+    </label>
+    <span class="aviso" id="ov-dias-ayuda" style="display:block;margin-top:4px"></span>
+
+    <div class="aviso" style="margin:18px 0 6px;font-weight:600">Falla crítica: en más de qué porcentaje de los ordeños</div>
+    <div id="ov-limites" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;align-items:end"></div>
+    <span class="aviso" id="ov-limites-ayuda" style="display:block;margin-top:6px"></span>
+
+    <label class="aviso" style="display:flex;flex-direction:column;gap:3px;width:fit-content;margin-top:18px">
+      Además, mostrar las unidades con menos de estos puntos
+      <input type="text" inputmode="numeric" id="ov-corte" style="width:110px;padding:7px 8px">
+    </label>
+    <span class="aviso" style="display:block;margin-top:4px">El puntaje va de 0 a 100. Con 100 aparece toda unidad que pierda
+      algún punto; con 0, solo las críticas.</span>
+
+    <details style="margin-top:18px">
+      <summary style="cursor:pointer">Cómo se puntúa cada unidad (puntos y tolerancias)</summary>
+      <div id="ov-puntaje"></div>
+    </details>
+
+    <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button id="ov-guardar">Guardar criterios</button>
+      <button class="secundario" id="ov-fabrica">Volver a lo de fábrica</button>
+      <span class="aviso" id="ov-estado" role="status"></span>
     </div>
   </section>
   {% endif %}
@@ -9876,8 +9913,6 @@ document.getElementById('diag-copiar').addEventListener('click', async () => {
 let ordenoData = null, ordenoTimer = null, ordenoReintento = null;
 let ordenoVista = 'rotativa';       // 'rotativa' (gráfica) | 'tabla'
 const INC_UMBRAL_ROJO = 3;   // incidencias por puesto para marcar en rojo
-const UMBRAL_DESLIZ_PCT = 15;   // % de ordeños del día con deslizamiento -> crítico
-const UMBRAL_BLOQ_PCT = 6;      // % de ordeños del día con bloqueo -> crítico
 const ORDENO_REFRESCO_MS = 25000;   // sesión completa
 const VIVO_REFRESCO_MS = 8000;      // en vivo / rotativa: más ágil
 
@@ -9909,91 +9944,25 @@ function rangoRotativa() {
   return [d, h];
 }
 
-// Umbrales relativos a la mediana de incidencias por puesto: lo normal en una
-// rotativa es tener algunos deslizamientos por puesto; lo que interesa es el
-// puesto que se DESVÍA del resto (unidad con falla).
-function calcularUmbrales(porPuesto, idx, N) {
-  const tot = [];
-  for (let p = 1; p <= N; p++) { const f = porPuesto[p]; if (f) tot.push(incidenciasTotal(f, idx)); }
-  if (!tot.length) return { ambar: 1, rojo: 3, mediana: 0 };
-  const orden = [...tot].sort((a, b) => a - b);
-  const mediana = orden[Math.floor(orden.length / 2)];
-  return {
-    mediana,
-    ambar: Math.max(Math.round(mediana * 1.5), 2),
-    rojo: Math.max(Math.round(mediana * 2.5), 4),
-  };
-}
-
-function pintarResumenIncidencias(porPuesto, idx, N, umbrales) {
+// El total de incidencias del día en la rueda. Cuáles son las unidades que fallan lo dice «Unidades con fallas».
+function pintarResumenIncidencias(porPuesto, idx, N) {
   const cont = document.getElementById('rotativa-resumen');
   if (!cont) return;
   let d = 0, pa = 0, b = 0, re = 0;
-  const filas = [];
+  const totales = [];
   for (let p = 1; p <= N; p++) {
     const f = porPuesto[p]; if (!f) continue;
     d += f[idx.desliz] || 0; pa += f[idx.patadas] || 0;
     b += f[idx.bloqueos] || 0; re += f[idx.recoloc] || 0;
-    filas.push({ p, t: incidenciasTotal(f, idx), d: f[idx.desliz] || 0, b: f[idx.bloqueos] || 0, pa: f[idx.patadas] || 0 });
+    totales.push(incidenciasTotal(f, idx));
   }
-  if (!filas.length) { cont.innerHTML = ''; return; }
-  const peores = filas.filter(x => x.t >= umbrales.rojo).sort((a, b2) => b2.t - a.t).slice(0, 4);
-  const detalle = peores.length
-    ? ' — revisar: ' + peores.map(x => {
-        const partes = [];
-        if (x.d) partes.push(`${x.d} desliz`);
-        if (x.b) partes.push(`${x.b} bloq`);
-        if (x.pa) partes.push(`${x.pa} pat`);
-        return `<span class="malo">puesto ${x.p}</span> (${partes.join(', ')})`;
-      }).join(' · ')
-    : ' — sin puestos fuera de lo normal';
+  if (!totales.length) { cont.innerHTML = ''; return; }
+  const mediana = totales.sort((x, y) => x - y)[Math.floor(totales.length / 2)];
   cont.innerHTML = `🔧 <b>Incidencias del día</b>: ${d} deslizamientos · ${re} recolocaciones · ` +
-    `${b} bloqueos · ${pa} patadas. Mediana por puesto: ${umbrales.mediana}${detalle}`;
+    `${b} bloqueos · ${pa} patadas. Mediana por puesto: ${mediana}`;
 }
 
-// Alarmas críticas por unidad: % de ordeños de las últimas 24 horas con deslizamiento/bloqueo, usando los mismos conteos
-// de incidencias (desliz/bloqueos/ordenos_dia) que ya trae el ordeño, pero como PORCENTAJE fijo (no relativo a la mediana):
-// son los umbrales de referencia de la rotativa (deslizamiento >15%, bloqueo >6%). Cada una es una tarjeta con sus barras y
-// la raya del umbral.
-function pintarAlarmasUnidades() {
-  const cont = document.getElementById('alarmas-unidades-cuerpo');
-  if (!cont) return;
-  if (!ordenoData || !ordenoData.rows) { cont.innerHTML = ''; return; }
-  const idx = Object.fromEntries(ordenoData.columns.map((c, i) => [c, i]));
-  if (idx.ordenos_dia === undefined || idx.ordenos_con_desliz === undefined) { cont.innerHTML = ''; return; }
-  const porPuesto = {};
-  ordenoData.rows.forEach(r => { porPuesto[r[idx.posicion]] = r; });
-  const filas = [];
-  let conVacas = false, conDatos = false;
-  for (let p = 1; p <= 80; p++) {
-    const f = porPuesto[p]; if (!f) continue;
-    conVacas = true;
-    const n = f[idx.ordenos_dia] || 0; if (n <= 0) continue;
-    conDatos = true;
-    const medidas = [
-      { nombre: 'Deslizamiento', pct: 100 * (f[idx.ordenos_con_desliz] || 0) / n, umbral: UMBRAL_DESLIZ_PCT },
-      { nombre: 'Bloqueo', pct: 100 * (f[idx.ordenos_con_bloqueo] || 0) / n, umbral: UMBRAL_BLOQ_PCT }];
-    if (medidas.some(m => m.pct > m.umbral)) filas.push({ unidad: p, ordenos: n, medidas });
-  }
-  // Con vacas pero sin ningún conteo, las incidencias todavía no se calcularon: no es que no haya ninguna.
-  if (!conDatos) { cont.innerHTML = conVacas ? sinNada('Calculando las incidencias de las unidades…') : ''; return; }
-  // Hasta cuándo llegan los ordeños contados (en la simulación, la hora del dato es la de ahora y no sirve).
-  const hasta = ordenoData.momento && !ordenoData.simulacion
-    ? `de las 24 horas hasta el ${fechaCortaIot(String(ordenoData.momento).replace(' ', 'T'))}`
-    : 'de las últimas 24 horas con datos';
-  if (!filas.length) {
-    cont.innerHTML = `<div class="alarmas-unid-vacio">✔ Ninguna unidad supera los umbrales en los ordeños ${hasta}.</div>`;
-    return;
-  }
-  const exceso = a => Math.max(...a.medidas.map(m => m.pct - m.umbral));
-  filas.sort((a, b) => exceso(b) - exceso(a));
-  // El largo de las barras de cada medida es el mismo en todas las tarjetas, así se comparan.
-  const topes = [0, 1].map(i => 1.08 * Math.max(...filas.map(a => Math.max(a.medidas[i].pct, a.medidas[i].umbral))));
-  cont.innerHTML = `<p class="sc-explica">Ordeños ${hasta}. La raya marca el umbral.</p>` +
-    `<div class="sc-lista">${filas.map(a => tarjetaAlarmaUnidad(a, topes)).join('')}</div>`;
-}
-
-// --- Unidades a mirar (rotativa) --------------------------------------------
+// --- Unidades con fallas (rotativa) -----------------------------------------
 // Las que están fallando según lo que midieron en los últimos días (/api/rotativa/unidades): las mismas tarjetas que en la
 // sala convencional, y la llave 🔧 en la rueda y en las tarjetas de los puestos. Cambian muy poco: se piden aparte y de vez
 // en cuando; mientras el servidor las calcula, cada pocos segundos.
@@ -10032,7 +10001,7 @@ async function cargarUnidadesRotativa() {
   pintarUnidadesRotativa();
   if (ordenoData && esGrafica()) renderRotativa();       // las llaves de la rueda y de las tarjetas
 }
-// --- Fin de las unidades a mirar (rotativa)
+// --- Fin de las unidades con fallas (rotativa)
 
 // El dibujo de la rueda y la tarjeta de cada puesto están en static/js/rotativa_dibujo.js (los comparten las tablets).
 pintarLeyendaRotativa();
@@ -10110,8 +10079,7 @@ function renderRotativa() {
   const porPuesto = {};
   ordenoData.rows.forEach(r => { porPuesto[r[idx.posicion]] = r; });
   const N = 80, [desde, hasta] = rangoRotativa();
-  const umbrales = calcularUmbrales(porPuesto, idx, N);
-  pintarResumenIncidencias(porPuesto, idx, N, umbrales);
+  pintarResumenIncidencias(porPuesto, idx, N);
   pintarPanelAlarmas(porPuesto, idx, N);
   cont.innerHTML = dibujoRueda(porPuesto, idx, [desde, hasta], puestosAMirar(rotUnidades));
   renderRotativaDetalle(porPuesto, idx, desde, hasta);
@@ -10195,7 +10163,6 @@ function renderOrdeno() {
   document.getElementById('tabla-wrap').hidden = esGrafica();
   if (esGrafica()) renderRotativa(); else renderTabla();
   actualizarInfoOrdeno();
-  pintarAlarmasUnidades();
 }
 
 async function cargarOrdeno() {
@@ -12867,10 +12834,12 @@ function pintarDetalleTarea() {
   const t = tareasData.find(x => x.id === tareaAbierta);
   if (!t || t.calculando) { cont.innerHTML = ''; return; }
   if (!t.rows.length) {
-    const vacio = t.id === 'mantenimiento' ? 'Sin contadores en alerta.'
-      : t.id === 'unidades' ? 'Ninguna unidad supera los umbrales críticos hoy.'
-      : 'Sin animales en esta tarea.';
-    cont.innerHTML = `<h3>${t.titulo}</h3><div class="aviso">${vacio} ✔</div>`;
+    // Con los dos límites en 0 no es que ninguna los pase: no hay con qué listar, y lo dice la descripción.
+    const sinLimites = t.id === 'unidades' && t.limites && !t.limites.deslizamientos && !t.limites.bloqueos;
+    const vacio = sinLimites ? t.descripcion : (t.id === 'mantenimiento' ? 'Sin contadores en alerta.'
+      : t.id === 'unidades' ? 'Ningún puesto pasa los límites de falla.'
+      : 'Sin animales en esta tarea.') + ' ✔';
+    cont.innerHTML = `<h3>${t.titulo}</h3><div class="aviso">${vacio}</div>`;
     return;
   }
   if (t.id === 'mantenimiento') {
@@ -12880,14 +12849,15 @@ function pintarDetalleTarea() {
   }
   if (t.id === 'unidades') {
     const idx = Object.fromEntries(t.columns.map((c, i) => [c, i]));
-    const pct = (v, umbral) => v == null ? '—'
-      : v > umbral ? `<span style="color:var(--critical);font-weight:700">⚠ ${v}%</span>` : `${v}%`;
-    const tabla = `<table><thead><tr><th>Puesto</th><th>Ordeños hoy</th><th>Deslizamiento</th>
+    const limites = t.limites || {};                    // los de ⚙ Configuración › Ordeño en vivo; 0 = no se usa
+    const pct = (v, limite) => v == null ? '—'
+      : limite && v > limite ? `<span style="color:var(--critical);font-weight:700">⚠ ${v}%</span>` : `${v}%`;
+    const tabla = `<table><thead><tr><th>Puesto</th><th>Ordeños</th><th>Deslizamiento</th>
         <th>Bloqueo</th><th>Patadas</th><th>Recolocaciones</th><th>Ret. forzada</th><th>Prod. relativa</th></tr></thead>
       <tbody>` + t.rows.map(r => `<tr>
         <td class="num">${fmt(r[idx.posicion])}</td><td class="num">${fmt(r[idx.ordenos_dia])}</td>
-        <td class="num">${pct(r[idx.deslizamiento_pct], UMBRAL_DESLIZ_PCT)}</td>
-        <td class="num">${pct(r[idx.bloqueo_pct], UMBRAL_BLOQ_PCT)}</td>
+        <td class="num">${pct(r[idx.deslizamiento_pct], limites.deslizamientos)}</td>
+        <td class="num">${pct(r[idx.bloqueo_pct], limites.bloqueos)}</td>
         <td class="num">${fmt(r[idx.patadas])}</td><td class="num">${fmt(r[idx.recolocaciones])}</td>
         <td class="num">${fmt(r[idx.retiradas])}</td>
         <td class="num">${r[idx.prod_relativa_pct] == null ? '—' : r[idx.prod_relativa_pct] + '%'}</td>
@@ -16633,6 +16603,7 @@ async function cargarConfiguracion() {
 
     await _actualizarPuestosConfig(cfg.sala_efectiva === 'convencional');
     cargarCalificacion();
+    cargarOrdenoVivo();
     cargarConfigTablero();
     cargarConfigChecklist();
     cargarConfigChecklistResumen();
@@ -16791,6 +16762,150 @@ document.getElementById('calif-guardar')?.addEventListener('click', async () => 
   }
 });
 
+// ---------------------------------------------------------------------------
+// ⚙ Configuración › Ordeño en vivo: con qué criterios «Unidades con fallas» marca una unidad y cómo se puntúan (los de la
+// pestaña «Unidades», que ya no tiene editor propio). Por tambo (ver unidades_config.py). La tarjeta solo existe para quien
+// puede configurar. Se guarda solo lo escrito: lo vacío usa lo de fábrica.
+// ---------------------------------------------------------------------------
+let ovTambo = null;      // de qué tambo son los valores que están a la vista (null = todavía no llegaron)
+let ovDatos = null;
+
+const ovTexto = v => v == null ? '' : String(v).replace('.', ',');
+
+async function cargarOrdenoVivo() {
+  if (!document.getElementById('config-ordeno-vivo-card')) return;
+  const tambo = tamboActual;
+  const estado = document.getElementById('ov-estado');
+  ovTambo = null;
+  document.getElementById('ov-guardar').disabled = true;
+  document.getElementById('ov-fabrica').disabled = true;
+  estado.textContent = 'Cargando…';
+  try {
+    const d = await pedirJSON('/api/rutina/unidades/config?tambo=' + encodeURIComponent(tambo));
+    if (tambo !== tamboActual) return;      // llegó tarde: ya se está mirando otro tambo
+    pintarOrdenoVivo(d, tambo);
+    estado.textContent = '';
+  } catch (e) {
+    if (tambo !== tamboActual) return;
+    ovDatos = null;                          // nada del tambo anterior a la vista
+    ['ov-limites', 'ov-puntaje'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+    ['ov-dias', 'ov-corte'].forEach(id => { document.getElementById(id).value = ''; });
+    ['ov-tambo', 'ov-problema', 'ov-dias-ayuda', 'ov-limites-ayuda'].forEach(id => { document.getElementById(id).textContent = ''; });
+    estado.textContent = 'Error: ' + e.message;
+  }
+}
+
+function pintarOrdenoVivo(d, tambo) {
+  ovDatos = d;
+  ovTambo = tambo;
+  const guardado = d.config.guardado || {};
+  const nombre = (tambosInfo[tambo] || {}).nombre || tambo;
+  document.getElementById('ov-tambo').textContent = `${nombre} · sala ${d.sala}`;
+  document.getElementById('ov-problema').textContent = d.problema || '';
+  [['ov-dias', guardado.dias_vivo, d.dias_fabrica], ['ov-corte', guardado.puntaje_corte, d.puntaje_corte_fabrica]]
+    .forEach(([id, valor, fabrica]) => {
+      const campo = document.getElementById(id);
+      campo.value = ovTexto(valor);
+      campo.placeholder = fabrica;
+    });
+  document.getElementById('ov-dias-ayuda').textContent = `De ${d.dias_rango[0]} a ${d.dias_rango[1]}, contando el último ` +
+    'con ordeños. Con pocos se entera antes y puede ser casualidad; con muchos tarda más en notar un arreglo.';
+  const limites = guardado.limites || {};
+  document.getElementById('ov-limites').innerHTML = d.limites.map(l => `
+    <label class="aviso" style="display:flex;flex-direction:column;gap:3px">${escHtml(l.nombre)}
+      <span><input type="text" inputmode="decimal" data-limite="${escHtml(l.medida)}" value="${ovTexto(limites[l.medida])}"
+        placeholder="${ovTexto(l.fabrica)}" aria-label="Límite de ${escHtml(l.nombre)}" style="width:90px;padding:7px 8px"> %</span>
+    </label>`).join('');
+  document.getElementById('ov-limites-ayuda').textContent = 'Con 0 no se tiene en cuenta. Se pide además que haya pasado ' +
+    `al menos ${d.min_sucesos} veces, con ${d.min_datos} ordeños o más: con menos puede ser casualidad.`;
+  const pesos = d.factores.map(f => `<tr><th scope="row">${escHtml(f.nombre)}</th><td>
+    <input type="text" inputmode="numeric" data-peso="${escHtml(f.clave)}" aria-label="Puntos de ${escHtml(f.nombre)}"
+      value="${ovTexto((guardado.pesos || {})[f.clave])}" placeholder="${f.peso}" style="width:80px;padding:6px 8px"></td></tr>`).join('');
+  const tolerancias = d.factores.flatMap(f => f.medidas).filter(m => d.medidas[m] && d.medidas[m].piso != null)
+    .map(m => `<tr><th scope="row">${escHtml(d.medidas[m].nombre)}</th><td>
+      <input type="text" inputmode="decimal" data-tolerancia="${escHtml(m)}" aria-label="Tolerancia de ${escHtml(d.medidas[m].nombre)}"
+        value="${ovTexto((guardado.tolerancias || {})[m])}" placeholder="${ovTexto(d.medidas[m].piso)}" style="width:80px;padding:6px 8px">
+      <span class="aviso">${d.medidas[m].unidad === '%' ? 'puntos' : escHtml(d.medidas[m].unidad)}</span></td></tr>`).join('');
+  const compartir = d.sala !== 'convencional' ? '' : `<label class="aviso" style="display:flex;gap:6px;align-items:center;margin-top:10px">
+      <input type="checkbox" id="ov-compartidas"${d.config.compartidas ? ' checked' : ''}>
+      Los dos lados comparten unidades (la 1 atiende el puesto 1 y el ${d.por_lado + 1})</label>
+    <span class="aviso" style="display:block">La sala está cargada como ${d.lados} lados × ${d.por_lado} puestos.</span>`;
+  document.getElementById('ov-puntaje').innerHTML = `
+    <p class="aviso" style="margin-top:8px">Es el puntaje de «Unidades con fallas» y el de Rutina de ordeño › 🔧 Unidades.
+      Cada factor resta puntos cuando la unidad se aparta de lo esperado más que su tolerancia.</p>
+    ${compartir}
+    <label class="aviso" style="display:flex;flex-direction:column;gap:3px;width:fit-content;margin-top:10px">
+      Ordeños mínimos para puntuar una unidad
+      <input type="text" inputmode="numeric" id="ov-min" value="${ovTexto(guardado.min_ordenos)}"
+        placeholder="${d.min_ordenos_fabrica}" style="width:110px;padding:7px 8px"></label>
+    <div style="display:flex;flex-wrap:wrap;gap:4px 28px;align-items:flex-start;margin-top:10px">
+      <div class="tabla-scroll" style="max-height:none"><table><thead><tr><th>Factor</th><th>Puntos que puede restar</th></tr></thead>
+        <tbody>${pesos}</tbody></table></div>
+      <div class="tabla-scroll" style="max-height:none"><table><thead><tr><th>Medida</th><th>Tolerancia mínima</th></tr></thead>
+        <tbody>${tolerancias}</tbody></table></div>
+    </div>`;
+  document.getElementById('ov-guardar').disabled = false;
+  document.getElementById('ov-fabrica').disabled = false;
+}
+
+// Lo que se manda al guardar: lo escrito (con coma o punto); lo vacío no va y queda lo de fábrica.
+function cuerpoOrdenoVivo() {
+  const escritos = (atributo, clave) => Object.fromEntries(
+    Array.from(document.querySelectorAll(`#config-ordeno-vivo-card [${atributo}]`))
+      .map(i => [i.dataset[clave], i.value.trim().replace(',', '.')]).filter(([, v]) => v !== ''));
+  const valor = id => document.getElementById(id).value.trim();
+  const cambios = { dias_vivo: valor('ov-dias'), puntaje_corte: valor('ov-corte'), limites: escritos('data-limite', 'limite'),
+                    pesos: escritos('data-peso', 'peso'), tolerancias: escritos('data-tolerancia', 'tolerancia'),
+                    min_ordenos: valor('ov-min') };
+  const compartidas = document.getElementById('ov-compartidas');
+  if (compartidas) cambios.compartidas = compartidas.checked;
+  return { cambios };
+}
+
+document.getElementById('config-ordeno-vivo-card')?.addEventListener('input', () => {
+  document.getElementById('ov-estado').textContent = '';
+});
+
+document.getElementById('ov-fabrica')?.addEventListener('click', () => {
+  document.querySelectorAll('#config-ordeno-vivo-card input[type=text]').forEach(i => { i.value = ''; });
+  const compartidas = document.getElementById('ov-compartidas');
+  if (compartidas) compartidas.checked = true;
+  document.getElementById('ov-estado').textContent = 'Puesto lo de fábrica: falta «Guardar criterios».';
+});
+
+document.getElementById('ov-guardar')?.addEventListener('click', async () => {
+  const tambo = ovTambo;
+  if (!tambo || tambo !== tamboActual) return;
+  const boton = document.getElementById('ov-guardar');
+  const estado = document.getElementById('ov-estado');
+  boton.disabled = true;
+  estado.textContent = 'Guardando…';
+  try {
+    const r = await pedirJSON('/api/rutina/unidades/config?tambo=' + encodeURIComponent(tambo), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpoOrdenoVivo()),
+    });
+    if (tambo !== tamboActual) return;
+    rotUnidadesPedidasEl = 0;               // «Ordeño en vivo» las vuelve a pedir ya
+    paginasCargadas.delete('tareas');       // la lista de puestos usa los límites
+    pintarOrdenoVivo({ ...ovDatos, config: r.config, problema: null }, tambo);
+    estado.textContent = 'Guardado.';
+  } catch (e) {
+    if (tambo === tamboActual) estado.textContent = 'No se guardó: ' + e.message;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+// El atajo desde «Unidades con fallas» y desde la pestaña «Unidades» (solo existe para quien puede configurar).
+function irACriteriosOrdeno() {
+  if (!document.getElementById('config-ordeno-vivo-card')) return;
+  irAPagina('configuracion');
+  document.querySelector('#config-tabs [data-tab="ordeno_vivo"]')?.click();
+  window.scrollTo(0, 0);
+}
+window.irACriteriosOrdeno = irACriteriosOrdeno;
+document.getElementById('rot-ir-criterios')?.addEventListener('click', irACriteriosOrdeno);
+
 // Las tarjetas de Configuración se cargan todas de una (arriba, en
 // cargarConfiguracion) — las solapas son solo de visibilidad, no disparan
 // carga nueva al cambiar.
@@ -16817,6 +16932,8 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
   document.getElementById('config-camaras-card').hidden = tab !== 'camaras';
   const calificacion = document.getElementById('config-calificacion-card');   // solo existe para administradores
   if (calificacion) calificacion.hidden = tab !== 'calificacion';
+  const ordenoVivo = document.getElementById('config-ordeno-vivo-card');   // solo existe para administradores
+  if (ordenoVivo) ordenoVivo.hidden = tab !== 'ordeno_vivo';
   const devolucion = document.getElementById('config-devolucion-card');   // solo existe para administradores
   if (devolucion) {
     devolucion.hidden = tab !== 'devolucion';

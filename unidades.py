@@ -42,8 +42,17 @@ FACTORES = (
 )
 SOLO_ROTATIVA = ("error_medidor",)
 _SENTIDOS = {"sin_leche": "sube"}     # las medidas que van mal para otro lado que el resto de su factor
-# Las medidas que son «pasó o no pasó» en un ordeño (ver `MIN_SUCESOS`).
-_SUCESOS = ("bloqueos", "deslizamientos", "patadas", "recolocaciones", "forzada", "manual", "error_medidor", "sin_leche")
+# Las medidas que son «pasó o no pasó» en un ordeño (ver `MIN_SUCESOS`), en el orden en que se muestran. Son las que
+# pueden tener un límite de falla crítica.
+SUCESOS = ("deslizamientos", "bloqueos", "patadas", "recolocaciones", "forzada", "manual", "sin_leche", "error_medidor")
+
+# «Unidades con fallas» (Ordeño en vivo, Sala en vivo y las tablets): una unidad es CRÍTICA cuando algo de `SUCESOS` pasa
+# en más de ese % de sus ordeños, y además se muestran las que pierden puntos. Es de cada tambo (⚙ Configuración ›
+# Ordeño en vivo, ver unidades_config.py); un límite en 0 no se usa.
+LIMITES_FABRICA = {"deslizamientos": 15, "bloqueos": 6}
+PUNTAJE_CORTE = 100       # se muestran las que tienen menos puntos que esto: 100, cualquier descuento; 0, solo las críticas
+DIAS_VIVO = 2             # con los ordeños de cuántos días se las juzga...
+DIAS_VIVO_RANGO = (2, 14)  # ...entre cuántos se puede elegir (con uno solo, recién empezado el día no habría con qué)
 
 # (nombre, unidad, piso de tolerancia de las que puntúan; None = solo se muestra)
 _MEDIDAS = {
@@ -87,6 +96,12 @@ def pesos_defecto(sala: str) -> dict:
 
 def tolerancias_defecto(sala: str) -> dict:
     return {clave: m["piso"] for clave, m in medidas_de(sala).items() if m["piso"] is not None}
+
+
+def limites_defecto(sala: str) -> dict:
+    """{medida: % de ordeños desde el que es crítica} de todo lo que en esa sala puede tener un límite; 0 = sin límite."""
+    medidas = medidas_de(sala)
+    return {medida: LIMITES_FABRICA.get(medida, 0) for medida in SUCESOS if medida in medidas}
 
 
 def unidad_de(puesto: int, compartidas: bool, puestos_por_lado: int) -> int:
@@ -347,7 +362,7 @@ def _diferencia(acumulado: list) -> float:
 
 def _penalidad_de(medida: str, acumulado: list, referencia: tuple, sentido: str) -> float:
     # De un suceso, `acumulado[1]` es 100 por cada ordeño en que pasó.
-    if medida in _SUCESOS and acumulado[1] < 100 * MIN_SUCESOS - 0.5:
+    if medida in SUCESOS and acumulado[1] < 100 * MIN_SUCESOS - 0.5:
         return 0.0
     return _penalidad(_diferencia(acumulado), referencia, sentido)
 

@@ -5102,7 +5102,7 @@ Cada unidad con sus incidentes, flujos, leche y conductividad: un puntaje de 100
     del medio. **«Se esperaba» se muestra al nivel del período** (lo esperado de la ventana + lo que se apartó la unidad del medio), que es contra lo que se puntúa: si no, cuando la sala entera mejora o empeora
     el número que se lee no es el que resta.
   * **Puntaje**: 100 − puntos perdidos. Cada factor empieza a restar pasada la tolerancia (la mayor entre el piso y 2 × 1,4826 × la desviación mediana entre unidades) y llega a su peso a 3 tolerancias. Con menos
-    de 50 ordeños no hay puntaje. Pesos y pisos se cambian en la misma pestaña. No es un semáforo: un solo color que se intensifica.
+    de 50 ordeños no hay puntaje. Pesos y pisos se cambian en ⚙ Configuración › 🔧 Ordeño en vivo (la pestaña lleva ahí con un botón). No es un semáforo: un solo color que se intensifica.
   * **El factor de leche tiene dos medidas y cuenta la peor**: % de lo previsto y **ordeños casi sin leche** (nada, o menos del 20 % de lo previsto; sin esto una unidad que no saca leche sacaba 100). Con el peso de
     fábrica, una unidad que no saca nada queda en 80. **Un suceso (bloqueo, patada, casi sin leche…) resta recién desde 3 ordeños** (`MIN_SUCESOS`): dos de casualidad con 50 ordeños restaban 55 puntos.
   * Si no se puede actualizar desde la base, se muestra lo último leído con su fecha y hora; tras dos fallas seguidas espera 10 minutos (`ESPERA_TRAS_FALLO_S`, como el Tablero). «Reintentar» aparece solo
@@ -5242,8 +5242,8 @@ contesta el servidor tiene más de 3 minutos (`SALA_VIEJA_S`, campos `vencido`/`
 **Cómo se mide** (el turno es el de «Rutina»; el anterior, el que empezó a la misma hora ±4 h un día antes):
   * **Lerda**: tardó más de 1,5 veces la mediana del turno (`rutina.UMBRAL_LERDA`). Hacen falta 10 ordeños terminados y que el
     90 % tenga hora de retiro real (`_FIN_REAL`): `EndTime` a veces es un relleno (comienzo + 480 s grabado antes de esa hora).
-  * **Unidades a mirar**: las que la pestaña «🔧 Unidades» deja con menos de 100 en los dos últimos días; se marcan en su puesto
-    las 10 peores. En La Martina, con la copia local, quedaban 20 de 30.
+  * **Unidades con fallas**: ver «Unidades con fallas: una sola lista y los criterios de cada tambo», más abajo. Se marcan en su
+    puesto todas las de la lista. En La Martina, con la copia local y los criterios de fábrica de entonces, perdían puntos 20 de 30.
   * **No ordeñar / leche aparte / tratar / liberar**: las marcas de DelPro, solo de los rodeos de ordeñe o de las que pasaron por
     la sala. En las copias locales no había ninguna.
   * **Rodeos**: las que ya pasaron contra las que pasaron en el turno anterior (por eso puede dar más: «185 de 178»).
@@ -5299,15 +5299,12 @@ precios inventados. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualiz
 Pedido del tambo: «lo mismo en la sala rotativa con respecto a falla de unidades y formato más gráfico». En la rotativa la unidad
 es el puesto de la rueda.
 
-  * **El puntaje es el de la pestaña «Unidades»** con los dos últimos días, hasta el de la última visita:
+  * **El puntaje es el de la pestaña «Unidades»** con los últimos días (dos de fábrica), hasta el de la última visita:
     `GET /api/rotativa/unidades` (admin, operario y la tablet; en una convencional contesta 409). Va aparte de `/api/ordeno` y se
     pide una vez por minuto (cada pocos segundos mientras se calcula). Mientras no llega dice «Calculando…», no cero.
-  * **Web, «Ordeño en vivo»**: la llave 🔧 en la rueda y en las tarjetas de los puestos (aunque estén vacíos) y la tarjeta nueva
-    «Unidades a mirar», con las mismas tarjetas que la sala convencional. **Tablet**: pestañas «Para revisar» y «Unidades»;
+  * **Web, «Ordeño en vivo»**: la llave 🔧 en la rueda y en las tarjetas de los puestos (aunque estén vacíos) y la tarjeta
+    «Unidades con fallas», con las mismas tarjetas que la sala convencional. **Tablet**: pestañas «Para revisar» y «Unidades»;
     tocar una llave de la rueda abre la lista (con la tablet parada, además la sube hasta arriba).
-  * **«Alarmas críticas de unidades»** (deslizamiento > 15 % o bloqueo > 6 % de los ordeños de las últimas 24 horas) pasó de tabla
-    a tarjetas con barras y la raya del umbral, y dice hasta qué momento llegan. **Límite de antes, sigue igual: solo mira los
-    puestos que tienen una vaca en la lectura actual.**
   * El dibujo de las unidades es uno solo para las dos salas: `static/js/unidades_dibujo.js`.
   * **La rotativa lee las unidades de a un día** (`salas.rotativa.UNIDADES_DE_A_UN_DIA`, `app._traer_unidades`): las dos semanas en
     una consulta tardaron 131 s en la copia local y, como las consultas van de a una por servidor, mientras tanto no entraba
@@ -5317,6 +5314,29 @@ es el puesto de la rueda.
 Pruebas: `tests/test_rotativa_unidades.py` y `tests/test_rotativa_unidades_dibujo.py`. Visto en una vista aislada con la copia
 local de La Ponderosa y con datos inventados (web, tablet y celular, claro y oscuro). **Falta actualizar SERVER-DELPRO** (cambian
 `.py`: `actualizar.bat` como Administrador), medir allá la lectura y verlo en una tablet de verdad.
+
+## Unidades con fallas: una sola lista y los criterios de cada tambo (08/12/2026)
+
+Pedido del tambo, con una captura de la tarjeta que terminaba en «y 16 más»: que se vean todas, que «Alarmas críticas de
+unidades» y «Unidades a mirar» estén juntas, y que los criterios se carguen en una sección «Ordeño en vivo» de ⚙ Configuración.
+
+  * **Una sola lista** (`sala_panel.unidades_a_mirar`; la usan la web y las tablets de las dos salas): primero las **críticas**
+    (algo pasó en más ordeños que su límite, lo que más se pasa primero) y después las que tienen menos puntos que el corte,
+    peores primero. Sin tope.
+  * **Criterios por tambo** en ⚙ Configuración › «🔧 Ordeño en vivo» (`unidades_config.json`, `/api/rutina/unidades/config`):
+    de cuántos días son los ordeños (2 a 14; fábrica 2); el límite de falla crítica de cada suceso (`unidades.SUCESOS`, % de
+    los ordeños; de fábrica solo deslizamientos 15 y bloqueos 6; 0 = no se mira); el puntaje de corte (100 = toda la que pierda
+    algo; 0 = solo las críticas); y, plegados, los pesos, tolerancias y mínimo de ordeños del puntaje. **Ese editor salió de
+    la pestaña «Unidades»**, así hay uno solo. Vacío = lo de fábrica. Para ser crítica además hacen falta 20 ordeños y 3 casos.
+  * **Cambió qué se mide:** las críticas usan los mismos días que el puntaje (antes, las últimas 24 horas) y miran todas las
+    unidades (antes, solo los puestos con una vaca en la lectura actual). «Incidencias del día» quedó solo con los totales.
+  * **«Tareas pendientes»** usa los límites cargados de deslizamientos y bloqueos, pero sigue midiendo las últimas 24 horas.
+    El aviso de las horas fijas y Vigilat conservan sus propios criterios.
+
+Pruebas: `tests/test_ordeno_vivo_config.py` (el JavaScript real de la sección, con Node), `test_unidades_config.py`,
+`test_unidades_api.py`, `test_sala_panel.py`, `test_rotativa_unidades.py`, `test_rotativa_unidades_dibujo.py` y
+`test_rotativa_datos.py`. Visto con datos inventados (web, tablets y celular), no con una base del tambo. **Falta actualizar
+SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
 
 ## Dashboard: qué días cuentan como completos (08/12/2026)
 

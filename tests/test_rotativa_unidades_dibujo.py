@@ -37,26 +37,37 @@ def guion(nombre: str) -> str:
     return leer("static", "js", nombre)
 
 
-def numero(html: str, nombre: str) -> str:
-    """Una constante de una sola línea de la web (`const X = …;`), aunque lleve un comentario al lado."""
-    return re.search(rf"^const {nombre} = [^;]*;", html, re.M).group(0)
-
-
 def perdida(medida="bloqueos", nombre="Bloqueos", puntos=28, obs=71.0, esp=3.0, obs_texto="71 %", esp_texto="3 %",
             lugar=None):
     return {"medida": medida, "nombre": nombre, "puntos": puntos, "obs": obs, "esp": esp, "obs_texto": obs_texto,
             "esp_texto": esp_texto, "lugar": lugar}
 
 
-def unidad(numero, puntaje=72, puestos=None, perdidas=None, motivos=None):
+def sobre_el_limite(medida="deslizamientos", nombre="Deslizamientos", obs=25.0, limite=15, puntos=0, esp=3.0):
+    """El renglón de algo que pasa su límite de falla crítica: como los otros, con el límite."""
+    return dict(perdida(medida, nombre, puntos, obs, esp, f"{obs:g} %", f"{esp:g} %"), limite=limite,
+                limite_texto=f"{limite:g} %")
+
+
+def unidad(numero, puntaje=72, puestos=None, perdidas=None, motivos=None, critica=False):
     """Como las arma el servidor: en la rotativa la unidad ES el puesto, y lo que se marca es ese mismo."""
     return {"unidad": numero, "puestos": puestos or [numero], "marcar": puestos or [numero], "puntaje": puntaje,
-            "motivos": motivos or ["Bloqueos −28 · 71 % (se esperaba 3 %)"],
+            "critica": critica, "motivos": motivos or ["Bloqueos −28 · 71 % (se esperaba 3 %)"],
             "perdidas": perdidas if perdidas is not None else [perdida()]}
 
 
-def unidades(*lista, otras=0, problema=None, texto="sáb 05/12 y dom 06/12"):
-    return {"lista": list(lista), "otras": otras, "problema": problema, "texto": texto}
+def critica(numero, puntaje=100, **cambios):
+    """Una con falla crítica: 25 % de deslizamientos contra un límite de 15 %."""
+    cambios.setdefault("perdidas", [sobre_el_limite()])
+    cambios.setdefault("motivos", ["Deslizamientos 25 % (límite 15 %)"])
+    return unidad(numero, puntaje, critica=True, **cambios)
+
+
+CRITERIOS = "Críticas: deslizamientos en más del 15 % de los ordeños o bloqueos en más del 6 %."
+
+
+def unidades(*lista, problema=None, texto="sáb 05/12 y dom 06/12", criterios=CRITERIOS):
+    return {"lista": list(lista), "problema": problema, "texto": texto, "criterios": criterios}
 
 
 def panel(u="por defecto", calculando=False, avisos=(), config=None):
@@ -83,21 +94,43 @@ class LasTarjetas(Compartido):
         html = self.correr("htmlUnidadesRotativa(p)", p=panel())
         self.assertEqual(re.findall(r'<span class="sc-uni-num">(\d+)</span>', html), ["5", "40"])
         self.assertIn('<i style="width: 92.6%"></i><em style="left: 3.9%"></em>', html)   # lo medido y la raya de lo esperado
-        for texto in ("sáb 05/12 y dom 06/12", "La raya", "La unidad es el puesto de la rueda", "71 %", "se esperaba 3 %",
-                      "−28 puntos"):
+        for texto in ("sáb 05/12 y dom 06/12", CRITERIOS, "La raya marca lo esperado.",
+                      "La unidad es el puesto de la rueda", "71 %", "se esperaba 3 %", "−28 puntos",
+                      '<h4 class="sc-grupo">A mirar <b>2</b></h4>'):
             self.assertIn(texto, html, texto)
+        self.assertNotIn("Críticas <b>", html)
+
+    def test_las_criticas_van_primero_en_rojo_y_la_raya_es_el_limite(self):
+        html = self.correr("htmlUnidadesRotativa(p)", p=panel(u=unidades(unidad(5), critica(7))))
+        self.assertEqual(re.findall(r'<span class="sc-uni-num">(\d+)</span>', html), ["7", "5"])
+        self.assertLess(html.index('<h4 class="sc-grupo">Críticas <b>1</b></h4>'),
+                        html.index('<h4 class="sc-grupo">A mirar <b>1</b></h4>'))
+        self.assertIn('<div class="sc-uni critica">', html)
+        self.assertIn('<b class="sc-uni-chip">Crítica</b>', html)
+        # La barra es lo medido (25 de 27, el largo común) y la raya, el límite (15 de 27) y no lo esperado.
+        self.assertIn('<div class="sc-uni-fila critica">', html)
+        self.assertIn('<i style="width: 92.6%"></i><em style="left: 55.6%"></em>', html)
+        for texto in ("límite 15 % · se esperaba 3 %", "La raya marca lo esperado (en lo crítico, el límite)"):
+            self.assertIn(texto, html, texto)
+        self.assertNotIn("−0 puntos", html)                       # por eso no perdió puntos: no se dice «−0»
+
+    def test_una_critica_sin_puntaje_se_ve_igual_con_una_raya_en_lugar_de_los_puntos(self):
+        html = self.correr("htmlUnidadesRotativa(p)", p=panel(u=unidades(critica(7, puntaje=None))))
+        self.assertIn('<div class="sc-uni-puntaje"><b>—</b>', html)
 
     def test_sin_puestos_aparte_ni_hablar_de_colores_porque_la_unidad_es_el_puesto(self):
         html = self.correr("htmlUnidadesRotativa(p)", p=panel())
         self.assertNotIn("sc-uni-donde", html)
         self.assertNotIn("en color", html)
+        # Sin nada que aclarar el medio queda vacío, y el puntaje sigue a la derecha.
+        self.assertIn('</span></div><div></div><div class="sc-uni-puntaje">', html)
 
     def test_calculandose_con_problema_sin_nada_o_sin_datos(self):
         self.assertIn("Calculando", self.correr("htmlUnidadesRotativa(p)", p=panel(u=None, calculando=True)))
         self.assertIn("Calculando", self.correr("htmlUnidadesRotativa(p)"))            # todavía no contestó el servidor
         problema = panel(u=unidades(problema="La mayoría de las unidades perdieron puntos."))
         self.assertIn("La mayoría de las unidades", self.correr("htmlUnidadesRotativa(p)", p=problema))
-        self.assertIn("Ninguna unidad para mirar", self.correr("htmlUnidadesRotativa(p)", p=panel(u=unidades())))
+        self.assertIn("Ninguna unidad con fallas", self.correr("htmlUnidadesRotativa(p)", p=panel(u=unidades())))
         self.assertIn("No hay datos de las unidades", self.correr("htmlUnidadesRotativa(p)", p=panel(u=None)))
 
     def test_los_avisos_del_servidor_van_arriba_y_sin_repetir_que_no_hay_datos(self):
@@ -111,8 +144,17 @@ class LasTarjetas(Compartido):
         html = self.correr("htmlUnidadesRotativa(p)", p=panel(config="El factor está en 0: nada puntúa."))
         self.assertIn("nada puntúa", html)
 
-    def test_cuantas_hay_contando_las_que_no_entraron_y_sin_numero_si_no_se_sabe(self):
-        self.assertEqual(self.correr("cuantasUnidades(p)", p=panel(u=unidades(unidad(1), unidad(2), otras=3))), 5)
+    def test_se_ven_todas_por_muchas_que_sean(self):
+        html = self.correr("htmlUnidadesRotativa(p)", p=panel(u=unidades(*[unidad(n) for n in range(1, 81)])))
+        self.assertEqual(len(re.findall(r'class="sc-uni-num"', html)), 80)
+        self.assertNotIn(" más</p>", html)
+
+    def test_cuantas_hay_son_todas_las_de_la_lista_y_sin_numero_si_no_se_sabe(self):
+        self.assertEqual(self.correr("cuantasUnidades(p)", p=panel(u=unidades(unidad(1), critica(2)))), 2)
+        # Un servidor sin reiniciar todavía corta la lista y dice cuántas quedaron afuera: no se pierden de la cuenta.
+        vieja = panel(u=dict(unidades(unidad(1), unidad(2)), otras=3))
+        self.assertEqual(self.correr("cuantasUnidades(p)", p=vieja), 5)
+        self.assertIn("y 3 más", self.correr("htmlUnidadesRotativa(p)", p=vieja))
         self.assertEqual(self.correr("cuantasUnidades(p)", p=panel(u=unidades())), 0)
         self.assertIsNone(self.correr("cuantasUnidades(p)"))
         self.assertIsNone(self.correr("cuantasUnidades(p)", p=panel(u=unidades(problema="x"))))
@@ -128,11 +170,14 @@ class LasTarjetas(Compartido):
         p = panel(u=unidades(unidad(5, motivos=["Bloqueos −28", "<b>x</b>"])))
         self.assertEqual(self.correr("lineaUnidad(p.unidades.lista[0])", p=p),
                          "🔧 Unidad 5 a mirar: Bloqueos −28 · &lt;b&gt;x&lt;/b&gt;")
+        self.assertEqual(self.correr("lineaUnidad(p.unidades.lista[0])", p=panel(u=unidades(critica(7)))),
+                         "🔧 Unidad 7 con falla crítica: Deslizamientos 25 % (límite 15 %)")
 
     def test_lo_que_viene_del_servidor_va_escapado(self):
-        u = unidad(5, perdidas=[perdida(nombre="<s>n", obs_texto="<s>o", esp_texto="<s>e", lugar="<s>l")])
-        html = self.correr("htmlUnidadesRotativa(p)", p=panel(u=unidades(u, texto="<s>t")))
-        for crudo in ("<s>n", "<s>o", "<s>e", "<s>l", "<s>t"):
+        u = unidad(5, perdidas=[perdida(nombre="<s>n", obs_texto="<s>o", esp_texto="<s>e", lugar="<s>l"),
+                                dict(sobre_el_limite(), limite_texto="<s>m")])
+        html = self.correr("htmlUnidadesRotativa(p)", p=panel(u=unidades(u, texto="<s>t", criterios="<s>c")))
+        for crudo in ("<s>n", "<s>o", "<s>e", "<s>l", "<s>t", "<s>m", "<s>c"):
             self.assertNotIn(crudo, html, crudo)
 
 
@@ -174,6 +219,12 @@ class LaRuedaMarcaLasUnidades(unittest.TestCase):
         self.assertLess(radio, 250)                          # por dentro del aro de las vacas
         self.assertGreater(radio, 215)                       # sin pisar la lista del centro
         self.assertIn("🔧", rueda.texto(marcas[5]))
+
+    def test_la_de_una_critica_va_en_rojo_y_las_otras_en_amarillo(self):
+        marcas = self.marcas(self.dibujo([], panel(u=unidades(critica(7), unidad(5)))))
+        self.assertEqual(marcas[7].find("circle").get("fill"), "var(--critical)")
+        self.assertEqual(marcas[5].find("circle").get("fill"), "var(--warning)")
+        self.assertIn("Unidad 7 con falla crítica", rueda.texto(marcas[7].find("title")))
 
     def test_el_titulo_del_puesto_tambien_lo_dice(self):
         plazas = self.plazas(self.dibujo([rueda.vaca(5, 3456)], panel()))
@@ -332,22 +383,20 @@ class LaTabletDeLaRotativa(Tablet):
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
 class LaWebDeLaRotativa(unittest.TestCase):
-    """La parte de la web: pedir las unidades, mostrarlas, marcarlas en la rueda y las alarmas por umbral, en tarjetas."""
+    """La parte de la web: pedir las unidades, mostrarlas (todas en una sección) y marcarlas en la rueda."""
 
     VACAS = [rueda.vaca(5, 3456), rueda.vaca(7, 3458)]
 
-    def correr(self, pasos, de_unidades=(), vacas=None, incidencias=None, momento="2026-12-06 07:15:00"):
+    def correr(self, pasos, de_unidades=(), vacas=None, incidencias=None):
         html = leer("templates", "index.html")
-        bloque = re.search(r"^// --- Unidades a mirar \(rotativa\).*?^// --- Fin de las unidades a mirar \(rotativa\)\n",
+        bloque = re.search(r"^// --- Unidades con fallas \(rotativa\).*?^// --- Fin de las unidades con fallas \(rotativa\)\n",
                            html, re.M | re.S)
         self.assertIsNotNone(bloque, "falta el bloque de las unidades de la rotativa en la web")
-        columnas = rueda.COLUMNAS + ["ordenos_dia", "ordenos_con_desliz", "ordenos_con_bloqueo"]
-        filas = []
-        for v in (self.VACAS if vacas is None else vacas):
-            n, desliz, bloqueo = (incidencias or {}).get(v["posicion"], (0, 0, 0))
-            filas.append([v[c] for c in rueda.COLUMNAS] + [n, desliz, bloqueo])
+        columnas = rueda.COLUMNAS + ["desliz", "recoloc", "bloqueos", "patadas"]
+        filas = [[v[c] for c in rueda.COLUMNAS] + list((incidencias or {}).get(v["posicion"], (0, 0, 0, 0)))
+                 for v in (self.VACAS if vacas is None else vacas)]
         datos = {"columns": columnas, "rows": filas, "terminadas": [], "modo": "vivo", "ordenando": True,
-                 "momento": momento}
+                 "momento": "2026-12-06 07:15:00"}
         codigo = "\n".join([
             "const els = {};",
             "const elemento = () => ({ innerHTML: '', hidden: false, querySelectorAll: () => [], addEventListener() {} });",
@@ -368,16 +417,15 @@ class LaWebDeLaRotativa(unittest.TestCase):
             f"cola.push(...{json.dumps(list(de_unidades))});",
             FORMATO,
             f"let ordenoData = {json.dumps(datos)};",
-            numero(html, "UMBRAL_DESLIZ_PCT"), numero(html, "UMBRAL_BLOQ_PCT"), numero(html, "_DIAS_SEM"),
-            guion("rotativa_dibujo.js"), guion("unidades_dibujo.js"),
-            rueda.funcion(html, "function fechaCortaIot("), bloque.group(0),
-            rueda.funcion(html, "function pintarAlarmasUnidades("), rueda.funcion(html, "function renderRotativaDetalle("),
+            guion("rotativa_dibujo.js"), guion("unidades_dibujo.js"), bloque.group(0),
+            rueda.funcion(html, "function incidenciasTotal("), rueda.funcion(html, "function pintarResumenIncidencias("),
+            rueda.funcion(html, "function renderRotativaDetalle("),
             "(async () => {\n" + pasos + "\n})();"])
         r = subprocess.run([NODE, "-"], input=codigo, capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
-    ESTADO = ("console.log(JSON.stringify({ unidades: html('rot-unidades'), alarmas: html('alarmas-unidades-cuerpo'),"
+    ESTADO = ("console.log(JSON.stringify({ unidades: html('rot-unidades'), resumen: html('rotativa-resumen'),"
               " pedidos, renderizadas, marcados: Object.keys(puestosAMirar(rotUnidades)).map(Number) }));")
 
     def test_pide_las_unidades_del_tambo_las_muestra_y_vuelve_a_dibujar_la_rueda(self):
@@ -422,7 +470,7 @@ class LaWebDeLaRotativa(unittest.TestCase):
             "await cargarUnidadesRotativa(); await soltar(); await vieja;\n" + self.ESTADO,
             de_unidades=[{"cuerpo": panel(), "retener": True}, {"cuerpo": panel(u=unidades())}])
         self.assertEqual(r["marcados"], [])
-        self.assertIn("Ninguna unidad para mirar", r["unidades"])
+        self.assertIn("Ninguna unidad con fallas", r["unidades"])
 
     def test_si_falla_dice_el_motivo_y_si_ya_tenia_las_deja(self):
         r = self.correr("await cargarUnidadesRotativa();\n" + self.ESTADO)
@@ -446,30 +494,24 @@ class LaWebDeLaRotativa(unittest.TestCase):
         self.assertIn("🔧 Unidad 6 a mirar", tarjetas[1])                 # sin vaca, pero la unidad se avisa igual
         self.assertNotIn("🔧", tarjetas[2])
 
-    def test_las_alarmas_por_umbral_son_tarjetas_con_barra_y_la_raya_del_umbral(self):
-        r = self.correr("pintarAlarmasUnidades();\n" + self.ESTADO, incidencias={5: (20, 5, 0), 7: (50, 0, 6)})
-        alarmas = r["alarmas"]
-        # Primero la que más se pasa de su umbral: el puesto 5 (25 % de deslizamientos, 10 puntos arriba del 15 %) y después
-        # el 7 (12 % de bloqueos, 6 puntos arriba del 6 %).
-        self.assertEqual(re.findall(r'<span class="sc-uni-num">(\d+)</span>', alarmas), ["5", "7"])
-        self.assertIn("sc-uni-fila critica", alarmas)
-        self.assertIn("sc-uni-fila normal", alarmas)
-        for texto in ("Deslizamiento", "Bloqueo", "25 %", "12 %", "umbral 15 %", "umbral 6 %", "20 ordeños", "50 ordeños",
-                      "24 horas hasta el dom 06/12 07:15"):
-            self.assertIn(texto, alarmas, texto)
-        self.assertRegex(alarmas, r'<i style="width: [\d.]+%"></i><em style="left: [\d.]+%"></em>')
-        self.assertNotIn("hoy", alarmas)
+    def test_las_criticas_se_ven_en_la_misma_seccion_con_sus_fechas_y_sin_decir_hoy(self):
+        r = self.correr("await cargarUnidadesRotativa();\n" + self.ESTADO,
+                        de_unidades=[{"cuerpo": panel(u=unidades(critica(7), unidad(5)))}])
+        self.assertEqual(re.findall(r'<span class="sc-uni-num">(\d+)</span>', r["unidades"]), ["7", "5"])
+        self.assertIn('Críticas <b>1</b>', r["unidades"])
+        self.assertIn("sáb 05/12 y dom 06/12", r["unidades"])
+        self.assertNotIn("hoy", r["unidades"])
+        self.assertEqual(sorted(r["marcados"]), [5, 7])
 
-    def test_sin_unidades_sobre_los_umbrales_lo_dice_con_la_fecha_y_sin_decir_hoy(self):
-        r = self.correr("pintarAlarmasUnidades();\n" + self.ESTADO, incidencias={5: (20, 1, 0), 7: (50, 0, 1)})
-        self.assertIn("Ninguna unidad supera los umbrales", r["alarmas"])
-        self.assertIn("dom 06/12", r["alarmas"])
-        self.assertNotIn("hoy", r["alarmas"])
-
-    def test_sin_las_incidencias_todavia_dice_que_las_esta_calculando(self):
-        r = self.correr("pintarAlarmasUnidades();\n" + self.ESTADO)
-        self.assertIn("Calculando", r["alarmas"])
-        self.assertNotIn("Ninguna unidad supera", r["alarmas"])
+    def test_la_linea_de_las_incidencias_da_los_totales_sin_armar_otra_lista_de_puestos(self):
+        # Antes decía además «revisar: puestos …» con otro criterio: lo que falla se mira en un solo lugar.
+        r = self.correr(
+            "const idx = Object.fromEntries(ordenoData.columns.map((c, i) => [c, i]));\n"
+            "const porPuesto = Object.fromEntries(ordenoData.rows.map(r => [r[idx.posicion], r]));\n"
+            "pintarResumenIncidencias(porPuesto, idx, 80);\n" + self.ESTADO,
+            incidencias={5: (40, 2, 3, 1), 7: (1, 0, 0, 0)})
+        self.assertIn("41 deslizamientos · 2 recolocaciones · 3 bloqueos · 1 patadas", r["resumen"])
+        self.assertNotIn("revisar", r["resumen"].lower())
 
 
 class LaPaginaDeLaWeb(unittest.TestCase):
@@ -477,7 +519,12 @@ class LaPaginaDeLaWeb(unittest.TestCase):
         html = leer("templates", "index.html")
         self.assertIn('id="rot-unidades-card"', html)
         self.assertIn('<div id="rot-unidades" class="sc-lista">', html)
-        self.assertLess(html.index('id="rot-unidades-card"'), html.index('id="alarmas-unidades-card"'))
+        # Una sola sección: las alarmas críticas y las unidades a mirar ya no son dos tarjetas.
+        self.assertNotIn("alarmas-unidades", html)
+        self.assertNotIn("Alarmas críticas de unidades", html)
+        self.assertNotIn("UMBRAL_DESLIZ_PCT", html)
+        self.assertIn("Unidades con fallas", html[html.index('id="rot-unidades-card"'):html.index('id="incidentes-dia-card"')])
+        self.assertIn('id="rot-ir-criterios"', html)
         self.assertIn("cargarUnidadesRotativa()", rueda.funcion(html, "async function cargarOrdeno("))
         self.assertIn("puestosAMirar(rotUnidades)", rueda.funcion(html, "function renderRotativa("))
         self.assertIn("lineaUnidad(", rueda.funcion(html, "function renderRotativaDetalle("))

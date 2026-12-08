@@ -16,7 +16,6 @@
       --uni-s3: #eda100; --uni-s4: #e87ba4; --uni-s5: #008300; --uni-s6: #6250d6; --uni-s7: #e34948; --uni-otros: #7a8691; }
     #panel-unidades h3 { margin: 16px 0 6px; font-size: 13px; color: var(--text-secondary); }
     #panel-unidades input[type=date] { padding: 7px 8px; }
-    #panel-unidades input[type=text] { width: 76px; padding: 5px 8px; }
     #panel-unidades select { max-width: 100%; padding: 6px 8px; }
     #panel-unidades .controls label { min-width: 0; max-width: 100%; }
     #panel-unidades .uni-aviso { margin-top: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13px;
@@ -109,11 +108,7 @@
       background: repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px); }
     #panel-unidades .uni-lectura { margin: 8px 0 0; font-size: 13px; }
     #panel-unidades .uni-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
-    #panel-unidades .uni-columnas { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: flex-start; }
-    #panel-unidades .uni-columnas table { width: auto; }
     #panel-unidades .uni-tilde { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
-    #panel-unidades .uni-campo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px;
-      font-size: 13px; }
     #panel-unidades summary { cursor: pointer; }
     #panel-unidades details ul { margin: 8px 0; padding-left: 18px; line-height: 1.5; }
   </style>
@@ -135,10 +130,11 @@
   <div id="uni-cuerpo"></div>
 
   <section class="card">
-    <details id="uni-ajustes">
-      <summary>⚙ Ajustar el puntaje</summary>
-      <div id="uni-form"></div>
-    </details>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <span class="aviso">Cuántos puntos resta cada factor y desde cuándo se carga por tambo en ⚙ Configuración › Ordeño en
+        vivo, junto con los criterios de «Unidades con fallas».</span>
+      <button type="button" class="secundario" data-accion="criterios">⚙ Cambiar los puntos y las tolerancias</button>
+    </div>
   </section>
 </div>
 
@@ -162,8 +158,8 @@
   // `color`: el color (0 a 9) de cada unidad que se sigue, para que no cambie al tildar o destildar otras.
   const E = {
     tambo: null, elegidas: null, fijadas: null, puestas: {}, datos: null, huella: null, factor: {}, cobertura: {},
-    unidad: null, mapa: 'puntaje', pedido: 0, esperas: 0, enVuelo: false, reintento: null, cfg: null, cfgTambo: null,
-    cfgPedido: 0, sigo: null, color: {}, media: true, cambio: '', solo: false, vista: 'lineas', dia: null,
+    unidad: null, mapa: 'puntaje', pedido: 0, esperas: 0, enVuelo: false, reintento: null, sigo: null, color: {},
+    media: true, cambio: '', solo: false, vista: 'lineas', dia: null,
   };
 
   // ---------------------------------------------------------- fechas y formatos
@@ -277,10 +273,8 @@
       E.pedido++;                                        // lo que esté en camino es del otro tambo
       limpiar();
       Object.assign(E, { tambo: tamboActual, elegidas: null, fijadas: null, puestas: {}, unidad: null, mapa: 'puntaje',
-                         enVuelo: false, cfg: null, cfgTambo: null, dia: null, ...leerGuardado(tamboActual) });
+                         enVuelo: false, dia: null, ...leerGuardado(tamboActual) });
       $('uni-desde').value = $('uni-hasta').value = '';
-      $('uni-ajustes').open = false;
-      $('uni-form').innerHTML = '';
     }
     if (!E.enVuelo) pedir();
   }
@@ -966,8 +960,8 @@
           en una unidad del medio las mismas vacas que pasaron por esta: así no queda mal por haberle tocado vacas difíciles.</li>
         <li><b>La sala</b> es la unidad del medio: la mitad de las unidades está por encima y la mitad por debajo.</li>
         <li>El puntaje es 100 menos lo que resta cada factor. Una diferencia normal no resta: empieza a restar pasada la
-          tolerancia y llega al máximo del factor a 3 veces la tolerancia. La tolerancia es la de los ajustes o el doble de lo
-          que varían normalmente las unidades entre sí, la que sea más grande.</li>
+          tolerancia y llega al máximo del factor a 3 veces la tolerancia. La tolerancia es la cargada en ⚙ Configuración ›
+          Ordeño en vivo o el doble de lo que varían normalmente las unidades entre sí, la que sea más grande.</li>
         <li>De «Flujo medio y pico bajos» y de «Leche distinta de la prevista» cuenta solo el peor de sus dos datos.
           Un ordeño <b>casi sin leche</b> es uno en que no salió nada o menos del 20 % de lo previsto para esa vaca; esos no
           entran en «Leche contra lo previsto».</li>
@@ -982,84 +976,6 @@
         <thead><tr><th>Medida</th><th class="uni-num">La sala</th><th>Empieza a restar si se aparta de lo esperado</th>
           <th class="uni-num">Resta todo a</th><th class="uni-num">Puntos</th></tr></thead>
         <tbody>${filas}</tbody></table></div></details></section>`;
-  }
-
-  // ---------------------------------------------------------- ajustes del puntaje
-  const conComa = v => v == null ? '' : String(v).replace('.', ',');
-
-  async function abrirAjustes() {
-    if (!$('uni-ajustes').open || !E.tambo || E.cfgTambo === E.tambo) return;
-    const mio = ++E.cfgPedido, tambo = E.tambo;
-    $('uni-form').innerHTML = '<p class="aviso">Cargando…</p>';
-    try {
-      const c = await pedirJSON(`/api/rutina/unidades/config?tambo=${enc(tambo)}`);
-      if (mio !== E.cfgPedido || tambo !== E.tambo) return;
-      Object.assign(E, { cfg: c, cfgTambo: tambo });
-      pintarAjustes();
-    } catch (e) {
-      if (mio === E.cfgPedido) $('uni-form').innerHTML = `<p class="uni-mal">${escHtml(e.message)}</p>`;
-    }
-  }
-
-  function pintarAjustes() {
-    const c = E.cfg, guardado = c.config.guardado || {};
-    const pesos = c.factores.map(f => `<tr><th scope="row">${escHtml(f.nombre)}</th><td>
-      <input type="text" inputmode="numeric" data-peso="${f.clave}" aria-label="Puntos de ${escHtml(f.nombre)}"
-        value="${conComa((guardado.pesos || {})[f.clave])}" placeholder="${f.peso}"></td></tr>`).join('');
-    const tolerancias = c.factores.flatMap(f => f.medidas).filter(m => c.medidas[m] && c.medidas[m].piso != null)
-      .map(m => `<tr><th scope="row">${escHtml(c.medidas[m].nombre)}</th><td>
-        <input type="text" inputmode="decimal" data-tolerancia="${m}" aria-label="Tolerancia de ${escHtml(c.medidas[m].nombre)}"
-          value="${conComa((guardado.tolerancias || {})[m])}" placeholder="${conComa(c.medidas[m].piso)}">
-        <span class="aviso">${c.medidas[m].unidad === '%' ? 'puntos' : escHtml(c.medidas[m].unidad)}</span></td></tr>`).join('');
-    const compartir = c.sala !== 'convencional' ? '' : `<label class="uni-tilde">
-        <input type="checkbox" id="uni-compartidas"${c.config.compartidas ? ' checked' : ''}>
-        Los dos lados comparten unidades (la 1 atiende el puesto 1 y el ${c.por_lado + 1})</label>
-      <p class="aviso">La sala está cargada como ${c.lados} lados × ${c.por_lado} puestos; eso se cambia en ⚙ Configuración.</p>`;
-    $('uni-form').innerHTML = `
-      ${c.problema ? `<div class="uni-aviso">⚠ ${escHtml(c.problema)}</div>` : ''}
-      <p class="aviso">Lo vacío usa lo de fábrica (el número en gris). Vale para este tambo.</p>
-      ${compartir}
-      <label class="uni-campo">Ordeños mínimos para puntuar una unidad
-        <input type="text" inputmode="numeric" id="uni-min" value="${conComa(guardado.min_ordenos)}"
-          placeholder="${c.min_ordenos_fabrica}"></label>
-      <div class="uni-columnas">
-        <div class="uni-tabla"><table><thead><tr><th>Factor</th><th>Puntos que puede restar</th></tr></thead>
-          <tbody>${pesos}</tbody></table></div>
-        <div class="uni-tabla"><table><thead><tr><th>Medida</th><th>Tolerancia mínima</th></tr></thead>
-          <tbody>${tolerancias}</tbody></table></div>
-      </div>
-      <div class="controls" style="margin-top:12px">
-        <button type="button" data-accion="guardar">Guardar</button>
-        <button type="button" class="secundario" data-accion="fabrica">Volver a lo de fábrica</button>
-        <span class="aviso" id="uni-estado" role="status"></span>
-      </div>`;
-  }
-
-  async function guardarAjustes() {
-    const leer = (atributo, clave) => Object.fromEntries([...$('uni-form').querySelectorAll(`[${atributo}]`)]
-      .map(i => [i.dataset[clave], i.value.trim().replace(',', '.')]).filter(([, v]) => v));
-    const cambios = { pesos: leer('data-peso', 'peso'), tolerancias: leer('data-tolerancia', 'tolerancia'),
-                      min_ordenos: $('uni-min').value.trim() };
-    if ($('uni-compartidas')) cambios.compartidas = $('uni-compartidas').checked;
-    const tambo = E.cfgTambo;
-    $('uni-estado').textContent = 'Guardando…';
-    try {
-      const r = await pedirJSON(`/api/rutina/unidades/config?tambo=${enc(tambo)}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cambios }) });
-      if (tambo !== E.tambo) return;
-      Object.assign(E.cfg, { config: r.config, problema: null });
-      pintarAjustes();
-      $('uni-estado').textContent = 'Guardado.';
-      pedir();                                           // el puntaje se calcula de nuevo con lo guardado
-    } catch (e) {
-      if ($('uni-estado')) $('uni-estado').textContent = e.message;
-    }
-  }
-
-  function aFabrica() {
-    $('uni-form').querySelectorAll('input[type=text]').forEach(i => { i.value = ''; });
-    if ($('uni-compartidas')) $('uni-compartidas').checked = true;
-    $('uni-estado').textContent = 'Tocá «Guardar» para aplicarlo.';
   }
 
   // ---------------------------------------------------------- lo que se toca
@@ -1087,8 +1003,7 @@
     const accion = ev.target.closest('[data-accion]');
     if (!accion) return;
     if (accion.dataset.accion === 'reintentar') pedir(false, true);
-    else if (accion.dataset.accion === 'guardar') guardarAjustes();
-    else if (accion.dataset.accion === 'fabrica') aFabrica();
+    else if (accion.dataset.accion === 'criterios') window.irACriteriosOrdeno?.();
     else if (accion.dataset.accion === 'sin-cambio') { E.cambio = ''; guardar(); pintarTodo(); }
     else if (accion.dataset.accion === 'sin-unidades') { Object.assign(E, { sigo: [], color: {} }); guardar(); pintarTodo(); }
     else if (accion.dataset.accion === 'peores') { Object.assign(E, { sigo: null, color: {} }); guardar(); pintarTodo(); }
@@ -1125,7 +1040,6 @@
     limpiar();                          // lo de otro período no queda a la vista debajo de las fechas nuevas
     pedir();
   });
-  $('uni-ajustes').addEventListener('toggle', abrirAjustes);
 
   window.cargarUnidades = cargar;
 })();

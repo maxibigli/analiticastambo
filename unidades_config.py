@@ -1,5 +1,7 @@
 """Configuración del análisis por unidad de ordeño: por tambo, cuántos puntos resta cada factor, la tolerancia de cada
-medida, el mínimo de ordeños para puntuar una unidad y, en la espina, si los dos lados comparten unidades.
+medida, el mínimo de ordeños para puntuar una unidad y, en la espina, si los dos lados comparten unidades. Y los criterios
+de «Unidades con fallas» (Ordeño en vivo, Sala en vivo y las tablets): desde qué % de ordeños algo es una falla crítica,
+con menos de cuántos puntos se muestra una unidad y con los ordeños de cuántos días.
 
 Se guarda solo lo que se cambió; lo vacío vuelve a lo de fábrica (`unidades.py`). Vive en `unidades_config.json`, fuera
 de git como lo demás de cada instalación; antes de pisarlo queda `unidades_config.anterior.json`. Un archivo que existe y
@@ -19,9 +21,10 @@ _AQUI = os.path.dirname(os.path.abspath(__file__))
 RUTA = os.path.join(_AQUI, "unidades_config.json")
 _lock = threading.Lock()
 
-_CAMBIABLES = ("pesos", "tolerancias", "min_ordenos", "compartidas")
+_CAMBIABLES = ("pesos", "tolerancias", "min_ordenos", "compartidas", "limites", "puntaje_corte", "dias_vivo")
 _FACTORES = tuple(f[0] for f in unidades.FACTORES)
 _MEDIDAS = tuple(sorted(set(unidades.tolerancias_defecto("rotativa")) | set(unidades.tolerancias_defecto("convencional"))))
+_NOMBRES = {clave: m["nombre"] for clave, m in unidades.medidas_de("rotativa").items()}     # para los mensajes de error
 
 
 class ConfigError(ValueError):
@@ -99,7 +102,41 @@ def _compartidas(valor) -> bool:
     return valor
 
 
-_VALIDAR = {"pesos": _pesos, "tolerancias": _tolerancias, "min_ordenos": _min_ordenos, "compartidas": _compartidas}
+def _limites(valor) -> dict:
+    if not isinstance(valor, dict) or set(valor) - set(unidades.SUCESOS):
+        raise ConfigError("Hay un límite de falla que no existe.")
+    res = {}
+    for clave, v in valor.items():
+        if _vacio(v):
+            continue
+        numero = _numero(v, f"Límite de {_NOMBRES[clave]}")
+        if not 0 <= numero <= 100:
+            raise ConfigError(f"Límite de {_NOMBRES[clave]}: es un porcentaje, de 0 a 100 (0 = no se usa).")
+        res[clave] = numero
+    return res
+
+
+def _puntaje_corte(valor):
+    if _vacio(valor):
+        return None
+    numero = _entero(valor, "Puntos para mostrar una unidad")
+    if not isinstance(numero, int) or not 0 <= numero <= 100:
+        raise ConfigError("Los puntos para mostrar una unidad van de 0 a 100, sin decimales.")
+    return numero
+
+
+def _dias_vivo(valor):
+    if _vacio(valor):
+        return None
+    desde, hasta = unidades.DIAS_VIVO_RANGO
+    numero = _entero(valor, "Días que se miran")
+    if not isinstance(numero, int) or not desde <= numero <= hasta:
+        raise ConfigError(f"Los días que se miran van de {desde} a {hasta}, sin decimales.")
+    return numero
+
+
+_VALIDAR = {"pesos": _pesos, "tolerancias": _tolerancias, "min_ordenos": _min_ordenos, "compartidas": _compartidas,
+            "limites": _limites, "puntaje_corte": _puntaje_corte, "dias_vivo": _dias_vivo}
 
 
 def _limpio(cambios) -> dict:
@@ -111,11 +148,15 @@ def _limpio(cambios) -> dict:
 def _completa(sala: str, guardado: dict) -> dict:
     """Lo de fábrica de la sala con lo guardado encima."""
     pesos, tolerancias = unidades.pesos_defecto(sala), unidades.tolerancias_defecto(sala)
-    pesos.update((k, v) for k, v in guardado.get("pesos", {}).items() if k in pesos)
-    tolerancias.update((k, v) for k, v in guardado.get("tolerancias", {}).items() if k in tolerancias)
+    limites = unidades.limites_defecto(sala)
+    for de_fabrica, clave in ((pesos, "pesos"), (tolerancias, "tolerancias"), (limites, "limites")):
+        de_fabrica.update((k, v) for k, v in guardado.get(clave, {}).items() if k in de_fabrica)
+    corte = guardado.get("puntaje_corte")
     return {"pesos": pesos, "tolerancias": tolerancias,
             "min_ordenos": guardado.get("min_ordenos") or unidades.MIN_ORDENOS,
-            "compartidas": guardado.get("compartidas", True), "guardado": guardado}
+            "compartidas": guardado.get("compartidas", True),
+            "limites": limites, "puntaje_corte": unidades.PUNTAJE_CORTE if corte is None else corte,
+            "dias_vivo": guardado.get("dias_vivo") or unidades.DIAS_VIVO, "guardado": guardado}
 
 
 # --------------------------------------------------------------------------- lectura y escritura
@@ -161,7 +202,7 @@ def _escribir(ruta: str, todo: dict) -> None:
 
 
 def guardar(tambo: str, sala: str, cambios: dict, ruta: str | None = None) -> dict:
-    """Cambia lo que venga en `cambios` (pesos y tolerancias se reemplazan enteros, vacío = fábrica) y deja el resto.
+    """Cambia lo que venga en `cambios` (pesos, tolerancias y límites se reemplazan enteros, vacío = fábrica) y deja el resto.
     Devuelve la configuración completa que quedó."""
     limpios = _limpio(cambios)
     ruta = ruta or RUTA

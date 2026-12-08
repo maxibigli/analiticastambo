@@ -244,6 +244,14 @@ class Configuracion(Base):
         self.assertEqual(datos["config"]["pesos"]["bloqueos"], 20)
         self.assertNotIn("error_medidor", [f["clave"] for f in datos["factores"]])
         self.assertEqual(datos["medidas"]["bajo_arranque"]["nombre"], "Tiempo con flujo bajo")
+        # Lo de «Unidades con fallas», con lo de fábrica para mostrarlo al lado de cada casilla.
+        limites = {x["medida"]: x for x in datos["limites"]}
+        self.assertEqual((limites["deslizamientos"]["fabrica"], limites["bloqueos"]["fabrica"], limites["patadas"]["fabrica"]),
+                         (15, 6, 0))
+        self.assertEqual(limites["deslizamientos"]["nombre"], "Deslizamientos")
+        self.assertNotIn("error_medidor", limites)
+        self.assertEqual((datos["puntaje_corte_fabrica"], datos["dias_fabrica"], datos["dias_rango"]), (100, 2, [2, 14]))
+        self.assertEqual((datos["min_sucesos"], datos["min_datos"]), (unidades.MIN_SUCESOS, unidades.MIN_DATOS))
 
     def test_lo_invalido_400_y_sin_json_400(self):
         c = self.jefe()

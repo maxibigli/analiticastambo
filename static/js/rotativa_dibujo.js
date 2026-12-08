@@ -196,11 +196,12 @@ function centroRueda(desde, hasta, pal) {
   return dibujo;
 }
 
-// La llave de una unidad que está fallando, por dentro de su puesto (la unidad de la rotativa es el puesto).
+// La llave de una unidad que está fallando, por dentro de su puesto (la unidad de la rotativa es el puesto); en rojo, la
+// que tiene una falla crítica.
 function marcaUnidad(a, unidad) {
   const [x, y] = puntoRueda(a, RUEDA.ri - 20);
   return `<g class="unidad-mirar" data-unidad="${unidad.unidad}"><title>${lineaUnidad(unidad)}</title>` +
-    `<circle cx="${x}" cy="${y}" r="8.5" fill="var(--warning)"/>` +
+    `<circle cx="${x}" cy="${y}" r="8.5" fill="var(${unidad.critica ? '--critical' : '--warning'})"/>` +
     `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="10">🔧</text></g>`;
 }
 

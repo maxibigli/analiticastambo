@@ -10,6 +10,7 @@ tambo por defecto apunta a la base de producción).
     C:/Python314/python.exe -X utf8 -m unittest tests.test_rotativa_datos -v
 """
 import os
+import tempfile
 import threading
 import time
 import unittest
@@ -19,6 +20,7 @@ with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
 
 import simulador
+import unidades_config
 
 TAMBO = "ponderosa_local"
 COLS_VIVO = ["momento_ordeno", "posicion", "rp", "grupo", "permiso", "produccion_kg", "conductividad", "visita"]
@@ -139,6 +141,35 @@ class RecienTerminadas(Base):
 
 
 class TareaDeUnidades(Base):
+    def setUp(self):
+        super().setUp()
+        carpeta = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(carpeta.cleanup)           # los límites de esta instalación no cuentan para la prueba
+        parche = mock.patch.object(unidades_config, "RUTA", os.path.join(carpeta.name, "unidades_config.json"))
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def tarea(self):
+        r = self.cliente.get(f"/api/tareas?tambo={TAMBO}")
+        self.assertEqual(r.status_code, 200)
+        return next(t for t in r.get_json()["tareas"] if t["id"] == "unidades")
+
+    def test_los_puestos_se_listan_con_los_limites_de_falla_critica_del_tambo(self):
+        # De 60 ordeños, el 33 deslizó en 12 (20 %) y el 5 se bloqueó en 5 (8,3 %).
+        self.sembrar("ordeno_inc", COLS_INC, [[5, 0, 0, 0, 0, 0, 60, 0, 5, 100.0], [33, 0, 0, 0, 0, 0, 60, 12, 0, 100.0]])
+        tarea = self.tarea()
+        self.assertEqual([f[0] for f in tarea["rows"]], [33, 5])      # primero el que más se pasa
+        self.assertEqual(tarea["limites"], {"deslizamientos": 15, "bloqueos": 6})
+        self.assertIn("deslizamiento en más del 15 % o bloqueo en más del 6 %", tarea["descripcion"])
+        unidades_config.guardar(TAMBO, "rotativa", {"limites": {"deslizamientos": 25, "bloqueos": 7.5}})
+        tarea = self.tarea()
+        self.assertEqual([f[0] for f in tarea["rows"]], [5])
+        self.assertIn("deslizamiento en más del 25 % o bloqueo en más del 7,5 %", tarea["descripcion"])
+        unidades_config.guardar(TAMBO, "rotativa", {"limites": {"deslizamientos": 0, "bloqueos": 0}})
+        tarea = self.tarea()
+        self.assertEqual((tarea["cantidad"], tarea["rows"]), (0, []))
+        self.assertIn("están en 0", tarea["descripcion"])
+
     def test_vuelve_a_pedir_las_incidencias_vencidas(self):
         self.sembrar("ordeno_inc", COLS_INC, [incidencia(33, desliz=20, con_desliz=20)], hace_s=app._CACHE_TTL_S + 1)
         r = self.cliente.get(f"/api/tareas?tambo={TAMBO}")

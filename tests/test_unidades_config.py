@@ -31,6 +31,39 @@ class Fabrica(Base):
         self.assertNotIn("error_medidor", self.leer(sala="convencional")[0]["pesos"])
 
 
+class CriteriosDeFalla(Base):
+    """Lo de «Unidades con fallas» (⚙ Configuración › Ordeño en vivo): límites, corte de puntaje y días que se miran."""
+
+    def test_de_fabrica(self):
+        cfg, _ = self.leer()
+        self.assertEqual((cfg["limites"]["deslizamientos"], cfg["limites"]["bloqueos"], cfg["limites"]["patadas"]), (15, 6, 0))
+        self.assertEqual((cfg["puntaje_corte"], cfg["dias_vivo"]), (100, 2))
+        self.assertNotIn("error_medidor", self.leer(sala="convencional")[0]["limites"])
+
+    def test_se_guardan_y_un_cero_es_un_cero(self):
+        self.guardar({"limites": {"deslizamientos": "7.5", "bloqueos": 0}, "puntaje_corte": 0, "dias_vivo": "7"})
+        cfg, _ = self.leer()
+        self.assertEqual((cfg["limites"]["deslizamientos"], cfg["limites"]["bloqueos"], cfg["puntaje_corte"],
+                          cfg["dias_vivo"]), (7.5, 0, 0, 7))
+
+    def test_un_vacio_vuelve_a_lo_de_fabrica(self):
+        self.guardar({"limites": {"bloqueos": 20, "patadas": 5}, "puntaje_corte": 80, "dias_vivo": 7})
+        self.guardar({"limites": {"bloqueos": "", "patadas": 5}, "puntaje_corte": "", "dias_vivo": None})
+        cfg, _ = self.leer()
+        self.assertEqual((cfg["limites"]["bloqueos"], cfg["limites"]["patadas"], cfg["puntaje_corte"], cfg["dias_vivo"]),
+                         (6, 5, 100, 2))
+        self.assertEqual(cfg["guardado"], {"limites": {"patadas": 5}})
+
+    def test_no_acepta_lo_que_no_sirve(self):
+        for cambios in ({"limites": {"inventado": 5}}, {"limites": {"bloqueos": 101}}, {"limites": {"bloqueos": -1}},
+                        {"limites": {"bloqueos": "mucho"}}, {"limites": [5]}, {"puntaje_corte": 101},
+                        {"puntaje_corte": -1}, {"puntaje_corte": 80.5}, {"dias_vivo": 1}, {"dias_vivo": 15},
+                        {"dias_vivo": "dos"}):
+            with self.subTest(cambios=cambios), self.assertRaises(config.ConfigError):
+                self.guardar(cambios)
+        self.assertFalse(os.path.exists(self.ruta))
+
+
 class Guardar(Base):
     def test_lo_guardado_pisa_lo_de_fabrica_y_solo_en_ese_tambo(self):
         self.guardar({"pesos": {"bloqueos": "30"}, "tolerancias": {"bloqueos": 5.5}, "min_ordenos": 80,

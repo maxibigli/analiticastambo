@@ -14,6 +14,7 @@ import re
 import statistics
 
 import rutina
+import unidades
 from salas.convencional import FIN_VALIDO_MIN
 
 DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
@@ -22,7 +23,6 @@ MIN_LERDAS = 10            # con menos ordeños terminados no hay «lo normal de
 MIN_RITMO_MIN = 20         # antes, el segundo lado no dio la vuelta y las vacas por hora salen infladas
 MARGEN_ANTERIOR_H = 4      # el turno comparable es el que empezó a esa hora (±4 h) un día antes
 MARGEN_SESION_H = 2        # para encontrar en «Rutina» la sesión que es este turno
-MAX_UNIDADES = 10
 
 
 def texto_fecha(valor):
@@ -287,22 +287,91 @@ def _perdida(unidad: dict, perdida: dict, medidas: dict) -> dict:
             "lugar": _lugar((unidad.get("donde") or {}).get(perdida["factor"]))}
 
 
-def unidades_a_mirar(analisis: dict, maximo: int = MAX_UNIDADES) -> dict:
-    """Las unidades que perdieron puntos (lo que devuelve `unidades.analizar`, peores primero), con el porqué y los
-    puestos de la sala a marcar. `perdidas` es todo lo que restó (para dibujarlo); `motivos`, lo principal escrito."""
+def _donde_pasa(unidad: dict, medida: str, limite: float):
+    """Como el `donde` de una pérdida: en la espina, qué puestos de la unidad pasan el límite cada uno por su cuenta."""
+    con_datos = [l for l in unidad.get("lados") or []
+                 if (l["medidas"].get(medida) or {}).get("n", 0) >= unidades.MIN_DATOS]
+    if len(con_datos) < 2:
+        return None
+    pasan = [l["puesto"] for l in con_datos if l["medidas"][medida]["obs"] > limite]
+    return "ambos" if len(pasan) == len(con_datos) else pasan or "repartido"
+
+
+def _criticas(unidad: dict, limites: dict) -> list:
+    """[(medida, lo medido, límite, dónde)] de lo que pasa en más ordeños que su límite, lo que más se pasa primero.
+    Con menos de `MIN_DATOS` ordeños o con uno o dos casos no se dice nada, igual que en el puntaje."""
+    res = []
+    for medida, limite in limites.items():
+        m = (unidad.get("medidas") or {}).get(medida)
+        if (limite and m and m["n"] >= unidades.MIN_DATOS and m["obs"] > limite
+                and round(m["obs"] * m["n"] / 100) >= unidades.MIN_SUCESOS):
+            res.append((medida, m["obs"], limite, _donde_pasa(unidad, medida, limite)))
+    return sorted(res, key=lambda c: c[2] - c[1])
+
+
+def _fila_critica(unidad: dict, critica: tuple, medidas: dict) -> dict:
+    """Un renglón como el de `_perdida`, con el límite que pasó (y 0 puntos si por eso no restó)."""
+    medida, obs, limite, donde = critica
+    puntos = next((p["puntos"] for p in unidad["perdidas"] if p["medida"] == medida), 0)
+    esp = unidad["medidas"][medida]["esp"]
+    return {"medida": medida, "nombre": medidas[medida]["nombre"], "puntos": puntos, "obs": obs, "esp": esp,
+            "obs_texto": _valor(medida, obs, medidas), "esp_texto": _valor(medida, esp, medidas),
+            "lugar": _lugar(donde), "limite": limite, "limite_texto": f"{_num(limite, 2)} %"}
+
+
+def _motivo_critico(fila: dict) -> str:
+    texto = f"{fila['nombre']} {fila['obs_texto']} (límite {fila['limite_texto']})"
+    return f"{texto} · {fila['lugar']}" if fila["lugar"] else texto
+
+
+def _texto_criterios(limites: dict, corte: int, sala: str) -> str:
+    """Con qué se arma la lista, dicho para la pantalla."""
+    nombres = unidades.medidas_de(sala)
+    partes = [f"{nombres[m]['nombre'].lower()} en más del {_num(limite, 2)} %" for m, limite in limites.items() if limite]
+    if partes:
+        partes[0] += " de los ordeños"
+    dichas = []
+    if partes:
+        dichas.append(f"Críticas: {', '.join(partes[:-1])} o {partes[-1]}." if len(partes) > 1 else f"Críticas: {partes[0]}.")
+    if corte > 0:
+        cuales = "las que pierden puntos" if corte >= 100 else f"las que tienen menos de {corte} puntos"
+        dichas.append(f"Además, {cuales}." if partes else f"{cuales[0].upper()}{cuales[1:]}.")
+    return " ".join(dichas) or "No hay ningún criterio de falla cargado."
+
+
+def unidades_a_mirar(analisis: dict, criterios: dict | None = None) -> dict:
+    """Las unidades con fallas de lo que devuelve `unidades.analizar`, TODAS: primero las críticas (algo pasa en más
+    ordeños que su límite, lo que más se pasa primero) y después las que tienen menos puntos que el corte, peores primero,
+    con el porqué y los puestos de la sala a marcar. `criterios` es la configuración del tambo (`unidades_config.leer`);
+    sin ella, los de fábrica. `perdidas` son los renglones a dibujar (lo crítico y todo lo que restó); `motivos`, lo
+    principal escrito."""
+    sala = analisis.get("sala") or "rotativa"
+    criterios = criterios or {}
+    limites = criterios.get("limites", unidades.limites_defecto(sala))
+    corte = criterios.get("puntaje_corte", unidades.PUNTAJE_CORTE)
     factores = {f["clave"]: f for f in analisis.get("factores") or []}
     medidas = analisis.get("medidas") or {}
-    con_falla = [u for u in analisis.get("unidades") or [] if u.get("puntaje") is not None and u["puntaje"] < 100]
-    lista = []
-    for u in con_falla[:maximo]:
+    criticas, otras = [], []
+    for u in analisis.get("unidades") or []:
+        graves, puntaje = _criticas(u, limites), u.get("puntaje")
+        if not graves and (puntaje is None or puntaje >= corte):
+            continue
+        filas = [_fila_critica(u, c, medidas) for c in graves]
+        resto = [p for p in u["perdidas"] if p["medida"] not in {c[0] for c in graves}]
         marcar = set()
-        for perdida in u["perdidas"]:
-            donde = (u.get("donde") or {}).get(perdida["factor"])
+        for donde in [c[3] for c in graves] + [(u.get("donde") or {}).get(p["factor"]) for p in resto]:
             marcar.update(donde if isinstance(donde, list) else u["puestos"])
-        lista.append({"unidad": u["unidad"], "puestos": u["puestos"], "marcar": sorted(marcar), "puntaje": u["puntaje"],
-                      "motivos": [_motivo(u, p, factores, medidas) for p in u["perdidas"][:2]],
-                      "perdidas": [_perdida(u, p, medidas) for p in u["perdidas"]]})
-    return {"lista": lista, "otras": len(con_falla) - len(lista), "problema": analisis.get("problema_sala")}
+        item = {"unidad": u["unidad"], "puestos": u["puestos"], "marcar": sorted(marcar), "puntaje": puntaje,
+                "critica": bool(graves),
+                "motivos": ([_motivo_critico(f) for f in filas] + [_motivo(u, p, factores, medidas) for p in resto])[:2],
+                "perdidas": filas + [_perdida(u, p, medidas) for p in resto]}
+        if graves:
+            exceso = graves[0][1] - graves[0][2]
+            criticas.append(((-exceso, 101 if puntaje is None else puntaje, u["unidad"]), item))
+        else:
+            otras.append(item)
+    return {"lista": [item for _, item in sorted(criticas, key=lambda c: c[0])] + otras,
+            "problema": analisis.get("problema_sala"), "criterios": _texto_criterios(limites, corte, sala)}
 
 
 def resumen_rutina(analisis: dict, inicio: datetime.datetime):

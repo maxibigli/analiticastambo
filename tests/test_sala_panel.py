@@ -235,7 +235,7 @@ class TestUnidades(unittest.TestCase):
     def test_las_que_perdieron_puntos_con_el_motivo_como_lo_dice_la_pestana_unidades(self):
         r = sala_panel.unidades_a_mirar(self.ANALISIS)
         self.assertEqual([u["unidad"] for u in r["lista"]], [21, 6])
-        self.assertEqual(r["otras"], 0)
+        self.assertEqual([u["critica"] for u in r["lista"]], [False, False])
         self.assertEqual(r["lista"][0]["motivos"], [
             "Bloqueos −30 · 78 % (se esperaba 2,1 %) · en los dos puestos",
             "Flujo y leche −8 · tiempo con flujo bajo 14 % (se esperaba 6 %) · solo el puesto 51"])
@@ -271,9 +271,83 @@ class TestUnidades(unittest.TestCase):
              "perdidas": [{"factor": "flujo", "puntos": 8, "medida": "bajo_arranque", "obs": 14.0, "esp": 6.0}]}]}
         self.assertEqual(sala_panel.unidades_a_mirar(analisis)["lista"][0]["marcar"], [51])
 
-    def test_corta_la_lista_y_dice_cuantas_quedan(self):
-        r = sala_panel.unidades_a_mirar(self.ANALISIS, maximo=1)
-        self.assertEqual((len(r["lista"]), r["otras"]), (1, 1))
+    def test_estan_todas_por_muchas_que_sean(self):
+        perdida = {"factor": "bloqueos", "puntos": 5, "medida": "bloqueos", "obs": 5.0, "esp": 2.0}
+        analisis = {**self.ANALISIS, "unidades": [
+            {"unidad": n, "puestos": [n], "puntaje": 95, "ordenos": 180, "donde": {}, "perdidas": [perdida]}
+            for n in range(1, 81)]}
+        r = sala_panel.unidades_a_mirar(analisis)
+        self.assertEqual([u["unidad"] for u in r["lista"]], list(range(1, 81)))
+        self.assertNotIn("otras", r)
+
+    def test_el_corte_de_puntaje_deja_afuera_las_que_perdieron_poco(self):
+        r = sala_panel.unidades_a_mirar(self.ANALISIS, {"limites": {}, "puntaje_corte": 80})
+        self.assertEqual([u["unidad"] for u in r["lista"]], [21])
+        self.assertEqual(sala_panel.unidades_a_mirar(self.ANALISIS, {"limites": {}, "puntaje_corte": 0})["lista"], [])
+
+    def test_con_que_se_arma_la_lista_dicho_para_la_pantalla(self):
+        def dicho(**criterios):
+            return sala_panel.unidades_a_mirar(self.ANALISIS, criterios or None)["criterios"]
+
+        limites = {"deslizamientos": 15, "bloqueos": 6}
+        criticas = "Críticas: deslizamientos en más del 15 % de los ordeños o bloqueos en más del 6 %."
+        self.assertEqual(dicho(), f"{criticas} Además, las que pierden puntos.")
+        self.assertEqual(dicho(limites=limites, puntaje_corte=80), f"{criticas} Además, las que tienen menos de 80 puntos.")
+        self.assertEqual(dicho(limites=limites, puntaje_corte=0), criticas)
+        self.assertEqual(dicho(limites={"bloqueos": 2.5, "deslizamientos": 0}, puntaje_corte=0),
+                         "Críticas: bloqueos en más del 2,5 % de los ordeños.")
+        self.assertEqual(dicho(limites={}, puntaje_corte=100), "Las que pierden puntos.")
+        self.assertEqual(dicho(limites={}, puntaje_corte=0), "No hay ningún criterio de falla cargado.")
+
+
+class TestUnidadesCriticas(unittest.TestCase):
+    """Críticas: algo pasa en más ordeños que su límite (⚙ Configuración › Ordeño en vivo), reste o no puntos."""
+
+    MEDIDAS = {"bloqueos": {"nombre": "Bloqueos", "unidad": "%"},
+               "deslizamientos": {"nombre": "Deslizamientos", "unidad": "%"}}
+
+    @staticmethod
+    def unidad(numero, puntaje=100, perdidas=(), lados=(), puestos=None, **medidas):
+        """Como la entrega `unidades.analizar`; cada medida es (datos que tiene, % de los ordeños en que pasó)."""
+        return {"unidad": numero, "puestos": puestos or [numero], "puntaje": puntaje, "ordenos": 100, "donde": {},
+                "perdidas": list(perdidas), "lados": list(lados),
+                "medidas": {m: {"n": n, "obs": obs, "esp": 2.0} for m, (n, obs) in medidas.items()}}
+
+    def lista(self, *filas, criterios=None):
+        analisis = {"factores": [{"clave": "bloqueos", "nombre": "Bloqueos", "medidas": ["bloqueos"]}],
+                    "medidas": self.MEDIDAS, "unidades": list(filas), "problema_sala": None}
+        return sala_panel.unidades_a_mirar(analisis, criterios)["lista"]
+
+    def test_van_primero_la_que_mas_se_pasa_adelante_y_despues_las_que_perdieron_puntos(self):
+        perdida = {"factor": "bloqueos", "puntos": 60, "medida": "bloqueos", "obs": 5.0, "esp": 2.0}
+        r = self.lista(self.unidad(1, 40, [perdida], bloqueos=(100, 5.0)),
+                       self.unidad(2, 60, bloqueos=(100, 8.0)),
+                       self.unidad(3, None, deslizamientos=(100, 30.0)),
+                       self.unidad(4, 100, bloqueos=(100, 1.0)))
+        self.assertEqual([(u["unidad"], u["critica"]) for u in r], [(3, True), (2, True), (1, False)])
+
+    def test_el_renglon_dice_el_limite_y_cuantos_puntos_resto(self):
+        perdida = {"factor": "bloqueos", "puntos": 30, "medida": "bloqueos", "obs": 20.0, "esp": 2.0}
+        (u,) = self.lista(self.unidad(7, 70, [perdida], bloqueos=(100, 20.0), deslizamientos=(100, 25.0)))
+        self.assertEqual([(x["medida"], x["limite_texto"], x["puntos"]) for x in u["perdidas"]],
+                         [("bloqueos", "6 %", 30), ("deslizamientos", "15 %", 0)])
+        self.assertEqual(u["motivos"], ["Bloqueos 20 % (límite 6 %)", "Deslizamientos 25 % (límite 15 %)"])
+
+    def test_con_pocos_datos_o_pocos_casos_o_justo_en_el_limite_no_es_critica(self):
+        self.assertEqual(self.lista(self.unidad(1, bloqueos=(19, 50.0)),        # pocos ordeños
+                                    self.unidad(2, bloqueos=(20, 10.0)),        # dos casos
+                                    self.unidad(3, bloqueos=(100, 6.0))), [])   # no es MÁS que 6 %
+        self.assertEqual([u["unidad"] for u in self.lista(self.unidad(3, bloqueos=(100, 7.0)))], [3])
+
+    def test_con_el_limite_en_cero_esa_medida_no_se_mira(self):
+        self.assertEqual(self.lista(self.unidad(1, bloqueos=(100, 90.0)),
+                                    criterios={"limites": {"bloqueos": 0}}), [])
+
+    def test_en_la_espina_marca_el_puesto_que_se_pasa(self):
+        lados = [{"puesto": p, "medidas": {"bloqueos": {"n": 100, "obs": obs}}} for p, obs in ((21, 20.0), (51, 2.0))]
+        (u,) = self.lista(self.unidad(21, puestos=[21, 51], lados=lados, bloqueos=(200, 11.0)))
+        self.assertEqual((u["marcar"], u["perdidas"][0]["lugar"]), ([21], "solo el puesto 21"))
+        self.assertEqual(u["motivos"], ["Bloqueos 11 % (límite 6 %) · solo el puesto 21"])
 
 
 class TestRutina(unittest.TestCase):

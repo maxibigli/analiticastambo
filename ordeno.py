@@ -33,10 +33,6 @@ VIVO_VENTANA_MIN = 40    # ventana del modo "en vivo" (una vuelta de la rotativa
 VIVO_LIMITE_MIN = 30     # si la última visita supera esto, no hay ordeño en curso
 DIA_HORAS = 24           # ventana del "día" para las incidencias del equipo
 
-# Umbrales de referencia de la rotativa para marcar una unidad como crítica.
-UMBRAL_DESLIZ_PCT = 15   # % de ordeños del día con deslizamiento
-UMBRAL_BLOQ_PCT = 6      # % de ordeños del día con bloqueo
-
 # Expresión de vía de aplicación traducida al español.
 _VIA = """CASE via.ItemValue
              WHEN 'Intramammary' THEN 'Intramamaria'

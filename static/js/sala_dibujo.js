@@ -57,7 +57,7 @@ function insigniasPuesto(p, f, idx, panel) {
   }
   // La unidad que falla se marca en su puesto, tenga o no una vaca ahora.
   const u = unidadDelPuesto(p, panel);
-  if (u) marca('unidad', '🔧', escHtml(`Unidad ${u.unidad}: ${(u.motivos || []).join(' · ')}`));
+  if (u) marca(u.critica ? 'unidad critica' : 'unidad', '🔧', escHtml(`Unidad ${u.unidad}: ${(u.motivos || []).join(' · ')}`));
   return marcas.join('');
 }
 
