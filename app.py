@@ -1162,7 +1162,7 @@ def _base_responde(tambo: str):
 _calentando_tablero = set()
 
 # De qué cálculo sale cada tarjeta del Tablero: lo usan la lectura (para decir cuál venció) y el recálculo.
-_TARJETAS_ALIMENTACION = ("costo_litro", "litros_libres_pct", "conversion", "conversion_lce", "conversion_leche")
+_TARJETAS_ALIMENTACION = ("costo_litro", "litros_libres_pct", "conversion_lce")
 _TARJETAS_RENDIMIENTO = ("horas_ordeno", "horas_ordeno_total", "pct_identificacion", "ordenos_hora",
                          "litros_hora", "vacas_puesto", "vacas_persona", "vueltas_hora", "mangadas_hora")
 _TARJETAS_RCS = ("rcs_altas", "rcs_cronicas")
@@ -1578,11 +1578,8 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
                 if res.get("conversion_leche_tambo"):
                     en_leche = f"{res['conversion_leche_tambo']:.2f}".replace(".", ",")
                     falta_solidos += f" En leche: {en_leche} kg por kg de materia seca."
-            poner("conversion", res.get("conversion_tambo"),
-                  falta=falta_solidos or "Sin grupos con materia seca y sólidos en el período.",
-                  detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables{origen}")
-            # La misma conversión con la leche corregida por energía. El detalle dice de dónde salió la lactosa:
-            # sin eso el número parece medido con ella cuando en muchos tambos es la ecuación sin lactosa.
+            # La conversión, con la leche corregida por energía (la única del Tablero). El detalle dice de dónde salió la
+            # lactosa: sin eso el número parece medido con ella cuando en muchos tambos es la ecuación sin lactosa.
             pct_lac = res.get("pct_lactosa_medida")
             if pct_lac:
                 txt_lac = f"lactosa medida en el {pct_lac:g} % de la leche".replace(".", ",")
@@ -1593,15 +1590,6 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
             poner("conversion_lce", res.get("conversion_lce_tambo"),
                   falta=falta_solidos or "Sin grupos con materia seca y composición de la leche en el período.",
                   detalle=f"{res.get('grupos_confiables') or 0} grupo(s) confiables · {txt_lac}{origen}")
-            # La conversión como la dan los mixers (leche por kg de MS), con las tres cifras que ellos muestran al lado.
-            detalle_leche = None
-            if res.get("kg_leche_vaca_dia") is not None and res.get("kg_ms_vaca_dia") is not None:
-                vacas = f"{res.get('vacas_ordene_dia') or 0:,}".replace(",", ".")
-                leche = f"{res['kg_leche_vaca_dia']:.1f}".replace(".", ",")
-                materia = f"{res['kg_ms_vaca_dia']:.1f}".replace(".", ",")
-                detalle_leche = f"{vacas} vacas · {leche} kg de leche y {materia} kg de MS por vaca"
-            poner("conversion_leche", res.get("conversion_leche_tambo"),
-                  falta="Sin grupos con materia seca y leche en el período.", detalle=detalle_leche)
     except Exception as exc:  # noqa: BLE001
         for c in _TARJETAS_ALIMENTACION:
             poner(c, falta=f"Error al leer Alimentación: {exc}")

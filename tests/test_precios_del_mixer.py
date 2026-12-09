@@ -407,7 +407,7 @@ class ElTableroPoneElAviso(de_vencidos.TableroBase):
         for clave in ("costo_litro", "litros_libres_pct"):
             with self.subTest(tarjeta=clave):
                 self.assertIn("No incluye 400 de 500 vacas", valores[clave]["aviso"])
-        self.assertIsNone(valores["conversion"].get("aviso"))
+        self.assertIsNone(valores["conversion_lce"].get("aviso"))
 
 
 if __name__ == "__main__":

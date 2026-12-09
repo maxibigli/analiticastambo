@@ -90,17 +90,8 @@ INDICADORES = [
         "ayuda": ("Qué porcentaje de la producción queda después de pagar la "
                   "comida. Es el margen expresado en litros."),
     },
-    {
-        "clave": "conversion",
-        "nombre": "Índice de conversión de alimento",
-        "unidad": "kg sól./kg MS", "decimales": 3,
-        "direccion": "alto_mejor", "verde": 0.16, "rojo": 0.13,
-        "fuente": "alimentacion", "pagina": "alimentacion", "tab": "conversion",
-        "destino": "Alimentación › Eficiencia de conversión",
-        "grupo": "Alimentación",
-        "ayuda": ("Kg de sólidos producidos por kg de materia seca consumida. Es "
-                  "una relación física: no depende de los precios."),
-    },
+    # UN SOLO ÍNDICE DE CONVERSIÓN (08/12/2026, pedido del tambo: «dejemos uno solo»). Había también el de
+    # sólidos y el de leche por kg de materia seca; los dos se miran en Alimentación › Eficiencia de conversión.
     {
         "clave": "conversion_lce",
         "nombre": "Eficiencia de alimento corregida por energía",
@@ -113,22 +104,9 @@ INDICADORES = [
         "destino": "Alimentación › Eficiencia de conversión",
         "grupo": "Alimentación",
         "ayuda": ("Kg de leche corregida por energía (LCE, «ECM» en inglés) por kg de materia seca consumida. La LCE "
-                  "cuenta la energía de la leche —grasa, proteína y lactosa— y no solo los sólidos. Es el mismo "
-                  "cálculo del Índice de conversión, con otra forma de medir la leche. Sin colores hasta que se "
-                  "carguen los límites en Configuración."),
-    },
-    {
-        "clave": "conversion_leche",
-        "nombre": "Leche por kg de materia seca",
-        "unidad": "kg leche/kg MS", "decimales": 2,
-        # Sin límites de fábrica, como la de energía: el tambo no tiene una meta cargada para esta unidad.
-        "direccion": "alto_mejor", "verde": None, "rojo": None,
-        "fuente": "alimentacion", "pagina": "alimentacion", "tab": "conversion",
-        "destino": "Alimentación › Eficiencia de conversión",
-        "grupo": "Alimentación",
-        "ayuda": ("Kg de leche por kg de materia seca consumida: la misma cuenta que la «Conversión» de MixerOne. Entran "
-                  "todas las vacas que dieron leche y no depende de la grasa ni de la proteína. Sin colores hasta que "
-                  "se carguen los límites en Configuración."),
+                  "cuenta la energía de la leche —grasa, proteína y lactosa—. En Alimentación › Eficiencia de "
+                  "conversión está también por sólidos y por kg de leche. Sin colores hasta que se carguen los "
+                  "límites en Configuración."),
     },
     {
         "clave": "retraso_comida",

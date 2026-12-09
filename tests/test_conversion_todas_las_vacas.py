@@ -17,6 +17,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import tempfile
 import threading
 import unittest
 from unittest import mock
@@ -140,16 +141,27 @@ class LosDiasALosQueLesFaltanOrdenos(unittest.TestCase):
         self.assertEqual(r["dias_sin_total"], ["2026-11-04"])
 
 
-class LaTarjetaDelTablero(unittest.TestCase):
-    """«Leche por kg de materia seca»: la conversión como la dan los mixers, sin límites inventados."""
+class UnSoloIndiceEnElTablero(unittest.TestCase):
+    """Pedido del tambo (mar 08/12/2026): «¿por qué me muestra índices? dejemos uno solo». Queda el corregido por
+    energía; el de sólidos y el de leche se miran en Alimentación › Eficiencia de conversión."""
 
-    def test_viene_sin_limites_y_manda_a_eficiencia_de_conversion(self):
-        ind = tablero.POR_CLAVE["conversion_leche"]
-        self.assertEqual((ind["verde"], ind["rojo"], ind["unidad"], ind["decimales"]), (None, None, "kg leche/kg MS", 2))
-        self.assertEqual((ind["grupo"], ind["pagina"], ind["tab"]), ("Alimentación", "alimentacion", "conversion"))
+    def test_el_unico_indice_de_conversion_es_el_corregido_por_energia(self):
+        self.assertEqual([i["clave"] for i in tablero.INDICADORES if i["clave"].startswith("conversion")], ["conversion_lce"])
+        self.assertEqual([c for c in app._TARJETAS_ALIMENTACION if c.startswith("conversion")], ["conversion_lce"])
 
-    def test_se_calcula_con_las_demas_de_alimentacion(self):
-        self.assertIn("conversion_leche", app._TARJETAS_ALIMENTACION)
+    def test_lo_que_el_tambo_tenia_guardado_de_las_otras_no_estorba(self):
+        carpeta = tempfile.TemporaryDirectory()
+        self.addCleanup(carpeta.cleanup)
+        ruta = os.path.join(carpeta.name, "umbrales.json")
+        with open(ruta, "w", encoding="utf-8") as f:
+            json.dump({"t": {"conversion": {"verde": 0.16, "rojo": 0.13, "incluir_resumen": True},
+                             "conversion_leche": {"incluir_resumen": True}}}, f)
+        with mock.patch.object(tablero, "_RUTA", ruta):
+            armado = tablero.armar({"conversion": {"valor": 0.14}}, config=tablero.config_de("t"))
+            self.assertNotIn("conversion", {t["clave"] for t in armado["tarjetas"]})
+            self.assertIsNone(tablero.texto_resumen(armado, "La Ponderosa"))
+            tablero.guardar("t", {"conversion": {"verde": 0.2, "rojo": 0.1}, "costo_litro": {"verde": 140, "rojo": 260}})
+            self.assertEqual(tablero.config_de("t")["costo_litro"]["verde"], 140)
 
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")

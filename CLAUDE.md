@@ -480,6 +480,10 @@ grasa y la proteína, pero no mide la lactosa del rodeo**; para que entre hay qu
     `posicion: None`) hasta que el tambo carga los suyos en ⚙ Configuración › 🚦 Tablero. **`tablero.guardar` acepta límites vacíos
     SOLO en los indicadores cuyo valor de fábrica es `None`** y exige los dos o ninguno («cargá los dos límites (verde y rojo) o
     ninguno»); el formulario manda `null` si el campo está vacío (antes `Number('')` guardaba 0).
+    **Desde el 08/12/2026 es el ÚNICO índice de conversión del Tablero** (pedido del tambo: «¿por qué me muestra índices? dejemos
+    uno solo»): se sacaron las tarjetas de sólidos (`conversion`) y de leche por kg de MS (`conversion_leche`), que se siguen
+    viendo en Alimentación › Eficiencia de conversión. Lo que el tambo tenía guardado de esas dos (límites, «incluir en el
+    resumen») queda en el archivo sin efecto. Sin composición de la leche, la tarjeta dice dónde cargarla y da el valor en leche.
   * **Alimentación › Eficiencia de conversión**: tarjeta «Eficiencia corregida por energía», el aviso de cobertura de lactosa, un segundo
     gráfico por grupo (kg LCE/kg MS) y, en las tablas de grupos y de vacas, las columnas de lactosa, energía (Mcal/kg), kg LCE/día y
     LCE/MS. Los números de esa función pasaron a `fmtDec` (coma decimal; antes se mezclaba `0.131` con `1,77`).
@@ -5307,8 +5311,8 @@ por litro de más, litros libres y conversión de menos.
     semanas que quedan con muy pocos días).
   * **Siguen con días completos** (son promedios por vaca): entrega contra producción por rodeo, la tabla de vacas y sus sólidos,
     y las lactancias de la historia.
-  * **Tarjeta nueva del Tablero «Leche por kg de materia seca»** (`conversion_leche`, la misma cuenta que la «Conversión» de
-    MixerOne), con vacas, kg de leche y kg de MS por vaca en el detalle. Sin límites de fábrica.
+  * Tenía además una tarjeta del Tablero «Leche por kg de materia seca» (la misma cuenta que la «Conversión» de MixerOne):
+    **se sacó ese mismo día** (el tambo quiere un solo índice en el Tablero, el corregido por energía).
   * **Medido en la copia local de La Martina (06/11 al 03/12/2026), antes → después**: 856 → 982 vacas por día y 39,4 → 37,4 kg
     de leche por vaca. La pantalla de MixerOne que mandó el tambo decía 979 y 36,88 (otras fechas).
   * **No garantiza que dé igual que MixerOne**: sus vacas y su MS salen de las cabezas cargadas a mano en sus corrales.

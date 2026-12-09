@@ -487,7 +487,7 @@ SEMANA = f"{TAMBO}:rendimiento:{(ANCLA - datetime.timedelta(days=6)).isoformat()
 ALIM = f"{TAMBO}:alim_conversion:{HERD}:{app.alimentacion.DIAS_DEFECTO}"
 # De qué guardado sale cada grupo de tarjetas (lo que no sale de la base de DelPro: comida y UFC).
 FUENTES = {
-    "alimentación": (ALIM, {"costo_litro", "litros_libres_pct", "conversion", "conversion_lce", "conversion_leche"}),
+    "alimentación": (ALIM, {"costo_litro", "litros_libres_pct", "conversion_lce"}),
     "comida": (f"{TAMBO}:tablero_comida", {"retraso_comida"}),
     "rendimiento": (SEMANA, {"pct_identificacion", "ordenos_hora", "litros_hora", "vueltas_hora", "horas_ordeno",
                              "horas_ordeno_total", "vacas_puesto", "vacas_persona"}),
@@ -596,13 +596,6 @@ class TableroEnPantalla(TableroBase):
         self.assertEqual([c for c in sorted(TODAS) if tarjetas[c]["viejo"] or tarjetas[c]["valor"] is None], [])
         self.assertEqual(self.calentados, [])
 
-    def test_la_tarjeta_de_leche_dice_las_vacas_y_lo_de_cada_una(self):
-        """Las mismas tres cifras que da el mixer, para compararlas de un vistazo; con coma decimal y punto de miles."""
-        self.sembrar()
-        t = self.tarjetas()["conversion_leche"]
-        self.assertEqual(t["valor"], 1.953)
-        self.assertEqual(t["detalle"], "1.743 vacas · 36,9 kg de leche y 18,9 kg de MS por vaca")
-
     def test_la_tarjeta_de_energia_sin_lactosa_medida_lo_dice(self):
         """Sin lactosa medida el número no es «con lactosa»: el detalle lo dice (el análisis de mentira trae 0 %)."""
         self.sembrar()
@@ -621,8 +614,7 @@ class TableroEnPantalla(TableroBase):
         self.sembrar(hace_s=20 * 60)                 # 20 min: vencen las de 10 y 15 min, no las de media hora
         tarjetas = self.tarjetas()
         viejas = {c for c in TODAS if tarjetas[c]["viejo"]}
-        de_media_hora = {"costo_litro", "litros_libres_pct", "conversion", "conversion_lce", "conversion_leche",
-                         "dias_abiertos", "mortandad_terneros"}
+        de_media_hora = {"costo_litro", "litros_libres_pct", "conversion_lce", "dias_abiertos", "mortandad_terneros"}
         self.assertEqual(viejas, TODAS - de_media_hora)
 
     def test_la_hora_que_queda_guardada_es_la_del_calculo(self):

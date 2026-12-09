@@ -560,19 +560,19 @@ class ElTableroDiceDeDondeSalio(vencidos.TableroBase):
         self.parchar(app.alimentacion, "analizar", lambda *a, **k: {"economia": {}, "resumen": resumen})
         self.sembrar()
         tarjetas = {t["clave"]: t for t in self.pedir(f"/api/tablero?tambo={vencidos.TAMBO}")["tarjetas"]}
-        return tarjetas["conversion"], tarjetas["conversion_lce"]
+        return tarjetas["conversion_lce"]
 
     def test_con_la_usina_lo_dice(self):
-        conversion, lce = self.detalles({"conversion_tambo": 0.12, "conversion_lce_tambo": 1.7, "grupos_confiables": 3,
-                                         "grupos_con_solidos": 3, "fuentes_usadas": ["usina"], "pct_lactosa_medida": 100})
-        self.assertIn("grasa y proteína de La Serenísima", conversion["detalle"])
+        lce = self.detalles({"conversion_lce_tambo": 1.7, "grupos_confiables": 3, "grupos_con_solidos": 3,
+                             "fuentes_usadas": ["usina"], "pct_lactosa_medida": 100})
         self.assertIn("grasa y proteína de La Serenísima", lce["detalle"])
 
-    def test_sin_dato_de_ningun_lado_dice_que_hacer(self):
-        conversion, _ = self.detalles({"conversion_tambo": None, "conversion_lce_tambo": None, "grupos_confiables": 3,
-                                       "grupos_con_solidos": 0, "fuentes_usadas": [], "pct_lactosa_medida": None})
-        self.assertIsNone(conversion["valor"])
-        self.assertIn("⚙ Configuración", conversion["falta"])
+    def test_sin_dato_de_ningun_lado_dice_que_hacer_y_da_la_de_leche(self):
+        lce = self.detalles({"conversion_lce_tambo": None, "grupos_confiables": 3, "grupos_con_solidos": 0,
+                             "fuentes_usadas": [], "pct_lactosa_medida": None, "conversion_leche_tambo": 1.74})
+        self.assertIsNone(lce["valor"])
+        self.assertIn("⚙ Configuración", lce["falta"])
+        self.assertIn("1,74 kg por kg de materia seca", lce["falta"])       # nunca queda sin el análisis del mixer
 
 
 if __name__ == "__main__":
