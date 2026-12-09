@@ -604,6 +604,105 @@ class Pantalla(unittest.TestCase):
             self.assertIn('class="uni-linea"', p["seguimiento"], roto)
             self.assertIn('class="uni-media"', p["seguimiento"], roto)       # solo un «false» de verdad saca la media
 
+    # ------------------------------------------------------------ los dos tiempos: no restan puntos
+    @staticmethod
+    def tiempos_dispares() -> dict:
+        """La unidad 3 tarda un 30 % más que las demás todo el período y la 4 tardaba un 20 % más hasta el cambio."""
+        def regla(datos, vaca, puesto, vez):
+            if puesto == 3:
+                datos["duracion_s"] = 390
+            if puesto == 4 and datos["dia"] < 5:
+                datos["duracion_s"] = 360
+        return respuesta(sala_pareja(range(1, 12), veces=20, regla=regla))
+
+    @staticmethod
+    def celdas_de(mapa: str, unidad: int) -> str:
+        return re.search(rf'data-unidad="{unidad}"[^>]*>{unidad}</button></th>(.*?)</tr>', mapa, re.S).group(1)
+
+    def test_que_mostrar_ofrece_los_dos_tiempos_en_un_grupo_aparte(self):
+        p = self.sesion(self.tiempos_dispares())
+        grupo = re.search(r'<optgroup label="([^"]*)">(.*?)</optgroup>', p["mapa"], re.S)
+        self.assertEqual(grupo.group(1), "Tiempos (no restan puntos)")
+        self.assertEqual(re.findall(r'<option value="(\w+)"[^>]*>([^<]+)</option>', grupo.group(2)),
+                         [("duracion", "Duración promedio del ordeño"), ("tiempo_total", "Tiempo total de ordeño")])
+        self.assertIn(grupo.group(0), p["seguimiento"])                    # el gráfico de arriba ofrece lo mismo
+
+    def test_la_duracion_promedio_se_ve_en_minutos_y_segundos_sin_puntos(self):
+        p = self.sesion(self.tiempos_dispares(), seguir(3, 4) + "cambiar('uni-que', { value: 'duracion' }); "
+                        "tocar('[data-dia]', { dia: '0' });")
+        s = re.sub(r"\s", " ", p["seguimiento"])
+        self.assertIn("Duración promedio del ordeño (min:s), día por día", s)
+        self.assertIn("Unidad 3</b>: 6:30", s)
+        self.assertIn("Mediana de la sala</b>: 5:00", s)
+        self.assertIn("5:30", re.findall(r'text-anchor="end">([^<]+)</text>', s))     # marcas en minutos y medios
+        celdas = self.celdas_de(p["mapa"], 3)
+        self.assertIn(">6:30</td>", celdas)
+        self.assertIn("No resta puntos", p["mapa"])
+        # El color marca la que se aparta de la del medio, con su propio tono: no es el de los puntos que se restan.
+        self.assertIn("var(--uni-tiempo)", celdas)
+        self.assertNotIn("background", self.celdas_de(p["mapa"], 5))
+        self.assertNotIn("--uni-calor", p["mapa"])
+        self.assertNotIn("resta ", celdas)
+        self.assertIn("20 ordeños", celdas)
+
+    def test_el_tiempo_total_se_compara_antes_y_despues_en_horas_y_minutos(self):
+        p = self.sesion(self.tiempos_dispares(), seguir(4) + "cambiar('uni-que', { value: 'tiempo_total' }); "
+                        f"cambiar('uni-cambio', {{ value: '{DIA_DEL_CAMBIO}' }});")
+        self.assertIn("Tiempo total de ordeño (h:min), día por día", re.sub(r"\s", " ", p["seguimiento"]))
+        fila = re.sub(r"\s", " ", self.filas_de(p["seguimiento"])["4"])
+        self.assertIn("2:00 h", fila)                                      # antes: 20 ordeños de 6 minutos
+        self.assertIn("1:40 h", fila)                                      # después: 20 de 5
+        self.assertIn("−0:20 h", fila)
+        self.assertIn(">2:10</td>", self.celdas_de(p["mapa"], 3))          # 20 × 390 s
+        self.assertIn("sumando", p["mapa"])
+        self.assertIn("más de 1 de cada 10", p["mapa"])
+
+    def test_el_detalle_muestra_la_duracion_promedio_y_no_el_total_del_dia(self):
+        p = self.sesion(self.tiempos_dispares(), "tocar('button[data-unidad]', { unidad: '3' });")
+        fila = re.search(r'<th scope="row">Duración promedio del ordeño</th>(.*?)</tr>', p["detalle"], re.S).group(1)
+        self.assertIn("6:30", fila)
+        self.assertNotIn("Tiempo total de ordeño", p["detalle"])
+        self.assertIn("El tiempo total es la suma", p["cuerpo"])           # «Cómo se calcula» lo explica
+
+    def test_el_total_dice_cuantos_ordenos_no_tenian_duracion(self):
+        def sin_fin(datos, vaca, puesto, vez):
+            if puesto == 6 and vaca == 1:                                       # 2 de sus 20 de cada día
+                datos["duracion_s"] = None
+        p = self.sesion(respuesta(sala_pareja(range(1, 12), veces=20, regla=sin_fin)),
+                        "cambiar('uni-que', { value: 'tiempo_total' });")
+        celdas = self.celdas_de(p["mapa"], 6)
+        self.assertIn(">1:40</td>", celdas)                                     # 20 × 300 s, no los 18 que hay (1:30)
+        self.assertIn("1:40 h · 20 ordeños, 2 sin duración (se les cuenta el promedio)", celdas)
+        self.assertNotIn("sin duración", self.celdas_de(p["mapa"], 5))
+        self.assertIn("se les cuenta el promedio de los demás", p["mapa"])      # la leyenda
+        self.assertIn("se les cuenta el promedio de los demás", p["cuerpo"])    # «Cómo se calcula»
+
+    def test_con_todas_las_unidades_iguales_el_grafico_se_dibuja_igual(self):
+        # La media del tambo de once valores 1,667 da 1,6670000000000003: la escala quedaba con marcas separadas por
+        # casi nada, no terminaba nunca de contarlas y la pestaña se caía.
+        p = self.sesion(respuesta(sala_pareja(range(1, 12), veces=20)),
+                        "cambiar('uni-que', { value: 'tiempo_total' });")
+        s = p["seguimiento"]
+        self.assertIn('class="uni-linea"', s)
+        marcas = re.findall(r'text-anchor="end">([^<]+)</text>', s)
+        self.assertTrue(2 <= len(marcas) <= 12, marcas)
+        self.assertEqual(len(marcas), len(set(marcas)), marcas)
+
+    def test_la_leyenda_del_mapa_no_dice_ese_dia_en_ninguna_vista(self):
+        # La regla de los textos de la app: nunca «ese día». Cada columna ya tiene su día arriba.
+        for vista in ("puntaje", "leche", "duracion", "tiempo_total"):
+            p = self.sesion(self.tiempos_dispares(), f"cambiar('uni-que', {{ value: '{vista}' }});")
+            leyenda_mapa = re.search(r'</table></div>\s*<p class="aviso">(.*?)</p>', p["mapa"], re.S).group(1)
+            self.assertNotRegex(leyenda_mapa, r"[Ee]se (mismo )?día", vista)
+            # En los tiempos no hay un «típico» contra el que se puntúe: se compara contra la unidad del medio.
+            (self.assertNotIn if vista in ("duracion", "tiempo_total") else self.assertIn)("lo típico", leyenda_mapa, vista)
+
+    def test_sin_duraciones_no_se_ofrecen_los_tiempos(self):
+        filas = sala_pareja(range(1, 12), veces=20, regla=lambda datos, *_: datos.update(duracion_s=None))
+        p = self.sesion(respuesta(filas))
+        self.assertNotIn("<optgroup", p["mapa"])
+        self.assertNotIn("Tiempo total de ordeño", p["mapa"])
+
 
 if __name__ == "__main__":
     unittest.main()

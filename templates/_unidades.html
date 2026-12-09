@@ -11,9 +11,9 @@
        unidad que se siguen repiten esos colores con trama (punteado en las líneas, rayado en las barras): no hay un octavo
        color que se distinga bien de los otros. La media del tambo no usa ninguno: es del color del texto. */
     #panel-unidades { --uni-calor: #d95926; --uni-s1: #3987e5; --uni-s2: #199e70; --uni-s3: #c98500; --uni-s4: #d55181;
-      --uni-s5: #0ca30c; --uni-s6: #9085e9; --uni-s7: #e66767; --uni-otros: #8b97a1; }
+      --uni-s5: #0ca30c; --uni-s6: #9085e9; --uni-s7: #e66767; --uni-otros: #8b97a1; --uni-tiempo: #3987e5; }
     :root[data-theme="light"] #panel-unidades { --uni-calor: #eb6834; --uni-s1: #2a78d6; --uni-s2: #1baf7a;
-      --uni-s3: #eda100; --uni-s4: #e87ba4; --uni-s5: #008300; --uni-s6: #6250d6; --uni-s7: #e34948; --uni-otros: #7a8691; }
+      --uni-s3: #eda100; --uni-s4: #e87ba4; --uni-s5: #008300; --uni-s6: #6250d6; --uni-s7: #e34948; --uni-otros: #7a8691; --uni-tiempo: #2a78d6; }
     #panel-unidades h3 { margin: 16px 0 6px; font-size: 13px; color: var(--text-secondary); }
     #panel-unidades input[type=date] { padding: 7px 8px; }
     #panel-unidades select { max-width: 100%; padding: 6px 8px; }
@@ -150,6 +150,8 @@
   const VUELTAS = 24;                 // veces que se vuelve a preguntar mientras lo vencido se lee (2 minutos)
   const MAX_SIGO = 10;                // unidades que se siguen a la vez (la media del tambo no cuenta entre las diez)
   const VISTAS = ['lineas', 'barras'];
+  // Los dos tiempos se eligen en «Qué mostrar» como las demás medidas, pero no restan puntos.
+  const TIEMPOS = ['duracion', 'tiempo_total'];
   // Siete colores de series (los de los factores también). De la 8.ª unidad en adelante se repiten, con trama (ver `estilo`).
   const COLORES = Array.from({ length: 7 }, (_, i) => `var(--uni-s${i + 1})`);
 
@@ -186,15 +188,20 @@
       const t = num(v, corto || v >= 10 ? 0 : 1);
       return corto ? t : `${t} s`;
     }
+    if (u === 'h') {                                                     // horas:minutos
+      const minutos = Math.round(v * 60), t = `${Math.floor(minutos / 60)}:${dos(minutos % 60)}`;
+      return corto ? t : `${t}\u00a0h`;
+    }
     return num(v, corto ? 0 : 1);
   }
 
-  const calor = parte => parte > 0
-    ? ` style="background:color-mix(in srgb, var(--uni-calor) ${Math.round(14 + 48 * Math.min(1, parte))}%, var(--surface-1))"`
+  const calor = (parte, color = '--uni-calor') => parte > 0
+    ? ` style="background:color-mix(in srgb, var(${color}) ${Math.round(14 + 48 * Math.min(1, parte))}%, var(--surface-1))"`
     : '';
   const calorNota = puntaje => calor((100 - puntaje) / 40);       // 40 puntos perdidos o más: el color entero
 
   const nombreMedida = m => (E.datos.medidas[m] || {}).nombre || m;
+  const unidadVisible = m => m === 'duracion' ? 'min:s' : m === 'tiempo_total' ? 'h:min' : (E.datos.medidas[m] || {}).unidad || '';
   const puestosTexto = u => u.puestos.length > 1 ? `puestos ${u.puestos.join(' y ')}` : '';
   const conLado = (u, p) => u.puestos.length > 1 ? `${p} (lado ${u.puestos.indexOf(p) + 1})` : `${p}`;
 
@@ -440,7 +447,7 @@
     const lados = u.lados && u.lados.length > 1 ? u.lados : [];
     const restan = Object.fromEntries(u.perdidas.map(p => [p.medida, p.puntos]));
     const puntuables = d.factores.flatMap(f => f.medidas).filter(m => d.medidas[m]);
-    const informativas = Object.keys(d.medidas).filter(m => !d.medidas[m].puntua);
+    const informativas = Object.keys(d.medidas).filter(m => !d.medidas[m].puntua && !d.medidas[m].por_dia);
 
     const celda = (m, a, conVeces) => {
       if (!a) return '—';
@@ -496,13 +503,18 @@
   // Las opciones de «Qué mostrar»: el gráfico de las unidades que se siguen y el mapa comparten la elección.
   function opcionesDeMedida() {
     const d = E.datos, medidas = d.factores.flatMap(f => f.medidas).filter(k => k in d.mapa.medidas);
-    return [['puntaje', 'Puntaje'], ...medidas.map(k => [k, nombreMedida(k)])].map(([k, nombre]) =>
-      `<option value="${k}"${k === E.mapa ? ' selected' : ''}>${escHtml(nombre)}</option>`).join('');
+    const opcion = ([k, nombre]) => `<option value="${k}"${k === E.mapa ? ' selected' : ''}>${escHtml(nombre)}</option>`;
+    const tiempos = TIEMPOS.filter(k => k in d.mapa.medidas);
+    return [['puntaje', 'Puntaje'], ...medidas.map(k => [k, nombreMedida(k)])].map(opcion).join('')
+      + (tiempos.length ? `<optgroup label="Tiempos (no restan puntos)">${tiempos.map(k => opcion([k, nombreMedida(k)])).join('')}</optgroup>` : '');
   }
 
   function pintarMapa() {
     const d = E.datos, m = d.mapa, siguen = seguidasConColor(), lista = siguen.map(s => s.unidad), cambio = posCambio();
     const factor = d.factores.find(f => f.medidas.includes(E.mapa));
+    // De los tiempos no hay puntos que restar: se pinta cuánto se aparta cada unidad de la del medio de ese día. Hasta un
+    // 5 % no se pinta nada y con 15 % el color va entero.
+    const delMedio = TIEMPOS.includes(E.mapa) ? medianaSala() : null;
     const enCambio = j => j === cambio ? ' uni-cambio' : '';
     const celda = (u, i, dia, j) => {
       if (E.mapa === 'puntaje') {
@@ -512,14 +524,25 @@
       }
       const c = m.medidas[E.mapa][i][j];
       if (!c) return `<td class="uni-vacia${enCambio(j)}">·</td>`;
-      const [obs, puntos] = c;
+      const [obs, puntos, ordenos, sin] = c;
+      if (delMedio) {
+        const aparte = delMedio[j] ? (Math.abs(obs - delMedio[j]) / delMedio[j] - 0.05) / 0.1 : 0;
+        const estimados = sin ? `, ${sin} sin duración (se ${sin === 1 ? 'le' : 'les'} cuenta el promedio)` : '';
+        return `<td${j === cambio ? ' class="uni-cambio"' : ''}${calor(aparte, '--uni-tiempo')} title="${fecha(dia)} · unidad ${u}: `
+          + `${valor(E.mapa, obs)} · ${cuantos(ordenos, 'ordeño', 'ordeños')}${estimados}">${valor(E.mapa, obs, true)}</td>`;
+      }
       return `<td${j === cambio ? ' class="uni-cambio"' : ''}${calor(factor.peso ? puntos / factor.peso : 0)} title="${fecha(dia)} · unidad ${u}: ${valor(E.mapa, obs)}`
         + `${puntos ? ` (resta ${puntos})` : ''}">${valor(E.mapa, obs, true)}</td>`;
     };
-    const unidad = E.mapa === 'puntaje' ? '' : d.medidas[E.mapa].unidad;
+    const unidad = E.mapa === 'puntaje' ? '' : unidadVisible(E.mapa);
+    const sinPuntos = 'No resta puntos: en cada columna, el color se intensifica cuanto más se aparta la unidad de la del medio, para arriba o para abajo.';
     const leyenda = E.mapa === 'puntaje'
-      ? 'El número es el puntaje de ese día: cuanto más intenso el color, más puntos perdió.'
-      : `El número es lo que dio la unidad ese día${unidad ? ` (en ${unidad})` : ''}: cuanto más intenso, más resta.`;
+      ? 'El número es el puntaje del día: cuanto más intenso el color, más puntos perdió.'
+      : E.mapa === 'duracion' ? `El número es lo que duró en promedio un ordeño en la unidad (min:s). ${sinPuntos}`
+        : E.mapa === 'tiempo_total' ? `El número es cuánto estuvo ordeñando la unidad, sumando todos sus ordeños del día (h:min); a los que no tienen duración se les cuenta el promedio de los demás. ${sinPuntos}`
+          : `El número es lo que dio la unidad en el día${unidad ? ` (en ${unidad})` : ''}: cuanto más intenso, más resta.`;
+    const vacio = E.mapa === 'tiempo_total' ? 'sin ordeños, o a más de 1 de cada 10 le falta la duración'
+      : 'pocos ordeños o sin dato';
     // El borde de cada unidad que se sigue es del color con que se dibuja en el gráfico de arriba (a rayas si repite color).
     const estiloDe = Object.fromEntries(siguen.map(s => [s.unidad, s]));
     const marca = u => estiloDe[u] ? ` style="${borde(estiloDe[u])}"` : '';
@@ -536,7 +559,7 @@
         <tbody>${filas.map(([u, i]) => `<tr><th scope="row"><button type="button" class="uni-chica" data-unidad="${u}"${marca(u)}>${u}</button></th>
           ${d.dias.map((dia, j) => celda(u, i, dia, j)).join('')}</tr>`).join('')}</tbody>
       </table></div>
-      <p class="aviso">${leyenda} «·»: pocos ordeños o sin dato ese día. Cada día se compara contra lo típico de ese mismo día.${
+      <p class="aviso">${leyenda} «·»: ${vacio}.${delMedio ? '' : ' Cada día se compara contra lo típico del mismo día.'}${
         cambio >= 0 ? ' La columna con borde es el día del cambio.' : ''}</p>`;
     marcarElegida();
   }
@@ -667,7 +690,9 @@
   // Marcas «redondas» (cada 1, 2, 2,5, 5 o 10 por una potencia de diez) que cubren de `lo` a `hi`.
   function escala(lo, hi, desdeCero) {
     if (desdeCero) lo = Math.min(0, lo);
-    if (!(hi > lo)) hi = lo + 1;
+    // Todo igual, o igual salvo por el redondeo de la máquina (la media de once 1,667 da 1,6670000000000003): con un
+    // paso de casi nada las marcas no se terminaban de contar nunca y la pestaña se caía.
+    if (!(hi - lo > 1e-9 * Math.max(1, Math.abs(lo), Math.abs(hi)))) hi = lo + 1;
     const bruto = (hi - lo) / 4, magnitud = Math.pow(10, Math.floor(Math.log10(bruto)));
     const paso = [1, 2, 2.5, 5, 10].map(k => k * magnitud).find(p => p >= bruto * 0.999999);
     const min = Math.floor(lo / paso + 1e-9) * paso, max = Math.ceil(hi / paso - 1e-9) * paso;
@@ -795,7 +820,7 @@
   function pintarSeguimiento() {
     const d = E.datos, medida = E.mapa, cambio = posCambio();
     const nombre = medida === 'puntaje' ? 'Puntaje' : nombreMedida(medida);
-    const unidad = medida === 'puntaje' ? '' : d.medidas[medida].unidad;
+    const unidad = medida === 'puntaje' ? '' : unidadVisible(medida);
     const siguen = seguidasConColor();
     const series = siguen.map(s => ({ nombre: `Unidad ${s.unidad}`, color: s.color, trama: s.trama, ranura: s.ranura,
       valores: valoresDe(s.unidad) }));
@@ -825,7 +850,10 @@
       escalaY = barras ? escala(0, 100) : escala(piso, 100);
     } else {
       const bajo = todos.length ? Math.min(...todos) : 0, alto = todos.length ? Math.max(...todos) : 1, margen = (alto - bajo) * 0.1;
-      escalaY = barras ? escala(0, alto, true) : escala(bajo >= 0 ? Math.max(0, bajo - margen) : bajo - margen, alto + margen);
+      const por = medida === 'duracion' ? 60 : 1;                // la duración, con marcas en minutos (no en cientos de segundos)
+      const e = barras ? escala(0, alto / por, true)
+        : escala((bajo >= 0 ? Math.max(0, bajo - margen) : bajo - margen) / por, (alto + margen) / por);
+      escalaY = { min: e.min * por, max: e.max * por, marcas: e.marcas.map(v => v * por) };
     }
     const titulo = `${nombre}${unidad ? ` (${unidad})` : ''}, día por día`;
     // Lo que se dice de cada día, en el mismo orden que la leyenda: las unidades, la media del tambo y la mediana de la sala.
@@ -968,6 +996,9 @@
         <li>Lo que pasa o no pasa (un bloqueo, una patada, un ordeño casi sin leche) resta recién si pasó en
           ${d.min_sucesos} ordeños o más: con menos puede ser casualidad.</li>
         <li>Las alarmas y los bloqueos anulados se muestran en el detalle y no restan.</li>
+        <li>La duración promedio y el tiempo total de ordeño tampoco restan. El tiempo total es la suma de lo que duraron los
+          ordeños de la unidad en el día: depende de cuántas vacas pasaron y de cuánto tardó cada una. A los ordeños sin
+          duración se les cuenta el promedio de los demás; si es más de 1 de cada 10, no se muestra.</li>
         ${d.compartidas ? '<li>Cada unidad atiende dos puestos, uno de cada lado: si falla en los dos, es la unidad; si falla en uno solo, mirá ese puesto.</li>' : ''}
         <li>Es un indicio de qué revisar, no un diagnóstico. Con pocos días puede ser casualidad: fijate si se repite.</li>
         <li>Si muchas unidades fallan a la vez, lo típico y la tolerancia suben: mirá también los valores de la sala.</li>

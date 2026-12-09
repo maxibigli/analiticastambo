@@ -25,6 +25,7 @@ MIN_VACA = 5              # ordeños de una vaca para usar lo suyo; con menos, l
 VUELTAS = 8               # tope de vueltas de «primero las vacas, después las unidades» (ver `_esperador`)
 VARIACION = 2.0           # tolerancia = tantas veces lo que varían normalmente las unidades entre sí (nunca bajo el piso)
 MIN_SUCESOS = 3           # un suceso resta recién si pasó en tantos ordeños: con pocos, dos de casualidad ya se pasan
+COBERTURA_TOTAL = 0.9     # con menos de esta parte de sus ordeños con duración, una unidad no tiene tiempo total ese día
 
 # (clave, nombre, medidas, para dónde va mal, puntos máximos)
 FACTORES = (
@@ -65,7 +66,7 @@ _MEDIDAS = {
     "conductividad": ("Conductividad", "", 2), "forzada": ("Retirada forzada", "%", 1),
     "alarma_sangre": ("Alarma de sangre", "%", None), "alarma_conductividad": ("Alarma de conductividad", "%", None),
     "alarma_baja": ("Alarma de baja producción", "%", None), "sobre_bloqueo": ("Bloqueo anulado", "%", None),
-    "kg": ("Leche por ordeño", "kg", None), "duracion": ("Duración", "s", None),
+    "kg": ("Leche por ordeño", "kg", None), "duracion": ("Duración promedio del ordeño", "s", None),
     "flujo_0_15": ("Flujo 0 a 15 s", "kg/min", None), "flujo_15_30": ("Flujo 15 a 30 s", "kg/min", None),
     "flujo_30_60": ("Flujo 30 a 60 s", "kg/min", None), "flujo_60_120": ("Flujo 60 a 120 s", "kg/min", None),
     "flujo_retiro": ("Flujo al retirar", "kg/min", None),
@@ -530,4 +531,36 @@ def analizar(agregado: dict, ventana_desde: datetime.date, desde: datetime.date,
             for medida, puntos in del_dia[u]["puntos"].items():
                 a = por_dia[dia][u]["m"][medida]
                 mapa["medidas"][medida][fila][columna] = [round(a[1] / a[0], 2), puntos]
+    if "duracion" in res["medidas"]:
+        _tiempos(res, por_dia, indices)
     return res
+
+
+def _tiempos(res: dict, por_dia: dict, indices: list) -> None:
+    """Suma al mapa los dos tiempos de cada unidad por día, que no restan puntos: cuánto duró en promedio un ordeño
+    (segundos) y cuánto estuvo ordeñando en total (horas). La celda del promedio es `[valor, 0, ordeños con duración]` y
+    la del total `[valor, 0, ordeños, sin duración]`.
+
+    El total no pide un mínimo de ordeños (un día de poco uso es justo lo que se mira). A los ordeños sin duración se les
+    cuenta el promedio de los demás de esa unidad en el día: sumando solo lo que hay, parecería que se usó menos (en La
+    Martina, 1 de cada 5 celdas pintadas lo estaba solo por eso). Con demasiados sin duración queda en blanco."""
+    numeros = res["mapa"]["unidades"]
+    promedio = [[None] * len(indices) for _ in numeros]
+    total = [[None] * len(indices) for _ in numeros]
+    for columna, dia in enumerate(indices):
+        for fila, u in enumerate(numeros):
+            celda = por_dia[dia].get(u)
+            a = celda["m"].get("duracion") if celda else None
+            if not a:
+                continue
+            if celda["ordenos"] >= MIN_ORDENOS_DIA and a[0] >= MIN_DATOS_DIA:
+                promedio[fila][columna] = [round(a[1] / a[0], 1), 0, a[0]]
+            if a[0] >= COBERTURA_TOTAL * celda["ordenos"]:
+                ordenos = celda["ordenos"]
+                total[fila][columna] = [round(a[1] / a[0] * ordenos / 3600, 3), 0, ordenos, ordenos - a[0]]
+    res["mapa"]["medidas"]["duracion"] = promedio
+    if any(map(any, total)):
+        res["mapa"]["medidas"]["tiempo_total"] = total
+        res["medidas"]["tiempo_total"] = {"nombre": "Tiempo total de ordeño", "unidad": "h", "puntua": False,
+                                          "por_dia": True,          # es del día entero: no va en el detalle por ordeño
+                                          "tipica": None, "centro": None, "tolerancia": None}

@@ -435,5 +435,66 @@ class DondeYMapa(unittest.TestCase):
         self.assertIn("conductividad", r["mapa"]["medidas"])
 
 
+class Tiempos(unittest.TestCase):
+    """«Duración promedio del ordeño» y «Tiempo total de ordeño»: se miran día por día y no restan puntos. Cada celda es
+    `[valor, 0, ordeños con duración]` (el promedio, en segundos) o `[valor, 0, ordeños, sin duración]` (el total, en
+    horas)."""
+
+    def celdas(self, resultado, medida, unidad):
+        return resultado["mapa"]["medidas"][medida][resultado["mapa"]["unidades"].index(unidad)]
+
+    def test_el_mapa_trae_el_promedio_y_el_total_de_cada_unidad_por_dia(self):
+        def lenta(datos, vaca, puesto, vez):
+            if puesto == 3 and datos["dia"] == 1:
+                datos["duracion_s"] = 360
+        r = analizar(sala_pareja(range(1, 12), veces=20, regla=lenta))      # 20 ordeños por unidad y día
+        self.assertEqual(self.celdas(r, "duracion", 3)[:2], [[300.0, 0, 20], [360.0, 0, 20]])
+        self.assertEqual(self.celdas(r, "tiempo_total", 3)[:2], [[1.667, 0, 20, 0], [2.0, 0, 20, 0]])   # 20 × 360 s = 2 h
+        self.assertEqual(set(r["mapa"]["puntaje"][r["mapa"]["unidades"].index(3)]), {100})          # tardar no resta
+        self.assertEqual((r["medidas"]["duracion"]["nombre"], r["medidas"]["duracion"]["puntua"]),
+                         ("Duración promedio del ordeño", False))
+        total = r["medidas"]["tiempo_total"]
+        self.assertEqual((total["nombre"], total["unidad"], total["puntua"], total["por_dia"]),
+                         ("Tiempo total de ordeño", "h", False, True))
+
+    def test_en_la_espina_el_total_suma_los_dos_puestos_de_la_unidad(self):
+        r = analizar(sala_pareja(range(1, 9), veces=20), sala="convencional", lados=2, puestos_por_lado=4)
+        self.assertEqual(self.celdas(r, "tiempo_total", 1)[0], [3.333, 0, 40, 0])     # 2 puestos × 20 × 300 s
+
+    def test_si_faltan_muchas_duraciones_el_total_queda_en_blanco_y_el_promedio_no(self):
+        def sin_fin(datos, vaca, puesto, vez):
+            if puesto == 2 and datos["dia"] == 0 and vaca <= 2:                     # 4 de 20 sin duración
+                datos["duracion_s"] = None
+            if puesto == 5 and datos["dia"] == 0 and vaca == 1 and vez < DIAS:      # 1 de 20
+                datos["duracion_s"] = None
+        r = analizar(sala_pareja(range(1, 12), veces=20, regla=sin_fin))
+        self.assertIsNone(self.celdas(r, "tiempo_total", 2)[0])                     # una suma a medias parecería poco uso
+        self.assertEqual(self.celdas(r, "duracion", 2)[0], [300.0, 0, 16])
+        self.assertEqual(self.celdas(r, "tiempo_total", 5)[0], [1.667, 0, 20, 1])
+
+    def test_a_los_ordenos_sin_duracion_el_total_les_cuenta_el_promedio_de_los_demas(self):
+        # Sumando solo lo que hay, a la que le faltan unos pocos fines parece que se usó menos (con 8 de 100 sin fin, el
+        # mapa la pintaba como a una que ordeñó un 8 % menos).
+        def disparejas(datos, vaca, puesto, vez):
+            if puesto == 4:
+                datos["duracion_s"] = None if vez == 0 and vaca == 1 else 360 if vaca % 2 else 240
+        r = analizar(sala_pareja(range(1, 12), veces=20, regla=disparejas))
+        n, sin = 20, 1
+        con = [360 if v % 2 else 240 for v in range(1, 11) for k in range(2) if not (k == 0 and v == 1)]
+        self.assertEqual(len(con), n - sin)
+        self.assertEqual(self.celdas(r, "tiempo_total", 4)[0], [round(sum(con) / len(con) * n / 3600, 3), 0, n, sin])
+
+    def test_un_dia_con_pocos_ordenos_no_tiene_promedio_pero_si_total(self):
+        r = analizar(sala_pareja(range(1, 12)))                                     # 10 ordeños por unidad y día
+        self.assertIsNone(self.celdas(r, "duracion", 1)[0])
+        self.assertEqual(self.celdas(r, "tiempo_total", 1)[0], [0.833, 0, 10, 0])   # poco uso es justo lo que se mira
+
+    def test_sin_ninguna_duracion_no_se_ofrecen_los_tiempos(self):
+        r = analizar(sala_pareja(range(1, 12), veces=20, regla=lambda datos, *_: datos.update(duracion_s=None)))
+        self.assertNotIn("duracion", r["mapa"]["medidas"])
+        self.assertNotIn("tiempo_total", r["mapa"]["medidas"])
+        self.assertNotIn("tiempo_total", r["medidas"])
+
+
 if __name__ == "__main__":
     unittest.main()

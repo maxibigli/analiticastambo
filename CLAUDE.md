@@ -5177,6 +5177,23 @@ comprobamos el desempeño en general».** También solo plantilla y pruebas: ni 
     cálculo reales (la base local no respondía): barras y líneas, tema oscuro y claro, medida con mediana, ancho de celular de 375 px (el gráfico y las tablas se deslizan dentro de su caja y la página no se ensancha).
     **Falta verlo con datos reales** (las unidades 29 y 30 y lo posterior al viernes solo existen en SERVER-DELPRO) y en un celular de verdad. Para actualizar el servidor alcanza con `git pull`: cambia solo una plantilla.
 
+### Unidades: duración promedio y tiempo total de ordeño (09/12/2026)
+
+Pedido del tambo (mié 09/12/2026, con una captura del selector «Qué mostrar»): «necesito analizar también acá tiempo total de ordeño de las unidades» y «necesito el promedio de duración de los ordeños». Son dos opciones más
+del selector, en el grupo **«Tiempos (no restan puntos)»**, y valen para el gráfico de arriba y para el «Día por día» (`unidades._tiempos`; la celda del promedio es `[valor, 0, ordeños con duración]` y la del total `[valor, 0, ordeños, sin duración]`).
+
+  * **Duración promedio del ordeño** (min:s): lo que duró en promedio un ordeño en la unidad ese día. En blanco con menos de 15 ordeños o menos de 10 con duración.
+  * **Tiempo total de ordeño** (h:min): la suma de lo que duraron todos sus ordeños del día (en la espina, los dos puestos juntos). Depende de cuántas vacas pasaron y de cuánto tardó cada una. **A los ordeños sin duración
+    se les cuenta el promedio de los demás de esa unidad en el día** (el globo de la celda dice cuántos) y **queda en blanco si son más de 1 de cada 10** (`COBERTURA_TOTAL`). Sumando solo lo que hay, el mapa mentía: en la copia
+    de La Martina (06/11 a 03/12/2026), 49 de las 244 celdas pintadas lo estaban solo por los fines que faltan (relleno de la convencional); en La Ponderosa casi nunca falta. No pide un mínimo de ordeños: un día de poco uso
+    es lo que se busca ver.
+  * **Ninguno resta puntos** (no hay un número confirmado de cuánto es mucho). El color es otro (`--uni-tiempo`, azul; el naranja sigue siendo «restó puntos»): marca cuánto se aparta cada unidad de la del medio de ese día,
+    nada hasta 5 % y entero desde 15 %.
+  * El detalle de una unidad muestra la duración promedio (es por ordeño) y no el total del día (`medidas.tiempo_total.por_dia`).
+  * De paso: `escala` (las marcas de los gráficos) se colgaba y tiraba la pestaña si todos los valores eran iguales salvo por el redondeo (la media de once 1,667 da 1,6670000000000003).
+  * Visto en el navegador con la copia local de La Martina (vie 27/11 a jue 03/12/2026): duración promedio de la semana 4:48 a 5:24 según la unidad, total por día 7:36 a 8:48. **Falta `actualizar.bat` como
+    Administrador en SERVER-DELPRO** (cambia `unidades.py`).
+
 ## Calificación de ordeño: es de cada tambo (07/12/2026)
 
 Pedido del usuario, con captura del panel «Configurar análisis» de Rutina: los parámetros de la calificación tienen que ser de

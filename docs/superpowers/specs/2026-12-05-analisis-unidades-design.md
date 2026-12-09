@@ -149,6 +149,18 @@ Pestaña **«🔧 Unidades»** en «Rutina de ordeño». Por defecto los último
    se leyó. Sin nada leído, el motivo y «Reintentar». Después de dos fallas seguidas espera 10 minutos; mientras el servidor
    calcula, la pantalla pregunta hasta 24 veces y después dice que sigue en segundo plano.
 
+### Tiempos de ordeño (agregado el miércoles 09/12/2026, a pedido del tambo)
+
+«Qué mostrar» (el gráfico de las unidades que se siguen y el mapa) suma un grupo **«Tiempos (no restan puntos)»**:
+
+- **Duración promedio del ordeño** (min:s), por unidad y día. Mismo mínimo que el resto del mapa: 15 ordeños, 10 con dato.
+- **Tiempo total de ordeño** (h:min), por unidad y día: la suma de las duraciones (en espina, los dos puestos). A los
+  ordeños sin duración se les cuenta el promedio de los demás de la unidad en el día, y queda en blanco si son más de 1 de
+  cada 10: sumando solo lo que hay, una unidad con fines sin registrar parecería usarse menos. Sin mínimo de ordeños.
+
+No restan puntos porque no hay un valor confirmado de cuánto es mucho o poco. En el mapa, un color distinto al de los puntos
+marca cuánto se aparta cada unidad de la del medio de ese día: nada hasta 5 %, entero desde 15 %.
+
 ## Configuración
 
 `unidades_config.json`, por tambo, fuera de git (es de cada instalación), con copia `.anterior`; un archivo dañado no se pisa.
