@@ -13,6 +13,7 @@ valores NO coinciden con los del Chi oficial y no deben presentarse como tales.
 Todo lo demás (RCS/células somáticas, conductividad del rebaño y estadística
 de producción por rodeo) sí sale de datos reales y es directamente comparable.
 """
+import collections
 import datetime
 import re
 
@@ -364,13 +365,15 @@ def sql_rcs_dinamica(grupos_sql: str) -> str:
 # se lee contra dónde debería estar la vaca en SU lactancia, no contra un
 # número parejo para el rodeo entero.
 #
-# Curva de referencia del tambo (confirmada con el usuario el 17/08/2026,
-# leída de su gráfico de referencia): objetivo por tramo de DEL, tolerancia
-# fija de ±0,25 puntos a cada lado — no independiente por punto, así que no se
-# guardan tres curvas sino una sola (el objetivo) más un margen constante.
-# El 08/12/2026 se vio que DelPro tiene esa misma curva cargada
-# (`BcsBreedGoals`) salvo a los 300 días: 3,25 y no el 3,30 leído del gráfico.
-# El usuario eligió 3,25.
+# LA CURVA ES LA QUE ESTÁ CARGADA EN DELPRO (desde el 08/12/2026, pedido del
+# usuario): cada raza apunta a un modelo (`BcsBreedModelMapping`) y el modelo
+# tiene, para algunos DEL, el objetivo y los límites inferior y superior
+# (`BcsBreedGoals`); entre esos puntos se interpola. Los límites no tienen por
+# qué ser parejos (hay modelos de DelPro con más margen de un lado).
+#
+# La de abajo queda SOLO de respaldo, para una base sin esas tablas: es la que
+# el usuario confirmó el 17/08/2026 leída de su gráfico (±0,25), con 3,25 a los
+# 300 días, igual a la que La Ponderosa tiene en DelPro.
 _OBJETIVO_BCS_PUNTOS = [
     (0, 3.50),      # preparto/seca: objetivo estable, no depende del DEL
     (30, 3.00),     # caída post-parto en marcha
@@ -379,29 +382,78 @@ _OBJETIVO_BCS_PUNTOS = [
     (300, 3.25),
     (350, 3.50),    # de vuelta al objetivo de seca, y se mantiene
 ]
-TOLERANCIA_BCS = 0.25  # banda aceptable: objetivo ± esto
+TOLERANCIA_BCS = 0.25  # margen de la curva de referencia: objetivo ± esto
+_CURVA_BCS_REFERENCIA = [(d, v, v - TOLERANCIA_BCS, v + TOLERANCIA_BCS) for d, v in _OBJETIVO_BCS_PUNTOS]
+
+# Los puntos de la curva de cada raza, en la escala de score que el tambo tiene
+# elegida en DelPro.
+SQL_BCS_CURVAS = """
+    SELECT m.Breed AS raza, t.ItemValue AS raza_nombre, e.DSLC AS del,
+           g.GoalBcs AS objetivo, g.MinBcs AS minimo, g.MaxBcs AS maximo
+    FROM BcsBreedModelMapping m
+    JOIN BcsBreedGoals g ON g.BcsBreedModel = m.BcsBreedModel AND g.GCRecord IS NULL
+    JOIN BcsLactationStageData e ON e.OID = g.LactationStageData AND e.GCRecord IS NULL
+    LEFT JOIN TextLookupItem t ON t.OID = m.Breed
+    WHERE m.GCRecord IS NULL AND g.GoalBcs IS NOT NULL AND g.MinBcs IS NOT NULL AND g.MaxBcs IS NOT NULL
+      AND CAST(g.BcsScale AS nvarchar(20)) = COALESCE(
+            (SELECT MIN(s.StoredValue) FROM BcsScaleSetting x JOIN AbstractSetting s ON s.OID = x.OID), '0')
+    ORDER BY m.Breed, e.DSLC
+"""
 
 
-def objetivo_bcs(dim) -> float | None:
-    """Score corporal objetivo para un DEL dado, interpolando linealmente
-    entre los puntos de `_OBJETIVO_BCS_PUNTOS`. Antes del primer punto (DEL<0,
-    preparto) y después del último (DEL>350) el objetivo queda CONSTANTE en el
-    valor del extremo — no tiene sentido extrapolar una curva de lactancia
-    más allá de sus puntos medidos. None si no hay DEL (no hay con qué
-    comparar; ver `sql_bcs_vacas`, `d.DIM` puede venir NULL si el animal no
-    tiene ningún registro en `AnimalDaily`)."""
-    if dim is None:
-        return None
-    puntos = _OBJETIVO_BCS_PUNTOS
+def _banda_bcs(dim, puntos) -> tuple:
+    """(objetivo, mínimo, máximo) para ese DEL, interpolando entre los `puntos`
+    [(DEL, objetivo, mínimo, máximo), …] ordenados por DEL. Antes del primero y
+    después del último queda constante: no tiene sentido extrapolar una curva de
+    lactancia más allá de sus puntos."""
     if dim <= puntos[0][0]:
-        return puntos[0][1]
-    if dim >= puntos[-1][0]:
-        return puntos[-1][1]
-    for (d0, v0), (d1, v1) in zip(puntos, puntos[1:]):
-        if d0 <= dim <= d1:
-            frac = (dim - d0) / (d1 - d0)
-            return round(v0 + frac * (v1 - v0), 3)
-    return None  # inalcanzable: los puntos cubren todo el rango por construcción
+        valores = puntos[0][1:]
+    elif dim >= puntos[-1][0]:
+        valores = puntos[-1][1:]
+    else:
+        a, b = next((a, b) for a, b in zip(puntos, puntos[1:]) if a[0] <= dim < b[0])
+        parte = (dim - a[0]) / (b[0] - a[0])
+        valores = [va + parte * (vb - va) for va, vb in zip(a[1:], b[1:])]
+    return tuple(round(v, 3) for v in valores)
+
+
+def evaluar_bcs(vacas: list[dict], filas_curva: list[dict]) -> dict:
+    """Anota cada vaca (`raza`, `del`, `score`) con su objetivo, sus límites y si
+    está fuera, contra la curva de DelPro de SU raza (`filas_curva`: las de
+    `SQL_BCS_CURVAS`; vacías = la de referencia), y arma lo que pinta la
+    pantalla. Sin DEL no hay con qué comparar. Una raza sin curva usa la de la
+    raza más común de la lista, que es también la que dibuja el gráfico."""
+    curvas, nombres = {}, {}
+    for f in filas_curva:
+        curvas.setdefault(f["raza"], []).append((f["del"], f["objetivo"], f["minimo"], f["maximo"]))
+        nombres[f["raza"]] = f["raza_nombre"]
+    for puntos in curvas.values():
+        puntos.sort()
+    principal = None
+    if curvas:
+        cuantas = collections.Counter(v["raza"] for v in vacas if v["raza"] in curvas)
+        principal = cuantas.most_common(1)[0][0] if cuantas else min(curvas)
+    por_defecto = curvas.get(principal, _CURVA_BCS_REFERENCIA)
+
+    usadas = []
+    for v in vacas:
+        if v["del"] is None:
+            v["objetivo"] = v["banda_inf"] = v["banda_sup"] = v["fuera_de_rango"] = None
+            continue
+        puntos = curvas.get(v["raza"], por_defecto)
+        if puntos not in usadas:
+            usadas.append(puntos)
+        v["objetivo"], v["banda_inf"], v["banda_sup"] = _banda_bcs(v["del"], puntos)
+        v["fuera_de_rango"] = v["score"] is not None and not v["banda_inf"] <= v["score"] <= v["banda_sup"]
+    usadas = usadas or [por_defecto]
+    # Hay un solo «± X» únicamente si las curvas en uso lo tienen igual en todos sus puntos.
+    margenes = {round(m, 3) for puntos in usadas for _, obj, mn, mx in puntos for m in (obj - mn, mx - obj)}
+    grafico = [dict(zip(("del", "objetivo", "banda_inf", "banda_sup"), (d, *_banda_bcs(d, por_defecto))))
+               for d in range(-30, 451, 10)]
+    return {"vacas": vacas, "curva": grafico,
+            "tolerancia": margenes.pop() if len(margenes) == 1 else None,
+            "fuente": "delpro" if curvas else "lactia",
+            "raza": nombres.get(principal), "otras_curvas": len(usadas) > 1}
 
 # Además del grupo (ver nota de sql_rcs_por_grupo), esta consulta depende de
 # BcsDailyData: existe solo si el tambo tiene la cámara BCS instalada (es un
@@ -432,7 +484,8 @@ def sql_bcs_vacas(grupos_sql: str) -> str:
                bc.BcsValue AS score, CONVERT(varchar(10), bc.fecha, 120) AS fecha_score,
                CASE WHEN r.IsDryingOff = 1 THEN 'En secado' WHEN r.IsPregnant = 1 THEN 'Preñada'
                     WHEN r.IsInseminated = 1 THEN 'Inseminada' WHEN r.Animal IS NULL THEN '-'
-                    ELSE 'Vacía' END AS reproductivo
+                    ELSE 'Vacía' END AS reproductivo,
+               b.Breed AS raza
         FROM bcs bc
         JOIN BasicAnimal b ON b.OID = bc.Animal
         JOIN AbstractGroup g ON g.OID = b.[Group] AND g.GCRecord IS NULL

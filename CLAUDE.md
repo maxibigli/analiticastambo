@@ -1052,8 +1052,19 @@ a ojo sin chequear, por la misma razón que rige los umbrales de retirada: un
 número equivocado acá no es un dato incompleto, es marcar como enferma a una
 vaca sana o al revés.
 
-**La curva confirmada** (`salud._OBJETIVO_BCS_PUNTOS`, interpolación lineal
-entre puntos, constante antes del primero y después del último):
+**LA CURVA SALE DE DELPRO (08/12/2026, pedido del tambo: «leela de DelPro»).** Cada
+raza apunta a un modelo (`BcsBreedModelMapping`) y el modelo trae, para algunos DEL
+(`BcsLactationStageData.DSLC`), el objetivo, el mínimo y el máximo (`BcsBreedGoals`),
+en la escala de score que el tambo tiene elegida (`salud.SQL_BCS_CURVAS`). Entre puntos
+se interpola; antes del primero y después del último queda constante. **Cada vaca se
+compara contra la curva de SU raza** (`salud.evaluar_bcs`); una raza sin curva usa la de
+la más común de la lista, que es la que dibuja el gráfico. **Los límites pueden no ser
+parejos** (el «modelo 3» de DelPro tiene más margen de un lado): por eso la pantalla
+pinta mínimo y máximo, y solo escribe «± 0,25» si de verdad es el mismo margen en todo
+DEL. Un cambio en DelPro se ve solo (misma caché de 10 minutos que el resto).
+
+La de La Ponderosa (modelo 1, la de las Holstein; las 1.873 vacas en ordeñe de la copia
+del vie 20/11/2026 son Holstein):
 
     DEL     objetivo
     ≤0      3,50   (preparto/seca)
@@ -1063,26 +1074,25 @@ entre puntos, constante antes del primero y después del último):
     300     3,25
     ≥350    3,50   (de vuelta al objetivo de seca)
 
-**El punto de los 300 días pasó de 3,30 a 3,25 (08/12/2026).** DelPro tiene cargada
-esta misma curva (`BcsBreedGoals`, la de la raza de las vacas de La Ponderosa, con
-mínimo y máximo a ±0,25) y la única diferencia era ese punto, leído del gráfico como
-3,30. El usuario eligió 3,25. **La app no lee esa tabla**: si cambian la curva en
-DelPro hay que cambiarla acá.
+**Esa misma queda en el código solo de respaldo** (`salud._OBJETIVO_BCS_PUNTOS`, margen
+`salud.TOLERANCIA_BCS`), para una base sin esas tablas o sin curva cargada; la pantalla
+lo dice. Mientras la curva se está leyendo la ruta contesta 202: no se compara contra la
+de respaldo «mientras tanto». La Martina y San José no tienen estas tablas ni cámara.
+Es la que el usuario había confirmado el 17/08/2026 mirando su gráfico (con 3,30 a los
+300 días hasta el 08/12/2026, cuando eligió 3,25, el valor de DelPro). Medido en la copia
+local: con la curva leída salen las mismas 776 de 1.873 fuera de rango que con la fija.
 
 **El DEL de esta pantalla sale del último registro diario de cada vaca, tenga o no
 leche válida** (`salud.sql_bcs_vacas`, sin `IsYieldValid = 1`, 08/12/2026). Pidiendo
 leche válida, 9 recién paridas quedaban sin DEL (y sin comparar) y la 16471, parida
 el mié 18/11/2026, figuraba con 458 DEL de la lactancia anterior. En la copia del
-vie 20/11/2026, con los dos arreglos: 776 de 1.873 fuera de rango (antes 786).
-Pruebas: `tests/test_salud_bcs.py`.
+vie 20/11/2026, con ese arreglo y el de los 300 días: 776 de 1.873 fuera de rango
+(antes 786). Pruebas: `tests/test_salud_bcs.py`.
 
-**Tolerancia ±0,25 fija** (confirmada, no independiente por punto — por eso es
-UNA curva objetivo más un margen constante, no tres curvas digitalizadas por
-separado). `salud.objetivo_bcs(dim)` calcula el objetivo de cualquier DEL;
-`/api/salud/bcs_vacas` anota cada vaca con su `objetivo`/`banda_inf`/
-`banda_sup`/`fuera_de_rango` (None si no tiene DEL — sin eso no hay con qué
-comparar) y devuelve además la curva completa (49 puntos, cada 10 DEL) para
-que el gráfico la dibuje como referencia.
+`/api/salud/bcs_vacas` anota cada vaca con su `objetivo`/`banda_inf`/`banda_sup`/
+`fuera_de_rango` (None si no tiene DEL — sin eso no hay con qué comparar) y devuelve
+además la curva completa (49 puntos, cada 10 DEL), `fuente` (`delpro` o `lactia`),
+la raza y el margen si es parejo (`tolerancia`).
 
 **Consecuencia medida, no un bug**: con la banda vieja (1,75 puntos de ancho)
 casi ninguna vaca caía fuera; con la nueva (±0,25, mucho más angosta) La
@@ -1095,18 +1105,15 @@ tienen sentido: el rango ahora es por vaca, no un número que se pueda escribir
 una vez para todo el rodeo). El filtro por estado reproductivo se mantiene
 igual que antes.
 
-**Tolerancia de vista, exploratoria (18/08/2026)**: el ±0,25 sigue siendo la
-referencia oficial y fija (`salud.TOLERANCIA_BCS`, confirmada por el usuario)
-— la tarjeta resumen (`vu-bcs-val`, KPI arriba de la pantalla) SIEMPRE la usa
-sin importar nada más. Pero dentro de la tarjeta de detalle se agregó un
-input "Tolerancia (± puntos)" que recalcula todo del lado del cliente
-(clasificación por vaca, bandas del gráfico, orden de la tabla) sin pegarle
-de nuevo al backend — ya viaja el `objetivo` de cada vaca en la respuesta, así
-que ensanchar o achicar el margen es una resta, no una consulta nueva. Sirve
-para explorar ("¿quiénes están MUY lejos del objetivo?" achicando el número)
-sin tocar el criterio oficial que usa el resto de la app. Si el valor elegido
-difiere de 0,25 se lo aclara en el texto de la tarjeta para que no se confunda
-con el número de arriba.
+**Tolerancia de vista, exploratoria (18/08/2026)**: la referencia oficial son los
+límites de DelPro — la tarjeta resumen (`vu-bcs-val`, KPI arriba de la pantalla)
+SIEMPRE los usa sin importar nada más. Dentro de la tarjeta de detalle, el input
+"Tolerancia (± puntos)" recalcula todo del lado del cliente (clasificación por vaca,
+bandas del gráfico, orden de la tabla) como objetivo ± ese número, sin pegarle de
+nuevo al backend. Arranca con el margen de la referencia si es parejo y vacío
+(«DelPro») si no; escribir otro número es solo para explorar ("¿quiénes están MUY
+lejos del objetivo?") y la tarjeta lo aclara para que no se confunda con el número
+de arriba.
 
 ## Rediseño visual: modo oscuro fijo + pulido de tarjetas/tipografía (23/08/2026)
 
