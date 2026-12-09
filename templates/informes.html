@@ -973,12 +973,19 @@ function celda(f, v) {
   if (f.id === 'Number') return '<td class="rp">' + enlaceFicha(v) + '</td>';
   return '<td>' + esc(v) + '</td>';
 }
-/* El número del animal abre su ficha en la pantalla principal. Solo dentro de su marco: ahí `_top` es la app, que apenas le
-   cambia el «#» (no se recarga) y está en el mismo tambo que este informe; «Atrás» vuelve al informe. Abierta sola, la app
+/* El número del animal abre su ficha reducida en la pantalla principal, sin salir del informe (con Ctrl o el botón del medio,
+   la completa aparte). Solo dentro de su marco: ahí la app está en el mismo tambo que este informe. Abierta sola, la app
    podría abrirse en OTRO tambo y mostrar otra vaca, así que queda como texto. Igual un 0 o un -1 (sin número). */
 function enlaceFicha(v) {
   const n = EMBEBIDO && /^\d+$/.test(String(v)) ? Number(v) : 0;
-  return n > 0 ? '<a href="/#ficha/' + n + '" target="_top" title="Ver la ficha de la vaca ' + n + '">' + esc(v) + '</a>' : esc(v);
+  return n > 0 ? '<a href="/#ficha/' + n + '" target="_top" data-ficha="' + n + '" title="Ver la ficha de la vaca ' + n + '">' + esc(v) + '</a>' : esc(v);
+}
+function abrirFichaDelEnlace(e) {
+  const a = e.target.closest && e.target.closest('a[data-ficha]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  if (typeof window.parent.abrirFichaCorta !== 'function') return;      // sin la ventana en la app, sigue el enlace
+  e.preventDefault();
+  window.parent.abrirFichaCorta(Number(a.dataset.ficha));
 }
 const animales = n => fmtNum(n) + (n === 1 ? ' animal' : ' animales');
 function textoClave(v, meta) {
@@ -2069,6 +2076,7 @@ document.addEventListener('change', e => {
 $('#rname').addEventListener('input', e => { const d = docAct(); d.nombre = e.target.value; renderTabs(); $('#unsaved').hidden = !sucio(d); });
 $('#fq').addEventListener('input', e => { fq = e.target.value; renderFields(); });
 $('#lq').addEventListener('input', e => { listQ = e.target.value; renderList(); });
+document.addEventListener('click', abrirFichaDelEnlace);
 $('#btn-nuevo').addEventListener('click', () => { const d = nuevoDoc(); activar(d.id); });
 $('#btn-prog').addEventListener('click', abrirProg);
 $('#prog-cerrar').addEventListener('click', () => $('#prog').close());

@@ -109,8 +109,22 @@ async function abrirFichaVaca(rp, titulo, sub, tarjeta, aviso) {
   }
 }
 
+// Quién es la vaca, bajo el título, para quien llegó desde un listado (desde la sala ya está dicho con lo del ordeño).
+// De una que salió del tambo, el rodeo, los días en leche y el estado ya no dicen nada: se dice cuándo salió.
+function hvQuienEs(a) {
+  if (!a) return '';
+  const repetido = a.con_este_numero > 1 ? `el número lo tuvieron ${a.con_este_numero} animales` : null;
+  const partes = a.salida
+    ? [`Salió del tambo el ${new Date(a.salida + 'T00:00:00')
+        .toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}`, repetido]
+    : [a.grupo, a.del != null ? a.del + ' días en leche' : null, a.reproductivo, repetido];
+  return partes.filter(x => x).join(' · ');
+}
+
 function hvPintar(d, av) {
   const cuerpo = document.getElementById('hv-cuerpo');
+  const sub = document.getElementById('hv-sub');
+  if (!sub.textContent) sub.textContent = hvQuienEs(d.animal);
   const hoy = hoyISO();
   const prod = d.produccion || [], trat = d.tratamientos || [], rep = d.reproduccion || [], ctrl = d.controles || [];
   // Sin Chart.js (no hubo internet para bajarlo) la ficha sale igual, con todo lo que no es gráfico.

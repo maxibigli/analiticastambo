@@ -58,6 +58,7 @@ LO QUE NO SE PUDO USAR, medido el 30/07/2026:
     Contarlo duplicaría cada mastitis.
 """
 import datetime
+import decimal
 
 import rebano
 
@@ -153,132 +154,171 @@ def _like(col: str, patrones: list, col_collate: str) -> str:
     return " OR ".join(f"{col} {col_collate} LIKE '{p}'" for p in patrones)
 
 
-def sql_vida(herd=None) -> str:
-    """Una fila por animal con los indicadores de su vida.
+# Cruzando fila por fila, SQL Server igual puede meter un ordenamiento DENTRO del cruce, y para eso pide memoria
+# (medido con el plan en la copia de La Ponderosa, 09/12/2026: de 2 a 8 MB las consultas de eventos, y una quedó más de
+# dos minutos esperando). Esta opción lo saca. Necesita SQL Server 2016 SP1 o más nuevo; los tambos usan 2022.
+SIN_MEMORIA = "USE HINT('DISABLE_OPTIMIZED_NESTED_LOOP')"
 
-    Se agrupa en SQL y se devuelve una fila por animal (no una por evento):
-    son miles de vacas por miles de eventos. Y se clasifica con `COLLATE
-    Latin1_General_CI_AI` explícito para no depender de la collation de la
-    instalación — el mismo criterio que `herencia.sql_historia`.
 
-    NO se filtra `ExitDate IS NULL`: para calibrar el índice hace falta saber
-    cómo les fue a las que ya se fueron.
+def consultas_vida(herd=None) -> dict:
+    """{nombre: SQL} con la vida de cada animal; `armar_vida` la cuenta y la junta en una fila por animal.
+
+    SQL SOLO TRAE FILAS: NO AGRUPA NI CRUZA CUENTAS. Con SQL Express sin memoria para ordenar, la consulta que lo hacía
+    todo junto esperaba a que se la dieran (08/12/2026: 126 y 153 s en La Martina; en La Ponderosa, agrupar solo los
+    partos esperaba más de 35 s). Cada una recorre su tabla de eventos y busca lo demás por índice (`SIN_MEMORIA`).
+
+    Los diagnósticos se clasifican con `COLLATE Latin1_General_CI_AI` explícito, para no depender de la collation de la
+    instalación — el mismo criterio que `herencia.consultas_historia`.
+
+    NO se filtra `ExitDate IS NULL`: para calibrar el índice hace falta saber cómo les fue a las que ya se fueron.
     """
     col = "COLLATE Latin1_General_CI_AI"
     diag = "COALESCE(tn.ItemValue, dg.Description, '')"
-    # Los CASE del SELECT principal tienen que mirar `ev.dx` (la columna que
-    # EXPONE el CTE) y no `tn.ItemValue`: esos alias solo existen adentro del
-    # CTE, y usarlos afuera falla con "multi-part identifier could not be bound".
-    casos = []
+    condiciones = {}
     for clave, cfg in ENFERMEDADES.items():
-        cond = f"({_like('ev.dx', cfg['like'], col)})"
+        cond = f"({_like(diag, cfg['like'], col)})"
         if cfg["excluir"]:
-            cond += f" AND NOT ({_like('ev.dx', cfg['excluir'], col)})"
-        casos.append(f"SUM(CASE WHEN {cond} THEN 1 ELSE 0 END) AS enf_{clave}")
-    return f"""
-        WITH ev AS (
-          SELECT a.BasicAnimal AS animal, {diag} AS dx
-          FROM AbstractAnimalEvent a
-          JOIN DiagnosisTreatmentEvent e ON e.OID = a.OID
-          LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
-          LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
-          WHERE a.GCRecord IS NULL
-        ),
-        partos AS (
-          SELECT a.BasicAnimal AS animal,
-                 COUNT(*) AS n_partos,
-                 MIN(a.DateAndTime) AS primer_parto,
-                 MAX(a.DateAndTime) AS ultimo_parto,
-                 SUM(CASE WHEN e.Calf2 IS NOT NULL THEN 1 ELSE 0 END) AS mellizos,
-                 SUM(CASE WHEN e.Calf1 IS NULL THEN 1 ELSE 0 END) AS sin_ternero
-          FROM AbstractAnimalEvent a
-          JOIN EventCalving e ON e.OID = a.OID
-          WHERE a.GCRecord IS NULL
-          GROUP BY a.BasicAnimal
-        ),
-        celos AS (
-          SELECT a.BasicAnimal AS animal, COUNT(*) AS n
-          FROM AbstractAnimalEvent a
-          JOIN EventHeat e ON e.OID = a.OID
-          WHERE a.GCRecord IS NULL
-          GROUP BY a.BasicAnimal
-        ),
-        insem AS (
-          SELECT a.BasicAnimal AS animal, COUNT(*) AS n_serv,
-                 -- Servicios que terminaron en preñez, y en qué número de
-                 -- servicio: es la medida directa de fertilidad.
-                 SUM(CASE WHEN e.ConceptionDate IS NOT NULL THEN 1 ELSE 0 END) AS n_conc,
-                 AVG(CASE WHEN e.ConceptionDate IS NOT NULL
-                          THEN CAST(e.InseminationNo AS float) END) AS serv_x_conc
-          FROM AbstractAnimalEvent a
-          JOIN EventInsemination e ON e.OID = a.OID
-          WHERE a.GCRecord IS NULL
-          GROUP BY a.BasicAnimal
-        )
-        SELECT b.Number AS rp,
-               CONVERT(varchar(10), b.BirthDate, 120) AS nacimiento,
-               CONVERT(varchar(10), b.ExitDate, 120) AS salida,
-               r.LactationNumber AS lactancia,
-               CAST(DATEDIFF(day, b.BirthDate, COALESCE(b.ExitDate, GETDATE())) / 365.25
-                    AS decimal(6,2)) AS anios_vida,
-               -- Años EXPUESTOS a enfermarse: desde los 2 años de edad. Con
-               -- piso, porque una vaca recién entrada daría una tasa absurda.
-               CAST(DATEDIFF(day, DATEADD(year, {EDAD_INICIO_ANIOS}, b.BirthDate),
-                             COALESCE(b.ExitDate, GETDATE())) / 365.25
-                    AS decimal(6,2)) AS anios_expuesta,
-               ISNULL(p.n_partos, 0) AS n_partos,
-               CONVERT(varchar(10), p.primer_parto, 120) AS primer_parto,
-               CONVERT(varchar(10), p.ultimo_parto, 120) AS ultimo_parto,
-               ISNULL(p.mellizos, 0) AS mellizos,
-               ISNULL(p.sin_ternero, 0) AS partos_sin_ternero,
-               DATEDIFF(month, b.BirthDate, p.primer_parto) AS meses_primer_parto,
-               -- Intervalo entre partos PROMEDIO de su vida: del primero al
-               -- último dividido por los intervalos que hubo.
-               CASE WHEN p.n_partos > 1
-                    THEN DATEDIFF(day, p.primer_parto, p.ultimo_parto) / (p.n_partos - 1)
-                    END AS iep,
-               ISNULL(c.n, 0) AS n_celos,
-               ISNULL(i.n_serv, 0) AS n_servicios,
-               ISNULL(i.n_conc, 0) AS n_concepciones,
-               CAST(i.serv_x_conc AS decimal(5,2)) AS serv_x_conc,
-               {', '.join(casos)}
-        FROM BasicAnimal b
-        LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
-        LEFT JOIN partos p ON p.animal = b.OID
-        LEFT JOIN celos c ON c.animal = b.OID
-        LEFT JOIN insem i ON i.animal = b.OID
-        LEFT JOIN ev ON ev.animal = b.OID
-        WHERE b.GCRecord IS NULL AND b.Number > 0 AND b.BirthDate IS NOT NULL
-          AND {rebano.filtro('b', herd)}
-        GROUP BY b.Number, b.BirthDate, b.ExitDate, r.LactationNumber,
-                 p.n_partos, p.primer_parto, p.ultimo_parto, p.mellizos,
-                 p.sin_ternero, c.n, i.n_serv, i.n_conc, i.serv_x_conc
-        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 30)
+            cond += f" AND NOT ({_like(diag, cfg['excluir'], col)})"
+        condiciones[clave] = cond
+    opciones = f"OPTION (MAXDOP 1, LOOP JOIN, FORCE ORDER, {SIN_MEMORIA})"
+
+    def eventos(tabla, columnas, mas="", donde=""):
+        return f"""
+            SELECT a.BasicAnimal AS animal{columnas}
+            FROM {tabla} e
+            JOIN AbstractAnimalEvent a ON a.OID = e.OID {mas}
+            WHERE a.GCRecord IS NULL {donde}
+            {opciones}
+        """
+
+    return {
+        "animales": f"""
+            SELECT b.OID AS animal, b.Number AS rp,
+                   CONVERT(varchar(10), b.BirthDate, 120) AS nacimiento,
+                   CONVERT(varchar(10), b.ExitDate, 120) AS salida,
+                   r.LactationNumber AS lactancia,
+                   CAST(DATEDIFF(day, b.BirthDate, COALESCE(b.ExitDate, GETDATE())) / 365.25
+                        AS decimal(6,2)) AS anios_vida,
+                   -- Años EXPUESTOS a enfermarse: desde los 2 años de edad. Con
+                   -- piso, porque una vaca recién entrada daría una tasa absurda.
+                   CAST(DATEDIFF(day, DATEADD(year, {EDAD_INICIO_ANIOS}, b.BirthDate),
+                                 COALESCE(b.ExitDate, GETDATE())) / 365.25
+                        AS decimal(6,2)) AS anios_expuesta
+            FROM BasicAnimal b
+            LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
+            WHERE b.GCRecord IS NULL AND b.Number > 0 AND b.BirthDate IS NOT NULL
+              AND {rebano.filtro('b', herd)}
+            OPTION (MAXDOP 1, LOOP JOIN, {SIN_MEMORIA})
+        """,
+        "partos": eventos("EventCalving", """,
+                   CONVERT(varchar(10), a.DateAndTime, 120) AS fecha,
+                   CASE WHEN e.Calf2 IS NOT NULL THEN 1 ELSE 0 END AS mellizos,
+                   CASE WHEN e.Calf1 IS NULL THEN 1 ELSE 0 END AS sin_ternero"""),
+        "celos": eventos("EventHeat", ""),
+        # Servicios que terminaron en preñez, y en qué número de servicio: es
+        # la medida directa de fertilidad.
+        "inseminaciones": eventos("EventInsemination", """,
+                   CASE WHEN e.ConceptionDate IS NOT NULL THEN 1 ELSE 0 END AS concibio,
+                   CASE WHEN e.ConceptionDate IS NOT NULL THEN e.InseminationNo END AS numero"""),
+        # Solo las filas que cuentan para alguna enfermedad.
+        "enfermedades": eventos(
+            "DiagnosisTreatmentEvent",
+            "".join(f",\n                   CASE WHEN {c} THEN 1 ELSE 0 END AS enf_{k}" for k, c in condiciones.items()),
+            mas="""
+            LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
+            LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName""",
+            donde="AND (" + " OR ".join(f"({c})" for c in condiciones.values()) + ")"),
+    }
+
+
+COLUMNAS_VIDA = ["rp", "nacimiento", "salida", "lactancia", "anios_vida", "anios_expuesta", "n_partos", "primer_parto",
+                 "ultimo_parto", "mellizos", "partos_sin_ternero", "meses_primer_parto", "iep", "n_celos", "n_servicios",
+                 "n_concepciones", "serv_x_conc"] + ["enf_" + clave for clave in ENFERMEDADES]
+
+
+def _por_animal(data) -> dict:
+    grupos = {}
+    for f in _filas(data):
+        grupos.setdefault(f["animal"], []).append(f)
+    return grupos
+
+
+def armar_vida(partes: dict) -> dict:
+    """Cuenta lo que trae `consultas_vida` y arma una fila por animal: {"columns": COLUMNAS_VIDA, "rows": [...]}.
+
+    Las cuentas hacen lo mismo que hacía SQL Server: `DATEDIFF` cuenta cambios de mes (o de día), la división de enteros
+    descarta los decimales y el promedio de servicios se redondea a dos decimales (la mitad, para arriba).
     """
+    de = {nombre: _por_animal(partes[nombre]) for nombre in ("partos", "celos", "inseminaciones", "enfermedades")}
+    filas = []
+    for a in _filas(partes["animales"]):
+        partos, celos, servicios, diagnosticos = (
+            de[n].get(a["animal"], []) for n in ("partos", "celos", "inseminaciones", "enfermedades"))
+        fechas = sorted(p["fecha"] for p in partos if p["fecha"])
+        primero, ultimo = (fechas[0], fechas[-1]) if fechas else (None, None)
+        meses = iep = None
+        if primero:
+            desde, nacio = datetime.date.fromisoformat(primero), datetime.date.fromisoformat(a["nacimiento"])
+            meses = (desde.year - nacio.year) * 12 + desde.month - nacio.month
+            if len(partos) > 1:       # el intervalo promedio: del primero al último sobre los intervalos que hubo
+                iep = (datetime.date.fromisoformat(ultimo) - desde).days // (len(partos) - 1)
+        numeros = [s["numero"] for s in servicios if s["concibio"] and s["numero"] is not None]
+        promedio = None
+        if numeros:
+            promedio = float(decimal.Decimal(repr(sum(numeros) / len(numeros))).quantize(
+                decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP))
+        fila = dict(a, n_partos=len(partos), primer_parto=primero, ultimo_parto=ultimo,
+                    mellizos=sum(p["mellizos"] for p in partos), partos_sin_ternero=sum(p["sin_ternero"] for p in partos),
+                    meses_primer_parto=meses, iep=iep, n_celos=len(celos), n_servicios=len(servicios),
+                    n_concepciones=sum(s["concibio"] for s in servicios), serv_x_conc=promedio)
+        fila.update({"enf_" + clave: sum(d["enf_" + clave] for d in diagnosticos) for clave in ENFERMEDADES})
+        filas.append([fila[col] for col in COLUMNAS_VIDA])
+    return {"columns": list(COLUMNAS_VIDA), "rows": filas}
+
+
+# Hasta qué lactancia se mira (una vaca no llega: en las bases del tambo la mayor es la 10).
+LACTANCIAS_MAX = 12
 
 
 def sql_produccion(herd=None) -> str:
-    """(rp, lactancia, kg_dia, dias) — una fila por animal y por lactancia.
+    """Una fila por animal con cada lactancia en sus columnas; `armar_produccion` la pasa a una por animal y lactancia.
 
     Por LACTANCIA y no por animal porque es contra las vacas de su misma
     lactancia que hay que comparar: en este rodeo L1 promedia 35,8 litros/día y
     L4 46,4, así que un ranking sin separar por lactancia ordena por edad.
+
+    De a un animal (CROSS APPLY con `LOOP JOIN`) y SIN `GROUP BY`: agrupar pide memoria para ordenar y SQL Express no
+    siempre la tiene (08/12/2026: esperando 9 MB; juntando toda `AnimalDaily`, en La Ponderosa se cortaba a los 180 s).
     """
+    columnas = []
+    for n in range(1, LACTANCIAS_MAX + 1):
+        de_esta = f"CASE WHEN ad.LactationNumber = {n} THEN"
+        columnas += [f"CAST(AVG({de_esta} CAST(ad.TotalYield AS float) END) AS decimal(6,2)) AS kg_dia_{n}",
+                     f"COUNT({de_esta} 1 END) AS dias_{n}",
+                     f"CAST(MAX({de_esta} ad.TotalYield END) AS decimal(6,2)) AS kg_dia_max_{n}"]
     return f"""
-        SELECT b.Number AS rp, ad.LactationNumber AS lactancia,
-               CAST(AVG(CAST(ad.TotalYield AS float)) AS decimal(6,2)) AS kg_dia,
-               COUNT(*) AS dias,
-               CAST(MAX(ad.TotalYield) AS decimal(6,2)) AS kg_dia_max
-        FROM AnimalDaily ad
-        JOIN BasicAnimal b ON b.OID = ad.BasicAnimal
-        WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1
-          AND ad.TotalYield > 0 AND ad.TotalYield < {KG_DIA_MAX_PLAUSIBLE}
-          AND ad.LactationNumber IS NOT NULL AND ad.LactationNumber > 0
-          AND {rebano.filtro('b', herd)}
-        GROUP BY b.Number, ad.LactationNumber
-        HAVING COUNT(*) >= {DIAS_MIN_LACTANCIA}
-        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 30)
+        SELECT b.Number AS rp, p.*
+        FROM BasicAnimal b
+        CROSS APPLY (
+          SELECT {", ".join(columnas)}
+          FROM AnimalDaily ad
+          WHERE ad.BasicAnimal = b.OID AND ad.GCRecord IS NULL AND ad.IsYieldValid = 1
+            AND ad.TotalYield > 0 AND ad.TotalYield < {KG_DIA_MAX_PLAUSIBLE}
+            AND ad.LactationNumber BETWEEN 1 AND {LACTANCIAS_MAX}
+          HAVING COUNT(*) >= {DIAS_MIN_LACTANCIA}
+        ) p
+        WHERE {rebano.filtro('b', herd)}
+        OPTION (MAXDOP 1, LOOP JOIN, {SIN_MEMORIA})
     """
+
+
+def armar_produccion(data) -> dict:
+    """(rp, lactancia, kg_dia, dias, kg_dia_max) de las lactancias con días suficientes."""
+    filas = []
+    for f in _filas(data):
+        filas += [[f["rp"], n, f[f"kg_dia_{n}"], f[f"dias_{n}"], f[f"kg_dia_max_{n}"]]
+                  for n in range(1, LACTANCIAS_MAX + 1) if f[f"dias_{n}"] >= DIAS_MIN_LACTANCIA]
+    return {"columns": ["rp", "lactancia", "kg_dia", "dias", "kg_dia_max"], "rows": filas}
 
 
 # --- Cálculo -----------------------------------------------------------------

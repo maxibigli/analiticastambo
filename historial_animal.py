@@ -21,6 +21,28 @@ MESES_TRATAMIENTOS = 30    # para ver enfermedades recurrentes
 MESES_REPRODUCCION = 30
 
 
+def sql_quien_es(rp: int) -> str:
+    """Rodeo, días en leche y estado reproductivo: el renglón bajo el título cuando la ventana se abre desde un listado
+    (desde la sala en vivo ya lo trae el ordeño). El DEL es el del último registro diario, tenga o no leche válida; de una
+    vaca seca ese registro es de cuando se secó, así que va sin DEL."""
+    return f"""
+        SELECT g.Name AS grupo,
+               CASE WHEN r.IsDryingOff = 1 THEN NULL ELSE
+                    (SELECT TOP 1 ad.DIM FROM AnimalDaily ad WHERE ad.BasicAnimal = b.OID AND ad.GCRecord IS NULL
+                     ORDER BY ad.Date DESC) END AS del,
+               CASE WHEN r.IsDryingOff = 1 THEN 'En secado' WHEN r.IsPregnant = 1 THEN 'Preñada'
+                    WHEN r.IsInseminated = 1 THEN 'Inseminada' WHEN r.Animal IS NULL THEN NULL
+                    ELSE 'Vacía' END AS reproductivo,
+               CONVERT(varchar(10), b.ExitDate, 120) AS salida,
+               (SELECT COUNT(*) FROM BasicAnimal o WHERE o.Number = b.Number AND o.GCRecord IS NULL) AS con_este_numero
+        FROM BasicAnimal b
+        LEFT JOIN AbstractGroup g ON g.OID = b.[Group] AND g.GCRecord IS NULL
+        LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
+        WHERE b.OID = {ficha_animal.el_animal(rp)} AND b.GCRecord IS NULL
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 10)
+    """
+
+
 def sql_tratamientos(rp: int, meses: int = MESES_TRATAMIENTOS) -> str:
     return f"""
         SELECT CONVERT(varchar(10), a.DateAndTime, 120) AS fecha,

@@ -254,10 +254,12 @@ class TestLaFichaDeLaVaca(Base):
     def historial(self, **cambios):
         vacio = {"columns": [], "rows": []}
         tablas = {"tratamientos": vacio, "produccion": {"columns": ["fecha", "kg"], "rows": [["2026-12-01", 41.5]]},
-                  "reproduccion": vacio, "controles": vacio}
+                  "reproduccion": vacio, "controles": vacio,
+                  "quien": {"columns": ["grupo", "del"], "rows": [["Rodeo 1", 120]]}}
         tablas.update(cambios)
         return mock.patch.object(app.db, "run_query", side_effect=[tablas["tratamientos"], tablas["produccion"],
-                                                                      tablas["reproduccion"], tablas["controles"]])
+                                                                      tablas["reproduccion"], tablas["controles"],
+                                                                      tablas["quien"]])
 
     def test_la_tablet_pide_el_historial_de_una_vaca_y_lo_recibe(self):
         with self.historial() as consulta:
@@ -265,7 +267,8 @@ class TestLaFichaDeLaVaca(Base):
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         d = r.get_json()
         self.assertEqual((d["rp"], d["produccion"]), (3456, [{"fecha": "2026-12-01", "kg": 41.5}]))
-        self.assertEqual(consulta.call_count, 4)
+        self.assertEqual(d["animal"], {"grupo": "Rodeo 1", "del": 120})          # quién es, bajo el título
+        self.assertEqual(consulta.call_count, 5)
 
     def test_una_vaca_sin_identificar_no_tiene_historial(self):
         for rp in ("", "0", "-5", "abc"):

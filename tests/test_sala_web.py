@@ -205,7 +205,7 @@ const base = conMenu({{ tambosInfo: {{}}, tamboActual: '', ULTIMO_TAMBO_KEY: 'k'
   localStorage: {{ getItem: () => {json.dumps(de)}, setItem() {{}} }}, paginasCargadas: new Set(), RUTINA_TABS_PREPARADAS: new Set(),
   pedirJSON: async () => ({{ tambos: Object.values(TAMBOS), default: 'ponderosa' }}),
   document: {{ getElementById: id => els[id] || (els[id] = {{ hidden: false }}), querySelector: s => botones[(/data-pagina="(\\w+)"/.exec(s) || [])[1]] || null }},
-  irAPagina: p => hechos.push('ir a ' + p), cargarDatosDePagina: p => hechos.push('cargar ' + p), limpiarSala: () => hechos.push('limpiar sala') }});
+  irAPagina: p => hechos.push('ir a ' + p), cargarDatosDePagina: p => hechos.push('cargar ' + p), limpiarSala: () => hechos.push('limpiar sala'), olvidarFicha() {{}} }});
 const cargarTambos = suelta({json.dumps(_funcion(web, "async function cargarTambos("))}, base);
 (async () => {{
   await cargarTambos();

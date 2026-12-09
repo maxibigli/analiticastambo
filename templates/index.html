@@ -3639,12 +3639,45 @@
     </section>
 
     <div id="ficha-resultado" hidden>
+      {# La ficha va en solapas y cada una pide lo suyo recién cuando se la toca (ver fichaTraer): así la información general
+         aparece enseguida y lo que tarda (el índice de mérito compara contra todo el rodeo) no frena lo demás. #}
       <section class="card">
-        <h2 style="margin:0" id="ficha-titulo">Información general</h2>
+        <h2 style="margin:0" id="ficha-titulo">Ficha del animal</h2>
         <div class="aviso" id="ficha-nota" style="margin-top:6px" hidden></div>
-        <div class="kpis" id="ficha-info-grid" style="margin-top:10px"></div>
+        <div class="lac-segment" id="ficha-tabs" role="group" aria-label="Sección de la ficha" style="margin-top:10px">
+          <button type="button" class="lac-segment__item" data-tab="general" aria-pressed="true">Información general</button>
+          <button type="button" class="lac-segment__item" data-tab="eventos" aria-pressed="false">Eventos</button>
+          <button type="button" class="lac-segment__item" data-tab="merito" aria-pressed="false">Índice de mérito</button>
+          <button type="button" class="lac-segment__item" data-tab="produccion" aria-pressed="false">Producción diaria</button>
+          <button type="button" class="lac-segment__item" data-tab="test" aria-pressed="false">Test de leche</button>
+          <button type="button" class="lac-segment__item" data-tab="herencia" aria-pressed="false">Herencia</button>
+          <button type="button" class="lac-segment__item" data-tab="rentabilidad" aria-pressed="false">Rentabilidad</button>
+        </div>
       </section>
 
+      <div class="ficha-panel" data-panel="general">
+      <section class="card">
+        <div class="kpis" id="ficha-info-grid"></div>
+      </section>
+
+      <section class="card" id="ficha-bcs-card" hidden>
+        <h2 style="margin:0">Condición corporal (BCS)</h2>
+        <span class="aviso">Todas las lecturas de la cámara BCS de este animal · DEL en el eje X, score 1-5 en el eje Y.</span>
+        <div class="chart-box" style="height:260px;margin-top:10px"><canvas id="chart-ficha-bcs"></canvas></div>
+      </section>
+      </div>
+
+      <div class="ficha-panel" data-panel="eventos" hidden>
+        <div class="aviso" data-estado="eventos" role="status" hidden></div>
+      <section class="card" id="ficha-eventos-card" hidden>
+        <h2 style="margin:0">Historial de eventos</h2>
+        <span class="aviso">Cambios de grupo, celos, inseminaciones, controles de gestación, partos y más.</span>
+        <div id="ficha-eventos-cuerpo" style="margin-top:10px"></div>
+      </section>
+      </div>
+
+      <div class="ficha-panel" data-panel="merito" hidden>
+        <div class="aviso" data-estado="merito" role="status" hidden></div>
       <section class="card" id="ficha-merito-card" hidden>
         <h2 style="margin:0">🏅 Índice de mérito — la vida de este animal</h2>
         <div id="ficha-merito-cuerpo"></div>
@@ -3686,7 +3719,52 @@
           </p>
         </details>
       </section>
+      </div>
 
+      <div class="ficha-panel" data-panel="produccion" hidden>
+        <div class="aviso" data-estado="produccion" role="status" hidden></div>
+      <section class="card" id="ficha-prod-card" hidden>
+        <h2 style="margin:0">Producción diaria</h2>
+        <span class="aviso">Últimos 60 días · kg por día.</span>
+        <div class="chart-box" style="height:260px;margin-top:10px"><canvas id="chart-ficha-prod"></canvas></div>
+      </section>
+      </div>
+
+      <div class="ficha-panel" data-panel="test" hidden>
+        <div class="aviso" data-estado="test" role="status" hidden></div>
+      <section class="card" id="ficha-test-card" hidden>
+        <h2 style="margin:0">Test de leche</h2>
+        <span class="aviso">Producción diaria, conductividad, RCS, grasa y proteína en el tiempo (fecha en el eje X).</span>
+        <div class="chart-box" style="height:300px;margin-top:10px"><canvas id="chart-ficha-test"></canvas></div>
+      </section>
+      </div>
+
+      <div class="ficha-panel" data-panel="herencia" hidden>
+        <div class="aviso" data-estado="herencia" role="status" hidden></div>
+      <section class="card" id="ficha-herencia-card" hidden>
+        <h2 style="margin:0">🧬 Herencia — de dónde viene esta vaca</h2>
+        <p class="explica" style="margin-top:8px">
+          <b>Qué muestra.</b> Qué se sabe de sus ancestros, y de qué clase es cada dato. Es lo más
+          útil justamente cuando la vaca todavía no tiene historia propia —una vaquillona de
+          recría—: ahí los ancestros son lo único con que estimar su tendencia a producir y a
+          enfermarse.
+          <br><b>Dos clases de dato, que no son comparables.</b> Del <b>padre</b> y de los
+          <b>abuelos toro</b> hay valor <b>genético</b> (PTA del catálogo, estimado sobre muchas
+          hijas: confiable como estimación genética). De la <b>madre</b> y la <b>abuela</b> hay
+          <b>fenotipo</b>: lo que realmente les pasó y produjeron en este tambo — más concreto,
+          pero de un solo animal, así que como estimador de genética es más ruidoso.
+          <br><b>Los aportes NO se suman entre niveles.</b> Padre y madre aportan 50% cada uno y
+          ahí está el 100% de la genética. Los abuelos (25% cada uno) están <i>adentro</i> de ese
+          50%: explican de dónde viene cada padre, no se agregan encima. Sumar los cinco daría
+          175%, que es el error típico al leer un pedigrí.
+        </p>
+        <div class="aviso" id="ficha-herencia-aviso" style="margin-bottom:10px"></div>
+        <div id="ficha-herencia-cuerpo"></div>
+      </section>
+      </div>
+
+      <div class="ficha-panel" data-panel="rentabilidad" hidden>
+        <div class="aviso" data-estado="rentabilidad" role="status" hidden></div>
       <section class="card" id="ficha-rent-card" hidden>
         <h2 style="margin:0">💵 Rentabilidad — lo que produce contra lo que come</h2>
         <p class="explica" style="margin-top:8px">
@@ -3716,51 +3794,7 @@
           <div class="aviso" id="ficha-rent-pie" style="margin-top:10px"></div>
         </div>
       </section>
-
-      <section class="card" id="ficha-herencia-card" hidden>
-        <h2 style="margin:0">🧬 Herencia — de dónde viene esta vaca</h2>
-        <p class="explica" style="margin-top:8px">
-          <b>Qué muestra.</b> Qué se sabe de sus ancestros, y de qué clase es cada dato. Es lo más
-          útil justamente cuando la vaca todavía no tiene historia propia —una vaquillona de
-          recría—: ahí los ancestros son lo único con que estimar su tendencia a producir y a
-          enfermarse.
-          <br><b>Dos clases de dato, que no son comparables.</b> Del <b>padre</b> y de los
-          <b>abuelos toro</b> hay valor <b>genético</b> (PTA del catálogo, estimado sobre muchas
-          hijas: confiable como estimación genética). De la <b>madre</b> y la <b>abuela</b> hay
-          <b>fenotipo</b>: lo que realmente les pasó y produjeron en este tambo — más concreto,
-          pero de un solo animal, así que como estimador de genética es más ruidoso.
-          <br><b>Los aportes NO se suman entre niveles.</b> Padre y madre aportan 50% cada uno y
-          ahí está el 100% de la genética. Los abuelos (25% cada uno) están <i>adentro</i> de ese
-          50%: explican de dónde viene cada padre, no se agregan encima. Sumar los cinco daría
-          175%, que es el error típico al leer un pedigrí.
-        </p>
-        <div class="aviso" id="ficha-herencia-aviso" style="margin-bottom:10px"></div>
-        <div id="ficha-herencia-cuerpo"></div>
-      </section>
-
-      <section class="card">
-        <h2 style="margin:0">Producción diaria</h2>
-        <span class="aviso">Últimos 60 días · kg por día.</span>
-        <div class="chart-box" style="height:260px;margin-top:10px"><canvas id="chart-ficha-prod"></canvas></div>
-      </section>
-
-      <section class="card">
-        <h2 style="margin:0">Condición corporal (BCS)</h2>
-        <span class="aviso">Todas las lecturas de la cámara BCS de este animal · DEL en el eje X, score 1-5 en el eje Y.</span>
-        <div class="chart-box" style="height:260px;margin-top:10px"><canvas id="chart-ficha-bcs"></canvas></div>
-      </section>
-
-      <section class="card">
-        <h2 style="margin:0">Test de leche</h2>
-        <span class="aviso">Producción diaria, conductividad, RCS, grasa y proteína en el tiempo (fecha en el eje X).</span>
-        <div class="chart-box" style="height:300px;margin-top:10px"><canvas id="chart-ficha-test"></canvas></div>
-      </section>
-
-      <section class="card">
-        <h2 style="margin:0">Historial de eventos</h2>
-        <span class="aviso">Cambios de grupo, celos, inseminaciones, controles de gestación, partos y más.</span>
-        <div id="ficha-eventos-cuerpo" style="margin-top:10px"></div>
-      </section>
+      </div>
     </div>
   </div>
 
@@ -10613,7 +10647,7 @@ function edadTexto(nacimientoISO) {
 }
 
 function pintarFichaInfo(info) {
-  document.getElementById('ficha-titulo').textContent = `Vaca ${info.rp} — Información general`;
+  document.getElementById('ficha-titulo').textContent = `Vaca ${info.rp}`;
   // Un número lo puede haber tenido más de un animal: se dice cuál es el de esta ficha (ficha_animal.el_animal).
   const notas = [];
   if (info.salida) notas.push(`Este animal salió del tambo el ${new Date(info.salida + 'T00:00:00')
@@ -10623,6 +10657,9 @@ function pintarFichaInfo(info) {
   const nota = document.getElementById('ficha-nota');
   nota.textContent = notas.join(' ');
   nota.hidden = !notas.length;
+  // La producción de un día se rotula con su fecha. Sin `fecha_ayer` (el programa todavía sin reiniciar), la del reloj de acá.
+  const diaProduccion = info.fecha_ayer ? new Date(info.fecha_ayer + 'T00:00:00') : new Date(Date.now() - 864e5);
+  const dosCifras = n => String(n).padStart(2, '0');
   const filas = [
     ['Grupo', info.grupo ? `${info.grupo_num} · ${info.grupo}` : '—'],
     ['Edad', edadTexto(info.nacimiento)],
@@ -10632,7 +10669,8 @@ function pintarFichaInfo(info) {
     ['Último parto', info.ultimo_parto || '—'],
     ['Control de gestación esperado', info.control_gestacion_esperado || '—'],
     ['Producción media (7 días)', info.produccion_media_7d == null ? '—' : fmt(info.produccion_media_7d) + ' kg'],
-    ['Producción de ayer', info.produccion_ayer == null ? '—' : fmt(info.produccion_ayer) + ' kg'],
+    [`Producción del ${diaProduccion.toLocaleDateString('es-AR', { weekday: 'short' })} ${dosCifras(diaProduccion.getDate())}/${dosCifras(diaProduccion.getMonth() + 1)}`,
+     info.produccion_ayer == null ? '—' : fmt(info.produccion_ayer) + ' kg'],
     ['Último RCS', info.ultimo_rcs == null ? '—' : `${fmt(Math.round(info.ultimo_rcs * 1000))} (${info.fecha_rcs})`],
     ['Último celo', info.ultimo_celo || '—'],
     ['Última inseminación', info.ultima_inseminacion || '—'],
@@ -11421,29 +11459,108 @@ function pintarFichaTest(testDiario, testControles) {
   });
 }
 
-let fichaSeq = 0;
+// La ficha se pide de a partes: al buscar, solo la información general; cada otra solapa, recién cuando se la toca. El
+// índice de mérito y la rentabilidad, que la primera vez tardan, contestan 202 mientras se calculan y se vuelve a preguntar.
+const FICHA_REINTENTO_MS = 5000;
+let fichaSeq = 0, fichaVista = null;      // fichaVista = {rp, info} del animal que está en pantalla
+const fichaPedidas = new Set();           // las solapas de ese animal ya traídas (o pidiéndose)
+const urlFicha = (rp, parte) => `/api/animal/ficha?rp=${encodeURIComponent(rp)}&tambo=${encodeURIComponent(tamboActual)}&parte=${parte}`;
+
+// Qué hacer con cada solapa cuando llega lo suyo. `avisar` escribe en ella por qué no hay nada que mostrar.
+const FICHA_SOLAPAS = {
+  eventos: d => { document.getElementById('ficha-eventos-card').hidden = false; pintarFichaEventos(d.eventos); },
+  merito: (d, avisar) => {
+    pintarFichaMerito(d.merito, d.eventos, fichaVista.info);
+    if (!d.merito) avisar('Este animal no está entre los que compara el índice (solo entran los que están en un rodeo).');
+    else if (d.merito.error) avisar('No se pudo calcular el índice: ' + d.merito.error);
+  },
+  produccion: d => { document.getElementById('ficha-prod-card').hidden = false; pintarFichaProduccion(d.produccion); },
+  test: d => { document.getElementById('ficha-test-card').hidden = false; pintarFichaTest(d.test_diario, d.test_controles); },
+  herencia: (d, avisar) => {
+    pintarFichaHerencia(d.herencia, d.genetica_aviso);
+    if (!d.herencia) avisar('No hay datos de sus ancestros para mostrar.');
+  },
+  rentabilidad: (d, avisar) => {
+    pintarFichaRent(d.rentabilidad);
+    if (!d.rentabilidad) avisar('No hay datos para calcular la rentabilidad de este animal.');
+    else if (d.rentabilidad.error) avisar('No se pudo calcular la rentabilidad: ' + d.rentabilidad.error);
+  },
+};
+
+// Saca de la pantalla todo lo del animal anterior (al buscar otro, o al cambiar de tambo).
+function limpiarFicha() {
+  fichaSeq++;                  // lo que todavía esté en camino se descarta
+  fichaVista = null;
+  fichaPedidas.clear();
+  [chartFichaProd, chartFichaBcs, chartFichaTest, chartFichaRent].forEach(c => c && c.destroy());
+  chartFichaProd = chartFichaBcs = chartFichaTest = chartFichaRent = null;
+  ['bcs', 'eventos', 'merito', 'prod', 'test', 'herencia', 'rent'].forEach(c => {
+    document.getElementById(`ficha-${c}-card`).hidden = true;
+  });
+  document.querySelectorAll('#ficha-resultado [data-estado]').forEach(el => { el.textContent = ''; el.hidden = true; });
+  document.getElementById('ficha-resultado').hidden = true;
+  document.getElementById('ficha-estado').textContent = '';
+}
+
+// Al cambiar de tambo: la ficha en pantalla es de un animal del anterior, y el mismo número en este es otro. Se saca.
+function olvidarFicha() {
+  limpiarFicha();
+  document.getElementById('ficha-rp').value = '';
+  if (location.hash.startsWith('#ficha/')) history.replaceState(null, '', '#ficha');
+}
+
+function fichaSolapa(solapa) {
+  document.querySelectorAll('#ficha-tabs [data-tab]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.tab === solapa)));
+  document.querySelectorAll('#ficha-resultado .ficha-panel').forEach(p => { p.hidden = p.dataset.panel !== solapa; });
+  // Un gráfico que se dibujó con su solapa oculta queda de 0x0: se vuelve a medir al mostrarla.
+  requestAnimationFrame(() => [chartFichaProd, chartFichaBcs, chartFichaTest, chartFichaRent].forEach(c => c && c.resize()));
+  fichaTraer(solapa);
+}
+
+// `deNuevo`: la repregunta sola de lo que se está calculando, que deja a la vista el aviso de por qué tarda.
+async function fichaTraer(solapa, deNuevo = false) {
+  if (!fichaVista || !FICHA_SOLAPAS[solapa] || fichaPedidas.has(solapa)) return;
+  fichaPedidas.add(solapa);
+  const mi = fichaSeq;
+  const estado = document.querySelector(`#ficha-resultado [data-estado="${solapa}"]`);
+  const avisar = texto => { estado.textContent = texto; estado.hidden = !texto; };
+  if (!deNuevo) avisar('Cargando…');
+  try {
+    const d = await pedirJSON(urlFicha(fichaVista.rp, solapa));
+    if (mi !== fichaSeq) return;
+    avisar('');
+    FICHA_SOLAPAS[solapa](d, avisar);
+  } catch (e) {
+    if (mi !== fichaSeq) return;
+    if (e.calentando) {
+      avisar(e.message);
+      setTimeout(() => { if (mi === fichaSeq) { fichaPedidas.delete(solapa); fichaTraer(solapa, true); } }, FICHA_REINTENTO_MS);
+      return;
+    }
+    fichaPedidas.delete(solapa);
+    avisar(`Error: ${e.message} · Tocá de nuevo la solapa para reintentar.`);
+  }
+}
+
 async function buscarFicha() {
   const rp = document.getElementById('ficha-rp').value.trim();
   const estado = document.getElementById('ficha-estado');
-  const resultado = document.getElementById('ficha-resultado');
   if (!rp) { estado.textContent = 'Ingresá un número de RP.'; return; }
   // La dirección dice qué vaca está en pantalla: así recargar o volver con «Atrás» la trae de nuevo.
   if (numeroDeVaca(rp)) history.replaceState(null, '', '#ficha/' + numeroDeVaca(rp));
-  const mi = ++fichaSeq;   // si mientras tanto se pide otra vaca, esta respuesta se descarta
+  limpiarFicha();
+  const mi = fichaSeq;         // si mientras tanto se pide otra vaca, esta respuesta se descarta
+  fichaSolapa('general');
   estado.textContent = 'Buscando…';
-  resultado.hidden = true;
   try {
-    const d = await pedirJSON(`/api/animal/ficha?rp=${encodeURIComponent(rp)}&tambo=${encodeURIComponent(tamboActual)}`);
+    const d = await pedirJSON(urlFicha(rp, 'general'));
     if (mi !== fichaSeq) return;
+    fichaVista = { rp, info: d.info };
+    document.getElementById('ficha-resultado').hidden = false;      // visible antes de dibujar el gráfico
     pintarFichaInfo(d.info);
-    pintarFichaMerito(d.merito, d.eventos, d.info);
-    pintarFichaRent(d.rentabilidad);
-    pintarFichaHerencia(d.herencia, d.genetica_aviso);
-    pintarFichaEventos(d.eventos);
-    pintarFichaProduccion(d.produccion);
-    pintarFichaBcs(d.bcs);
-    pintarFichaTest(d.test_diario, d.test_controles);
-    resultado.hidden = false;
+    document.getElementById('ficha-bcs-card').hidden = !d.bcs.length;    // sin cámara BCS no hay gráfico vacío
+    if (d.bcs.length) pintarFichaBcs(d.bcs);
     estado.textContent = '';
   } catch (e) {
     if (mi !== fichaSeq) return;
@@ -11452,8 +11569,12 @@ async function buscarFicha() {
 }
 document.getElementById('ficha-buscar').addEventListener('click', buscarFicha);
 document.getElementById('ficha-rp').addEventListener('keydown', e => { if (e.key === 'Enter') buscarFicha(); });
+document.getElementById('ficha-tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]');
+  if (b) fichaSolapa(b.dataset.tab);
+});
 
-// La Ficha Animal de un número que llegó por la dirección («#ficha/1835»: el enlace del RP en los listados).
+// La Ficha Animal de un número que llegó por la dirección («#ficha/1835»: «Ver la ficha completa» o un enlace aparte).
 function abrirFichaDe(rp) {
   cerrarHistorialVaca();   // si el enlace estaba en la ventana de la vaca
   document.getElementById('ficha-rp').value = String(rp);
@@ -13278,6 +13399,7 @@ async function cargarTambos() {
       // números del anterior (el bug que ya pasó en Salud del rodeo).
       dashKpis = dashResumen = dashRepro = dashAnimales = null;
       limpiarSala();      // la sala en vivo es del tambo anterior
+      olvidarFicha();     // la ficha en pantalla es de un animal del tambo anterior
       // En un tambo con otro tipo de sala, la pantalla en vivo que estaba a la vista no es la suya: irAPagina la cambia.
       if (paginaDeLaSala(paginaActual) !== paginaActual) irAPagina(paginaActual);
       else cargarDatosDePagina(paginaActual);
@@ -19588,14 +19710,26 @@ document.querySelectorAll('.nav-item').forEach(el =>
   });
   sincronizar();
 })();
-// Tocar el número de una vaca en un listado (enlaceRP): se recuerda dónde estaba el listado, para que «Atrás» vuelva ahí.
-// Quien no tiene la página Ficha Animal (operario) ve la ventana con el historial de esa vaca, sin salir del listado.
-let listadoEn = null;
+// Tocar el número de una vaca en un listado (enlaceRP) abre primero la ficha reducida, la misma ventana de la sala en
+// vivo, sin salir del listado; desde ahí, «Ver la ficha completa». Con Ctrl, Shift o el botón del medio el enlace abre la
+// ficha completa aparte, como cualquier enlace.
+let listadoEn = null;      // dónde estaba el listado, para que «Atrás» desde la ficha completa vuelva ahí
+function abrirFichaCorta(rp) {          // también la llama Informes desde su marco
+  abrirHistorialRp(rp);
+  document.getElementById('hv-cerrar').focus();      // para que Escape la cierre aunque se haya tocado dentro del marco
+}
 document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[data-ficha]');
   if (!a) return;
-  if (!PAGINAS.includes('ficha')) { e.preventDefault(); abrirHistorialRp(Number(a.dataset.ficha)); return; }
-  listadoEn = { pagina: paginaActual, y: window.scrollY };
+  if (a.id === 'hv-completa') {
+    // Si ya se está en la ficha de esa misma vaca, la dirección no cambia y el enlace solo no haría nada.
+    if (location.hash === '#ficha/' + a.dataset.ficha) { e.preventDefault(); abrirFichaDe(Number(a.dataset.ficha)); }
+    else listadoEn = { pagina: paginaActual, y: window.scrollY };
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  e.preventDefault();
+  abrirFichaCorta(Number(a.dataset.ficha));
 });
 window.addEventListener('hashchange', () => {
   irAPagina(location.hash.slice(1));

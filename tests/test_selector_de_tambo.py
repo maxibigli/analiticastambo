@@ -32,6 +32,7 @@ const pedirJSON = async () => ({ default: 'ponderosa', tambos: [
 let tambosInfo = {}, tamboActual = '', paginaActual = 'dashboard', cvReintento, llReintento, chReintento;
 const paginasCargadas = new Set(), RUTINA_TABS_PREPARADAS = new Set();
 const aplicarCandadoProduccion = () => {}, limpiarSala = () => {};   // limpiarSala: ver tests/test_sala_web.py
+const olvidarFicha = () => {};                                       // ver tests/test_ficha_solapas.py
 const pedidos = [];
 const cargarDatosDePagina = () => pedidos.push(tamboActual);
 // Lo que pasa cuando una persona elige otro tambo: avisan tanto los oyentes como `onchange`.

@@ -61,7 +61,8 @@ class ElAnimalDeUnNumero(unittest.TestCase):
         de_ficha = ("info_general", "pedigri", "eventos", "produccion_diaria", "bcs_individual", "test_leche_diario",
                     "test_leche_controles")
         consultas = [getattr(ficha_animal, "sql_" + n) for n in de_ficha]
-        consultas += [getattr(historial_animal, "sql_" + n) for n in ("tratamientos", "reproduccion", "produccion", "controles")]
+        consultas += [getattr(historial_animal, "sql_" + n)
+                      for n in ("quien_es", "tratamientos", "reproduccion", "produccion", "controles")]
         for consulta in consultas:
             sql = consulta(7881)
             self.assertIn(ficha_animal.el_animal(7881), sql, consulta.__name__)
@@ -171,28 +172,14 @@ class LaDireccion(unittest.TestCase):
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
 class LaFichaPedidaPorNumero(unittest.TestCase):
     def test_se_busca_sola_y_una_respuesta_atrasada_no_pisa_a_la_ultima(self):
-        r = node(ENLACE,
-                 "const els = {}, direcciones = [], pintadas = [], pedidos = [], pendientes = [], hechos = [];",
-                 "const document = { getElementById: id => els[id] || (els[id] = { value: '', hidden: true, textContent: '' }) };",
-                 "const history = { replaceState: (a, b, u) => direcciones.push(u) };",
-                 "const window = { scrollTo: (x, y) => hechos.push('arriba ' + y) };",
-                 "const cerrarHistorialVaca = () => hechos.push('cierra la ventana'), tamboActual = 'lamartina_local';",
-                 "const pedirJSON = url => { pedidos.push(url); return new Promise(listo => pendientes.push(listo)); };",
-                 "const pintarFichaInfo = info => pintadas.push(info.rp), nada = () => {};",
-                 "const pintarFichaMerito = nada, pintarFichaRent = nada, pintarFichaHerencia = nada, pintarFichaEventos = nada,",
-                 "  pintarFichaProduccion = nada, pintarFichaBcs = nada, pintarFichaTest = nada;",
-                 re.search(r"^let fichaSeq = .*$", WEB, re.M).group(0), funcion(WEB, "async function buscarFicha("),
-                 funcion(WEB, "function abrirFichaDe("),
-                 "(async () => {",
-                 "  abrirFichaDe(1835); abrirFichaDe(2000);",
-                 "  pendientes[1]({ info: { rp: 2000 } }); pendientes[0]({ info: { rp: 1835 } });",
-                 "  for (let i = 0; i < 20; i++) await null;",
-                 "  console.log(JSON.stringify({ pintadas, pedidos, direcciones, hechos, campo: els['ficha-rp'].value }));",
-                 "})();")
-        self.assertEqual(r["pintadas"], [2000])
+        from tests.test_ficha_solapas import correr
+        r = correr("abrirFichaDe(1835); abrirFichaDe(2000);"
+                   "await contestar({ info: { rp: 2000 }, bcs: [] }, 1); await contestar({ info: { rp: 1835 }, bcs: [] });"
+                   "console.log(JSON.stringify({ pintados, pedidos, direcciones, hechos, campo: els['ficha-rp'].value }));")
+        self.assertEqual(r["pintados"], ["info 2000"])
         self.assertEqual(r["campo"], "2000")
-        self.assertEqual(r["pedidos"], ["/api/animal/ficha?rp=1835&tambo=lamartina_local",
-                                        "/api/animal/ficha?rp=2000&tambo=lamartina_local"])
+        self.assertEqual(r["pedidos"], ["rp=1835&tambo=lamartina_local&parte=general",
+                                        "rp=2000&tambo=lamartina_local&parte=general"])
         self.assertEqual(r["direcciones"], ["#ficha/1835", "#ficha/2000"])
         self.assertEqual(r["hechos"][:2], ["cierra la ventana", "arriba 0"])
 
@@ -206,38 +193,59 @@ class LaFichaPedidaPorNumero(unittest.TestCase):
                  "console.log(JSON.stringify([ver({ rp: 1835, salida: null, con_este_numero: 1 }),",
                  "  ver({ rp: 7881, salida: null, con_este_numero: 2 }),",
                  "  ver({ rp: 500, salida: '2026-08-03', con_este_numero: 1 })]));")
-        self.assertEqual(r[0], ["Vaca 1835 — Información general", True, ""])
+        self.assertEqual(r[0], ["Vaca 1835", True, ""])
         self.assertEqual(r[1][1:], [False, "El número 7881 lo tuvieron 2 animales: se muestra el que sigue en el tambo."])
         self.assertFalse(r[2][1])
         self.assertRegex(r[2][2], r"^Este animal salió del tambo el lun.*03/08/2026\.$")
 
+    def test_la_produccion_de_un_dia_dice_de_que_dia_es(self):
+        r = node(FORMATO,
+                 "const els = {}; const document = { getElementById: id => els[id] || (els[id] = { hidden: false }) };",
+                 "const edadTexto = () => '';", funcion(WEB, "function pintarFichaInfo("),
+                 "pintarFichaInfo({ rp: 1835, fecha_ayer: '2026-12-07', produccion_ayer: 41, con_este_numero: 1 });",
+                 "console.log(JSON.stringify(els['ficha-info-grid'].innerHTML));")
+        self.assertRegex(r, r"Producción del lun.{0,3}07/12")
+        self.assertNotIn("ayer", r)
+
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
 class ElToqueEnUnListado(unittest.TestCase):
-    def tocar(self, paginas, pasos):
+    """Primero la ficha reducida (la ventana de la sala en vivo); de ahí, «Ver la ficha completa»."""
+
+    def tocar(self, pasos):
         bloque = WEB[WEB.index("let listadoEn = null;"):WEB.index("document.getElementById('btn-hamburguesa')")]
         return node("const oyentes = {}, hechos = [];",
-                    "const document = { addEventListener: (ev, fn) => { oyentes[ev] = fn; } };",
+                    "const document = { addEventListener: (ev, fn) => { oyentes[ev] = fn; },",
+                    "  getElementById: id => ({ focus: () => hechos.push('foco ' + id) }) };",
                     "const window = { scrollY: 900, scrollTo: (x, y) => hechos.push('a ' + y),",
                     "  addEventListener: (ev, fn) => { oyentes[ev] = fn; } };",
-                    f"const PAGINAS = {json.dumps(paginas)}; let paginaActual = 'salud'; const location = {{ hash: '' }};",
+                    "let paginaActual = 'salud'; const location = { hash: '' };",
                     "const irAPagina = d => { paginaActual = d.split('/')[0]; hechos.push('ir ' + d); };",
-                    "const abrirHistorialRp = rp => hechos.push('ventana ' + rp);",
+                    "const abrirHistorialRp = rp => hechos.push('ventana ' + rp), abrirFichaDe = rp => hechos.push('ficha ' + rp);",
                     bloque,
-                    "const enlace = { target: { closest: s => s === 'a[data-ficha]' ? { dataset: { ficha: '1835' } } : null },",
-                    "  preventDefault: () => hechos.push('no navega') };",
+                    "const toque = (id, mas) => Object.assign({ target: { closest: s => s === 'a[data-ficha]' ?",
+                    "  { id, dataset: { ficha: '1835' } } : null }, preventDefault: () => hechos.push('no navega') }, mas);",
                     "const navegar = h => { location.hash = h; oyentes.hashchange(); };",
                     pasos, "console.log(JSON.stringify(hechos));")
 
-    def test_atras_vuelve_al_listado_donde_estaba(self):
-        r = self.tocar(["salud", "ficha"], "oyentes.click(enlace); navegar('#ficha/1835'); navegar('#salud');")
+    def test_el_numero_abre_la_ficha_reducida_sin_salir_del_listado(self):
+        self.assertEqual(self.tocar("oyentes.click(toque(''));"), ["no navega", "ventana 1835", "foco hv-cerrar"])
+
+    def test_ver_la_completa_y_atras_vuelve_al_listado_donde_estaba(self):
+        r = self.tocar("oyentes.click(toque('hv-completa')); navegar('#ficha/1835'); navegar('#salud');")
         self.assertEqual(r, ["ir ficha/1835", "ir salud", "a 900"])
 
-    def test_sin_la_pagina_se_abre_la_ventana_sin_salir_del_listado(self):
-        self.assertEqual(self.tocar(["salud"], "oyentes.click(enlace);"), ["no navega", "ventana 1835"])
+    def test_la_completa_de_la_vaca_que_ya_esta_en_pantalla_se_vuelve_a_cargar(self):
+        # La dirección no cambia: sin esto el enlace no haría nada.
+        r = self.tocar("location.hash = '#ficha/1835'; oyentes.click(toque('hv-completa'));")
+        self.assertEqual(r, ["no navega", "ficha 1835"])
+
+    def test_con_ctrl_o_el_boton_del_medio_sigue_el_enlace(self):
+        for mas in ("{ ctrlKey: true }", "{ metaKey: true }", "{ shiftKey: true }", "{ button: 1 }"):
+            self.assertEqual(self.tocar(f"oyentes.click(toque('', {mas}));"), [], mas)
 
     def test_tocar_otra_cosa_no_hace_nada(self):
-        self.assertEqual(self.tocar(["salud"], "oyentes.click({ target: { closest: () => null } });"), [])
+        self.assertEqual(self.tocar("oyentes.click({ target: { closest: () => null } });"), [])
 
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
@@ -273,7 +281,7 @@ class ElInforme(unittest.TestCase):
 
     def test_dentro_de_la_app_el_numero_lleva_a_la_ficha(self):
         r = self.celdas(True)
-        self.assertIn('<a href="/#ficha/1835" target="_top"', r[0])
+        self.assertIn('<a href="/#ficha/1835" target="_top" data-ficha="1835"', r[0])
         self.assertEqual(r[1:], ['<td class="rp">0</td>', '<td class="rp">-1</td>'])
 
     def test_abierta_sola_queda_como_texto(self):

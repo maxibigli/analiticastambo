@@ -36,7 +36,8 @@ def sql_info_general(rp: int) -> str:
         WITH dia AS (
           SELECT TOP 1 ad.DIM, ad.LactationNumber
           FROM AnimalDaily ad JOIN BasicAnimal b ON b.OID = ad.BasicAnimal
-          WHERE b.OID = {el_animal(rp)} AND ad.GCRecord IS NULL AND ad.IsYieldValid = 1
+          -- Con o sin leche válida: pidiéndola, una recién parida mostraba los días de la lactancia anterior.
+          WHERE b.OID = {el_animal(rp)} AND ad.GCRecord IS NULL
           ORDER BY ad.Date DESC
         ),
         prod7 AS (
@@ -80,6 +81,7 @@ def sql_info_general(rp: int) -> str:
                     WHEN r.IsInseminated = 1 THEN 'Inseminada' WHEN r.Animal IS NULL THEN '-'
                     ELSE 'Vacía' END AS reproductivo,
                dia.DIM AS del, prod7.kg_prom AS produccion_media_7d, prod_ayer.kg AS produccion_ayer,
+               CONVERT(varchar(10), DATEADD(day, -1, GETDATE()), 120) AS fecha_ayer,
                scc.SCC AS ultimo_rcs, CONVERT(varchar(10), scc.fecha, 120) AS fecha_rcs,
                CONVERT(varchar(10), heat.fecha, 120) AS ultimo_celo,
                CONVERT(varchar(10), insem.fecha, 120) AS ultima_inseminacion,

@@ -402,7 +402,7 @@ class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
               querySelector: s => s === '#alim-tabs [aria-pressed="true"]' ? pestana : null };
             const nada = () => {}, localStorage = { setItem: nada }, ULTIMO_TAMBO_KEY = 'k';
             const actualizarBotonTablet = nada, aplicarCandadoProduccion = nada, cargarDatosDePagina = nada;
-            const aplicarMenuDeSala = nada, limpiarSala = nada, paginaDeLaSala = id => id;
+            const aplicarMenuDeSala = nada, limpiarSala = nada, olvidarFicha = nada, paginaDeLaSala = id => id;
             const paginasCargadas = new Set(), RUTINA_TABS_PREPARADAS = new Set();
         """ + cambiar + """
             sel.onchange();

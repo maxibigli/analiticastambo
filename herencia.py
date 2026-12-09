@@ -58,65 +58,103 @@ EDAD_INICIO_ANIOS = 2
 # diagnósticos de DelPro incluyen cosas que no son inicio de enfermedad (Alta,
 # Vacía, Desvasado Correctivo) y separarlas bien exige la misma lista de
 # exclusión del backtest — se deja para cuando haga falta. La clasificación
-# vive dentro de `sql_historia()` porque hay que agrupar en SQL, ver ahí.
+# vive en `consultas_historia()`: la hace SQL, con una collation fija.
 
 
-def sql_historia() -> str:
-    """Una fila por MADRE (vaca que es madre de alguna vaca activa), con sus
-    mastitis y metritis contadas y los años de exposición para pasarlo a tasa.
+def consultas_historia() -> dict:
+    """{nombre: SQL} con la historia de las MADRES (vacas que son madre de alguna vaca activa); `armar_historia` la cuenta
+    y la junta en una fila por madre.
+
+    SQL SOLO TRAE FILAS: NO AGRUPA. Con SQL Express sin memoria para ordenar, la consulta que lo hacía todo junto se
+    quedaba esperando a que se la dieran y la solapa Herencia no terminaba de cargar (08/12/2026, copia de La Ponderosa:
+    13 MB pedidos y ninguno dado). Mismo criterio que `merito.consultas_vida`, incluida la opción que impide que SQL
+    ordene adentro del cruce (ver `merito.SIN_MEMORIA`).
 
     TRES decisiones que importan, con el porqué:
 
-    * `LEFT JOIN` a los eventos, NO `JOIN`: una madre que nunca se enfermó
-      TIENE que aparecer, con los contadores en 0. Con `JOIN` desaparecía, y
-      "sana" terminaba leyéndose como "sin dato" -- al revés de lo correcto,
-      porque no enfermarse en seis años es información valiosa, no ausencia
-      de información.
-    * Se agrupa en SQL (no se traen los diagnósticos crudos) para devolver una
-      fila por madre en vez de una por evento: son miles de vacas por miles de
-      eventos, y así entra cómodo en el tope de filas.
-    * Al agrupar hay que clasificar en SQL, y ahí se usa `COLLATE
-      Latin1_General_CI_AI` explícito: CI = ignora mayúsculas, AI = ignora
-      acentos. Sin eso el resultado depende de la collation de la instalación,
-      que es exactamente el supuesto que después falla en otro tambo.
+    * "animales" trae a TODOS, se hayan enfermado o no: una madre que nunca se enfermó TIENE que aparecer, con los
+      contadores en 0. Si no, "sana" terminaba leyéndose como "sin dato" -- al revés de lo correcto, porque no enfermarse
+      en seis años es información valiosa, no ausencia de información.
+    * De los diagnósticos vienen solo las mastitis y las metritis, un renglón cada una.
+    * Se clasifica en SQL con `COLLATE Latin1_General_CI_AI` explícito: CI = ignora mayúsculas, AI = ignora acentos. Sin
+      eso el resultado depende de la collation de la instalación, que es exactamente el supuesto que después falla en
+      otro tambo.
 
-    NO filtra `ExitDate IS NULL`: la madre de una vaca activa puede haberse
-    ido del rodeo hace años, y su historia sigue valiendo.
+    NO filtra `ExitDate IS NULL` en las madres: la madre de una vaca activa puede haberse ido del rodeo hace años, y su
+    historia sigue valiendo.
     """
     col = "COLLATE Latin1_General_CI_AI"
     diag = "COALESCE(tn.ItemValue, dg.Description, '')"
-    return f"""
-        WITH madres AS (
-          SELECT DISTINCT TRY_CAST(p.MotherId AS int) AS rp
-          FROM BasicAnimal h
-          JOIN PedigreeInfo p ON p.OID = h.PedigreeInfo
-          WHERE h.GCRecord IS NULL AND h.ExitDate IS NULL AND h.Number > 0
-            AND NULLIF(LTRIM(RTRIM(p.MotherId)), '') IS NOT NULL
-        )
-        SELECT b.Number AS rp,
-               CAST(DATEDIFF(day, DATEADD(year, {EDAD_INICIO_ANIOS}, b.BirthDate),
-                             COALESCE(b.ExitDate, GETDATE())) / 365.25
-                    AS decimal(6,2)) AS anios,
-               SUM(CASE WHEN {diag} {col} LIKE 'mastitis 1/4%' THEN 1 ELSE 0 END) AS mastitis,
-               SUM(CASE WHEN {diag} {col} LIKE 'metritis%' THEN 1 ELSE 0 END) AS metritis,
-               -- Hace cuánto fue el último episodio. No entra al cálculo (la
-               -- tasa ya normaliza por tiempo), pero cambia por completo cómo
-               -- se lee: "3 mastitis, la última hace 5 años" no dice lo mismo
-               -- que "3 mastitis, la última hace 2 meses".
-               DATEDIFF(day, MAX(CASE WHEN {diag} {col} LIKE 'mastitis 1/4%'
-                                      THEN a.DateAndTime END), GETDATE()) AS dias_ult_mastitis,
-               DATEDIFF(day, MAX(CASE WHEN {diag} {col} LIKE 'metritis%'
-                                      THEN a.DateAndTime END), GETDATE()) AS dias_ult_metritis
-        FROM BasicAnimal b
-        JOIN madres md ON md.rp = b.Number
-        LEFT JOIN AbstractAnimalEvent a ON a.BasicAnimal = b.OID AND a.GCRecord IS NULL
-        LEFT JOIN DiagnosisTreatmentEvent e ON e.OID = a.OID
-        LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
-        LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
-        WHERE b.GCRecord IS NULL AND b.Number > 0 AND b.BirthDate IS NOT NULL
-        GROUP BY b.Number, b.BirthDate, b.ExitDate
-        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
+    mastitis = f"{diag} {col} LIKE 'mastitis 1/4%'"
+    metritis = f"{diag} {col} LIKE 'metritis%'"
+    return {
+        # El número de la madre de cada vaca activa (se repite si tiene varias hijas).
+        "hijas": """
+            SELECT TRY_CAST(p.MotherId AS int) AS rp
+            FROM BasicAnimal h
+            JOIN PedigreeInfo p ON p.OID = h.PedigreeInfo
+            WHERE h.GCRecord IS NULL AND h.ExitDate IS NULL AND h.Number > 0
+              AND NULLIF(LTRIM(RTRIM(p.MotherId)), '') IS NOT NULL
+            OPTION (MAXDOP 1, LOOP JOIN, FORCE ORDER, USE HINT('DISABLE_OPTIMIZED_NESTED_LOOP'))
+        """,
+        "animales": f"""
+            SELECT b.OID AS animal, b.Number AS rp,
+                   CONVERT(varchar(23), b.BirthDate, 121) AS nacimiento,
+                   CONVERT(varchar(23), b.ExitDate, 121) AS salida,
+                   CAST(DATEDIFF(day, DATEADD(year, {EDAD_INICIO_ANIOS}, b.BirthDate),
+                                 COALESCE(b.ExitDate, GETDATE())) / 365.25
+                        AS decimal(6,2)) AS anios
+            FROM BasicAnimal b
+            WHERE b.GCRecord IS NULL AND b.Number > 0 AND b.BirthDate IS NOT NULL
+            OPTION (MAXDOP 1)
+        """,
+        "enfermedades": f"""
+            SELECT a.BasicAnimal AS animal,
+                   CASE WHEN {mastitis} THEN 1 ELSE 0 END AS mastitis,
+                   CASE WHEN {metritis} THEN 1 ELSE 0 END AS metritis,
+                   -- Hace cuánto fue. No entra al cálculo (la tasa ya normaliza
+                   -- por tiempo), pero cambia por completo cómo se lee: "3
+                   -- mastitis, la última hace 5 años" no dice lo mismo que "3
+                   -- mastitis, la última hace 2 meses".
+                   DATEDIFF(day, a.DateAndTime, GETDATE()) AS dias
+            FROM DiagnosisTreatmentEvent e
+            JOIN AbstractAnimalEvent a ON a.OID = e.OID
+            LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
+            LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
+            WHERE a.GCRecord IS NULL AND ({mastitis} OR {metritis})
+            OPTION (MAXDOP 1, LOOP JOIN, FORCE ORDER, USE HINT('DISABLE_OPTIMIZED_NESTED_LOOP'))
+        """,
+    }
+
+
+def armar_historia(partes: dict) -> dict:
+    """Una fila por madre, con las columnas que lee `indice_madres`.
+
+    Registros con el mismo número, nacimiento y salida son uno solo (lo que hacía el `GROUP BY` de SQL). Las filas salen
+    ordenadas por esos tres datos: si dos vacas distintas comparten el número, `indice_madres` se queda con la más joven.
     """
+    def filas(nombre):
+        data = partes[nombre]
+        return [dict(zip(data["columns"], f)) for f in data["rows"]]
+
+    def ultima(dias):
+        return min((d for d in dias if d is not None), default=None)
+
+    madres = {h["rp"] for h in filas("hijas") if h["rp"] is not None}
+    de_cada_una = {}
+    for e in filas("enfermedades"):
+        de_cada_una.setdefault(e["animal"], []).append(e)
+    vacas = {}
+    for a in filas("animales"):
+        if a["rp"] in madres:
+            clave = (a["rp"], a["nacimiento"] or "", a["salida"] or "")
+            vacas.setdefault(clave, (a["anios"], []))[1].extend(de_cada_una.get(a["animal"], []))
+    rows = []
+    for (rp, _, _), (anios, eventos) in sorted(vacas.items()):
+        mastitis = [e["dias"] for e in eventos if e["mastitis"]]
+        metritis = [e["dias"] for e in eventos if e["metritis"]]
+        rows.append([rp, anios, len(mastitis), len(metritis), ultima(mastitis), ultima(metritis)])
+    return {"columns": ["rp", "anios", "mastitis", "metritis", "dias_ult_mastitis", "dias_ult_metritis"], "rows": rows}
 
 
 def _percentil(valor, ordenados: list) -> float:
@@ -129,7 +167,7 @@ def _percentil(valor, ordenados: list) -> float:
 
 
 def indice_madres(columns, rows) -> dict:
-    """Filas de `sql_historia()` -> {rp_madre: {riesgo 0-100, mastitis,
+    """Filas de `armar_historia()` -> {rp_madre: {riesgo 0-100, mastitis,
     metritis, anios, tasa}}.
 
     El riesgo es el PERCENTIL de la tasa anual de enfermedad entre TODAS las
