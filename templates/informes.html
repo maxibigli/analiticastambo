@@ -165,6 +165,8 @@ thead th.num,td.num{text-align:right}
 tbody tr:hover td{background:var(--rowhover)}
 td.nul{color:var(--subtle)}
 .rp{font-weight:600;color:var(--accent-hi)}
+.rp a{color:inherit;text-decoration:none}
+.rp a:hover{text-decoration:underline}
 .st{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:500}
 .st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .st-Preñada{background:var(--ok-bg);color:var(--ok-fg)}
@@ -968,8 +970,15 @@ function celda(f, v) {
   if (f.tipo === 'num') return '<td class="num">' + fmtNum(v, f.decimales) + '</td>';
   if (f.tipo === 'fecha') return '<td>' + fmtFecha(v) + '</td>';
   if (f.id === 'CurrentReproductionStatus') return '<td><span class="st st-' + esc(String(v).replace(/ /g, '-')) + '">' + esc(v) + '</span></td>';
-  if (f.id === 'Number') return '<td class="rp">' + esc(v) + '</td>';
+  if (f.id === 'Number') return '<td class="rp">' + enlaceFicha(v) + '</td>';
   return '<td>' + esc(v) + '</td>';
+}
+/* El número del animal abre su ficha en la pantalla principal. Solo dentro de su marco: ahí `_top` es la app, que apenas le
+   cambia el «#» (no se recarga) y está en el mismo tambo que este informe; «Atrás» vuelve al informe. Abierta sola, la app
+   podría abrirse en OTRO tambo y mostrar otra vaca, así que queda como texto. Igual un 0 o un -1 (sin número). */
+function enlaceFicha(v) {
+  const n = EMBEBIDO && /^\d+$/.test(String(v)) ? Number(v) : 0;
+  return n > 0 ? '<a href="/#ficha/' + n + '" target="_top" title="Ver la ficha de la vaca ' + n + '">' + esc(v) + '</a>' : esc(v);
 }
 const animales = n => fmtNum(n) + (n === 1 ? ' animal' : ' animales');
 function textoClave(v, meta) {

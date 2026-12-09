@@ -48,7 +48,7 @@ def sql_tratamientos(rp: int, meses: int = MESES_TRATAMIENTOS) -> str:
         LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
         LEFT JOIN TextLookupItem loc ON loc.OID = e.DiagnosisLocation
         LEFT JOIN Treatment tr ON tr.OID = e.Treatment
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {ficha_animal.el_animal(rp)} AND a.GCRecord IS NULL
           AND a.DateAndTime >= DATEADD(month, -{meses}, GETDATE())
         ORDER BY a.DateAndTime DESC
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
@@ -62,13 +62,13 @@ def sql_reproduccion(rp: int, meses: int = MESES_REPRODUCCION) -> str:
                       CASE WHEN e.ConceptionDate IS NOT NULL THEN ' (efectiva)' ELSE '' END) AS detalle
         FROM EventInsemination e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {ficha_animal.el_animal(rp)} AND a.GCRecord IS NULL
           AND a.DateAndTime >= DATEADD(month, -{meses}, GETDATE())
         UNION ALL
         SELECT CONVERT(varchar(10), a.DateAndTime, 120), 'Celo', 'Detectado'
         FROM EventHeat e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {ficha_animal.el_animal(rp)} AND a.GCRecord IS NULL
           AND a.DateAndTime >= DATEADD(month, -{meses}, GETDATE())
         UNION ALL
         SELECT CONVERT(varchar(10), a.DateAndTime, 120), 'Control de gestación',
@@ -76,14 +76,14 @@ def sql_reproduccion(rp: int, meses: int = MESES_REPRODUCCION) -> str:
                     ELSE 'Sin resultado' END
         FROM EventPregCheck e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {ficha_animal.el_animal(rp)} AND a.GCRecord IS NULL
           AND a.DateAndTime >= DATEADD(month, -{meses}, GETDATE())
         UNION ALL
         SELECT CONVERT(varchar(10), a.DateAndTime, 120), 'Parto',
                CONCAT('Facilidad de parto: ', ISNULL(CAST(e.CalvingEase AS varchar), '?'))
         FROM EventCalving e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {ficha_animal.el_animal(rp)} AND a.GCRecord IS NULL
           AND a.DateAndTime >= DATEADD(month, -{meses}, GETDATE())
         ORDER BY fecha
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)

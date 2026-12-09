@@ -19,44 +19,56 @@ DIAS_TEST_DIARIO = 180    # ventana del gráfico "test de leche" (parte diaria)
 DIAS_TEST_CONTROLES = 730  # ventana de controles lecheros (más espaciados)
 
 
+def el_animal(rp: int) -> str:
+    """El OID del animal al que se refiere un número, como subconsulta.
+
+    Un número lo puede volver a usar otro animal (copias locales de diciembre de 2026: entre 15 y 29 números por tambo los
+    tiene a la vez una vaca presente y otro animal que ya se fue). Buscando solo por número la ficha mezclaba los dos y los
+    datos generales salían muchas veces del que se fue. Es UNO: el que sigue en el tambo y, si ninguno sigue, el último que
+    se fue. Toda consulta de la ficha y del historial de una vaca tiene que filtrar por acá.
+    """
+    return (f"(SELECT TOP 1 x.OID FROM BasicAnimal x WHERE x.Number = {int(rp)} AND x.GCRecord IS NULL "
+            "ORDER BY CASE WHEN x.ExitDate IS NULL THEN 0 ELSE 1 END, x.ExitDate DESC, x.OID DESC)")
+
+
 def sql_info_general(rp: int) -> str:
     return f"""
         WITH dia AS (
           SELECT TOP 1 ad.DIM, ad.LactationNumber
           FROM AnimalDaily ad JOIN BasicAnimal b ON b.OID = ad.BasicAnimal
-          WHERE b.Number = {rp} AND ad.GCRecord IS NULL AND ad.IsYieldValid = 1
+          WHERE b.OID = {el_animal(rp)} AND ad.GCRecord IS NULL AND ad.IsYieldValid = 1
           ORDER BY ad.Date DESC
         ),
         prod7 AS (
           SELECT AVG(s.TotalYield) AS kg_prom
           FROM SessionMilkYield s JOIN BasicAnimal b ON b.OID = s.BasicAnimal
-          WHERE b.Number = {rp} AND s.BeginTime >= DATEADD(day, -7, GETDATE())
+          WHERE b.OID = {el_animal(rp)} AND s.BeginTime >= DATEADD(day, -7, GETDATE())
         ),
         prod_ayer AS (
           SELECT SUM(s.TotalYield) AS kg
           FROM SessionMilkYield s JOIN BasicAnimal b ON b.OID = s.BasicAnimal
-          WHERE b.Number = {rp}
+          WHERE b.OID = {el_animal(rp)}
             AND CAST(s.BeginTime AS date) = CAST(DATEADD(day, -1, GETDATE()) AS date)
         ),
         scc AS (
           SELECT TOP 1 mt.SCC, h.DateAndTime AS fecha
           FROM MilkTest mt JOIN AnimalHistoricalData h ON h.OID = mt.OID
           JOIN BasicAnimal b ON b.OID = h.BasicAnimal
-          WHERE b.Number = {rp} AND mt.SCC IS NOT NULL
+          WHERE b.OID = {el_animal(rp)} AND mt.SCC IS NOT NULL
           ORDER BY h.DateAndTime DESC
         ),
         heat AS (
           SELECT TOP 1 a.DateAndTime AS fecha
           FROM EventHeat e JOIN AbstractAnimalEvent a ON a.OID = e.OID
           JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-          WHERE b.Number = {rp} AND a.GCRecord IS NULL
+          WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
           ORDER BY a.DateAndTime DESC
         ),
         insem AS (
           SELECT TOP 1 a.DateAndTime AS fecha
           FROM EventInsemination e JOIN AbstractAnimalEvent a ON a.OID = e.OID
           JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-          WHERE b.Number = {rp} AND a.GCRecord IS NULL
+          WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
           ORDER BY a.DateAndTime DESC
         )
         SELECT b.Number AS rp, CONVERT(varchar(10), b.BirthDate, 120) AS nacimiento,
@@ -70,7 +82,9 @@ def sql_info_general(rp: int) -> str:
                dia.DIM AS del, prod7.kg_prom AS produccion_media_7d, prod_ayer.kg AS produccion_ayer,
                scc.SCC AS ultimo_rcs, CONVERT(varchar(10), scc.fecha, 120) AS fecha_rcs,
                CONVERT(varchar(10), heat.fecha, 120) AS ultimo_celo,
-               CONVERT(varchar(10), insem.fecha, 120) AS ultima_inseminacion
+               CONVERT(varchar(10), insem.fecha, 120) AS ultima_inseminacion,
+               CONVERT(varchar(10), b.ExitDate, 120) AS salida,
+               (SELECT COUNT(*) FROM BasicAnimal o WHERE o.Number = b.Number AND o.GCRecord IS NULL) AS con_este_numero
         FROM BasicAnimal b
         LEFT JOIN AbstractGroup g ON g.OID = b.[Group] AND g.GCRecord IS NULL
         LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
@@ -80,7 +94,7 @@ def sql_info_general(rp: int) -> str:
         LEFT JOIN scc ON 1 = 1
         LEFT JOIN heat ON 1 = 1
         LEFT JOIN insem ON 1 = 1
-        WHERE b.Number = {rp} AND b.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND b.GCRecord IS NULL
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
     """
 
@@ -120,7 +134,7 @@ def sql_pedigri(rp: int) -> str:
                  p.FatherId AS padre, p.MotherId AS madre_rp
           FROM BasicAnimal b
           LEFT JOIN PedigreeInfo p ON p.OID = b.PedigreeInfo
-          WHERE b.Number = {rp} AND b.GCRecord IS NULL
+          WHERE b.OID = {el_animal(rp)} AND b.GCRecord IS NULL
         ),
         madre AS (
           SELECT TOP 1 b.Number AS rp, pm.FatherId AS abuelo_materno,
@@ -191,7 +205,7 @@ def sql_eventos(rp: int) -> str:
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
         LEFT JOIN AbstractGroup gOld ON gOld.OID = e.OldGroup
         LEFT JOIN AbstractGroup gNew ON gNew.OID = e.NewGroup
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
 
         UNION ALL
         SELECT a.DateAndTime, 'Inseminación',
@@ -199,13 +213,13 @@ def sql_eventos(rp: int) -> str:
                       CASE WHEN e.ConceptionDate IS NOT NULL THEN ' (efectiva)' ELSE '' END)
         FROM EventInsemination e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
 
         UNION ALL
         SELECT a.DateAndTime, 'Celo', 'Detectado'
         FROM EventHeat e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
 
         UNION ALL
         SELECT a.DateAndTime, 'Control de gestación',
@@ -213,26 +227,26 @@ def sql_eventos(rp: int) -> str:
                     ELSE 'Sin resultado' END
         FROM EventPregCheck e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
 
         UNION ALL
         SELECT a.DateAndTime, 'Cambio de transponder', CONCAT('-> ', e.NewTransponderID)
         FROM EventTransponderIDChange e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
 
         UNION ALL
         SELECT a.DateAndTime, 'Entrada', 'Ingreso al rodeo'
         FROM EventEntry e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
 
         UNION ALL
         SELECT a.DateAndTime, 'Parto',
                CONCAT('Facilidad de parto: ', ISNULL(CAST(e.CalvingEase AS varchar), '?'))
         FROM EventCalving e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
 
         -- El motivo real de la baja (ExitReason es un lookup de DelPro, no un
         -- texto libre). Antes decía siempre "Baja del rodeo" sin distinguir
@@ -244,7 +258,7 @@ def sql_eventos(rp: int) -> str:
         FROM EventExit e JOIN AbstractAnimalEvent a ON a.OID = e.OID
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
         LEFT JOIN TextLookupItem tn ON tn.OID = e.ExitReason
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
 
         -- Diagnósticos y tratamientos. Faltaban, y son justamente la parte de
         -- la historia que permite ver enfermedades RECURRENTES. Se traen todos
@@ -260,7 +274,7 @@ def sql_eventos(rp: int) -> str:
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
         LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
         LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
-        WHERE b.Number = {rp} AND a.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
 
         ORDER BY fecha DESC
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
@@ -271,7 +285,7 @@ def sql_produccion_diaria(rp: int, dias: int = DIAS_PRODUCCION) -> str:
     return f"""
         SELECT CONVERT(varchar(10), ad.Date, 120) AS fecha, ad.DIM AS del, ad.TotalYield AS kg
         FROM AnimalDaily ad JOIN BasicAnimal b ON b.OID = ad.BasicAnimal
-        WHERE b.Number = {rp} AND ad.GCRecord IS NULL
+        WHERE b.OID = {el_animal(rp)} AND ad.GCRecord IS NULL
           AND ad.Date >= DATEADD(day, -{dias}, GETDATE())
         ORDER BY ad.Date
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
@@ -289,7 +303,7 @@ def sql_bcs_individual(rp: int) -> str:
         FROM BcsDailyData bc
         JOIN BasicAnimal b ON b.OID = bc.Animal
         LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
-        WHERE b.Number = {rp} AND bc.BcsValue IS NOT NULL
+        WHERE b.OID = {el_animal(rp)} AND bc.BcsValue IS NOT NULL
         ORDER BY bc.DateAndTime
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
     """
@@ -305,7 +319,7 @@ def sql_test_leche_diario(rp: int, dias: int = DIAS_TEST_DIARIO) -> str:
         FROM SessionMilkYield s
         JOIN CMSMilkYield y ON y.OID = s.OID
         JOIN BasicAnimal b ON b.OID = s.BasicAnimal
-        WHERE b.Number = {rp} AND s.BeginTime >= DATEADD(day, -{dias}, GETDATE())
+        WHERE b.OID = {el_animal(rp)} AND s.BeginTime >= DATEADD(day, -{dias}, GETDATE())
         GROUP BY CONVERT(varchar(10), s.BeginTime, 120)
         ORDER BY fecha
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
@@ -319,7 +333,7 @@ def sql_test_leche_controles(rp: int, dias: int = DIAS_TEST_CONTROLES) -> str:
         FROM MilkTest mt
         JOIN AnimalHistoricalData h ON h.OID = mt.OID
         JOIN BasicAnimal b ON b.OID = h.BasicAnimal
-        WHERE b.Number = {rp} AND h.DateAndTime >= DATEADD(day, -{dias}, GETDATE())
+        WHERE b.OID = {el_animal(rp)} AND h.DateAndTime >= DATEADD(day, -{dias}, GETDATE())
         ORDER BY fecha
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
     """

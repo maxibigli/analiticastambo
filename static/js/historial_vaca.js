@@ -88,6 +88,11 @@ async function abrirFichaVaca(rp, titulo, sub, tarjeta, aviso) {
   document.getElementById('hv-titulo').textContent = titulo;
   document.getElementById('hv-sub').textContent = sub;
   document.getElementById('hv-ahora').innerHTML = tarjeta;
+  // El enlace a la página Ficha Animal: solo donde la página dice que la hay (la web, para quien la tiene; las tablets no).
+  const completa = document.getElementById('hv-completa');
+  const destino = rp && typeof hvFichaCompleta === 'function' ? hvFichaCompleta(rp) : null;
+  completa.hidden = !destino;
+  if (destino) { completa.href = destino; completa.dataset.ficha = rp; }
   fondo.hidden = false;
   if (hvChartProd) { hvChartProd.destroy(); hvChartProd = null; }
   if (hvChartScc) { hvChartScc.destroy(); hvChartScc = null; }

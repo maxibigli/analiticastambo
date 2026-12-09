@@ -273,11 +273,12 @@ class Tema(Pantalla):
     def test_la_tabla_no_muestra_el_numero_de_visita(self):
         html = leer()
         r = self.correr([vaca(5, 3456)], despues="\n".join([
-            constante(html, "COLS_DETALLE"), funcion(html, "function renderTabla("),
+            compartido("enlace_ficha.js"), constante(html, "COLS_DETALLE"), funcion(html, "function renderTabla("),
             "renderTabla();",
         ]))
         self.assertIn("<th>rp</th>", r["tabla"])
         self.assertNotIn("<th>visita</th>", r["tabla"])
+        self.assertIn('<button type="button" class="rp-link" data-rp="3456"', r["tabla"])   # el RP abre la ventana de esa vaca
 
 
 if __name__ == "__main__":

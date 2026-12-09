@@ -184,6 +184,10 @@
   button { cursor: pointer; background: var(--accent); color: #fff; border: none; padding: 9px 16px; }
   button.secundario { background: transparent; color: var(--text-primary); border: 1px solid var(--baseline); }
   button:disabled { opacity: .5; cursor: default; }
+  /* El número de la vaca que abre su ficha (enlace en los listados, botón en las pantallas en vivo). */
+  a.rp-link, button.rp-link { color: var(--accent); font-weight: 600; text-decoration: none; }
+  a.rp-link:hover, button.rp-link:hover { text-decoration: underline; }
+  button.rp-link { background: none; border: 0; padding: 0; margin: 0; font-size: inherit; line-height: inherit; }
   #estado { color: var(--text-secondary); font-size: 13px; min-height: 18px; margin-top: 8px; }
   #estado.error { color: var(--critical); }
   .analisis {
@@ -500,6 +504,7 @@
   .aten2-card.sis-general { border-top-color: var(--accent); }
   .aten2-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .aten2-rp { font-size: 18px; font-weight: 750; }
+  .aten2-rp a.rp-link { font-weight: inherit; }
   .aten2-score { font-size: 20px; font-weight: 800; }
   .aten2-card.sis-ubre .aten2-score { color: var(--critical); }
   .aten2-card.sis-metabolico .aten2-score { color: var(--warning); }
@@ -3636,6 +3641,7 @@
     <div id="ficha-resultado" hidden>
       <section class="card">
         <h2 style="margin:0" id="ficha-titulo">Información general</h2>
+        <div class="aviso" id="ficha-nota" style="margin-top:6px" hidden></div>
         <div class="kpis" id="ficha-info-grid" style="margin-top:10px"></div>
       </section>
 
@@ -5017,6 +5023,7 @@
 <script src="/static/js/unidades_dibujo.js?v={{ v }}"></script>
 <script src="/static/js/sala_dibujo.js?v={{ v }}"></script>
 <script src="/static/js/historial_vaca.js?v={{ v }}"></script>
+<script src="/static/js/enlace_ficha.js?v={{ v }}"></script>
 <script>
 const ia_disp = {% if ia_disponible %}true{% else %}false{% endif %};
 // Paletas de gráficas alineadas a la identidad DeLaval: azul de marca a la cabeza,
@@ -5203,7 +5210,7 @@ function pintarTabla(data) {
   const numCols = data.columns.map((c, i) => data.rows.some(r => typeof r[i] === 'number'));
   t.innerHTML = '<thead><tr>' + data.columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead>' +
     '<tbody>' + data.rows.map(r =>
-      '<tr>' + r.map((v, i) => `<td class="${numCols[i] ? 'num' : ''}">${fmt(v)}</td>`).join('') + '</tr>'
+      '<tr>' + r.map((v, i) => `<td class="${numCols[i] ? 'num' : ''}">${(esColumnaDeVaca(data.columns[i]) && enlaceRP(v)) || fmt(v)}</td>`).join('') + '</tr>'
     ).join('') + '</tbody>';
 }
 
@@ -7966,6 +7973,7 @@ function tablaInteractiva(contId, columnas, filas, opciones) {
     // vacío es un guion y el formateador nunca ve un null.
     if (v == null && !c.fmtNulos) return '—';
     if (c.fmt) return c.fmt(v, f);
+    if (c.clave === 'rp') return enlaceRP(v) ?? String(v);   // el número de la vaca abre su ficha (static/js/enlace_ficha.js)
     if (c.tipo === 'bool') return v ? '✓' : '';
     if (c.tipo === 'num') return fmt(v);
     return String(v);
@@ -8072,8 +8080,8 @@ function pintarPartosSecados() {
 
   const fecha = v => v || '—';
   const comunes = [
-    // El RP es un identificador, no una cantidad: sin separador de miles.
-    { clave: 'rp', titulo: 'Vaca', tipo: 'num', fmt: v => String(v) },
+    // El RP es un identificador, no una cantidad: sin separador de miles (tablaInteractiva además lo enlaza a su ficha).
+    { clave: 'rp', titulo: 'Vaca', tipo: 'num' },
     { clave: 'lact', titulo: 'Lact.', tipo: 'num', fmt: v => String(v) },
     { clave: 'deo', titulo: 'DEO', tipo: 'num', fmt: v => String(v) },
   ];
@@ -9313,8 +9321,8 @@ function mdSimple(texto) {
       let j = i + 2; const filas = [];
       while (j < lineas.length && esFilaTabla(lineas[j])) { filas.push(celdas(lineas[j])); j++; }
       html += '<div class="agente-tabla"><table><thead><tr>' + cab.map(c => `<th>${c}</th>`).join('') +
-        '</tr></thead><tbody>' + filas.map(f => '<tr>' + cab.map((_, k) =>
-          `<td${esNumero(f[k] || '') ? ' class="num"' : ''}>${f[k] ?? ''}</td>`).join('') + '</tr>').join('') +
+        '</tr></thead><tbody>' + filas.map(f => '<tr>' + cab.map((c, k) =>
+          `<td${esNumero(f[k] || '') ? ' class="num"' : ''}>${(esColumnaDeVaca(c) && enlaceRP(f[k])) || (f[k] ?? '')}</td>`).join('') + '</tr>').join('') +
         '</tbody></table></div>';
       i = j - 1;
       continue;
@@ -10041,14 +10049,14 @@ function pintarPanelAlarmas(porPuesto, idx, N) {
       ? `<div class="pa-scroll"><table><thead><tr><th>Plaza</th><th>Animal</th><th>Aviso</th></tr></thead><tbody>` +
         tratar.map(x => {
           const detalle = [x.av.diag, x.av.trat].filter(y => y).map(escHtml).join(' | ');
-          return `<tr><td class="pa-plaza">${x.p}</td><td>${x.rp === 0 ? 'sin ID' : fmt(x.rp)}</td>` +
+          return `<tr><td class="pa-plaza">${x.p}</td><td>${x.rp === 0 ? 'sin ID' : (botonRP(x.rp, x.p) ?? fmt(x.rp))}</td>` +
             `<td><span class="pa-aviso-${x.av.clase}">${x.av.accion}</span>${detalle ? ' | ' + detalle : ''}</td></tr>`;
         }).join('') + `</tbody></table></div>`
       : `<div class="pa-vacio">Ninguna vaca de la plataforma para tratar, revisar o liberar. ✔</div>`;
   } else if (panelTab === 'alarmas') {
     cuerpo = alarmas.length
       ? `<div class="pa-scroll"><table><thead><tr><th>Plaza</th><th>Animal</th><th>Alarma</th></tr></thead><tbody>` +
-        alarmas.map(x => `<tr><td class="pa-plaza">${x.p}</td><td>${x.rp === 0 ? 'sin ID' : fmt(x.rp)}</td><td class="pa-alarma">${x.a}</td></tr>`).join('') +
+        alarmas.map(x => `<tr><td class="pa-plaza">${x.p}</td><td>${x.rp === 0 ? 'sin ID' : (botonRP(x.rp, x.p) ?? fmt(x.rp))}</td><td class="pa-alarma">${x.a}</td></tr>`).join('') +
         `</tbody></table></div>`
       : `<div class="pa-vacio">Sin alarmas en la plataforma. ✔</div>`;
   } else {
@@ -10057,7 +10065,7 @@ function pintarPanelAlarmas(porPuesto, idx, N) {
         const kg = x.kg != null ? fmt(x.kg) + ' kg' : '—';
         const pct = x.pct != null ? ` · ${x.pct}%` : '';
         const cl = x.baja ? ' style="color:var(--critical);font-weight:600"' : '';
-        return `<tr><td class="pa-plaza">${x.p}</td><td>${x.rp === 0 ? 'sin ID' : fmt(x.rp)}</td><td${cl}>${kg}${pct}</td></tr>`;
+        return `<tr><td class="pa-plaza">${x.p}</td><td>${x.rp === 0 ? 'sin ID' : (botonRP(x.rp, x.p) ?? fmt(x.rp))}</td><td${cl}>${kg}${pct}</td></tr>`;
       }).join('') + `</tbody></table></div>`;
   }
 
@@ -10099,8 +10107,8 @@ function renderRotativaDetalle(porPuesto, idx, desde, hasta) {
 // ---- Histórico gráfico de la vaca ------------------------------------------------------------
 // La ficha (producción, eventos, células somáticas, reproducción y tratamientos de la vaca) vive en
 // static/js/historial_vaca.js, que se carga antes de este guion y comparte la tablet de la rotativa.
-// Clic en un puesto (aro o tarjeta) → ficha de esa vaca.
-hvEnlazar('#rotativa [data-p], #rotativa-detalle [data-p]');
+// Clic en un puesto (aro o tarjeta) o en el número de una vaca de las listas → ficha de esa vaca, sin dejar el ordeño.
+hvEnlazar('#rotativa [data-p], #rotativa-detalle [data-p], #panel-alarmas [data-p], #ordeno-tabla [data-rp]');
 
 const COLS_DETALLE = new Set(['diagnostico', 'tratamiento_det', 'droga_dosis', 'fin_tratamiento',
   'retiro_leche', 'no_faenar', 'ultimo_parto', 'ult_tratamiento', 'ult_tratamiento_fecha',
@@ -10138,7 +10146,7 @@ function renderTabla() {
     filas.map(r => {
       const alerta = filaConAlerta(r, idx) ? ' class="fila-alerta"' : '';
       return `<tr${alerta}>` + vis.map(i =>
-        `<td class="${numCols[i] ? 'num' : ''}${cellClase(cols[i], r[i])}">${fmt(r[i])}</td>`).join('') + '</tr>';
+        `<td class="${numCols[i] ? 'num' : ''}${cellClase(cols[i], r[i])}">${(cols[i] === 'rp' && botonRP(r[i])) || fmt(r[i])}</td>`).join('') + '</tr>';
     }).join('') + '</tbody>';
 }
 
@@ -10279,7 +10287,7 @@ function pintarSaludAtencion(d) {
     <thead><tr><th>Vaca</th><th>Rodeo</th><th>DEL</th><th>L</th><th>Índice</th>
       <th>Motivo</th><th>Leche %</th><th>Tendencia</th><th>Cond.</th><th>Últ. ordeño</th></tr></thead>
     <tbody>` + vacas.map(v => `<tr>
-      <td>${fmt(v.rp)}</td><td>${v.grupo || '—'}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
+      <td>${enlaceRP(v.rp) ?? fmt(v.rp)}</td><td>${v.grupo || '—'}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
       <td style="font-weight:700;color:${v.score >= 4 ? 'var(--critical)' : 'var(--warning)'}">${v.score}</td>
       <td>${v.motivos.join(' · ')}</td>
       <td>${v.pct_esperado == null ? '—' : v.pct_esperado + '%'}</td>
@@ -10411,7 +10419,7 @@ function pintarSaludAtencionV2(d) {
     const cls = SIS_CLASE[v.sistema] || '';
     return `<div class="aten2-card ${cls}">
       <div class="aten2-cab">
-        <div><div class="aten2-rp">Vaca ${fmt(v.rp)}</div>
+        <div><div class="aten2-rp">Vaca ${enlaceRP(v.rp) ?? fmt(v.rp)}</div>
           <div class="aten2-meta">${v.grupo || '—'} · DEL ${fmt(v.del)} · L${fmt(v.lactancia)}</div></div>
         <div class="aten2-score" title="Score del sistema con más evidencia (remarcado abajo). Se lista a partir de 2.0.">${v.score}</div>
       </div>
@@ -10464,7 +10472,7 @@ function renderSaludRcsVacas() {
     <thead><tr><th>Vaca</th><th>Rodeo</th><th>DEL</th><th>L</th>
       <th>Último RCS</th><th>RCS anterior</th><th>Estado</th></tr></thead>
     <tbody>` + filas.map(v => `<tr>
-      <td>${fmt(v.rp)}</td><td>${v.grupo || '—'}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
+      <td>${enlaceRP(v.rp) ?? fmt(v.rp)}</td><td>${v.grupo || '—'}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
       <td style="color:var(--critical);font-weight:700">${milesRCS(v.scc_ultimo)}</td>
       <td>${milesRCS(v.scc_anterior)}</td>
       <td>${v.cronica ? '<span class="chip rojo">crónica</span>' : '<span class="chip ambar">nueva</span>'}</td>
@@ -10583,7 +10591,7 @@ function renderSaludBcs() {
   cont.innerHTML = `<div class="tabla-scroll" style="max-height:360px"><table>
     <thead><tr><th>Vaca</th><th>Rodeo</th><th>DEL</th><th>L</th><th>Score</th><th>Objetivo</th><th>Estado</th><th>Fecha lectura</th></tr></thead>
     <tbody>` + fuera.map(v => `<tr>
-      <td>${fmt(v.rp)}</td><td>${v.grupo || '—'}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
+      <td>${enlaceRP(v.rp) ?? fmt(v.rp)}</td><td>${v.grupo || '—'}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
       <td style="color:var(--critical);font-weight:700">${v.score.toFixed(2)}</td>
       <td>${limites(v).map(x => x.toFixed(2)).join('–')}</td>
       <td>${v.reproductivo === '-' ? '—' : v.reproductivo}</td>
@@ -10605,7 +10613,16 @@ function edadTexto(nacimientoISO) {
 }
 
 function pintarFichaInfo(info) {
-  document.getElementById('ficha-titulo').textContent = `Vaca ${fmt(info.rp)} — Información general`;
+  document.getElementById('ficha-titulo').textContent = `Vaca ${info.rp} — Información general`;
+  // Un número lo puede haber tenido más de un animal: se dice cuál es el de esta ficha (ficha_animal.el_animal).
+  const notas = [];
+  if (info.salida) notas.push(`Este animal salió del tambo el ${new Date(info.salida + 'T00:00:00')
+    .toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}.`);
+  if (info.con_este_numero > 1) notas.push(`El número ${info.rp} lo tuvieron ${info.con_este_numero} animales: ` +
+    `se muestra ${info.salida ? 'el último que salió' : 'el que sigue en el tambo'}.`);
+  const nota = document.getElementById('ficha-nota');
+  nota.textContent = notas.join(' ');
+  nota.hidden = !notas.length;
   const filas = [
     ['Grupo', info.grupo ? `${info.grupo_num} · ${info.grupo}` : '—'],
     ['Edad', edadTexto(info.nacimiento)],
@@ -11404,15 +11421,20 @@ function pintarFichaTest(testDiario, testControles) {
   });
 }
 
+let fichaSeq = 0;
 async function buscarFicha() {
   const rp = document.getElementById('ficha-rp').value.trim();
   const estado = document.getElementById('ficha-estado');
   const resultado = document.getElementById('ficha-resultado');
   if (!rp) { estado.textContent = 'Ingresá un número de RP.'; return; }
+  // La dirección dice qué vaca está en pantalla: así recargar o volver con «Atrás» la trae de nuevo.
+  if (numeroDeVaca(rp)) history.replaceState(null, '', '#ficha/' + numeroDeVaca(rp));
+  const mi = ++fichaSeq;   // si mientras tanto se pide otra vaca, esta respuesta se descarta
   estado.textContent = 'Buscando…';
   resultado.hidden = true;
   try {
     const d = await pedirJSON(`/api/animal/ficha?rp=${encodeURIComponent(rp)}&tambo=${encodeURIComponent(tamboActual)}`);
+    if (mi !== fichaSeq) return;
     pintarFichaInfo(d.info);
     pintarFichaMerito(d.merito, d.eventos, d.info);
     pintarFichaRent(d.rentabilidad);
@@ -11424,11 +11446,23 @@ async function buscarFicha() {
     resultado.hidden = false;
     estado.textContent = '';
   } catch (e) {
+    if (mi !== fichaSeq) return;
     estado.textContent = 'Error: ' + e.message;
   }
 }
 document.getElementById('ficha-buscar').addEventListener('click', buscarFicha);
 document.getElementById('ficha-rp').addEventListener('keydown', e => { if (e.key === 'Enter') buscarFicha(); });
+
+// La Ficha Animal de un número que llegó por la dirección («#ficha/1835»: el enlace del RP en los listados).
+function abrirFichaDe(rp) {
+  cerrarHistorialVaca();   // si el enlace estaba en la ventana de la vaca
+  document.getElementById('ficha-rp').value = String(rp);
+  window.scrollTo(0, 0);
+  buscarFicha();
+}
+
+// El «Ver la ficha completa» de la ventana de la vaca (static/js/historial_vaca.js): solo para quien tiene esa página.
+function hvFichaCompleta(rp) { return PAGINAS.includes('ficha') ? `#ficha/${rp}` : null; }
 
 // --- Monitoreo IoT en tiempo real (gateway M300) ----------------------------
 const FASE_CLASE = { 'ORDEÑO': 'fase-ordeno', 'LAVANDO': 'fase-lavando',
@@ -11992,7 +12026,7 @@ function pintarPodalRecientes(lecturas) {
     <thead><tr><th>Hora</th><th>Vaca</th><th>Score</th><th>Motivo</th></tr></thead>
     <tbody>` + lecturas.map(l => `<tr>
       <td>${l.ts}</td>
-      <td>${l.rp != null ? fmt(l.rp) : '<span class="aviso">sin identificar</span>'}</td>
+      <td>${l.rp != null ? (enlaceRP(l.rp) ?? fmt(l.rp)) : '<span class="aviso">sin identificar</span>'}</td>
       <td style="font-weight:700;color:${colorScore(l.score)}">${l.score}</td>
       <td>${(l.motivos || []).join(' · ') || '—'}</td>
     </tr>`).join('') + `</tbody></table></div>`;
@@ -12009,7 +12043,7 @@ function pintarPodal(d) {
     <thead><tr><th>Vaca</th><th>Score reciente</th><th>Referencia</th><th>Tendencia</th>
       <th>Lecturas</th><th>Motivo</th></tr></thead>
     <tbody>` + vacas.map(v => `<tr>
-      <td>${fmt(v.rp)}</td>
+      <td>${enlaceRP(v.rp) ?? fmt(v.rp)}</td>
       <td style="font-weight:700;color:${v.score_reciente >= 4 ? 'var(--critical)' : 'var(--warning)'}">${v.score_reciente}</td>
       <td>${v.score_referencia == null ? '—' : v.score_referencia}</td>
       <td>${v.tendencia == null ? '—' : (v.tendencia > 0 ? '+' : '') + v.tendencia}</td>
@@ -12888,7 +12922,7 @@ function pintarDetalleTarea() {
   }
   const numCols = t.columns.map((c, i) => t.rows.some(r => typeof r[i] === 'number'));
   const tabla = '<table><thead><tr>' + t.columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
-    t.rows.map(r => '<tr>' + r.map((v, i) => `<td class="${numCols[i] ? 'num' : ''}">${fmt(v)}</td>`).join('') + '</tr>').join('') +
+    t.rows.map(r => '<tr>' + r.map((v, i) => `<td class="${numCols[i] ? 'num' : ''}">${(esColumnaDeVaca(t.columns[i]) && enlaceRP(v)) || fmt(v)}</td>`).join('') + '</tr>').join('') +
     '</tbody></table>';
   cont.innerHTML = `<h3>${t.titulo} — ${t.cantidad}</h3><div class="aviso">${t.descripcion}</div><div class="tabla-scroll">${tabla}</div>` +
     `<div class="controls" style="margin-top:10px"><button class="secundario" id="btn-csv-tarea">Exportar CSV</button></div>`;
@@ -12964,7 +12998,7 @@ function pintarSenseHub(d) {
       <th>RP</th><th>Rodeo (collar)</th><th>Rodeo (DelPro)</th>
       <th>Collar</th><th>Índice SH</th><th>LactIA</th><th>Score</th><th>Por qué</th>
     </tr></thead><tbody>${filas.map(f => `<tr>
-      <td>${escHtml(f.rp)}</td>
+      <td>${enlaceRP(f.rp) ?? escHtml(f.rp)}</td>
       <td>${escHtml(f.grupo_sensehub || '')}</td>
       <td>${escHtml(f.grupo_delpro || '')}</td>
       <td style="text-align:center">${f.sensehub_marca ? '⚠' : ''}</td>
@@ -16216,7 +16250,8 @@ function pintarSalaTabla() {
     { clave: 'lado', titulo: 'Lado', tipo: 'num' },
     { clave: 'puesto', titulo: 'Puesto', tipo: 'num' },
     { clave: 'bloque', titulo: 'Bloque', tipo: 'num' },
-    { clave: 'rp', titulo: 'RP', tipo: 'num' },
+    // En vivo: abre la ventana de la vaca, sin salir del ordeño.
+    { clave: 'rp', titulo: 'RP', tipo: 'num', fmt: v => botonRP(v) ?? fmt(v) },
     { clave: 'grupo_nombre', titulo: 'Rodeo' },
     { clave: 'dias', titulo: 'Días', tipo: 'num' },
     { clave: 'produccion_kg', titulo: 'Kg', fmt: v => fmtDec(v, 1) },
@@ -16268,7 +16303,7 @@ document.getElementById('sala-pestanias').addEventListener('click', e => {
   renderSala();
 });
 // Tocar un puesto o una vaca de las listas abre su ficha, con lo de este ordeño arriba.
-hvEnlazar('#sala-grafica [data-p], #sala-lista [data-p], #sala-lista [data-rp]',
+hvEnlazar('#sala-grafica [data-p], #sala-lista [data-p], #sala-lista [data-rp], #sala-tabla [data-rp]',
   { datos: () => salaVisible(salaData), ahora: (p, f, idx) => ahoraSala(p, f, idx, salaPanel) });
 
 function cargarDatosDePagina(id) {
@@ -16399,6 +16434,9 @@ function cargarInformes() {
 }
 
 function irAPagina(id) {
+  // «ficha/1835» (el enlace del RP en los listados, ver static/js/enlace_ficha.js) es la Ficha Animal con esa vaca.
+  const [pedida, numero] = String(id).split('/');
+  id = pedida;
   // Traducir los ids de las secciones que se mudaron a una pestaña (ver
   // PAGINAS_MUDADAS): favoritos, links pegados en un chat y los saltos del
   // Tablero tienen que seguir llevando adonde corresponde.
@@ -16408,13 +16446,15 @@ function irAPagina(id) {
   // La pantalla en vivo es la de la sala del tambo: la rotativa («ordeno») o la convencional («sala_cms»).
   const deSala = paginaDeLaSala(id);
   if (PAGINAS.includes(deSala)) id = deSala;
-  if (id === paginaActual) { if (mudada) abrirTabMudada(mudada); return; }
+  const vaca = id === 'ficha' ? numeroDeVaca(numero) : null;
+  if (id === paginaActual) { if (mudada) abrirTabMudada(mudada); if (vaca) abrirFichaDe(vaca); return; }
   paginaActual = id;
   PAGINAS.forEach(p => { document.getElementById('page-' + p).hidden = p !== id; });
   document.querySelectorAll('.nav-item').forEach(el =>
     el.classList.toggle('activa', el.dataset.pagina === id));
   cerrarMenuMovil();
-  if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+  const direccion = '#' + (vaca ? `${id}/${vaca}` : id);
+  if (location.hash !== direccion) history.replaceState(null, '', direccion);
   const yaCargada = paginasCargadas.has(id);
   cargarDatosDePagina(id);
   // La devolución semanal y las unidades pueden haber quedado viejas: al volver a Rutina se preguntan de nuevo (solo la
@@ -16451,6 +16491,7 @@ function irAPagina(id) {
   if (id === 'salud' && saludTabActual === 'podal') iniciarPodalVivo(); else detenerPodalVivo();
   // Estado en vivo de Monitoreo IoT: solo mientras se ve esa página.
   if (id === 'iot') iniciarIotVivo(); else detenerIotVivo();
+  if (vaca) abrirFichaDe(vaca);
 }
 
 // ---------------------------------------------------------------------------
@@ -19547,7 +19588,19 @@ document.querySelectorAll('.nav-item').forEach(el =>
   });
   sincronizar();
 })();
-window.addEventListener('hashchange', () => irAPagina(location.hash.slice(1)));
+// Tocar el número de una vaca en un listado (enlaceRP): se recuerda dónde estaba el listado, para que «Atrás» vuelva ahí.
+// Quien no tiene la página Ficha Animal (operario) ve la ventana con el historial de esa vaca, sin salir del listado.
+let listadoEn = null;
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[data-ficha]');
+  if (!a) return;
+  if (!PAGINAS.includes('ficha')) { e.preventDefault(); abrirHistorialRp(Number(a.dataset.ficha)); return; }
+  listadoEn = { pagina: paginaActual, y: window.scrollY };
+});
+window.addEventListener('hashchange', () => {
+  irAPagina(location.hash.slice(1));
+  if (listadoEn && listadoEn.pagina === paginaActual) { window.scrollTo(0, listadoEn.y); listadoEn = null; }
+});
 document.getElementById('btn-hamburguesa').addEventListener('click', () => {
   document.getElementById('sidebar').classList.toggle('abierta');
   document.getElementById('sidebar-fondo').classList.toggle('abierta');

@@ -293,6 +293,7 @@ class LaPantalla(unittest.TestCase):
             const document = { getElementById: el, querySelectorAll: () => ['Vacía'].map(r => ({ dataset: { repro: r } })) };
             let grafico = null;
             const dibujar = (id, anterior, config) => (grafico = config), css = () => '#000000', fmt = x => String(x);
+            const enlaceRP = () => null;      // el número como texto: el enlace a la ficha se prueba en test_enlace_ficha
         """ + funciones + f"pintarSaludBcs({json.dumps(respuesta)});"
         if escrito:
             codigo += f"el('bcs-tolerancia').value = '{escrito}'; renderSaludBcs();"
