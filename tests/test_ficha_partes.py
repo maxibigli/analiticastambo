@@ -278,6 +278,26 @@ class ElIndiceDeMerito(unittest.TestCase):
                 h.join(10)
         self.assertEqual(len(corridas), len(merito.consultas_vida(1)) + 1)
 
+    def test_pasadas_las_seis_horas_se_vuelve_a_calcular(self):
+        """Lo guardado no se miraba si había vencido: el índice quedaba fijo hasta reiniciar LactIA."""
+        corridas, una_lectura = [], len(merito.consultas_vida(1)) + 1
+
+        def run_query(sql, **kw):
+            corridas.append(1)
+            return {"columns": [], "rows": [], "truncated": False}
+        with mock.patch.object(app, "_cache", {}), mock.patch.object(db, "run_query", run_query), \
+             mock.patch.object(merito, "armar_vida", lambda partes: {}), \
+             mock.patch.object(merito, "armar_produccion", lambda data: {}), \
+             mock.patch.object(merito, "preparar", lambda vida, prod: "contexto"):
+            for _ in range(2):
+                app._merito_ctx("lamartina_local", 1)
+            self.assertEqual(len(corridas), una_lectura)                 # dentro del plazo sirve lo calculado
+            clave = app._clave("lamartina_local", "__merito_ctx__")
+            cuando, dato = app._cache[clave]
+            app._cache[clave] = (cuando - app.MERITO_CACHE_TTL_S - 1, dato)
+            app._merito_ctx("lamartina_local", 1)
+            self.assertEqual(len(corridas), 2 * una_lectura)             # vencido: se lee de nuevo
+
     def test_se_cuentan_en_una_fila_por_animal(self):
         claves = list(merito.ENFERMEDADES)
         partes = {

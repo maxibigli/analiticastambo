@@ -1014,17 +1014,18 @@ def _merito_ctx(tambo: str, herd=None):
     El índice es RELATIVO al rodeo, así que para puntuar un animal hay que
     conocer la distribución de los 5.578. Se calcula una vez cada 6 horas y
     sirve para todas las fichas: hacerlo por ficha sería traer el rodeo entero
-    en cada búsqueda de RP.
+    en cada búsqueda de RP. Pasado ese plazo se vuelve a calcular: lo vencido
+    no se muestra (la solapa dice «Calculando…» y se completa sola).
 
     Devuelve None si la consulta se truncó: con el rodeo incompleto los
     percentiles saldrían mal y un índice mal calibrado es peor que ninguno.
     """
     clave = _clave(tambo, "__merito_ctx__")
-    data, _ = _cache_get(clave, allow_stale=True, ttl=MERITO_CACHE_TTL_S)
+    data, _ = _cache_get(clave, ttl=MERITO_CACHE_TTL_S)
     if data is None:
         # De a uno: es todo el rodeo, y quien abra el índice de otra vaca mientras tanto espera esta misma cuenta.
         with _merito_lock:
-            data, _ = _cache_get(clave, allow_stale=True, ttl=MERITO_CACHE_TTL_S)
+            data, _ = _cache_get(clave, ttl=MERITO_CACHE_TTL_S)
             if data is None:
                 partes = {nombre: db.run_query(sql, tambo=tambo, max_rows=500000)      # un renglón por evento
                           for nombre, sql in merito.consultas_vida(herd).items()}
@@ -4969,8 +4970,8 @@ _PARTES_FICHA = {
 }
 # Para las que se calculan aparte: qué decir mientras tanto y qué fue lo que falló.
 _FICHA_APARTE = {
-    "merito": ("calcular el índice", "Calculando el índice de mérito… La primera vez compara contra todo el rodeo y puede "
-                                     "tardar unos minutos."),
+    "merito": ("calcular el índice", "Calculando el índice de mérito… Compara contra todo el rodeo y puede tardar unos "
+                                     f"minutos; se rehace cada {MERITO_CACHE_TTL_S // 3600} horas."),
     "rentabilidad": ("calcular la rentabilidad", "Calculando la rentabilidad… La primera vez puede tardar unos minutos: "
                                                  "trae todo lo que entregó el mixer desde que arrancó."),
 }
