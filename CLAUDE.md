@@ -5152,13 +5152,15 @@ resta cada factor por día.** **Orden de la pestaña (cambiado el lun 07/12/2026
 comprobamos el desempeño en general».** También solo plantilla y pruebas: ni el servidor ni la ruta cambiaron (la media sale de `mapa`, que ya trae todas las unidades).
 
   * **«Evolución de las unidades que seguís»** (`pintarSeguimiento`): **un selector de casillas** (`selectorUnidades`, una por cada unidad de la sala) en vez de escribir los números (se sacó `leerUnidades`). Se tildan **hasta 10
-    unidades** (`MAX_SIGO`; con diez tildadas las demás casillas quedan desactivadas hasta destildar una) y, aparte, **la «Media del tambo»** (casilla `uni-media`, tildada de fábrica; no cuenta entre las diez). Sin haber elegido nada se
-    siguen las 3 de peor puntaje del período (y figuran tildadas en el selector); «Quitar todas» deja solo la media y «Las 3 de peor puntaje» vuelve a lo de siempre. «Qué mostrar» es el mismo del mapa (los dos se mueven
-    juntos): el puntaje o una medida, y con una medida se dibuja además la mediana de la sala, punteada. **Líneas** (se cortan donde un día no tiene ordeños suficientes) o **barras** (juntas por día). Tocar un día muestra lo que
-    dio cada unidad ese día, la media del tambo y, con una medida, la mediana de la sala.
-  * **La «Media del tambo»** (`mediaTambo`) es el promedio **sin ponderar de TODAS las unidades de la sala** cada día (no solo las que se siguen), del puntaje o de la medida elegida; las unidades con pocos ordeños ese día no
+    unidades** (`MAX_SIGO`; con diez tildadas las demás casillas quedan desactivadas hasta destildar una) y, aparte, **el «Promedio de las unidades»** (casilla `uni-media`, tildada de fábrica; no cuenta entre las diez). Sin haber elegido nada se
+    siguen las 3 de peor puntaje del período (y figuran tildadas en el selector); «Quitar todas» deja solo el promedio y «Las 3 de peor puntaje» vuelve a lo de siempre. «Qué mostrar» es el mismo del mapa (los dos se mueven
+    juntos): el puntaje o una medida, y con una medida se dibuja además la «Unidad del medio» (la mediana), punteada. **Líneas** (se cortan donde un día no tiene ordeños suficientes) o **barras** (juntas por día). Tocar un día muestra lo que
+    dio cada unidad ese día, el promedio y, con una medida, la unidad del medio.
+  * **El «Promedio de las unidades»** (`mediaTambo`) es el promedio **sin ponderar de TODAS las unidades de la sala** cada día (no solo las que se siguen), del puntaje o de la medida elegida; las unidades con pocos ordeños ese día no
     entran, y si no entra ninguna ese día no hay dato. Se dibuja siempre como una línea del color del texto con cuadraditos, **encima de todo y también con barras**; entra en la leyenda, en lo que dice el día tocado y en la tabla
-    «Antes y después» (la mediana de la sala queda solo de referencia, y las advertencias de pocos días miran las unidades y la media). **No es la media «de DelPro»**: no pesa por ordeños ni por vacas.
+    «Antes y después» (la unidad del medio queda solo de referencia, y las advertencias de pocos días miran las unidades y el promedio). **No es la media «de DelPro»**: no pesa por ordeños ni por vacas.
+  * **Los nombres (jue 10/12/2026).** Antes eran «Media del tambo» y «Mediana de la sala», y el usuario preguntó cuál era la diferencia: «tambo» y «sala» daban a entender conjuntos distintos y salen de las mismas unidades; cambia la cuenta
+    (promedio o valor del medio). En el código siguen siendo `media`/`mediaTambo` y `sala`/`medianaSala`; la columna «La sala» del detalle de una unidad es la unidad del medio.
   * **Colores del selector**: cada unidad que se sigue **conserva su color** mientras se la sigue (`color`, un lugar del 0 al 9, guardado): al tildar o destildar otras no cambia, la nueva toma el primer lugar libre y la leyenda y las
     barras siguen el orden de los colores. Hay siete colores que se distinguen entre sí y del naranja del mapa (`--uni-s1..s7`): **de la 8.ª a la 10.ª unidad se repiten con trama** (línea punteada y punto hueco; en barras, rayado con
     un `<pattern>`; en el selector, la muestra rayada; en el mapa y en las fichas, el borde punteado) y la pantalla lo avisa. La media no usa ninguno. En el celular (puntero táctil) las casillas son más grandes.

@@ -635,6 +635,8 @@
   }
 
   // El promedio de todas las unidades de la sala cada día (no solo las que se siguen), del puntaje o de la medida elegida.
+  // En la pantalla es «Promedio de las unidades»; la mediana de abajo, «Unidad del medio» (pedido del jue 10/12/2026:
+  // «tambo» y «sala» daban a entender que salían de vacas o unidades distintas).
   // Las que ese día tuvieron pocos ordeños no entran (en el tiempo total sí: no pide un mínimo); si no entra ninguna, ese
   // día no hay dato.
   function mediaTambo() {
@@ -812,7 +814,7 @@
     const todas = E.datos.unidades.map(u => u.unidad).sort((a, b) => a - b);
     return `<fieldset class="uni-elegir"><legend>Unidades que seguís</legend>
       <div class="uni-opciones">
-        <label class="uni-opcion"><input type="checkbox" id="uni-media"${E.media ? ' checked' : ''}><i class="uni-media-sw"></i>Media del tambo</label>
+        <label class="uni-opcion"><input type="checkbox" id="uni-media"${E.media ? ' checked' : ''}><i class="uni-media-sw"></i>Promedio de las unidades</label>
         <span class="uni-sep" aria-hidden="true"></span>
         ${todas.map(casilla).join('')}</div>
       <p class="aviso uni-cuenta">${siguen.length} de ${MAX_SIGO} unidades tildadas${llena ? ': destildá una para sumar otra.' : '.'}
@@ -827,7 +829,7 @@
     const siguen = seguidasConColor();
     const series = siguen.map(s => ({ nombre: `Unidad ${s.unidad}`, color: s.color, trama: s.trama, ranura: s.ranura,
       valores: valoresDe(s.unidad) }));
-    const media = E.media ? { nombre: 'Media del tambo', valores: mediaTambo() } : null;
+    const media = E.media ? { nombre: 'Promedio de las unidades', valores: mediaTambo() } : null;
     const sala = medida === 'puntaje' ? null : medianaSala();
     const conDato = series.filter(s => s.valores.some(v => v != null)), sinDato = series.filter(s => !conDato.includes(s));
     const dibuja = conDato.length > 0 || !!(media && media.valores.some(v => v != null));
@@ -837,11 +839,11 @@
         ${E.cambio ? '<button type="button" class="secundario" data-accion="sin-cambio">Quitar</button>' : ''}</div>`;
     const ayuda = (sinElegir() ? `Están tildadas las 3 de peor puntaje del período. Tildá hasta ${MAX_SIGO} unidades para compararlas`
       : `Tildá hasta ${MAX_SIGO} unidades para compararlas`)
-      + ', y la media del tambo para ver cómo anda la sala en conjunto: es el promedio de todas las unidades, día por día. '
+      + ', y el promedio de las unidades para ver cómo anda la sala en conjunto: entran todas, no solo las tildadas. '
       + 'Cambiadas el: el día en que se tocó algo, para comparar antes y después.';
     const cabeza = `<h2>Evolución de las unidades que seguís</h2><p class="aviso">${ayuda}</p>${controles}${selectorUnidades(siguen)}`;
     if (!series.length && !media) {
-      $('uni-seguimiento').innerHTML = `${cabeza}<p class="aviso">Tildá al menos una unidad, o la media del tambo, para ver el gráfico.</p>`;
+      $('uni-seguimiento').innerHTML = `${cabeza}<p class="aviso">Tildá al menos una unidad, o el promedio de las unidades, para ver el gráfico.</p>`;
       return;
     }
 
@@ -867,12 +869,12 @@
       escalaY = { min: e.min * por, max: e.max * por, marcas: e.marcas.map(v => v * por) };
     }
     const titulo = `${nombre}${unidad ? ` (${unidad})` : ''}, día por día`;
-    // Lo que se dice de cada día, en el mismo orden que la leyenda: las unidades, la media del tambo y la mediana de la sala.
-    const filasDia = [...series, ...(media ? [media] : []), ...(sala ? [{ nombre: 'Mediana de la sala', valores: sala }] : [])];
+    // Lo que se dice de cada día, en el mismo orden que la leyenda: las unidades, su promedio y la unidad del medio (la mediana).
+    const filasDia = [...series, ...(media ? [media] : []), ...(sala ? [{ nombre: 'Unidad del medio', valores: sala }] : [])];
     const textoDia = j => [fecha(d.dias[j]), ...filasDia.map(s => `${s.nombre}: ${s.valores[j] == null ? 'sin dato' : fmt(s.valores[j])}`)].join(' · ');
     const ley = [...series.map(s => itemLey(s.color, s.nombre, s.trama)),
-      ...(media ? ['<span class="uni-ley"><i class="uni-media-sw"></i>Media del tambo</span>'] : []),
-      ...(sala ? ['<span class="uni-ley"><i class="uni-raya"></i>Mediana de la sala</span>'] : []),
+      ...(media ? ['<span class="uni-ley"><i class="uni-media-sw"></i>Promedio de las unidades</span>'] : []),
+      ...(sala ? ['<span class="uni-ley"><i class="uni-raya"></i>Unidad del medio</span>'] : []),
       ...(cambio >= 0 ? [`<span class="uni-ley"><i class="uni-franja"></i>Día del cambio: ${fecha(E.cambio)}</span>`] : [])];
     const lectura = E.dia == null ? 'Tocá un día del gráfico para ver lo que dio cada unidad.'
       : `<b>${fecha(d.dias[E.dia])}</b> · ` + filasDia
@@ -881,7 +883,7 @@
       : `<p class="aviso">${sinDato.length === 1 ? `La ${sinDato[0].nombre.toLowerCase()} no tiene días con datos suficientes`
         : `Las ${unir(sinDato.map(s => s.nombre.replace('Unidad ', '')))} no tienen días con datos suficientes`} en este período.</p>`;
     const sinNada = dibuja || sinDato.length ? ''
-      : '<p class="aviso">La media del tambo no tiene días con datos suficientes en este período.</p>';
+      : '<p class="aviso">El promedio de las unidades no tiene días con datos suficientes en este período.</p>';
     const notaTrama = series.some(s => s.trama)
       ? '<p class="aviso">Con más de 7 unidades los colores se repiten: las repetidas van punteadas (rayadas en las barras).</p>' : '';
 
@@ -908,7 +910,7 @@
         + `al ${fecha(d.hasta)}): ampliá las fechas de arriba para compararlo.</div>`;
     }
     const propias = [...series, ...(media ? [media] : [])];             // lo que se eligió ver; la mediana es solo de referencia
-    const filas = [...propias, ...(sala ? [{ nombre: 'Mediana de la sala', valores: sala }] : [])].map(s => ({
+    const filas = [...propias, ...(sala ? [{ nombre: 'Unidad del medio', valores: sala }] : [])].map(s => ({
       nombre: s.nombre, antes: promedio(s.valores.slice(0, cambio)), despues: promedio(s.valores.slice(cambio + 1)) }));
     const celda = p => `<td class="uni-num">${fmt(p.media)}${p.n ? `<small>${cuantos(p.n, 'día', 'días')}</small>` : ''}</td>`;
     const deLasQueSeVen = filas.slice(0, propias.length);              // sin la mediana de la sala

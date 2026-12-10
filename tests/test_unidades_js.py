@@ -238,7 +238,7 @@ class Pantalla(unittest.TestCase):
 
     @staticmethod
     def fila_de(html: str, nombre: str) -> str:
-        """La fila de la tabla del antes y el después que lleva ese nombre (la «Media del tambo», por ejemplo)."""
+        """La fila de la tabla del antes y el después que lleva ese nombre («Promedio de las unidades», por ejemplo)."""
         return re.search(rf'<th scope="row">{re.escape(nombre)}</th>(.*?)</tr>', html, re.S).group(1)
 
     def test_arriba_el_seguimiento_y_despues_el_mapa_la_unidad_y_el_ranking(self):
@@ -309,15 +309,15 @@ class Pantalla(unittest.TestCase):
         self.assertEqual(s.count('class="uni-media"'), 1)                    # un trazo para la media
         self.assertEqual(s.count('class="uni-media-punto"'), 10)             # y un punto por día
         self.assertEqual(s.count('class="uni-linea"'), 3)                    # las tres unidades siguen teniendo el suyo
-        self.assertIn("Media del tambo", leyenda_de(s))
+        self.assertIn("Promedio de las unidades", leyenda_de(s))
         self.assertTrue(media_tildada(s))
         # El día 0 la 4 sacó 80 y las otras diez, 100: la media de las 11 es 98,2.
-        self.assertIn("Media del tambo</b>: 98,2", s)
+        self.assertIn("Promedio de las unidades</b>: 98,2", s)
 
     def test_la_media_cuenta_a_todas_las_unidades_y_no_solo_a_las_que_se_siguen(self):
         for unidad in (1, 4):
             s = self.sesion(con_cambio(), seguir(unidad) + "tocar('[data-dia]', { dia: '0' });")["seguimiento"]
-            self.assertIn("Media del tambo</b>: 98,2", s, unidad)
+            self.assertIn("Promedio de las unidades</b>: 98,2", s, unidad)
 
     def test_con_barras_la_media_del_tambo_sigue_siendo_una_linea(self):
         s = self.sesion(con_cambio(), "tocar('button[data-vista]', { vista: 'barras' });")["seguimiento"]
@@ -329,7 +329,7 @@ class Pantalla(unittest.TestCase):
         p = self.sesion(con_cambio(), "cambiar('uni-media', { checked: false });")
         s = p["seguimiento"]
         self.assertNotIn('class="uni-media"', s)
-        self.assertNotIn("Media del tambo", leyenda_de(s))
+        self.assertNotIn("Promedio de las unidades", leyenda_de(s))
         self.assertFalse(media_tildada(s))
         self.assertIs(json.loads(p["guardado"][CLAVE])["media"], False)
         p = self.sesion(con_cambio(), previo=f"localStorage.setItem('{CLAVE}', JSON.stringify({{ sigo: [4], media: false }}));")
@@ -341,13 +341,13 @@ class Pantalla(unittest.TestCase):
         p = self.sesion(con_cambio(), seguir(4) + "cambiar('uni-que', { value: 'bloqueos' }); tocar('[data-dia]', { dia: '0' });")
         s = re.sub(r"\s", " ", p["seguimiento"])                              # el espacio de «100 %» no se corta
         # El día 0 la 4 tuvo bloqueos en el 100 % de sus ordeños y las otras diez en ninguno: la media de las 11 es 9,1 %.
-        self.assertIn("Media del tambo</b>: 9,1 %", s)
-        self.assertIn("Mediana de la sala</b>: 0 %", s)                       # la mediana sigue ahí, y es otra cosa
+        self.assertIn("Promedio de las unidades</b>: 9,1 %", s)
+        self.assertIn("Unidad del medio</b>: 0 %", s)                       # la mediana sigue ahí, y es otra cosa
         self.assertIn("Unidad 4</b>: 100 %", s)
 
     def test_el_antes_y_el_despues_incluyen_la_media_del_tambo(self):
         p = self.sesion(con_cambio(), seguir(4) + f"cambiar('uni-cambio', {{ value: '{DIA_DEL_CAMBIO}' }});")
-        media = self.fila_de(p["seguimiento"], "Media del tambo")
+        media = self.fila_de(p["seguimiento"], "Promedio de las unidades")
         # Antes (días 0 a 4): 98,2 98,2 98,2 100 100 = 98,9 en 5 días. Después (días 6 a 9): 100 en 4 días. El día 5 no cuenta.
         self.assertIn("98,9", media)
         self.assertIn("5 días", media)
@@ -361,13 +361,35 @@ class Pantalla(unittest.TestCase):
         self.assertEqual(s.count('class="uni-media"'), 1)
         self.assertEqual(s.count('class="uni-linea"'), 0)
         self.assertNotIn("Todavía no hay días con datos después del cambio", s)
-        self.assertIn("98,9", self.fila_de(s, "Media del tambo"))
+        self.assertIn("98,9", self.fila_de(s, "Promedio de las unidades"))
 
     def test_sin_unidades_ni_media_no_hay_grafico_y_se_pide_tildar_alguna(self):
         s = self.sesion(con_cambio(), seguir() + "cambiar('uni-media', { checked: false });")["seguimiento"]
         self.assertIn("Tildá al menos una unidad", s)
         self.assertNotIn("<svg", s)
         self.assertEqual(tildadas(s), [])
+
+    def test_las_dos_referencias_se_llaman_por_su_cuenta_y_no_por_tambo_o_sala(self):
+        # Pedido del jue 10/12/2026: salen de las mismas unidades, y «tambo» y «sala» daban a entender que no.
+        pasos = (seguir(4) + "cambiar('uni-que', { value: 'bloqueos' }); "
+                 f"cambiar('uni-cambio', {{ value: '{DIA_DEL_CAMBIO}' }}); tocar('[data-dia]', {{ dia: '0' }});")
+        s = self.sesion(con_cambio(), pasos)["seguimiento"]
+        self.assertIn('<i class="uni-media-sw"></i>Promedio de las unidades</label>', s)     # la casilla
+        for nombre in ("Promedio de las unidades", "Unidad del medio"):
+            self.assertIn(nombre, leyenda_de(s))                                            # la leyenda
+            self.assertIn(f"{nombre}</b>: ", s)                                             # lo que dice el día tocado
+            self.assertTrue(self.fila_de(s, nombre))                                        # la tabla del antes y el después
+        self.assertIn("el promedio de las unidades para ver cómo anda la sala", s)          # la ayuda de arriba
+        vacia = self.sesion(con_cambio(), seguir() + "cambiar('uni-media', { checked: false });")["seguimiento"]
+        self.assertIn("o el promedio de las unidades, para ver el gráfico", vacia)
+        nada = con_cambio()
+        for unidad in range(1, 12):
+            sin_datos(nada, unidad)
+        sin = self.sesion(nada, seguir())["seguimiento"]
+        self.assertIn("El promedio de las unidades no tiene días con datos suficientes", sin)
+        for texto in (s, vacia, sin):
+            for viejo in ("edia del tambo", "ediana de la sala"):
+                self.assertNotIn(viejo, texto)
 
     def test_quitar_todas_solo_se_ofrece_si_hay_unidades_tildadas(self):
         self.assertIn("Quitar todas", self.sesion(con_cambio())["seguimiento"])
@@ -478,10 +500,10 @@ class Pantalla(unittest.TestCase):
                                       f"cambiar('uni-cambio', {{ value: '{DIA_DEL_CAMBIO}' }}); tocar('[data-dia]', {{ dia: '0' }});")
         s = re.sub(r"\s", " ", p["seguimiento"])                                  # el espacio de «100 %» no se corta
         self.assertIn("Bloqueos", s)
-        self.assertIn("Mediana de la sala", s)
+        self.assertIn("Unidad del medio", s)
         self.assertIn("vie 20/11", s)
         self.assertIn("Unidad 4</b>: 100 %", s)
-        self.assertIn("Mediana de la sala</b>: 0 %", s)
+        self.assertIn("Unidad del medio</b>: 0 %", s)
         # Antes (días 0 a 4): 100 100 100 0 0 = 60 %. Después: 0 %.
         fila = self.filas_de(p["seguimiento"])["4"]
         self.assertIn("60", fila)
@@ -566,7 +588,7 @@ class Pantalla(unittest.TestCase):
         self.assertEqual(re.findall(r'data-unidad="(\d+)"', p["mapa"]), ["4", "9"])
         self.assertEqual(len(re.findall(r'class="[^"]*\buni-cambio\b', p["mapa"])), 1 + 2)
         self.assertIn('class="uni-barra"', p["seguimiento"])
-        self.assertIn("Media del tambo", leyenda_de(p["seguimiento"]))   # y tampoco traía la media: se ve, como de entrada
+        self.assertIn("Promedio de las unidades", leyenda_de(p["seguimiento"]))   # y tampoco traía la media: se ve, como de entrada
 
     def test_lo_guardado_con_colores_se_vuelve_a_ver_igual(self):
         previo = f"localStorage.setItem('{CLAVE}', JSON.stringify({{ sigo: [4, 2, 9], color: {{ '4': 0, '2': 2, '9': 3 }}, media: false }}));"
@@ -633,7 +655,7 @@ class Pantalla(unittest.TestCase):
         s = re.sub(r"\s", " ", p["seguimiento"])
         self.assertIn("Duración promedio del ordeño (min:s), día por día", s)
         self.assertIn("Unidad 3</b>: 6:30", s)
-        self.assertIn("Mediana de la sala</b>: 5:00", s)
+        self.assertIn("Unidad del medio</b>: 5:00", s)
         self.assertIn("5:30", re.findall(r'text-anchor="end">([^<]+)</text>', s))     # marcas en minutos y medios
         celdas = self.celdas_de(p["mapa"], 3)
         self.assertIn(">6:30</td>", celdas)
