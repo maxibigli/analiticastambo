@@ -391,6 +391,18 @@ class Pantalla(unittest.TestCase):
             for viejo in ("edia del tambo", "ediana de la sala"):
                 self.assertNotIn(viejo, texto)
 
+    def test_en_las_tablas_la_columna_de_la_mediana_tambien_es_la_unidad_del_medio(self):
+        # Pedido del jue 10/12/2026: la columna «La sala» del detalle y de «Cómo se calcula» es esa misma unidad.
+        p = self.pintar(respuesta(sala_pareja(range(1, 12), regla=en(3, bloqueos=1))), 3)
+        como = p["cuerpo"][p["cuerpo"].index("Cómo se calcula"):]
+        for tabla in (p["detalle"], como):
+            self.assertIn(">Unidad del medio</th>", re.search(r"<thead>.*?</thead>", tabla, re.S).group(0))
+        self.assertIn("<b>Unidad del medio</b>: la mitad de las unidades", como)
+        self.assertIn("los valores de la unidad del medio", como)
+        for texto in (p["cuerpo"], p["detalle"]):
+            self.assertNotIn("La sala", texto)
+            self.assertNotIn("los valores de la sala", texto)
+
     def test_quitar_todas_solo_se_ofrece_si_hay_unidades_tildadas(self):
         self.assertIn("Quitar todas", self.sesion(con_cambio())["seguimiento"])
         s = self.sesion(con_cambio(), seguir())["seguimiento"]

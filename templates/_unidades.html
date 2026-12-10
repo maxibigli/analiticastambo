@@ -477,7 +477,7 @@
         ${lados.map(l => `<td class="uni-num">${celda(m, l.medidas[m])}</td>`).join('')}</tr>`;
     };
     // «Resta» va antes que los dos puestos: en una pantalla angosta lo de la derecha queda para deslizar.
-    const cabecera = ['Medida', `Unidad ${u.unidad}`, 'Se esperaba', 'La sala', 'Resta',
+    const cabecera = ['Medida', `Unidad ${u.unidad}`, 'Se esperaba', 'Unidad del medio', 'Resta',
       ...lados.map(l => `Puesto ${l.puesto}<small>lado ${u.puestos.indexOf(l.puesto) + 1} · ${cuantos(l.ordenos, 'ordeño', 'ordeños')}</small>`)];
     const lugares = u.perdidas.map(p => [p, donde(u, p.factor, true)]).filter(([, texto]) => texto)
       .map(([p, texto]) => `<li><b>${escHtml(E.factor[p.factor].nombre)}</b>: ${texto}</li>`).join('');
@@ -1001,7 +1001,7 @@
       <ul>
         <li>Cada unidad se compara con la <b>unidad típica</b> de la sala, vaca por vaca. «Se esperaba» es lo que habrían dado
           en una unidad del medio las mismas vacas que pasaron por esta: así no queda mal por haberle tocado vacas difíciles.</li>
-        <li><b>La sala</b> es la unidad del medio: la mitad de las unidades está por encima y la mitad por debajo.</li>
+        <li><b>Unidad del medio</b>: la mitad de las unidades está por encima y la mitad por debajo.</li>
         <li>El puntaje es 100 menos lo que resta cada factor. Una diferencia normal no resta: empieza a restar pasada la
           tolerancia y llega al máximo del factor a 3 veces la tolerancia. La tolerancia es la cargada en ⚙ Configuración ›
           Ordeño en vivo o el doble de lo que varían normalmente las unidades entre sí, la que sea más grande.</li>
@@ -1016,10 +1016,10 @@
           duración se les cuenta el promedio de los demás; si es más de 1 de cada 10, no se muestra.</li>
         ${d.compartidas ? '<li>Cada unidad atiende dos puestos, uno de cada lado: si falla en los dos, es la unidad; si falla en uno solo, mirá ese puesto.</li>' : ''}
         <li>Es un indicio de qué revisar, no un diagnóstico. Con pocos días puede ser casualidad: fijate si se repite.</li>
-        <li>Si muchas unidades fallan a la vez, lo típico y la tolerancia suben: mirá también los valores de la sala.</li>
+        <li>Si muchas unidades fallan a la vez, lo típico y la tolerancia suben: mirá también los valores de la unidad del medio.</li>
       </ul>
       <div class="uni-tabla"><table>
-        <thead><tr><th>Medida</th><th class="uni-num">La sala</th><th>Empieza a restar si se aparta de lo esperado</th>
+        <thead><tr><th>Medida</th><th class="uni-num">Unidad del medio</th><th>Empieza a restar si se aparta de lo esperado</th>
           <th class="uni-num">Resta todo a</th><th class="uni-num">Puntos</th></tr></thead>
         <tbody>${filas}</tbody></table></div></details></section>`;
   }
