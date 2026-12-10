@@ -280,6 +280,20 @@ def _leer() -> dict:
         return {}
 
 
+def guardada(tambo_id: str) -> dict:
+    """Lo cargado de ese tambo tal como está en el archivo, sin valores por defecto."""
+    return _leer().get(tambo_id) or {}
+
+
+def quitar(tambo_id: str) -> None:
+    """Saca lo cargado de un tambo borrado (antes lo copió `tambos_borrado`)."""
+    with _lock:
+        todo = _leer()
+        if todo.pop(tambo_id, None) is not None:
+            with open(_RUTA, "w", encoding="utf-8") as f:
+                json.dump(todo, f, ensure_ascii=False, indent=1)
+
+
 def config_de(tambo_id: str) -> dict:
     """Config guardada del tambo, con los valores por defecto ya puestos.
     Todo en None/False = "no hay override", el llamador cae a tambos.py."""

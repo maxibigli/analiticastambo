@@ -34,7 +34,7 @@ import urllib.error
 import urllib.request
 
 BASE = os.environ.get("LACTIA_URL", "http://127.0.0.1:" + os.environ.get("DELPRO_PORT", "5310"))
-TAMBO = os.environ.get("LACTIA_TAMBO", "ponderosa")
+TAMBO = os.environ.get("LACTIA_TAMBO", "")        # vacío: el principal de la instalación
 
 # Cuánto esperar a que termine cada sección antes de darla por perdida.
 ESPERA_MAX_S = 240
@@ -135,7 +135,7 @@ def una_pasada(cookie: str) -> int:
     hoy = datetime.date.today()
     herd = _rebano_del_tambo(cookie)
     print(f"[{datetime.datetime.now():%H:%M:%S}] precalentando {BASE} "
-          f"(tambo={TAMBO}, rebaño={herd})")
+          f"(tambo={TAMBO or 'el principal'}, rebaño={herd})")
     if herd is None:
         print("  ⚠ no se pudo leer el rebaño del tambo: el caché puede quedar "
               "con una clave distinta a la que pide la pantalla.")

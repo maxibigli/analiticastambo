@@ -17,6 +17,7 @@ import tempfile
 import threading
 import unittest
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 from werkzeug.security import generate_password_hash
 
@@ -190,6 +191,79 @@ class TestSinNombrarTambo(Base):
         self.assertEqual(set(self.leidos), {MIO})
 
 
+class TestElegirAlIngresar(Base):
+    """El ingreso principal de la web pide el tambo DESPUÉS de la clave (pedido del 10/12/2026)."""
+
+    def ingresar(self, usuario, siguiente=None, clave=CLAVE):
+        cliente = app.app.test_client()
+        r = cliente.post("/login", query_string={"siguiente": siguiente} if siguiente else None,
+                         data={"usuario": usuario, "password": clave})
+        return cliente, r
+
+    def ofrecidos(self, cliente):
+        return re.findall(r'name="tambo" value="([^"]+)"', cliente.get("/login/tambo").get_data(as_text=True))
+
+    def puesto_arriba(self, cliente):
+        return re.search(r'id="sel-tambo"[^>]* data-ingreso="([^"]*)"', cliente.get("/").get_data(as_text=True)).group(1)
+
+    def test_con_varios_se_elige_y_queda_puesto_arriba(self):
+        auth.crear("dos", CLAVE, "operario", [MIO, OTRO])
+        cliente, r = self.ingresar("dos")
+        self.assertEqual((r.status_code, r.headers["Location"]), (302, "/login/tambo"))
+        self.assertEqual(self.ofrecidos(cliente), [i for i in tambos.ids() if i in (MIO, OTRO)])
+        self.assertEqual(cliente.post("/login/tambo", data={"tambo": OTRO}).headers["Location"], "/")
+        self.assertEqual(self.puesto_arriba(cliente), OTRO)
+        self.assertEqual(self.puesto_arriba(cliente), "")          # vale una vez: después manda el selector
+
+    def test_con_uno_solo_entra_directo(self):
+        cliente, r = self.ingresar("encargado")
+        self.assertEqual(r.headers["Location"], "/")
+        self.assertEqual(cliente.get("/login/tambo").headers["Location"], "/")          # no hay nada que elegir
+        self.assertEqual(self.puesto_arriba(cliente), "")
+
+    def test_sin_la_clave_no_se_ve_ningun_nombre(self):
+        nadie = app.app.test_client()
+        for r in (nadie.get("/login/tambo"), nadie.post("/login/tambo", data={"tambo": MIO})):
+            self.assertEqual(r.status_code, 302)
+            self.assertTrue(r.headers["Location"].startswith("/login?"), r.headers["Location"])
+        _, mal = self.ingresar("dueno", clave="equivocada")
+        for pagina in (nadie.get("/login"), nadie.get("/login?siguiente=/login/tambo"), mal):
+            texto = pagina.get_data(as_text=True)
+            self.assertEqual([i for i in tambos.ids() if tambos.nombre_de(i) in texto], [])
+
+    def test_solo_se_ofrecen_los_suyos_que_estan_activos(self):
+        auth.crear("tres", CLAVE, "operario", [MIO, OTRO, "ponderosa_local"])
+        tambos.dar_de_baja(OTRO, "dueno")
+        cliente, _ = self.ingresar("tres")
+        self.assertEqual(self.ofrecidos(cliente), [i for i in tambos.ids() if i in (MIO, "ponderosa_local")])
+        self.assertEqual(cliente.post("/login/tambo", data={"tambo": PRINCIPAL}).status_code, 403)    # ajeno
+        r = cliente.post("/login/tambo", data={"tambo": OTRO})                      # de baja: se vuelve a preguntar
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.puesto_arriba(cliente), "")
+
+    def test_el_paso_de_elegir_no_manda_a_otro_sitio(self):
+        cliente, r = self.ingresar("dueno", siguiente="https://sitio-ajeno.example/x")
+        self.assertEqual(r.headers["Location"], "/login/tambo")
+        for ajeno in ("https://sitio-ajeno.example/x", "//sitio-ajeno.example", "/\\sitio-ajeno.example"):
+            with self.subTest(ajeno=ajeno):
+                r = cliente.post("/login/tambo", query_string={"siguiente": ajeno}, data={"tambo": MIO})
+                self.assertEqual(r.headers["Location"], "/")
+        _, r = self.ingresar("dueno", siguiente="/")                  # quien pedía la portada vuelve a ella
+        partes = urlsplit(r.headers["Location"])
+        self.assertEqual((partes.path, parse_qs(partes.query)), ("/login/tambo", {"siguiente": ["/"]}))
+
+    def test_el_checklist_y_las_tablets_entran_como_antes(self):
+        auth.crear("peon", CLAVE, "checklist", [MIO, OTRO])
+        auth.crear("pared", CLAVE, "revision", [MIO, OTRO])
+        peon, r = self.ingresar("peon")
+        self.assertEqual(r.headers["Location"], "/checklist/")
+        self.assertEqual(peon.get("/login/tambo").headers["Location"], "/checklist/")   # ese nivel no llega a esta pantalla
+        self.assertEqual(self.ingresar("pared")[1].headers["Location"], "/rotativa/revision")
+        for siguiente in ("/checklist/", "/sala/revision?tambo=" + OTRO, "/bitacora/"):
+            with self.subTest(siguiente=siguiente):
+                self.assertEqual(self.ingresar("dueno", siguiente=siguiente)[1].headers["Location"], siguiente)
+
+
 class TestLoQueSePidePorNumero(Base):
     """Una foto, un lugar o un análisis se piden sin nombrar el tambo: lo dice el objeto."""
 
@@ -255,13 +329,13 @@ class TestAdministrarTambos(Base):
                         {"nombre": "<b>x</b>"}, {"nombre": tambos.nombre_de(MIO)}, {"puerto": "abc"}):
             with self.subTest(**cambios):
                 self.assertEqual(self.agregar(dueno, **cambios).status_code, 400)
-        self.assertEqual(tambos_registro.leer(), {"agregados": {}, "bajas": {}})
+        self.assertEqual(tambos_registro.leer(), {"agregados": {}, "bajas": {}, "borrados": {}})
 
     def test_un_administrador_con_lista_no_agrega_ni_cambia_rebanos(self):
         mio = self.entrar("encargado")
         self.assertEqual(self.agregar(mio).status_code, 403)
         self.assertEqual(mio.post("/api/tambos/rebanos", json={"tambo": MIO, "rebanos": "2"}).status_code, 403)
-        self.assertEqual(tambos_registro.leer(), {"agregados": {}, "bajas": {}})
+        self.assertEqual(tambos_registro.leer(), {"agregados": {}, "bajas": {}, "borrados": {}})
 
     def test_dar_de_baja_lo_cierra_para_todos_y_reactivar_lo_devuelve(self):
         auth.crear("regional", CLAVE, "admin", [MIO, OTRO])

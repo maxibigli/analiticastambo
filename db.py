@@ -7,7 +7,7 @@ import threading
 
 import pyodbc
 
-from tambos import DEFAULT_TAMBO, conexion, nombre_de, nombre_variable_password, password_de, resolver
+from tambos import conexion, nombre_de, nombre_variable_password, password_de, resolver
 
 # SQL Server de DelPro es Express y suele quedar con muy poca memoria (el
 # equipo tiene 8 GB compartidos): consultas concurrentes se apilan esperando
@@ -68,7 +68,7 @@ MAX_ROWS = 5000
 QUERY_TIMEOUT_S = 180
 
 
-def listar_bases(tambo: str = DEFAULT_TAMBO) -> list:
+def listar_bases(tambo: str | None = None) -> list:
     """Las bases del servidor del tambo a las que ESTE usuario puede entrar (las que
     muestra el selector de ⚙ Configuración). Conecta a `master` con la conexión GUARDADA
     del tambo y filtra con `HAS_DBACCESS`: un usuario de solo lectura ve únicamente las
@@ -153,7 +153,7 @@ def _con_tope_memoria(sql: str) -> str:
     return sql if "OPTION (" in sql.upper().replace("OPTION(", "OPTION (") else sql + _MEM_HINT
 
 
-def run_query(sql: str, validate: bool = True, tambo: str = DEFAULT_TAMBO,
+def run_query(sql: str, validate: bool = True, tambo: str | None = None,
               max_rows: int = MAX_ROWS) -> dict:
     """Ejecuta un SELECT contra el tambo indicado y devuelve
     {columns: [...], rows: [[...], ...], truncated: bool}.

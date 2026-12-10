@@ -112,6 +112,7 @@ import sensehub
 import simulador
 import tablero
 import tambos
+import tambos_borrado
 import unidades
 import unidades_config
 import ups_registro
@@ -227,6 +228,9 @@ def _requerir_login():
         if request.path.startswith("/api/"):
             return jsonify({"error": restringido[2]}), 403
         return redirect(url_for(restringido[1]))
+    # Una pantalla que quedó abierta en un tambo ya borrado no tiene que seguir leyendo (ni guardando) en otro.
+    if any(tambos.borrado(t) for t in _tambos_nombrados()):
+        _negar(_TAMBO_BORRADO)
     # Cada ruta pide su tambo con `_tambo_del_request`, que ya lo hace cumplir. Además, a quien no ve todos se le corta
     # cualquier pedido que NOMBRE un tambo ajeno, lo use la ruta o no.
     if auth.tambos_permitidos() is not None:
@@ -257,6 +261,9 @@ def _negar(motivo: str):
         abort(make_response(jsonify({"error": motivo}), 403))
     abort(make_response(f'<!doctype html><meta charset="utf-8"><title>LactIA</title><p>{escape(motivo)}</p>'
                         '<p><a href="/">Volver</a> · <a href="/logout">Salir</a></p>', 403))
+
+
+_TAMBO_BORRADO = "Ese tambo se borró de esta instalación: volvé a entrar y elegí otro."
 
 
 def _exigir_tambo(tambo: str):
@@ -359,10 +366,28 @@ def login():
                 siguiente = _destino_de_tablet(siguiente) or url_for("rotativa_revision")
             elif rol == auth.ROL_CHECKLIST and not para_checklist:
                 siguiente = url_for("checklist_pagina")
+            elif siguiente in (None, "/") and len(_tambos_visibles()) > 1:
+                # El ingreso principal de la web: recién con la clave puesta se elige el tambo.
+                return redirect(url_for("elegir_tambo", siguiente=siguiente))
             return redirect(siguiente or url_for("index"))
         auth.registrar_intento_fallido(ip)
         return pantalla("Usuario o contraseña incorrectos.")
     return pantalla(None)
+
+
+@app.route("/login/tambo", methods=["GET", "POST"])
+def elegir_tambo():
+    """El paso que sigue a la clave en el ingreso principal: quien tiene más de un tambo dice con cuál entra. No es una
+    ruta pública, así que sin haber puesto la clave no se ve ningún nombre."""
+    destino = auth.destino_propio(request.args.get("siguiente")) or url_for("index")
+    visibles = _tambos_visibles()
+    elegido = request.form.get("tambo")
+    if any(t["id"] == elegido for t in visibles):
+        session["tambo_de_ingreso"] = elegido       # la página lo deja puesto en el selector de arriba (ver `index`)
+        return redirect(destino)
+    if len(visibles) < 2:
+        return redirect(destino)
+    return render_template("login.html", tambos_a_elegir=visibles)
 
 
 @app.get("/logout")
@@ -1041,8 +1066,8 @@ def _tambo_del_request() -> str:
     "ponderosa" — que ES el default. Con un segundo tambo (San José) guardar
     su configuración terminaba escribiendo silenciosamente sobre "ponderosa".
 
-    Un tambo ajeno o dado de baja corta con 403. Sin nombrar ninguno (o uno que no existe) toca el de por defecto de la
-    sesión: el de la instalación, o el primero de los suyos.
+    Un tambo ajeno, dado de baja o borrado corta con 403. Sin nombrar ninguno (o uno que no existe) toca el de por defecto
+    de la sesión: el de la instalación, o el primero de los suyos.
     """
     tambo = request.args.get("tambo", "")
     if not tambo and request.method != "GET":
@@ -1057,6 +1082,8 @@ def _tambo_del_request() -> str:
             tambo = (request.json or {}).get("tambo", "")
         else:
             tambo = request.form.get("tambo", "")
+    if tambo and tambos.borrado(tambo):          # también en las rutas sin sesión
+        _negar(_TAMBO_BORRADO)
     if tambo and tambos.existe(tambo):
         _exigir_tambo(tambo)
     else:
@@ -1101,7 +1128,7 @@ def index():
                             usuario=auth.usuario_actual(), rol=auth.rol_actual(),
                             paginas_visibles=[p for p in auth.paginas_visibles() if p != "iot" or instalacion],
                             ve_instalacion=instalacion, es_superadmin=auth.es_superadmin(),
-                            v=_version_estaticos())
+                            tambo_de_ingreso=session.pop("tambo_de_ingreso", ""), v=_version_estaticos())
 
 
 @app.get("/api/tambos")
@@ -1134,22 +1161,28 @@ def api_tambos():
 
 # --- Agregar, dar de baja y reactivar tambos (⚙ Configuración › 🐄 Tambos) ---------------------------------------------
 # Agregar (y cambiar rebaños) es del superadministrador: decide qué datos se leen. Dar de baja y reactivar, de quien ve
-# el tambo. No se borra nada.
+# el tambo. La baja no borra nada; «borrar» (solo superadministrador) es otra cosa: ver `tambos_borrado.py`.
 
 def _estado_tambos() -> dict:
     lista = []
     mios = [i for i in tambos.ids() if auth.puede_ver(i)]
+    superadmin = auth.es_superadmin()
+    usuarios = auth.listar() if superadmin else []
     for i in tambos.ids(incluir_bajas=True):
         if not auth.puede_ver(i):
             continue
         conexion = tambos.conexion(i)
+        sin_conexion = not (conexion.get("server") and conexion.get("database"))
         lista.append({"id": i, "nombre": tambos.nombre_de(i), "activo": tambos.activo(i),
                       "por_defecto": i == tambos.DEFAULT_TAMBO, "agregado": i not in tambos.TAMBOS,
                       # la misma regla que hace cumplir /api/tambos/baja
                       "puede_baja": tambos.activo(i) and i != tambos.DEFAULT_TAMBO and mios != [i],
-                      "rebanos": tambos.rebanos_de(i), "sala": tambos.tipo_sala(i),
-                      "sin_conexion": not (conexion.get("server") and conexion.get("database"))})
-    return {"tambos": lista, "puede_agregar": auth.es_superadmin()}
+                      "rebanos": tambos.rebanos_de(i), "sala": tambos.tipo_sala(i), "sin_conexion": sin_conexion,
+                      # las mismas reglas que hacen cumplir /api/tambos/principal y /api/tambos/borrar
+                      "puede_principal": superadmin and tambos.activo(i) and i != tambos.DEFAULT_TAMBO and not sin_conexion,
+                      "puede_borrar": superadmin and i != tambos.DEFAULT_TAMBO,
+                      "usuarios": sum(1 for u in usuarios if i in (u["tambos"] or []))})
+    return {"tambos": lista, "puede_agregar": superadmin}
 
 
 def _tambo_a_administrar():
@@ -1224,6 +1257,42 @@ def api_tambos_baja():
     _olvidar_datos_de(tambo)
     app.logger.warning("tambos: %r dio de baja %r", auth.usuario_actual(), tambo)
     return jsonify(_estado_tambos())
+
+
+@app.post("/api/tambos/principal")
+@auth.requiere_rol("admin")
+def api_tambos_principal():
+    if not auth.es_superadmin():
+        return jsonify({"error": "El tambo principal lo cambia el superadministrador."}), 403
+    _, tambo, error = _tambo_a_administrar()
+    if error:
+        return error
+    anterior = tambos.principal()
+    try:
+        tambos.hacer_principal(tambo)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    _olvidar_datos_de(anterior)
+    _olvidar_datos_de(tambo)
+    app.logger.warning("tambos: %r hizo principal a %r (antes %r)", auth.usuario_actual(), tambo, anterior)
+    return jsonify(_estado_tambos())
+
+
+@app.post("/api/tambos/borrar")
+@auth.requiere_rol("admin")
+def api_tambos_borrar():
+    if not auth.es_superadmin():
+        return jsonify({"error": "Borrar un tambo es del superadministrador."}), 403
+    datos, tambo, error = _tambo_a_administrar()
+    if error:
+        return error
+    try:
+        nombre = tambos_borrado.borrar(tambo, datos.get("nombre"), auth.usuario_actual())
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    _olvidar_datos_de(tambo)
+    app.logger.warning("tambos: %r borró %r", auth.usuario_actual(), tambo)
+    return jsonify({**_estado_tambos(), "borrado": nombre})
 
 
 @app.post("/api/tambos/reactivar")
@@ -8152,10 +8221,10 @@ BALANCE_KG_TTL_S = 600
 
 
 def _tambo_con_milky(tambo: str) -> bool:
-    """Milky y las credenciales `MILKY_*` son de UNA instalación: la del tambo por defecto, o la de un tambo que
+    """Milky y las credenciales `MILKY_*` son de UNA instalación: la del principal de fábrica, o la de un tambo que
     declaró el caudalímetro CICLA en su configuración. Sin esto, elegir otro tambo en el selector cruzaba SU DelPro
     con los litros de La Ponderosa y mostraba, en rojo, desvíos de decenas de % como si fueran pérdidas."""
-    return tambo == tambos.DEFAULT_TAMBO or configuracion_tambo.config_de(tambo).get("caudalimetro") == "cicla"
+    return tambo == tambos.PRINCIPAL_DE_FABRICA or configuracion_tambo.config_de(tambo).get("caudalimetro") == "cicla"
 
 
 CAMION_FUENTES = {"la_serenisima": "La Serenísima", "delpro": "DelPro (despachos)"}
@@ -8906,9 +8975,9 @@ def _responder_whatsapp_ia(origen: str, pregunta: str, tambo: str):
         _log_webhook("ABORTADO -- agente.api_disponible() es False (¿falta ANTHROPIC_API_KEY?)")
         return
     try:
-        # Los números del tambo por defecto siguen como siempre; los de otro, SQL libre solo si su base es solo suya.
+        # Los números del principal de fábrica siguen como siempre; los de otro, SQL libre solo si su base es solo suya.
         resultado = agente.responder(pregunta, tambo, estilo="whatsapp",
-                                     sql_libre=tambo == tambos.DEFAULT_TAMBO or _solo_sus_rebanos(tambo))
+                                     sql_libre=tambo == tambos.PRINCIPAL_DE_FABRICA or _solo_sus_rebanos(tambo))
         respuesta = resultado.get("respuesta") or "No pude generar una respuesta."
     except Exception as exc:  # noqa: BLE001
         respuesta = f"Hubo un error respondiendo: {exc}"
@@ -9409,7 +9478,7 @@ def iniciar_vigilante():
     el candado de instancia única. Otros procesos importan `app` (precalentar.py, los diagnósticos, las pruebas) y con el
     vigilante encendido cada uno tendría el suyo mandando avisos por los canales reales: «consultar, enviar, registrar»
     no es atómico entre procesos y el mismo aviso saldría dos veces."""
-    return vigilat_motor.iniciar_hilo(tambos.DEFAULT_TAMBO, lambda texto: _enviar_a_canales_activos(texto))
+    return vigilat_motor.iniciar_hilo(tambos.principal, lambda texto: _enviar_a_canales_activos(texto))
 
 
 def iniciar_avisos_iot():

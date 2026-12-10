@@ -1,14 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Los tambos agregados desde ⚙ Configuración y los dados de baja, de ESTA instalación.
+"""Los tambos agregados desde ⚙ Configuración, los dados de baja, los borrados y cuál es el principal, de ESTA instalación.
 
 Los de fábrica siguen declarados en `tambos.py`; las reglas (qué se puede dar de baja, cómo sale el id) están ahí. Acá
 solo se lee y se guarda `tambos_registro.json`, que queda fuera de git como `usuarios.json`:
 
     {"agregados": {"don_german": {"nombre": "Don Germán", "rebanos": [6], "creado": "...", "por": "..."}},
-     "bajas": {"lamartina_local": {"cuando": "...", "por": "..."}}}
+     "bajas": {"lamartina_local": {"cuando": "...", "por": "..."}},
+     "borrados": {"san_jose": {"cuando": "...", "por": "..."}},
+     "principal": "don_german"}
 
-Nada se borra: una baja se puede deshacer y lo que el tambo cargó sigue guardado con su id. Un archivo que existe y no se
-puede leer no se pisa: se avisa y se espera a que alguien lo arregle.
+Nada se destruye: una baja se puede deshacer; borrar un tambo lo saca de la instalación, pero lo que cargó sigue guardado
+con su id (que no se vuelve a usar) y su configuración queda copiada (ver `tambos_borrado.py`). Un archivo que existe y no
+se puede leer no se pisa: se avisa y se espera a que alguien lo arregle.
 """
 import json
 import os
@@ -22,7 +25,7 @@ DANADO = "El archivo tambos_registro.json está dañado y no se puede leer: no s
 
 
 def _vacio() -> dict:
-    return {"agregados": {}, "bajas": {}}
+    return {"agregados": {}, "bajas": {}, "borrados": {}}
 
 
 def _leer_estricto() -> dict:

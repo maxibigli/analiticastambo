@@ -44,6 +44,16 @@ def tambo_autorizado(numero: str) -> str | None:
     return None
 
 
+def quitar_tambo(tambo: str) -> None:
+    """Saca los números de un tambo borrado: si quedaran, la lista no se podría volver a guardar."""
+    with _lock:
+        items = _leer()
+        quedan = [i for i in items if i.get("tambo") != tambo]
+        if len(quedan) != len(items):
+            with open(_RUTA, "w", encoding="utf-8") as f:
+                json.dump(quedan, f, ensure_ascii=False, indent=2)
+
+
 def guardar(items: list) -> None:
     limpio = []
     vistos = set()

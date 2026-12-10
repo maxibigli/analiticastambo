@@ -4,6 +4,8 @@ usuarios.json
 usuarios.json.tmp
 tambos_registro.json
 tambos_registro.json.tmp
+tambos_borrados.json
+tambos_borrados.json.tmp
 secret_key.txt
 alertas_canales.json
 

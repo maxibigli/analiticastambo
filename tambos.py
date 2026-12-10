@@ -133,7 +133,30 @@ TAMBOS = {
 }
 
 # Tambo que se muestra por defecto al abrir la aplicación.
-DEFAULT_TAMBO = "ponderosa"
+# El principal de la instalación: sus cosas (alertas, Vigilat, IoT, pantalla táctil) y a donde cae quien no nombra
+# ninguno. Es éste salvo que se haya elegido otro. `tambos.DEFAULT_TAMBO` da siempre el actual (ver `__getattr__`).
+PRINCIPAL_DE_FABRICA = "ponderosa"
+
+
+def principal() -> str:
+    registro = tambos_registro.leer()
+    existentes = _ids_existentes(registro)
+    for candidato in (registro.get("principal"), PRINCIPAL_DE_FABRICA):
+        if candidato in existentes:
+            return candidato
+    return next(iter(existentes), PRINCIPAL_DE_FABRICA)
+
+
+def __getattr__(nombre: str):
+    if nombre == "DEFAULT_TAMBO":
+        return principal()
+    raise AttributeError(f"module {__name__!r} has no attribute {nombre!r}")
+
+
+def _ids_existentes(registro: dict) -> list:
+    """Los de fábrica y los agregados, sin los borrados."""
+    todos = list(TAMBOS) + [i for i in registro["agregados"] if i not in TAMBOS]
+    return [i for i in todos if i not in registro["borrados"]]
 
 
 def _declarado(tambo_id: str) -> dict:
@@ -232,13 +255,17 @@ def conexion(tambo_id: str) -> dict:
 
 
 def existe(tambo_id: str) -> bool:
-    """Es un tambo de esta instalación, esté activo o dado de baja."""
-    return isinstance(tambo_id, str) and (tambo_id in TAMBOS or tambo_id in tambos_registro.leer()["agregados"])
+    """Es un tambo de esta instalación, esté activo o dado de baja. Uno borrado ya no es."""
+    return isinstance(tambo_id, str) and tambo_id in _ids_existentes(tambos_registro.leer())
+
+
+def borrado(tambo_id: str) -> bool:
+    return isinstance(tambo_id, str) and tambo_id in tambos_registro.leer()["borrados"]
 
 
 def de_baja(tambo_id: str) -> bool:
-    """Lo dieron de baja desde la pantalla. El de por defecto no se puede dar de baja."""
-    return tambo_id != DEFAULT_TAMBO and tambo_id in tambos_registro.leer()["bajas"]
+    """No se usa: lo dieron de baja o lo borraron. El principal no se puede dar de baja."""
+    return borrado(tambo_id) or (tambo_id != principal() and tambo_id in tambos_registro.leer()["bajas"])
 
 
 def activo(tambo_id: str) -> bool:
@@ -249,15 +276,21 @@ def activo(tambo_id: str) -> bool:
 def ids(incluir_bajas: bool = False) -> list:
     """Los ids de la instalación: los de fábrica y después los agregados, en el orden en que se agregaron."""
     registro = tambos_registro.leer()
-    todos = list(TAMBOS) + [i for i in registro["agregados"] if i not in TAMBOS]
+    todos = _ids_existentes(registro)
     if incluir_bajas:
         return todos
-    return [i for i in todos if i == DEFAULT_TAMBO or i not in registro["bajas"]]
+    actual = principal()
+    return [i for i in todos if i == actual or i not in registro["bajas"]]
 
 
 def resolver(tambo_id: str) -> str:
-    """Devuelve un id de tambo válido (usa el default si no existe)."""
-    return tambo_id if existe(tambo_id) else DEFAULT_TAMBO
+    """Devuelve un id de tambo válido (usa el principal si no existe). Un tambo BORRADO no cae al principal: lo que
+    quedó guardado con su id (un envío programado, un número de WhatsApp) terminaría leyendo los datos de otro."""
+    if existe(tambo_id):
+        return tambo_id
+    if borrado(tambo_id):
+        raise RuntimeError("Ese tambo se borró de esta instalación.")
+    return principal()
 
 
 def lista(incluir_bajas: bool = False) -> list:
@@ -314,10 +347,10 @@ def agregar(nombre, rebanos, por: str) -> str:
     nuevo = []
 
     def alta(registro):
-        usados = set(TAMBOS) | set(registro["agregados"])
-        if any(nombre_de(i).casefold() == nombre.casefold() for i in usados):
+        if any(nombre_de(i).casefold() == nombre.casefold() for i in _ids_existentes(registro)):
             raise ValueError(f"Ya hay un tambo que se llama «{nombre}» (puede estar dado de baja).")
-        nuevo.append(_id_libre(nombre, usados))
+        # El id de uno borrado no se vuelve a usar: lo que cargó sigue guardado con él.
+        nuevo.append(_id_libre(nombre, set(TAMBOS) | set(registro["agregados"]) | set(registro["borrados"])))
         registro["agregados"][nuevo[0]] = {"nombre": nombre, "rebanos": rebanos, "creado": _ahora(), "por": por}
 
     tambos_registro.modificar(alta)
@@ -340,8 +373,8 @@ def cambiar_rebanos(tambo_id: str, rebanos) -> list:
 
 def dar_de_baja(tambo_id: str, por: str) -> None:
     """Deja de aparecer y de poder consultarse. No se borra nada y se puede reactivar."""
-    if tambo_id == DEFAULT_TAMBO:
-        raise ValueError(f"«{nombre_de(tambo_id)}» es el tambo por defecto de la instalación: no se puede dar de baja.")
+    if tambo_id == principal():
+        raise ValueError(f"«{nombre_de(tambo_id)}» es el tambo principal de la instalación: no se puede dar de baja.")
     if not existe(tambo_id):
         raise ValueError("No existe ese tambo.")
 
@@ -351,6 +384,33 @@ def dar_de_baja(tambo_id: str, por: str) -> None:
         registro["bajas"][tambo_id] = {"cuando": _ahora(), "por": por}
 
     tambos_registro.modificar(baja)
+
+
+def hacer_principal(tambo_id: str) -> None:
+    """Las alertas, Vigilat, el Monitoreo IoT y la pantalla táctil pasan a ser de este tambo."""
+    if not activo(tambo_id):
+        raise ValueError("Ese tambo no existe o está dado de baja.")
+    datos = conexion(tambo_id)
+    if not (datos.get("server") and datos.get("database")):
+        raise ValueError(f"«{nombre_de(tambo_id)}» todavía no tiene cargada la conexión: cargala antes en ⚙ Configuración.")
+    tambos_registro.modificar(lambda registro: registro.update(principal=tambo_id))
+
+
+def marcar_borrado(tambo_id: str, por: str) -> None:
+    """Lo saca de la instalación para siempre. La copia de lo suyo la hace antes `tambos_borrado.borrar`."""
+    actual = principal()
+
+    def borrar(registro):
+        if tambo_id not in _ids_existentes(registro):
+            raise ValueError("No existe ese tambo.")
+        if tambo_id == actual:
+            raise ValueError("Es el tambo principal: antes elegí otro como principal.")
+        registro["principal"] = actual          # queda escrito: el de fábrica puede ser el que se borra
+        registro["agregados"].pop(tambo_id, None)
+        registro["bajas"].pop(tambo_id, None)
+        registro["borrados"][tambo_id] = {"cuando": _ahora(), "por": por}
+
+    tambos_registro.modificar(borrar)
 
 
 def reactivar(tambo_id: str) -> None:

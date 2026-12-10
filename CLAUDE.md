@@ -577,35 +577,61 @@ propio («Check-list del tambo»). `usuarios.json` es de cada instalación: los 
 
 Pedido del tambo: agregar, modificar y eliminar tambos desde ⚙ Configuración y dar acceso a cada uno a determinados usuarios.
 Decisiones del usuario ese día: «eliminar» es dar de baja y se puede reactivar; hay un nivel **Superadministrador** (todos los
-tambos) y el **Administrador** hace todo, pero solo en los suyos; el combo de tambos está arriba y también en Configuración; los
-usuarios que ya existían siguen viendo todos. Los permisos por sector quedan para más adelante.
+tambos) y el **Administrador** hace todo, pero solo en los suyos; los usuarios que ya existían siguen viendo todos. Los permisos
+por sector quedan para más adelante. El combo de tambos es **uno solo, el de arriba**: se había repetido en Configuración y se
+sacó el mismo día, porque quedaba de más. Después, el mismo día, se pidió además **borrar** tambos, para preparar las nuevas
+instalaciones.
 
   * **⚙ Configuración › 🐄 Tambos**: lista, alta (solo superadministrador: nombre, rebaños, sala y conexión), rebaños de los
     agregados, baja y reactivación. Los de fábrica siguen declarados en `tambos.py`; los agregados y las bajas quedan en
     `tambos_registro.json` (fuera de git, de cada instalación). Un tambo agregado se conecta con lo cargado en su configuración
     (autenticación de Windows si no tiene usuario) y nace con `delpro` como sistema de alimentación, sin la cuenta de otro.
+    Baja, principal y borrado están además al pie de ⚙ Configuración › ⚙ Configuración, para el tambo elegido arriba
+    (`pintarBajaDelTambo`, las mismas rutas): cuando la baja o el borrado no se pueden, el botón queda a la vista,
+    deshabilitado, y dice por qué.
+  * **Borrar** (solo superadministrador, `/api/tambos/borrar`, `tambos_borrado.py`): saca el tambo de la instalación para
+    siempre; hay que escribir su nombre. No es la baja: no se reactiva. Vale para los de fábrica y los agregados; el principal
+    no se borra (antes se elige otro), así que siempre queda uno. DelPro no se toca. **Antes de sacar nada copia** su
+    configuración, los usuarios que lo tenían y sus números de WhatsApp en `tambos_borrados.json` (fuera de git, de cada
+    instalación). **Esa copia incluye las contraseñas guardadas del tambo**: si la instalación se le entrega a otro, se saca
+    el archivo de la máquina. Lo que el tambo había cargado (bitácora, check-list, informes, fotos) queda en el disco bajo su
+    id, que **no se vuelve a usar** (el nombre sí). Un usuario que solo tenía ese tambo queda sin ninguno, no pasa a ver todos.
+  * **Un tambo borrado no cae en el principal** (`tambos.resolver` levanta; `tambos.borrado`): un pedido que lo nombre
+    contesta 403 (una pantalla que quedó abierta no lee ni guarda en otro), sus envíos programados no salen y sus números de
+    WhatsApp se sacan.
+  * **Principal** (`tambos.principal()`; `tambos.DEFAULT_TAMBO` da siempre el actual): es La Ponderosa salvo que el
+    superadministrador elija otro (activo y con la conexión cargada; `/api/tambos/principal`). Con él van las alertas, Vigilat,
+    el Monitoreo IoT, la pantalla táctil y a dónde cae quien no nombra tambo. **No se mudan** el caudalímetro Milky ni el SQL
+    libre por WhatsApp (siguen siendo de `PRINCIPAL_DE_FABRICA`) ni las cámaras de podal (`config_podal.PODAL_TAMBOS`).
+  * **Elegir el tambo al ingresar**: en el ingreso principal de la web, DESPUÉS de la clave, quien tiene más de un tambo activo
+    elige con cuál entra (`/login/tambo`, `app.elegir_tambo`); con uno solo entra directo. No es una ruta pública: sin la clave
+    no se ve ningún nombre. Lo elegido queda puesto en el selector de arriba (`data-ingreso`, vale una vez) y como el último
+    elegido. El ingreso del check-list, el de las tablets y quien pedía otra pantalla (`siguiente`) entran como antes. El
+    check-list y la Bitácora del celular no tienen selector: abren el tambo por defecto de la sesión, salvo que la dirección
+    traiga `?tambo=`.
   * **Baja**: no se borra nada. Un tambo dado de baja contesta 403 a todos, sus envíos programados no salen y la IA por WhatsApp
-    lo ignora. El tambo por defecto no se puede dar de baja, ni el único que le queda a un administrador.
+    lo ignora. El principal no se puede dar de baja, ni el único que le queda a un administrador.
   * **Usuarios**: en 👥 Usuarios cada uno tiene «Tambos» (todos o una lista). Un administrador con lista no puede dar ni darse
     tambos que no tiene, crear superadministradores ni cambiar a quien ve un tambo que él no; siempre queda un superadministrador
     activo. El superadministrador se guarda en `usuarios.json` como `admin` sin lista (la versión anterior lee el archivo igual)
     y un `admin` sin lista se lee como superadministrador.
   * **Dónde se hace cumplir** (en el servidor, no en el combo): `app._tambo_del_request` (sin `tambo` cae al de por defecto de la
-    sesión, nunca a uno ajeno), `app._requerir_login` (corta cualquier pedido que nombre un tambo ajeno),
+    sesión, nunca a uno ajeno), `app._requerir_login` (corta cualquier pedido que nombre un tambo ajeno o borrado),
     `app._exigir_tambo_del_objeto` (fotos, lugares, bitácora y diagnósticos que se piden por número), y los clientes internos del
     agente de IA y del modo televisor, limitados a ese tambo. `tests/test_tambos_permisos.py` recorre las rutas con usuarios
     limitados.
   * **Lo que es de la instalación y no de un tambo** (`app._DE_LA_INSTALACION`: IoT, UPS, lavado, pantalla táctil, Vigilat,
-    alertas, resumen del Tablero) lo usa quien tiene el tambo por defecto. El modo televisor es solo del superadministrador: su
+    alertas, resumen del Tablero) lo usa quien tiene el tambo principal. El modo televisor es solo del superadministrador: su
     clave abre cualquier tambo.
   * **De dónde salen los datos** (IP, puerto, usuario, contraseña, base, caudalímetro, usina, La Serenísima, sistema de
     alimentación, MixerOne, SenseHub y planillas de toros y precios) lo cambia solo un superadministrador. También las metas
     de reproducción, que son una sola lista para todos los tambos.
-  * **SQL libre de la IA**: a un usuario con lista de tambos (y a los números de WhatsApp de tambos que no son el de por defecto)
+  * **SQL libre de la IA**: a un usuario con lista de tambos (y a los números de WhatsApp de tambos que no son La Ponderosa)
     se le ofrece solo si la base de ese tambo no tiene rebaños de otros, porque lee la base entera.
   * **Límites**: las rutas públicas de la pantalla táctil siguen aceptando `?tambo=` sin sesión (estado de la sala y sensores,
     sin animales ni plata); el video de las cámaras no está separado por tambo; las planillas de precios y toros y los canales
     de alertas son de la instalación (un tambo sin planilla propia usa la de La Ponderosa).
+  * `tests/test_tambos_borrado.py` cubre borrado y principal.
   * Probado con las copias locales en una vista aislada (el Dashboard de un tambo agregado que apunta a `DDM_LAMARTINA` es
     idéntico al de La Martina). **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador); al actualizar, los
     administradores de hoy quedan como superadministradores y el resto sigue viendo todos.

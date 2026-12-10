@@ -100,7 +100,7 @@ class TestHiloDelVigilante(Base):
         with mock.patch.object(vigilat_motor, "iniciar_hilo") as ih:
             app.iniciar_vigilante()
         tambo, enviar = ih.call_args.args
-        self.assertEqual(tambo, TAMBO)
+        self.assertEqual(tambo(), TAMBO)          # una función: sigue al principal si se cambia
         with mock.patch.object(app, "_enviar_a_canales_activos") as env:
             enviar("hola")
         env.assert_called_once_with("hola")

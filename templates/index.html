@@ -1120,7 +1120,7 @@
       <button class="hamburguesa" id="btn-hamburguesa" aria-label="Abrir menú">☰</button>
       <label class="sub" style="display:flex;align-items:center;gap:6px">
         Tambo:
-        <select id="sel-tambo" style="padding:5px 8px"></select>
+        <select id="sel-tambo" style="padding:5px 8px" data-ingreso="{{ tambo_de_ingreso or '' }}"></select>
       </label>
       {# Para tablet o pantalla táctil: la sala del tambo elegido (la rueda de la rotativa, rotativa_tablet.html, o la sala
          convencional, sala_tablet.html), con las vacas para atender y la ficha al tocar una. Ver actualizarBotonTablet. #}
@@ -4103,11 +4103,6 @@
   </div>
 
   <div class="page" id="page-configuracion" hidden>
-  <div class="controls" style="margin-bottom:10px">
-    <label class="aviso" style="display:flex;align-items:center;gap:6px">Configurando el tambo:
-      <select id="cfg-sel-tambo" style="padding:7px 8px"></select>
-    </label>
-  </div>
   <div class="lac-segment" id="config-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
     <button class="lac-segment__item" data-tab="general" aria-pressed="true">⚙ Configuración</button>
     {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="calificacion" aria-pressed="false">⏱️ Calificación de ordeño</button>{% endif %}
@@ -4135,6 +4130,8 @@
     </div>
     <p class="explica" style="margin-top:10px">
       <b>Dar de baja</b> un tambo lo saca de las listas y corta sus envíos programados. No borra nada y se puede reactivar.
+      <span data-superadmin><br><b>Borrar</b> lo saca de la instalación para siempre (para entregar una instalación sin los
+      tambos de otro). El <b>principal</b> es el de las alertas, Vigilat y el Monitoreo IoT: no se borra sin elegir antes otro.</span>
       <br>El nombre, la conexión y los proveedores se cambian en <b>⚙ Configuración</b> (botón «Configurar»). Quién ve cada
       tambo se elige en <b>👥 Usuarios</b>.
     </p>
@@ -4444,6 +4441,18 @@
 
     <div style="margin-top:18px">
       <button id="config-guardar">Guardar configuración</button>
+    </div>
+
+    <div style="margin-top:26px;padding-top:14px;border-top:1px solid var(--border)">
+      <div class="aviso" style="font-weight:600;margin-bottom:6px">Dar de baja o borrar este tambo</div>
+      <button type="button" class="secundario" id="cfg-baja-btn" disabled>Dar de baja este tambo</button>
+      <div class="aviso" id="cfg-baja-motivo" style="margin-top:6px"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+        <button type="button" class="secundario" id="cfg-principal-btn" hidden>Hacerlo el tambo principal</button>
+        <button type="button" class="secundario" id="cfg-borrar-btn" hidden disabled>Borrar este tambo para siempre</button>
+      </div>
+      <div class="aviso" id="cfg-borrar-motivo" style="margin-top:6px"></div>
+      <div class="aviso" id="cfg-baja-estado" role="status" style="margin-top:6px"></div>
     </div>
   </section>
 
@@ -13438,7 +13447,9 @@ async function cargarTambos() {
     tambosInfo = Object.fromEntries(d.tambos.map(t => [t.id, t]));
     // Esto corre de nuevo después de cada «Guardar configuración»: ahí se sigue en el tambo que se está mirando. El
     // recordado lo comparten todas las pestañas del navegador y puede ser otro: se pasaría a él con la pantalla vieja.
-    let ultimo = tamboActual;
+    // Lo elegido al ingresar (el paso que sigue a la clave) manda sobre lo recordado.
+    const delIngreso = sel.dataset?.ingreso || '';
+    let ultimo = tamboActual || delIngreso;
     if (!ultimo) {
       try { ultimo = localStorage.getItem(ULTIMO_TAMBO_KEY); } catch (e) { /* modo privado, etc. */ }
     }
@@ -13449,18 +13460,17 @@ async function cargarTambos() {
       : d.default || (d.tambos[0] && d.tambos[0].id) || '';
     sel.innerHTML = d.tambos.map(t =>
       `<option value="${esc(t.id)}"${t.id === tamboActual ? ' selected' : ''}>${esc(t.nombre)}${t.produccion ? ' (producción)' : ''}</option>`).join('');
-    // El mismo combo, repetido en ⚙ Configuración: elegir en cualquiera de los dos cambia el tambo.
-    const enConfig = document.getElementById('cfg-sel-tambo');
-    enConfig.innerHTML = sel.innerHTML;
-    enConfig.value = tamboActual;
-    enConfig.onchange = () => { sel.value = enConfig.value; sel.onchange(); };
+    if (delIngreso) {
+      sel.dataset.ingreso = '';       // vale una sola vez: queda como el último elegido, y después manda el selector
+      try { localStorage.setItem(ULTIMO_TAMBO_KEY, tamboActual); } catch (e) { /* modo privado, etc. */ }
+    }
     aplicarCandadoProduccion();
     actualizarBotonTablet();
     aplicarMenuDeSala();
     // `onchange` y no `addEventListener`: cada vuelta sumaba otro oyente y cambiar de tambo repetía todos los pedidos.
     sel.onchange = () => {
       tamboActual = sel.value;
-      document.getElementById('cfg-sel-tambo').value = tamboActual;
+      document.getElementById('cfg-baja-estado').textContent = '';   // el aviso de una baja era de lo que se miraba antes
       actualizarBotonTablet();
       aplicarMenuDeSala();
       try { localStorage.setItem(ULTIMO_TAMBO_KEY, tamboActual); } catch (e) { /* modo privado, etc. */ }
@@ -16841,8 +16851,7 @@ function pintarAyudaConexion(d) {
   document.querySelectorAll('#config-general-card [data-fabrica]').forEach(e => { e.hidden = !!d.agregado; });
   document.querySelectorAll('#config-general-card [data-agregado]').forEach(e => { e.hidden = !d.agregado; });
   document.getElementById('cfg-base').placeholder = d.agregado ? 'DDM' : '(la de tambos.py)';
-  const elegido = document.querySelector('#cfg-sel-tambo option:checked');
-  document.getElementById('cfg-nombre').placeholder = elegido ? elegido.textContent : '';   // vacío = queda este
+  document.getElementById('cfg-nombre').placeholder = tambosInfo[tamboActual]?.nombre || '';   // vacío = queda este
   if (d.agregado && !d.config.contrasena_configurada) {
     document.getElementById('config-contrasena-nota').textContent = 'Sin contraseña guardada.';
   }
@@ -16851,6 +16860,7 @@ function pintarAyudaConexion(d) {
 async function cargarConfiguracion() {
   const estado = document.getElementById('config-estado');
   estado.textContent = 'Cargando…';
+  pintarBajaDelTambo();
   try {
     const d = await pedirJSON('/api/configuracion?tambo=' + encodeURIComponent(tamboActual));
     const cfg = d.config, cat = d.catalogos;
@@ -17690,8 +17700,8 @@ document.getElementById('cfg-usu-tabla').addEventListener('keydown', ev => {
 });
 
 // --- Tambos (⚙ Configuración › 🐄 Tambos) -------------------------------------
-// Alta (superadministrador), baja y reactivación. No se borra nada. El nombre, la conexión y los proveedores se cambian en la
-// pestaña ⚙ Configuración, con el tambo elegido en el combo.
+// Alta (superadministrador), baja y reactivación; el superadministrador además elige el principal y borra. El nombre, la
+// conexión y los proveedores se cambian en la pestaña ⚙ Configuración, con el tambo elegido en el combo.
 let cfgTam = { tambos: [], puede_agregar: false };
 const tamAviso = texto => { document.getElementById('cfg-tam-estado').textContent = texto; };
 
@@ -17715,7 +17725,32 @@ function pintarTambosAdmin(d) {
         ${t.activo ? boton('configurar', 'Configurar') : ''}
         ${d.puede_agregar && t.agregado && t.activo ? boton('rebanos', 'Cambiar rebaño') : ''}
         ${!t.activo ? boton('reactivar', 'Reactivar') : t.puede_baja ? boton('baja', 'Dar de baja') : ''}
+        ${t.puede_principal ? boton('principal', 'Hacer principal') : ''}
+        ${t.puede_borrar ? boton('borrar', 'Borrar') : ''}
       </div></td></tr>`).join('')}</tbody>`;
+  pintarBajaDelTambo();
+}
+
+// El tambo elegido arriba, en ⚙ Configuración: baja, principal y borrado (los mismos botones de 🐄 Tambos). Qué se puede
+// lo dice el servidor (`puede_baja`, `puede_principal`, `puede_borrar`), que además lo hace cumplir. La baja queda a la
+// vista aunque no se pueda, y dice por qué; principal y borrado son del superadministrador.
+function pintarBajaDelTambo() {
+  const t = cfgTam.tambos.find(x => x.id === tamboActual);
+  const poner = (id, texto) => { document.getElementById(id).textContent = texto; };
+  document.getElementById('cfg-baja-btn').disabled = !t?.puede_baja;
+  poner('cfg-baja-motivo', !t ? ''
+    : t.puede_baja ? `Dar de baja no borra ningún dato: «${t.nombre}» deja de verse y de mandar avisos, y se puede reactivar desde 🐄 Tambos.`
+    : !t.activo ? `«${t.nombre}» está dado de baja.`
+    : t.por_defecto ? `No se puede dar de baja: «${t.nombre}» es el tambo principal de la instalación.`
+    : `No se puede dar de baja: «${t.nombre}» es tu único tambo, lo tiene que hacer otro administrador.`);
+  const superadmin = !!cfgTam.puede_agregar;
+  document.getElementById('cfg-principal-btn').hidden = !t?.puede_principal;
+  const borrar = document.getElementById('cfg-borrar-btn');
+  borrar.hidden = !superadmin;
+  borrar.disabled = !t?.puede_borrar;
+  poner('cfg-borrar-motivo', !superadmin || !t ? ''
+    : t.puede_borrar ? 'Borrar es para siempre: no se puede reactivar. DelPro no se toca.'
+    : 'El principal no se borra: antes hacé principal a otro tambo (elegilo arriba).');
 }
 
 // Elegir un tambo desde la pantalla es lo mismo que elegirlo en el combo de arriba.
@@ -17726,8 +17761,8 @@ function elegirTambo(id) {
   sel.onchange();
 }
 
-async function cambiarTambos(ruta, cuerpo, hecho) {
-  tamAviso('Guardando…');
+async function cambiarTambos(ruta, cuerpo, hecho, aviso = tamAviso) {
+  aviso('Guardando…');
   try {
     const d = await usuMandar(ruta, cuerpo);
     pintarTambosAdmin(d);
@@ -17735,13 +17770,43 @@ async function cambiarTambos(ruta, cuerpo, hecho) {
     const antes = tamboActual;
     await cargarTambos();
     if (antes !== tamboActual) document.getElementById('sel-tambo').onchange();
-    tamAviso(hecho);
+    aviso(hecho);
     return d;
   } catch (e) {
-    tamAviso('No se pudo: ' + e.message);
+    aviso('No se pudo: ' + e.message);
     return null;
   }
 }
+
+const darDeBaja = (t, aviso) => confirm(`Dar de baja «${t.nombre}»: deja de verse y de mandar avisos. No se borra nada y se puede reactivar. ¿Seguir?`)
+  ? cambiarTambos('/api/tambos/baja', { tambo: t.id }, `«${t.nombre}» quedó de baja. Se reactiva desde 🐄 Tambos.`, aviso)
+  : null;
+const hacerPrincipal = (t, aviso) => confirm(`Hacer de «${t.nombre}» el tambo principal: las alertas, Vigilat, el Monitoreo IoT y la pantalla táctil pasan a ser de este tambo. ¿Seguir?`)
+  ? cambiarTambos('/api/tambos/principal', { tambo: t.id }, `«${t.nombre}» es ahora el tambo principal.`, aviso)
+  : null;
+// Borrar no se deshace: se confirma escribiendo el nombre (el servidor lo vuelve a comparar).
+const borrarTambo = (t, aviso) => {
+  const nombre = prompt(`BORRAR «${t.nombre}» de esta instalación. No se puede deshacer; si solo querés dejar de verlo, está «Dar de baja». `
+    + `DelPro no se toca y en el servidor queda una copia de su configuración.`
+    + (t.usuarios ? ` Usuarios que lo tienen asignado y dejan de verlo: ${t.usuarios}.` : '')
+    + `\n\nPara confirmar, escribí su nombre:`);
+  return nombre === null ? null : cambiarTambos('/api/tambos/borrar', { tambo: t.id, nombre }, `«${t.nombre}» se borró.`, aviso);
+};
+
+const avisoDeConfiguracion = texto => { document.getElementById('cfg-baja-estado').textContent = texto; };
+const tamboElegidoEnCfg = () => cfgTam.tambos.find(x => x.id === tamboActual);
+document.getElementById('cfg-baja-btn').addEventListener('click', async () => {
+  const t = tamboElegidoEnCfg();
+  if (t?.puede_baja) await darDeBaja(t, avisoDeConfiguracion);
+});
+document.getElementById('cfg-principal-btn').addEventListener('click', async () => {
+  const t = tamboElegidoEnCfg();
+  if (t?.puede_principal) await hacerPrincipal(t, avisoDeConfiguracion);
+});
+document.getElementById('cfg-borrar-btn').addEventListener('click', async () => {
+  const t = tamboElegidoEnCfg();
+  if (t?.puede_borrar) await borrarTambo(t, avisoDeConfiguracion);
+});
 
 document.getElementById('cfg-tam-tabla').addEventListener('click', async ev => {
   const boton = ev.target.closest('[data-acc]');
@@ -17755,9 +17820,11 @@ document.getElementById('cfg-tam-tabla').addEventListener('click', async ev => {
     const rebanos = prompt(`Rebaño de «${t.nombre}» en DelPro (varios, separados por coma):`, t.rebanos.join(', '));
     if (rebanos !== null) await cambiarTambos('/api/tambos/rebanos', { tambo: t.id, rebanos }, `Rebaño de «${t.nombre}» cambiado.`);
   } else if (acc === 'baja') {
-    if (confirm(`Dar de baja «${t.nombre}»: deja de verse y de mandar avisos. No se borra nada y se puede reactivar. ¿Seguir?`)) {
-      await cambiarTambos('/api/tambos/baja', { tambo: t.id }, `«${t.nombre}» quedó de baja.`);
-    }
+    await darDeBaja(t, tamAviso);
+  } else if (acc === 'principal') {
+    await hacerPrincipal(t, tamAviso);
+  } else if (acc === 'borrar') {
+    await borrarTambo(t, tamAviso);
   } else if (acc === 'reactivar') {
     await cambiarTambos('/api/tambos/reactivar', { tambo: t.id }, `«${t.nombre}» reactivado.`);
   }

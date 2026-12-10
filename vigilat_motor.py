@@ -641,9 +641,10 @@ def probar(cfg: dict, tambo: str, regla_id: str | None = None, estado: Estado | 
 
 
 # --------------------------------------------------------------------------- el hilo
-def iniciar_hilo(tambo: str, enviar_generales, parar: threading.Event | None = None, espera_s: float | None = None):
+def iniciar_hilo(tambo, enviar_generales, parar: threading.Event | None = None, espera_s: float | None = None):
     """Arranca el bucle en un hilo daemon y lo devuelve. No hace nada mientras `activo` sea falso; cada vuelta va en su
-    propio try/except para que un error no mate el hilo. `parar` y `espera_s` son para las pruebas."""
+    propio try/except para que un error no mate el hilo. `tambo` es un id o una función que lo da en cada vuelta (el
+    principal se puede cambiar con el programa andando). `parar` y `espera_s` son para las pruebas."""
     parar = parar or threading.Event()
 
     def bucle():
@@ -653,7 +654,7 @@ def iniciar_hilo(tambo: str, enviar_generales, parar: threading.Event | None = N
                 if problema:
                     log.warning("vigilat: %s", problema)
                 if cfg["general"]["activo"]:
-                    tick(cfg, tambo, enviar_generales=enviar_generales)
+                    tick(cfg, tambo() if callable(tambo) else tambo, enviar_generales=enviar_generales)
             except Exception:  # noqa: BLE001
                 log.exception("vigilat: la vuelta falló")
             parar.wait(espera_s if espera_s is not None else TICK_S)

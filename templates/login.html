@@ -56,12 +56,23 @@
     background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
   }
   .error { color: var(--critical); font-size: 13px; margin-top: 12px; }
+  .tambos button { margin-top: 10px; }
+  .otro { display: block; margin-top: 18px; text-align: center; font-size: 13px; color: var(--text-secondary); }
 </style>
 </head>
 <body>
   <form class="caja" method="post">
     {# Quien llega desde el check-list (el enlace que se le pasa al operario, una etiqueta) o desde la tablet de una sala ve que está entrando ahí. #}
     <div class="marca"><img src="/static/img/logo.svg" alt=""><h1>{{ 'Check-list del tambo' if para_checklist else tablet[0] if tablet else 'LactIA' }}</h1></div>
+    {# El paso que sigue a la clave: ver `elegir_tambo` en app.py. #}
+    {% if tambos_a_elegir %}
+    <div class="sub">¿Con qué tambo querés entrar?</div>
+    <div class="tambos">
+      {% for t in tambos_a_elegir %}<button type="submit" name="tambo" value="{{ t.id }}">{{ t.nombre }}{% if t.produccion %} (producción){% endif %}</button>
+      {% endfor %}
+    </div>
+    <a class="otro" href="/logout">Entrar con otro usuario</a>
+    {% else %}
     <div class="sub">{{ 'Ingresá con tu usuario y contraseña.' if para_checklist or tablet else 'Iniciá sesión para continuar.' }}</div>
     <label for="usuario">Usuario</label>
     <input type="text" id="usuario" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off"
@@ -70,6 +81,7 @@
     <input type="password" id="password" name="password" autocomplete="current-password" required>
     <button type="submit">Ingresar</button>
     {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    {% endif %}
   </form>
 </body>
 </html>

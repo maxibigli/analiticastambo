@@ -282,6 +282,26 @@ def cambiar(usuario, rol=None, password=None, activo=None, tambos=SIN_CAMBIO) ->
     _modificar(modificacion)
 
 
+def con_tambo(tambo_id: str) -> list:
+    """Los usuarios que lo tienen en su lista (los que ven todos no cuentan). Con usuarios.json dañado levanta: no se
+    borra un tambo sin poder sacarlo de sus listas."""
+    try:
+        usuarios = _leer_estricto()
+    except ValueError:
+        raise ValueError("El archivo usuarios.json está dañado y no se puede leer: no se cambió nada.") from None
+    return [u for u, d in usuarios.items() if tambo_id in (_tambos_guardados(d) or [])]
+
+
+def quitar_tambo(tambo_id: str) -> None:
+    """Saca un tambo borrado de las listas. Quien se queda sin ninguno NO pasa a ver todos: queda sin ninguno."""
+    def cambio(usuarios):
+        for datos in usuarios.values():
+            if tambo_id in (datos.get("tambos") or []):
+                datos["tambos"] = [t for t in datos["tambos"] if t != tambo_id]
+
+    _modificar(cambio)
+
+
 def eliminar(usuario: str) -> None:
     _modificar(lambda usuarios: usuarios.pop(usuario, None))
 

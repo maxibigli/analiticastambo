@@ -90,9 +90,12 @@ class TestEntrar(Base):
         self.assertEqual(r.headers["Location"], "/checklist/p/abc123")
 
     def test_los_otros_niveles_siguen_yendo_donde_iban(self):
+        """Con más de un tambo antes eligen con cuál entran; elegido, van a donde iban."""
         for usuario, clave in (("jefe", "clave-del-jefe"), ("tambero", "clave-del-tambero")):
             with self.subTest(usuario=usuario):
-                self.assertEqual(self.entrar(usuario, clave)[1].headers["Location"], "/")
+                c, r = self.entrar(usuario, clave)
+                self.assertEqual(r.headers["Location"], "/login/tambo")
+                self.assertEqual(c.post("/login/tambo", data={"tambo": "lamartina_local"}).headers["Location"], "/")
 
     def test_el_login_que_llega_desde_el_checklist_lo_dice(self):
         c = app.app.test_client()
