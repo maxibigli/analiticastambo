@@ -110,7 +110,7 @@ def tambos_del_servidor(config: dict | None = None, equipo: str | None = None) -
     """
     if config is None:
         import tambos
-        config = {i: tambos.conexion(i) for i in tambos.TAMBOS}
+        config = {i: tambos.conexion(i) for i in tambos.ids()}
     equipo = (equipo if equipo is not None else socket.gethostname()).lower()
     locales = {"localhost", "127.0.0.1", ".", "(local)", equipo}
     por_base: dict[str, dict] = {}

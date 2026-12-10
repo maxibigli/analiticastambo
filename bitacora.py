@@ -263,6 +263,20 @@ def nombre_de_foto(ext: str) -> str:
     return f"{uuid.uuid4().hex}{ext}"
 
 
+def tambo_de_registro(registro_id: int) -> str | None:
+    """De qué tambo es un registro; None si no existe."""
+    with _db_lock, _conectar() as con:
+        fila = con.execute("SELECT tambo FROM registro WHERE id = ?", (registro_id,)).fetchone()
+    return fila["tambo"] if fila else None
+
+
+def tambo_de_foto(foto_id: int) -> str | None:
+    with _db_lock, _conectar() as con:
+        fila = con.execute("SELECT r.tambo FROM registro_foto f JOIN registro r ON r.id = f.registro_id WHERE f.id = ?",
+                           (foto_id,)).fetchone()
+    return fila["tambo"] if fila else None
+
+
 def ruta_de_foto(foto_id: int) -> tuple | None:
     """(ruta absoluta, nombre) de una foto, o None si no existe. La ruta se
     arma desde DIR_FOTOS con lo guardado en la base, nunca con algo que venga

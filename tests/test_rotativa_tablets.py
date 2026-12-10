@@ -422,7 +422,7 @@ class TestLaWebUsaElMismoDibujo(Base):
 class TestPanelDeUsuarios(Base):
     def test_ofrece_el_nivel_de_tablet_con_su_enlace(self):
         d = self.jefe().get("/api/usuarios").get_json()
-        self.assertEqual([n["id"] for n in d["niveles"]], ["checklist", ROL, "operario", "admin"])
+        self.assertEqual([n["id"] for n in d["niveles"]], ["checklist", ROL, "operario", "admin", "superadmin"])
         self.assertEqual(d["enlaces_tablets"], [
             {"rol": ROL, "nombre": "Tablet: revisión", "url": f"https://tambo.ejemplo.invalid/rotativa/{ROL}"}])
         pagina = self.jefe().get("/").get_data(as_text=True)

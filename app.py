@@ -6,13 +6,15 @@ import math
 import queue
 import re
 import shutil
+import socket
 import statistics
 import subprocess
 import threading
 import time
 
-from flask import (Flask, Response, jsonify, make_response, redirect,
+from flask import (Flask, Response, abort, jsonify, make_response, redirect,
                    render_template, request, send_file, send_from_directory, session, url_for)
+from markupsafe import escape
 
 import csv
 import datetime
@@ -36,6 +38,7 @@ import bitacora
 import calificacion
 import checklist
 import cicla
+import comparar
 import composicion_leche
 import conciliacion
 import cruce_sensehub
@@ -224,7 +227,94 @@ def _requerir_login():
         if request.path.startswith("/api/"):
             return jsonify({"error": restringido[2]}), 403
         return redirect(url_for(restringido[1]))
+    # Cada ruta pide su tambo con `_tambo_del_request`, que ya lo hace cumplir. Además, a quien no ve todos se le corta
+    # cualquier pedido que NOMBRE un tambo ajeno, lo use la ruta o no.
+    if auth.tambos_permitidos() is not None:
+        if any(tambos.existe(t) and not auth.puede_ver(t) for t in _tambos_nombrados()):
+            _negar("No tenés acceso a ese tambo.")
+    if (request.path.startswith(_DE_LA_INSTALACION) and request.path not in _SE_LIMITAN_SOLAS
+            and not _ve_la_instalacion()):
+        _negar("Eso es de la instalación, no de un tambo: lo maneja quien tiene el tambo por defecto.")
+    if request.path.startswith("/api/tv/") and not auth.es_superadmin():
+        _negar("El modo televisor lo maneja el superadministrador: su clave abre cualquier tambo.")
     return None
+
+
+# Rutas que no son de un tambo sino de la instalación (el gateway IoT, la UPS, las alertas, Vigilat, la pantalla táctil):
+# piden poder ver el tambo por defecto. Una ruta nueva de este tipo tiene que caer en alguno de estos prefijos.
+_DE_LA_INSTALACION = ("/api/iot/", "/api/ups/", "/api/lavado_automatico/", "/api/pantalla/", "/api/vigilat/",
+                      "/api/alertas/", "/api/checklist/config/resumen", "/api/checklist/config/probar_resumen",
+                      "/api/tablero/config/probar_resumen")
+_SE_LIMITAN_SOLAS = frozenset({"/api/vigilat/avisos/recientes"})    # a otro tambo le contesta vacío (la usa la Bitácora)
+
+
+# --- Qué tambos ve cada usuario (⚙ Configuración › 👥 Usuarios) ---------------------------------------------------------
+# Se hace cumplir acá, en el servidor: el combo solo muestra.
+
+def _negar(motivo: str):
+    """Corta el pedido con 403 y el motivo."""
+    if request.path.startswith("/api/"):
+        abort(make_response(jsonify({"error": motivo}), 403))
+    abort(make_response(f'<!doctype html><meta charset="utf-8"><title>LactIA</title><p>{escape(motivo)}</p>'
+                        '<p><a href="/">Volver</a> · <a href="/logout">Salir</a></p>', 403))
+
+
+def _exigir_tambo(tambo: str):
+    """403 si la sesión no puede ver ese tambo (sin nombrarlo) o si está dado de baja."""
+    if not auth.puede_ver(tambo):
+        _negar("No tenés acceso a ese tambo.")
+    if not tambos.activo(tambo):
+        _negar(f"«{tambos.nombre_de(tambo)}» está dado de baja.")
+
+
+def _exigir_tambo_del_objeto(tambo):
+    """Para lo que se pide por número (una foto, un lugar, un análisis). None = no existe: la ruta contesta como siempre."""
+    if tambo:
+        _exigir_tambo(tambo)
+
+
+def _tambo_por_defecto() -> str | None:
+    """El de la instalación si la sesión lo puede ver; si no, el primero de los suyos que esté activo."""
+    if auth.puede_ver(tambos.DEFAULT_TAMBO):
+        return tambos.DEFAULT_TAMBO
+    return next((i for i in tambos.ids() if auth.puede_ver(i)), None)
+
+
+def _tambos_visibles() -> list:
+    return [t for t in tambos.lista() if auth.puede_ver(t["id"])]
+
+
+def _tambos_nombrados() -> list:
+    """Los valores de `tambo` que trae el pedido, en la dirección o en el cuerpo."""
+    nombrados = request.args.getlist("tambo")
+    if request.method not in ("GET", "HEAD"):
+        if request.is_json:
+            cuerpo = request.get_json(silent=True)
+            if isinstance(cuerpo, dict):
+                nombrados.append(cuerpo.get("tambo"))
+        elif request.mimetype in ("multipart/form-data", "application/x-www-form-urlencoded"):
+            nombrados += request.form.getlist("tambo")
+    return [t for t in nombrados if isinstance(t, str) and t]
+
+
+def _solo_sus_rebanos(tambo: str) -> bool:
+    """La base de ese tambo no tiene rebaños de nadie más. Ante la duda, no."""
+    try:
+        filas = db.run_query("SELECT OID FROM Herd", tambo=tambo, validate=False)["rows"]
+        return {f[0] for f in filas} <= set(tambos.rebanos_de(tambo))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _sql_libre_permitido(tambo: str) -> bool:
+    """El SQL de la IA lee la base entera, que puede tener adentro otros tambos (los separa el rebaño)."""
+    return auth.tambos_permitidos() is None or _solo_sus_rebanos(tambo)
+
+
+def _ve_la_instalacion() -> bool:
+    """El Monitoreo IoT, las Alertas, Vigilat y la pantalla táctil no son de un tambo: son de la instalación, que es la
+    del tambo por defecto."""
+    return auth.puede_ver(tambos.DEFAULT_TAMBO)
 
 
 @app.after_request
@@ -264,6 +354,7 @@ def login():
             session["usuario"] = usuario
             session["rol"] = rol
             session["sello"] = auth.sello_de(usuario)
+            session["tambos"] = auth.tambos_de(usuario)
             if rol in auth.ROLES_DE_TABLET:
                 siguiente = _destino_de_tablet(siguiente) or url_for("rotativa_revision")
             elif rol == auth.ROL_CHECKLIST and not para_checklist:
@@ -287,10 +378,12 @@ def logout():
 
 # --- Usuarios (⚙ Configuración › 👥 Usuarios) --------------------------------
 # Solo el administrador. Se aceptan únicamente cuerpos JSON: así un formulario armado en otra página no puede mandarlos.
+# Un administrador con tambos propios solo ve y toca usuarios que no ven más que él, y no puede dar lo que no tiene:
+# ni otro tambo, ni «todos», ni el nivel de superadministrador.
 
 def _enlaces_de_tablets(base: str) -> list:
     """Dónde abre su pantalla el usuario de una tablet: la de la rueda y una por cada tambo de sala convencional."""
-    todos, enlaces = tambos.lista(), []
+    todos, enlaces = _tambos_visibles(), []
     for rol, nombre in auth.NIVELES:
         if rol not in auth.ROLES_DE_TABLET:
             continue
@@ -301,12 +394,41 @@ def _enlaces_de_tablets(base: str) -> list:
     return enlaces
 
 
+def _puede_administrar(usuario: dict) -> bool:
+    mios = auth.tambos_permitidos()
+    if mios is None:
+        return True
+    suyos = usuario["tambos"]                      # None = todos
+    return usuario["rol"] != auth.ROL_SUPERADMIN and suyos is not None and all(t in mios for t in suyos)
+
+
+def _tambos_que_se_pueden_dar() -> list:
+    """Para las casillas del panel: los propios, con los dados de baja (para que se vea quién los tiene)."""
+    return [{"id": i, "nombre": tambos.nombre_de(i), "activo": tambos.activo(i)}
+            for i in tambos.ids(incluir_bajas=True) if auth.puede_ver(i)]
+
+
 def _usuarios_para_el_panel() -> dict:
     base = os.environ.get("LACTIA_URL_PUBLICA", "https://www.analiticastambo.com").rstrip("/")
-    return {"usuarios": auth.listar(), "yo": auth.usuario_actual(),
-            "niveles": [{"id": i, "nombre": n} for i, n in auth.NIVELES],
+    de_todos = auth.tambos_permitidos() is None
+    return {"usuarios": [u for u in auth.listar() if _puede_administrar(u)], "yo": auth.usuario_actual(),
+            "niveles": [{"id": i, "nombre": n} for i, n in auth.NIVELES if de_todos or i != auth.ROL_SUPERADMIN],
+            "tambos": _tambos_que_se_pueden_dar(), "puede_dar_todos": de_todos,
             "min_contrasena": auth.MIN_CONTRASENA, "enlace_checklist": f"{base}/checklist/",
             "enlaces_tablets": _enlaces_de_tablets(base)}
+
+
+def _fuera_de_mi_alcance(rol, tambos_pedidos) -> str | None:
+    """Por qué un administrador con tambos propios no puede dar ese nivel o esos tambos; None si puede."""
+    mios = auth.tambos_permitidos()
+    if mios is None:
+        return None
+    if rol == auth.ROL_SUPERADMIN:
+        return "Solo un superadministrador puede dar ese nivel."
+    if tambos_pedidos is not auth.SIN_CAMBIO and not (
+            isinstance(tambos_pedidos, list) and tambos_pedidos and all(t in mios for t in tambos_pedidos)):
+        return "Elegí al menos un tambo, solo de los que tenés vos."
+    return None
 
 
 @app.get("/api/usuarios")
@@ -320,12 +442,16 @@ def api_usuarios():
 def api_usuarios_crear():
     datos = request.json
     datos = datos if isinstance(datos, dict) else {}
+    lista = datos.get("tambos")                    # None = todos
+    motivo = _fuera_de_mi_alcance(datos.get("rol"), lista)
+    if motivo:
+        return jsonify({"error": motivo}), 403
     try:
-        auth.crear(datos.get("usuario"), datos.get("password"), datos.get("rol"))
+        auth.crear(datos.get("usuario"), datos.get("password"), datos.get("rol"), lista)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
-    app.logger.warning("usuarios: %r creó el usuario %r (%s)", auth.usuario_actual(), datos.get("usuario"),
-                       datos.get("rol"))
+    app.logger.warning("usuarios: %r creó el usuario %r (%s, tambos: %s)", auth.usuario_actual(), datos.get("usuario"),
+                       datos.get("rol"), lista or "todos")
     return jsonify(_usuarios_para_el_panel())
 
 
@@ -335,17 +461,26 @@ def api_usuarios_cambiar():
     datos = request.json
     datos = datos if isinstance(datos, dict) else {}
     usuario, rol, activo = datos.get("usuario"), datos.get("rol"), datos.get("activo")
+    lista = datos["tambos"] if "tambos" in datos else auth.SIN_CAMBIO
     yo = usuario == auth.usuario_actual()
-    if yo and (activo is False or rol not in (None, "admin")):
-        return jsonify({"error": "No podés darte de baja ni bajarte de nivel: pedíselo a otro administrador."}), 400
+    if yo and (activo is False or rol not in (None, auth.rol_actual()) or lista is not auth.SIN_CAMBIO):
+        return jsonify({"error": "No podés darte de baja, bajarte de nivel ni cambiarte los tambos: pedíselo a otro "
+                                 "administrador."}), 400
+    if auth.tambos_permitidos() is not None:
+        antes = next((u for u in auth.listar() if u["usuario"] == usuario), None)
+        if antes is None or not _puede_administrar(antes):
+            return jsonify({"error": "No podés cambiar ese usuario."}), 403
+        motivo = _fuera_de_mi_alcance(rol, lista)
+        if motivo:
+            return jsonify({"error": motivo}), 403
     try:
-        auth.cambiar(usuario, rol=rol, password=datos.get("password"), activo=activo)
+        auth.cambiar(usuario, rol=rol, password=datos.get("password"), activo=activo, tambos=lista)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     if yo and session.permanent:
         session["sello"] = auth.sello_de(usuario)      # cambiar la contraseña propia no saca de esta pantalla
     app.logger.warning("usuarios: %r cambió a %r (%s)", auth.usuario_actual(), usuario,
-                       ", ".join(sorted(k for k in ("rol", "password", "activo") if datos.get(k) is not None)))
+                       ", ".join(sorted(k for k in ("rol", "password", "activo", "tambos") if datos.get(k) is not None)))
     return jsonify(_usuarios_para_el_panel())
 
 # Registro unificado id → SQL, para que el caché sirva a las consultas
@@ -905,6 +1040,9 @@ def _tambo_del_request() -> str:
     caía en el tambo por defecto porque hasta ahora el único tambo real era
     "ponderosa" — que ES el default. Con un segundo tambo (San José) guardar
     su configuración terminaba escribiendo silenciosamente sobre "ponderosa".
+
+    Un tambo ajeno o dado de baja corta con 403. Sin nombrar ninguno (o uno que no existe) toca el de por defecto de la
+    sesión: el de la instalación, o el primero de los suyos.
     """
     tambo = request.args.get("tambo", "")
     if not tambo and request.method != "GET":
@@ -919,7 +1057,12 @@ def _tambo_del_request() -> str:
             tambo = (request.json or {}).get("tambo", "")
         else:
             tambo = request.form.get("tambo", "")
-    tambo = tambos.resolver(tambo)
+    if tambo and tambos.existe(tambo):
+        _exigir_tambo(tambo)
+    else:
+        tambo = _tambo_por_defecto()
+        if tambo is None:
+            _negar("Tu usuario no tiene ningún tambo habilitado. Pedíselo a un administrador.")
     with _calentados_lock:
         nuevo = tambo not in _calentados
         if nuevo:
@@ -953,15 +1096,18 @@ def _version_estaticos() -> str:
 
 @app.get("/")
 def index():
+    instalacion = _ve_la_instalacion()
     return render_template("index.html", ia_disponible=ai.api_disponible(),
                             usuario=auth.usuario_actual(), rol=auth.rol_actual(),
-                            paginas_visibles=auth.paginas_visibles(),
+                            paginas_visibles=[p for p in auth.paginas_visibles() if p != "iot" or instalacion],
+                            ve_instalacion=instalacion, es_superadmin=auth.es_superadmin(),
                             v=_version_estaticos())
 
 
 @app.get("/api/tambos")
 def api_tambos():
-    lista = tambos.lista()
+    """Los tambos que ve esta sesión (los dados de baja no figuran)."""
+    lista = _tambos_visibles()
     for t in lista:
         try:
             t["puestos"] = salas.de(t["id"]).cantidad_puestos(t["id"])
@@ -983,7 +1129,116 @@ def api_tambos():
         if kpis is not None and not fresco:
             _refresh_kpis_async(t["id"])
         t["vacas_en_ordeno"] = (kpis or {}).get("vacas_en_ordeno")
-    return jsonify({"tambos": lista, "default": tambos.DEFAULT_TAMBO})
+    return jsonify({"tambos": lista, "default": _tambo_por_defecto() or ""})
+
+
+# --- Agregar, dar de baja y reactivar tambos (⚙ Configuración › 🐄 Tambos) ---------------------------------------------
+# Agregar (y cambiar rebaños) es del superadministrador: decide qué datos se leen. Dar de baja y reactivar, de quien ve
+# el tambo. No se borra nada.
+
+def _estado_tambos() -> dict:
+    lista = []
+    mios = [i for i in tambos.ids() if auth.puede_ver(i)]
+    for i in tambos.ids(incluir_bajas=True):
+        if not auth.puede_ver(i):
+            continue
+        conexion = tambos.conexion(i)
+        lista.append({"id": i, "nombre": tambos.nombre_de(i), "activo": tambos.activo(i),
+                      "por_defecto": i == tambos.DEFAULT_TAMBO, "agregado": i not in tambos.TAMBOS,
+                      # la misma regla que hace cumplir /api/tambos/baja
+                      "puede_baja": tambos.activo(i) and i != tambos.DEFAULT_TAMBO and mios != [i],
+                      "rebanos": tambos.rebanos_de(i), "sala": tambos.tipo_sala(i),
+                      "sin_conexion": not (conexion.get("server") and conexion.get("database"))})
+    return {"tambos": lista, "puede_agregar": auth.es_superadmin()}
+
+
+def _tambo_a_administrar():
+    """`(cuerpo, id, None)` del pedido JSON de baja, reactivación o rebaños, o `(None, None, error)`."""
+    datos = request.json
+    datos = datos if isinstance(datos, dict) else {}
+    tambo = datos.get("tambo")
+    if not (isinstance(tambo, str) and tambos.existe(tambo) and auth.puede_ver(tambo)):
+        return None, None, (jsonify({"error": "No tenés acceso a ese tambo."}), 403)
+    return datos, tambo, None
+
+
+@app.get("/api/tambos/administrar")
+@auth.requiere_rol("admin")
+def api_tambos_administrar():
+    return jsonify(_estado_tambos())
+
+
+@app.post("/api/tambos/agregar")
+@auth.requiere_rol("admin")
+def api_tambos_agregar():
+    if not auth.es_superadmin():
+        return jsonify({"error": "Agregar tambos es del superadministrador: la conexión decide qué datos se ven."}), 403
+    datos = request.json
+    datos = datos if isinstance(datos, dict) else {}
+    conexion = {c: datos.get(c) for c in ("ip", "puerto", "usuario", "contrasena", "base_datos", "sala")}
+    conexion = {c: v for c, v in conexion.items() if str(v or "").strip()}
+    if "ip" not in conexion or "base_datos" not in conexion:
+        return jsonify({"error": "Indicá el servidor y la base de datos del tambo."}), 400
+    conexion.setdefault("sala", "rotativa")
+    conexion["sistema_alimentacion"] = "delpro"    # sin mixer hasta que lo elijan: la cuenta del servidor es de otro tambo
+    try:
+        configuracion_tambo.limpiar("", conexion)          # primero se valida, para no dejar un tambo a medio crear
+        nuevo = tambos.agregar(datos.get("nombre"), datos.get("rebanos"), auth.usuario_actual())
+        configuracion_tambo.guardar(nuevo, conexion)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    _olvidar_datos_de(nuevo)
+    app.logger.warning("tambos: %r agregó %r", auth.usuario_actual(), nuevo)
+    return jsonify({**_estado_tambos(), "nuevo": nuevo})
+
+
+@app.post("/api/tambos/rebanos")
+@auth.requiere_rol("admin")
+def api_tambos_rebanos():
+    if not auth.es_superadmin():
+        return jsonify({"error": "Los rebaños deciden qué datos se ven: los cambia el superadministrador."}), 403
+    datos, tambo, error = _tambo_a_administrar()
+    if error:
+        return error
+    try:
+        tambos.cambiar_rebanos(tambo, datos.get("rebanos"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    _olvidar_datos_de(tambo)
+    app.logger.warning("tambos: %r cambió los rebaños de %r", auth.usuario_actual(), tambo)
+    return jsonify(_estado_tambos())
+
+
+@app.post("/api/tambos/baja")
+@auth.requiere_rol("admin")
+def api_tambos_baja():
+    _, tambo, error = _tambo_a_administrar()
+    if error:
+        return error
+    if [i for i in tambos.ids() if auth.puede_ver(i)] == [tambo] and tambo != tambos.DEFAULT_TAMBO:
+        return jsonify({"error": "Es tu único tambo: lo tiene que dar de baja otro administrador."}), 400
+    try:
+        tambos.dar_de_baja(tambo, auth.usuario_actual())
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    _olvidar_datos_de(tambo)
+    app.logger.warning("tambos: %r dio de baja %r", auth.usuario_actual(), tambo)
+    return jsonify(_estado_tambos())
+
+
+@app.post("/api/tambos/reactivar")
+@auth.requiere_rol("admin")
+def api_tambos_reactivar():
+    _, tambo, error = _tambo_a_administrar()
+    if error:
+        return error
+    try:
+        tambos.reactivar(tambo)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    _olvidar_datos_de(tambo)
+    app.logger.warning("tambos: %r reactivó %r", auth.usuario_actual(), tambo)
+    return jsonify(_estado_tambos())
 
 
 # --- Página "⚙ Configuración": conexión, hardware y proveedores por tambo ---
@@ -2183,6 +2438,36 @@ def _estado_archivos(tambo: str) -> dict:
 
 _CONTRASENAS_DE_CONFIGURACION = ("contrasena", "nvr_contrasena", "mixerone_contrasena", "laser_contrasena")
 
+# Lo que decide DE DÓNDE salen los datos de un tambo (la base, las cuentas de los proveedores, los archivos). Cambiarlo es
+# poder ver los de otro: solo el superadministrador.
+_CAMPOS_DE_ORIGEN_DE_DATOS = ("ip", "puerto", "usuario", "contrasena", "base_datos", "caudalimetro", "usina_lactea",
+                              "sistema_alimentacion", "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente",
+                              "laser_usuario", "laser_contrasena", "laser_tambo", "sensehub_ip", "ruta_toros",
+                              "ruta_precios")
+
+
+def _sacar_campos_de_origen(tambo: str, datos: dict, cfg: dict) -> bool:
+    """Saca de `datos` los campos de origen que vienen sin cambios; False si alguno cambia. Una contraseña nueva es
+    siempre un cambio (compararla serviría para adivinar la guardada)."""
+    for campo in _CAMPOS_DE_ORIGEN_DE_DATOS:
+        if campo not in datos:
+            continue
+        nuevo = str(datos.pop(campo) or "").strip()
+        if campo in _CONTRASENAS_DE_CONFIGURACION:
+            if nuevo:
+                return False
+            continue
+        actuales = {str(cfg.get(campo) or "")}
+        if campo == "usina_lactea":                    # la pantalla muestra la que rige, que puede no estar guardada
+            actuales.add("la_serenisima" if laserenisima.elegida(tambo, cfg) else "sin_datos")
+        if nuevo not in actuales:
+            return False
+    return True
+
+
+def _campos_bloqueados() -> list:
+    return [] if auth.es_superadmin() else list(_CAMPOS_DE_ORIGEN_DE_DATOS)
+
 
 def _config_para_el_navegador(tambo: str, cfg: dict) -> dict:
     """La configuración como viaja a la pantalla: SIN contraseñas (solo si hay una guardada, para no reexponerlas en cada
@@ -2212,7 +2497,8 @@ def api_configuracion():
     devuelven (ver `_config_para_el_navegador`)."""
     tambo = _tambo_del_request()
     return jsonify({"config": _config_para_el_navegador(tambo, configuracion_tambo.config_de(tambo)),
-                    "catalogos": CATALOGOS_CONFIGURACION, **_estado_archivos(tambo)})
+                    "catalogos": CATALOGOS_CONFIGURACION, "campos_bloqueados": _campos_bloqueados(),
+                    "agregado": tambo not in tambos.TAMBOS, **_estado_archivos(tambo)})
 
 
 @app.get("/api/configuracion/mixerone/establecimientos")
@@ -2221,6 +2507,8 @@ def api_configuracion_mixerone_establecimientos():
     """Los establecimientos de la cuenta de MixerOne del tambo, para elegir el suyo en ⚙ Configuración. Usa lo GUARDADO: si
     se cambió el usuario o la contraseña hay que guardar antes. Solo ingresa y lee la lista: no pide datos de nadie."""
     tambo = _tambo_del_request()
+    if not auth.es_superadmin():
+        return jsonify({"error": "La cuenta del mixer la carga el superadministrador."}), 403
     try:
         return jsonify({"establecimientos": mixerone.establecimientos(tambo)})
     except Exception as exc:  # noqa: BLE001
@@ -2234,6 +2522,8 @@ def api_configuracion_bases():
     selector "Base de datos" de ⚙ Configuración. Usa la conexión GUARDADA: si se
     cambió la IP o el usuario hay que guardar antes de pedir la lista."""
     tambo = _tambo_del_request()
+    if not auth.es_superadmin():
+        return jsonify({"error": "La base de cada tambo la elige el superadministrador."}), 403
     try:
         return jsonify({"bases": db.listar_bases(tambo),
                         "actual": tambos.conexion(tambo).get("database")})
@@ -2279,6 +2569,9 @@ def api_guardar_configuracion():
     for campo in _CONTRASENAS_DE_CONFIGURACION:
         if not datos.get(campo):
             datos.pop(campo, None)
+    if not auth.es_superadmin() and not _sacar_campos_de_origen(tambo, datos, cfg_anterior):
+        return jsonify({"error": "La conexión y las cuentas de un tambo deciden qué datos se ven: las cambia el "
+                                 "superadministrador."}), 403
     # Borrar el usuario de MixerOne o de La Serenísima es volver a la cuenta del servidor: la contraseña guardada se va
     # con él (suelta, dejaría al tambo sin ninguna de las dos cuentas).
     for usuario, contrasena in (("mixerone_usuario", "mixerone_contrasena"), ("laser_usuario", "laser_contrasena")):
@@ -2292,6 +2585,7 @@ def api_guardar_configuracion():
             or _conexion_laser(tambo) != usina_antes):
         _olvidar_datos_de(tambo)
     return jsonify({"config": _config_para_el_navegador(tambo, cfg), "catalogos": CATALOGOS_CONFIGURACION,
+                    "campos_bloqueados": _campos_bloqueados(), "agregado": tambo not in tambos.TAMBOS,
                     **_estado_archivos(tambo)})
 
 
@@ -2312,7 +2606,7 @@ def rotativa_revision():
     es_tablet = session.get("rol") in auth.ROLES_DE_TABLET
     return render_template(
         "rotativa_tablet.html", pantalla="revision", titulo=_PANTALLAS_ROTATIVA["revision"][0], v=_version_estaticos(),
-        tambos_rotativa=[{"id": t["id"], "nombre": t["nombre"]} for t in tambos.lista() if t["sala"] == "rotativa"],
+        tambos_rotativa=[{"id": t["id"], "nombre": t["nombre"]} for t in _tambos_visibles() if t["sala"] == "rotativa"],
         nombre_tambo=tambos.nombre_de(tambo),
         # `salir`: la tablet cierra su sesión; el que entró con su usuario de la web vuelve a LactIA. La simulación es para
         # probarla desde la web sin ordeño en curso.
@@ -2360,7 +2654,7 @@ def sala_revision():
     es_tablet = session.get("rol") in auth.ROLES_DE_TABLET
     return render_template(
         "sala_tablet.html", pantalla="revision", titulo=_PANTALLAS_SALA["revision"][0], v=_version_estaticos(),
-        tambos_sala=[{"id": t["id"], "nombre": t["nombre"]} for t in tambos.lista() if t["sala"] == "convencional"],
+        tambos_sala=[{"id": t["id"], "nombre": t["nombre"]} for t in _tambos_visibles() if t["sala"] == "convencional"],
         nombre_tambo=tambos.nombre_de(tambo),
         # La tablet cierra su sesión y queda en el ingreso de ESTA sala.
         salida=url_for("logout", volver=url_for("sala_revision", tambo=tambo)),
@@ -2729,6 +3023,7 @@ def checklist_foto(foto_id: int):
     ruta = checklist.ruta_de_foto(foto_id)
     if not ruta:
         return jsonify({"error": "No existe esa foto"}), 404
+    _exigir_tambo_del_objeto(checklist.tambo_de_foto(foto_id))
     carpeta, nombre = os.path.dirname(ruta[0]), ruta[1]
     return send_from_directory(carpeta, nombre)
 
@@ -2792,6 +3087,8 @@ def checklist_etiquetas():
 def checklist_lugar_pagina(codigo: str):
     """Lo que abre el celular al escanear. El tambo sale del lugar, no de la dirección."""
     lugar = checklist.lugar_por_codigo(codigo)
+    if lugar:
+        _exigir_tambo_del_objeto(lugar["tambo"])
     return render_template("checklist_lugar.html", usuario=auth.usuario_actual(), codigo=codigo,
                            nombre=lugar["nombre"] if lugar else None), 200 if lugar else 404
 
@@ -2801,6 +3098,7 @@ def api_checklist_lugar(codigo: str):
     lugar = checklist.lugar_por_codigo(codigo)
     if not lugar:
         return jsonify({"error": "Esta etiqueta no es de ningún lugar."}), 404
+    _exigir_tambo_del_objeto(lugar["tambo"])
     fecha = request.args.get("fecha") or datetime.date.today().isoformat()
     return jsonify({"lugar": {"nombre": lugar["nombre"], "activo": lugar["activo"],
                               "nombre_tambo": tambos.nombre_de(lugar["tambo"])},
@@ -2821,6 +3119,9 @@ def api_checklist_visita():
     ajena = _la_lleno_otra_persona(datos)
     if ajena:
         return ajena
+    lugar = checklist.lugar_por_codigo(datos.get("codigo"))      # el tambo de una visita sale de la etiqueta
+    if lugar:
+        _exigir_tambo_del_objeto(lugar["tambo"])
     try:
         fotos = []
         for campo, archivo in request.files.items(multi=True):
@@ -2845,6 +3146,7 @@ def checklist_foto_visita(foto_id: int):
     ruta = checklist.ruta_de_foto_visita(foto_id)
     if not ruta:
         return jsonify({"error": "No existe esa foto"}), 404
+    _exigir_tambo_del_objeto(checklist.tambo_de_foto_visita(foto_id))
     carpeta, nombre = os.path.dirname(ruta[0]), ruta[1]
     return send_from_directory(carpeta, nombre)
 
@@ -2950,6 +3252,7 @@ def api_bitacora_guardar():
 
 @app.post("/api/bitacora/registro/<int:registro_id>/resolver")
 def api_bitacora_resolver(registro_id: int):
+    _exigir_tambo_del_objeto(bitacora.tambo_de_registro(registro_id))
     if not bitacora.resolver(registro_id, auth.usuario_actual()):
         return jsonify({"error": "Ese registro no existe, ya estaba resuelto o no es un incidente."}), 400
     return jsonify({"ok": True})
@@ -2962,14 +3265,16 @@ def bitacora_foto(foto_id: int):
     ruta = bitacora.ruta_de_foto(foto_id)
     if not ruta:
         return jsonify({"error": "No existe esa foto"}), 404
+    _exigir_tambo_del_objeto(bitacora.tambo_de_foto(foto_id))
     carpeta, nombre = os.path.dirname(ruta[0]), ruta[1]
     return send_from_directory(carpeta, nombre)
 
 
 @app.get("/api/health")
 def health():
+    tambo = _tambo_del_request()
     try:
-        db.run_query("SELECT 1 AS ok", validate=False)
+        db.run_query("SELECT 1 AS ok", validate=False, tambo=tambo)
         return jsonify({"db": "ok", "ia": ai.api_disponible()})
     except Exception as exc:  # noqa: BLE001
         return jsonify({"db": f"error: {exc}", "ia": ai.api_disponible()}), 500
@@ -3621,6 +3926,7 @@ def api_tv_datos():
     with cli.session_transaction() as s:
         s["usuario"] = "pantalla-tv"
         s["rol"] = "admin"
+        s["tambos"] = [tambo]
 
     def traer(ruta):
         try:
@@ -4051,6 +4357,8 @@ def api_iot_pantalla_voz():
         return jsonify({"error": "Iniciá sesión para usar comandos de voz"}), 401
     if via_tunel and session.get("rol") in _NIVELES_RESTRINGIDOS:
         return jsonify({"error": _NIVELES_RESTRINGIDOS[session["rol"]][2]}), 403
+    if via_tunel and not _ve_la_instalacion():
+        return jsonify({"error": "Los comandos de voz son del tambo de la instalación."}), 403
     audio = request.get_data()
     try:
         texto = voz_stt.transcribir(audio)
@@ -4746,17 +5054,13 @@ def api_podal_estado():
 @app.post("/api/podal/iniciar")
 @auth.requiere_rol("admin")
 def api_podal_iniciar():
-    # Se llama sin cuerpo JSON (el tambo va en la URL), a diferencia de
-    # _tambo_del_request() que espera el tambo en el body para POST.
-    tambo = tambos.resolver(request.args.get("tambo", ""))
-    return jsonify(podal.iniciar(tambo))
+    return jsonify(podal.iniciar(_tambo_del_request()))
 
 
 @app.post("/api/podal/detener")
 @auth.requiere_rol("admin")
 def api_podal_detener():
-    tambo = tambos.resolver(request.args.get("tambo", ""))
-    return jsonify(podal.detener(tambo))
+    return jsonify(podal.detener(_tambo_del_request()))
 
 
 @app.get("/api/podal/vacas")
@@ -4795,7 +5099,7 @@ def api_podal_snapshot(camara: str):
     la vista en vivo en la interfaz."""
     if camara not in ("marcha", "posicion"):
         return jsonify({"error": "Cámara inválida."}), 400
-    tambo = tambos.resolver(request.args.get("tambo", ""))
+    tambo = _tambo_del_request()
     data = podal.frame_jpeg(tambo, camara)
     if data is None:
         return jsonify({"error": "Sin imagen todavía."}), 404
@@ -6807,7 +7111,9 @@ def api_reproduccion_metas():
 @app.post("/api/reproduccion/metas")
 @auth.requiere_rol("admin")
 def api_reproduccion_guardar_metas():
-    """Guarda metas y condiciones. Body: {"cambios": {clave: {meta, condicion}}}."""
+    """Guarda metas y condiciones. Body: {"cambios": {clave: {meta, condicion}}}. Valen para todos los tambos."""
+    if not auth.es_superadmin():
+        return jsonify({"error": "Las metas valen para todos los tambos: las cambia el superadministrador."}), 403
     cambios = (request.json or {}).get("cambios") or {}
     try:
         actualizadas = reproduccion.guardar_metas(cambios)
@@ -7245,7 +7551,7 @@ def api_reproduccion_parametros():
     elif not fresh:
         _refresh_async(tambo, "parametros_repro", parametros.SQL)
     return jsonify({"parametros": parametros.listado(data, tambo), "tambo": tambo,
-                    "tambo_nombre": tambos.TAMBOS.get(tambo, {}).get("nombre", tambo)})
+                    "tambo_nombre": tambos.nombre_de(tambo)})
 
 
 @app.post("/api/reproduccion/parametros")
@@ -8048,6 +8354,7 @@ def api_diagnostico_baja():
 
 @app.get("/api/diagnostico_baja/<job_id>")
 def api_diagnostico_baja_estado(job_id):
+    _exigir_tambo_del_objeto(diagnostico_baja.tambo_de(job_id))
     job = diagnostico_baja.estado(job_id)
     if job is None:
         return jsonify({"error": "No se encontró ese análisis (se reinició el servidor, o ya es muy viejo). "
@@ -8075,6 +8382,9 @@ def preguntar():
                      "producción en vivo (por seguridad). Usá las consultas "
                      "predefinidas y el dashboard."
         }), 403
+    if not _sql_libre_permitido(tambo):
+        return jsonify({"error": "Las preguntas libres leen toda la base, y en la de este tambo hay rebaños que no son "
+                                 "suyos: quedan para quien ve todos los tambos."}), 403
     try:
         plan = ai.pregunta_a_sql(pregunta)
     except Exception as exc:  # noqa: BLE001
@@ -8123,7 +8433,8 @@ def api_agente_preguntar():
     formato = body.get("formato") if body.get("formato") in agente.FORMATOS else None
     tambo = _tambo_del_request()
     try:
-        resultado = agente.responder(pregunta, tambo, historial=historial, formato=formato)
+        resultado = agente.responder(pregunta, tambo, historial=historial, formato=formato,
+                                     sql_libre=_sql_libre_permitido(tambo))
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": f"No se pudo responder: {exc}"}), 502
     return jsonify(resultado)
@@ -8238,8 +8549,9 @@ def api_informes_serie():
     if cuerpo is None:
         return jsonify({"error": "El informe tiene que enviarse como JSON."}), 400
     informe = {k: v for k, v in cuerpo.items() if k not in ("hoy", "grafico", "nombre", "tambo")}
+    tambo = _tambo_del_request()                 # afuera del try: un «no tenés acceso» no es un error de la base
     try:
-        r = informes_serie.ejecutar_serie(informe, cuerpo.get("grafico"), _tambo_del_request(), hoy=cuerpo.get("hoy"))
+        r = informes_serie.ejecutar_serie(informe, cuerpo.get("grafico"), tambo, hoy=cuerpo.get("hoy"))
     except (informes_motor.InformeError, informes_serie.SerieError) as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception:  # noqa: BLE001  -- el detalle (servidor, usuario) no se le muestra a nadie
@@ -8543,8 +8855,9 @@ def api_informes_exportar():
         return jsonify({"error": "El informe tiene que enviarse como JSON."}), 400
     nombre = str(cuerpo.get("nombre") or "")[:informes_guardados.NOMBRE_MAX]
     defn = {k: v for k, v in cuerpo.items() if k not in ("hoy", "nombre", "tambo")}
+    tambo = _tambo_del_request()
     try:
-        r = informes_motor.ejecutar(defn, _tambo_del_request(), hoy=cuerpo.get("hoy"))
+        r = informes_motor.ejecutar(defn, tambo, hoy=cuerpo.get("hoy"))
     except informes_motor.InformeError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception:  # noqa: BLE001
@@ -8593,7 +8906,9 @@ def _responder_whatsapp_ia(origen: str, pregunta: str, tambo: str):
         _log_webhook("ABORTADO -- agente.api_disponible() es False (¿falta ANTHROPIC_API_KEY?)")
         return
     try:
-        resultado = agente.responder(pregunta, tambo, estilo="whatsapp")
+        # Los números del tambo por defecto siguen como siempre; los de otro, SQL libre solo si su base es solo suya.
+        resultado = agente.responder(pregunta, tambo, estilo="whatsapp",
+                                     sql_libre=tambo == tambos.DEFAULT_TAMBO or _solo_sus_rebanos(tambo))
         respuesta = resultado.get("respuesta") or "No pude generar una respuesta."
     except Exception as exc:  # noqa: BLE001
         respuesta = f"Hubo un error respondiendo: {exc}"
@@ -8642,6 +8957,8 @@ def webhook_whatsapp():
         threading.Thread(target=_contestar_whatsapp, args=(origen, respuesta_vigilat), daemon=True).start()
         return "", 204
     tambo = whatsapp_ia.tambo_autorizado(origen)
+    if tambo and tambos.de_baja(tambo):
+        tambo = None
     if not tambo or not pregunta:
         _log_webhook(f"IGNORADO -- From={origen!r} autorizado={tambo is not None} "
                      f"pregunta_vacía={not pregunta}")
@@ -8654,7 +8971,7 @@ def webhook_whatsapp():
 @app.get("/api/whatsapp_ia/autorizados")
 @auth.requiere_rol("admin")
 def api_whatsapp_ia_listar():
-    return jsonify({"autorizados": whatsapp_ia.listar()})
+    return jsonify({"autorizados": [a for a in whatsapp_ia.listar() if auth.puede_ver(a.get("tambo"))]})
 
 
 @app.post("/api/whatsapp_ia/autorizados")
@@ -8663,6 +8980,10 @@ def api_whatsapp_ia_guardar():
     items = (request.json or {}).get("autorizados")
     if not isinstance(items, list):
         return jsonify({"error": "Formato inválido."}), 400
+    if auth.tambos_permitidos() is not None:
+        if not all(isinstance(a, dict) and auth.puede_ver(str(a.get("tambo", "")).strip()) for a in items):
+            return jsonify({"error": "Solo podés dar acceso a tus tambos."}), 403
+        items = [a for a in whatsapp_ia.listar() if not auth.puede_ver(a.get("tambo"))] + items    # los ajenos quedan
     try:
         whatsapp_ia.guardar(items)
     except ValueError as exc:
@@ -9521,7 +9842,7 @@ def _conciliacion_estado(tambo: str, refrescar: bool = False) -> dict:
     ultimo_cambio = (data["cambio"]["rows"] or [[None]])[0][0]
     salida.update({
         "tambo": tambo,
-        "tambo_nombre": tambos.TAMBOS.get(tambo, {}).get("nombre", tambo),
+        "tambo_nombre": tambos.nombre_de(tambo),
         "mapeo": mapeo,
         "proveedor": info,
         "frescura": {
@@ -9933,7 +10254,7 @@ def _no_es_sala_convencional(tambo: str):
     rotativo mientras esta página sigue actualizándose sola de fondo."""
     if tambos.tipo_sala(tambo) == "convencional":
         return None
-    nombre = tambos.TAMBOS.get(tambo, {}).get("nombre", tambo)
+    nombre = tambos.nombre_de(tambo)
     return jsonify({"error": f"«Sala en vivo» es solo para salas convencionales — "
                              f"{nombre} es una sala rotativa. Usá «Ordeño en vivo» en su lugar.",
                     "no_aplica": True}), 409
@@ -10231,7 +10552,7 @@ def _no_es_sala_rotativa(tambo: str):
     """None si el tambo es de sala rotativa; si no, la respuesta de error lista para devolver."""
     if tambos.tipo_sala(tambo) == "rotativa":
         return None
-    nombre = tambos.TAMBOS.get(tambo, {}).get("nombre", tambo)
+    nombre = tambos.nombre_de(tambo)
     return jsonify({"error": f"{nombre} es una sala convencional: sus unidades salen en «Sala en vivo».",
                     "no_aplica": True}), 409
 
@@ -10260,6 +10581,305 @@ def api_rotativa_unidades():
         unidades_panel, calculando, problema_config = _unidades_del_panel(tambo, "rotativa", ultimo, avisos)
     return jsonify({"unidades": unidades_panel, "unidades_calculando": calculando,
                     "problema_config": problema_config, "avisos": avisos})
+
+
+# ------------------------------------------------------------------------------ «Comparar tambos» (comparar.py)
+_COMPARAR_ULTIMO_TTL_S = 900
+_COMPARAR_ULTIMO_ESPERA_S = 3        # lo que un pedido espera esa lectura antes de contestar que sigue
+_comparar_ultimo: dict = {}          # tambo -> (último día completo o None, problema, cuándo se miró)
+_comparar_ultimo_hilos: dict = {}    # tambo -> hilo que lo está leyendo
+_comparar_ultimo_cerrojo = threading.Lock()
+
+
+def _tambos_para_comparar() -> list:
+    """Los tambos que se pueden elegir: activos, con conexión cargada, que ESTE usuario puede ver y cada base una sola vez
+    (primero se filtra y después se juntan, para no perder el que el usuario sí ve). ÚNICO lugar que arma esa lista."""
+    candidatos = []
+    for t in tambos.lista():
+        con = tambos.conexion(t["id"])
+        if auth.puede_ver(t["id"]) and con.get("server") and con.get("database"):
+            candidatos.append({**t, "server": con["server"], "database": con["database"],
+                               "rebanos": tambos.rebanos_de(t["id"])})
+    return comparar.sin_repetir(candidatos, socket.gethostname())
+
+
+def _comparar_leer_ultimo_dia(tambo: str) -> None:
+    """El último día completo, con la regla del Dashboard. La falla también se anota, para no reintentar en cada pedido."""
+    fecha, problema = None, None
+    try:
+        for sql in (resumen.SQL_ULTIMO_DIA_COMPLETO, resumen.SQL_ULTIMO_DIA_COMPLETO_ATRASADO):
+            filas = db.run_query(sql, tambo=tambo)["rows"]
+            if filas and filas[0][0]:
+                fecha = datetime.date.fromisoformat(str(filas[0][0])[:10])
+                break
+        if fecha is None:
+            problema = "la base no tiene ningún día completo de producción."
+    except Exception as exc:  # noqa: BLE001
+        problema = f"no se pudo leer la base ({str(exc)[:200]})."
+    _comparar_ultimo[tambo] = (fecha, problema, time.monotonic())
+
+
+def _comparar_ultimos_dias(tambos_ids: list, espera_s: float) -> dict:
+    """`{tambo: (último día completo, problema)}`; None en el que todavía se está leyendo. Cada uno se lee en un hilo
+    aparte: con la base ocupada tarda minutos, y por el túnel un pedido que pasa los 100 s se corta. Lo leído vale 15
+    minutos (una falla, 5) y, mientras se vuelve a leer, sirve lo anterior."""
+    hilos = []
+    for t in tambos_ids:
+        guardado = _comparar_ultimo.get(t)
+        plazo = comparar.ESPERA_TRAS_FALLO_S if guardado and guardado[1] else _COMPARAR_ULTIMO_TTL_S
+        if guardado and time.monotonic() - guardado[2] < plazo:
+            continue
+        with _comparar_ultimo_cerrojo:
+            hilo = _comparar_ultimo_hilos.get(t)
+            if hilo is None or not hilo.is_alive():
+                hilo = threading.Thread(target=_comparar_leer_ultimo_dia, args=(t,), daemon=True)
+                _comparar_ultimo_hilos[t] = hilo
+                hilo.start()
+        hilos.append(hilo)
+    limite = time.monotonic() + espera_s
+    for hilo in hilos:
+        hilo.join(max(0.0, limite - time.monotonic()))
+    return {t: _comparar_ultimo[t][:2] if t in _comparar_ultimo else None for t in tambos_ids}
+
+
+def _comparar_firma(tambo: str, fuente: str) -> str:
+    """Lo del tambo que cambia el resultado de una fuente: si cambia, lo guardado con lo anterior deja de usarse."""
+    if fuente == "produccion":
+        return ",".join(str(r) for r in tambos.rebanos_de(tambo) or [])
+    sala = tambos.tipo_sala(tambo)
+    if fuente != "unidades":
+        return sala
+    lados, por_lado = _forma_unidades(tambo, sala)
+    compartidas = unidades_config.leer(tambo, sala)[0]["compartidas"]
+    return f"{sala}-{lados}x{por_lado}-{int(bool(compartidas))}"
+
+
+def _comparar_leer_produccion(tambo: str, fechas: list, guardar) -> None:
+    sql = comparar.sql_produccion(fechas[0], fechas[-1], rebano.por_defecto(tambo))
+    data = db.run_query(sql, tambo=tambo, max_rows=(fechas[-1] - fechas[0]).days + 2)
+    por_dia = comparar.datos_produccion(data["columns"], data["rows"])
+    for f in fechas:
+        guardar(f, por_dia.get(f.isoformat()))
+
+
+def _comparar_leer_rendimiento(tambo: str, fechas: list, guardar) -> None:
+    """Las mismas consultas y el mismo análisis que Rendimiento Sala, de a un mes como mucho."""
+    sala = salas.de(tambo)
+    for tramo in comparar.tramos(fechas, rutina.RANGO_RENDIMIENTO_MAX_DIAS):
+        desde, hasta = tramo[0], tramo[-1]
+        crudo = _traer_rendimiento(tambo, desde, hasta)
+        visitas, ident = crudo["visitas"], crudo["ident"]
+        if visitas.get("truncated"):
+            raise RuntimeError("la base devolvió demasiadas filas")
+        if ident is None and sala.sql_identificacion(desde.isoformat(), hasta.isoformat()):
+            raise RuntimeError("no se pudo leer la identificación de los ordeños")
+        sesiones = sala.analizar_rendimiento(tambo, visitas["columns"], visitas["rows"], desde.isoformat(),
+                                             hasta.isoformat(), max_sesiones=_max_sesiones(tambo),
+                                             nombres=_nombres_grupos(tambo), grupos_ordene=_grupos_ordene(tambo))
+        identificacion = sala.armar_identificacion(ident["columns"], ident["rows"]) if ident else []
+        por_dia = comparar.datos_rendimiento(sesiones, identificacion)
+        for f in tramo:
+            guardar(f, por_dia.get(f.isoformat()))
+
+
+def _comparar_leer_unidades(tambo: str, fechas: list, guardar) -> None:
+    """Día por día, con los 14 días que mira «Unidades con fallas» para ese día y los criterios de fábrica (los mismos para
+    todos los tambos). De cada tambo salen solo la forma de la sala y si las unidades son compartidas."""
+    sala = tambos.tipo_sala(tambo)
+    lados, por_lado = _forma_unidades(tambo, sala)
+    compartidas = unidades_config.leer(tambo, sala)[0]["compartidas"]
+    leidos: dict = {}
+    for dia in fechas:
+        ventana = [dia - datetime.timedelta(days=n) for n in range(UNIDADES_VENTANA_MIN - 1, -1, -1)]
+        for anterior in [d for d in leidos if d < ventana[0]]:
+            del leidos[anterior]
+        columnas, filas = [], []
+        for n, d in enumerate(ventana):
+            if d not in leidos:
+                time.sleep(UNIDADES_PAUSA_ENTRE_DIAS_S)
+                data = _traer_unidades(tambo, d, d)
+                if data.get("truncated"):
+                    raise RuntimeError("la base devolvió demasiadas filas")
+                leidos[d] = data
+            columnas = leidos[d]["columns"]
+            posicion = columnas.index("dia")
+            for fila in leidos[d]["rows"]:
+                fila[posicion] = n
+            filas.extend(leidos[d]["rows"])
+        agregado = unidades.agregar(columnas, filas, sala, len(ventana), lados, por_lado, compartidas,
+                                    PUESTOS_ROTATIVA if sala == "rotativa" else 0)
+        if agregado.get("problema_sala"):
+            raise RuntimeError(agregado["problema_sala"])
+        analisis = unidades.analizar(agregado, ventana[0], dia - datetime.timedelta(days=unidades.DIAS_VIVO - 1), dia, {})
+        guardar(dia, comparar.datos_unidades(analisis, sala_panel.unidades_a_mirar(analisis, {})))
+
+
+def _comparar_leer_rcs(tambo: str, fechas: list, guardar) -> None:
+    sql = salud.sql_rcs_historico(salas.de(tambo).sql_grupos())
+    data = db.run_query(sql, tambo=tambo, max_rows=100_000)
+    if data.get("truncated"):
+        raise RuntimeError("la base devolvió demasiadas filas")
+    guardar(comparar.TODO, comparar.datos_rcs(data["columns"], data["rows"]))
+
+
+_comparar_calculo = comparar.Calculo({"produccion": _comparar_leer_produccion,
+                                      "rendimiento": _comparar_leer_rendimiento,
+                                      "unidades": _comparar_leer_unidades,
+                                      "rcs": _comparar_leer_rcs})
+
+
+def _comparar_pedido():
+    """`(tambos disponibles, comparación limpia, None)` o `(None, None, respuesta de error)` del cuerpo JSON."""
+    cuerpo = request.get_json(silent=True) if request.is_json else None
+    if not isinstance(cuerpo, dict):
+        return None, None, (jsonify({"error": "El pedido no es válido."}), 400)
+    disponibles = {t["id"]: t for t in _tambos_para_comparar()}
+    try:
+        return disponibles, comparar.limpiar_config(cuerpo.get("config"), disponibles), None
+    except comparar.ErrorDeComparacion as exc:
+        return None, None, (jsonify({"error": str(exc)}), 400)
+
+
+def _comparar_periodo(pedido: dict, nombres: dict, espera_s: float | None = None) -> tuple | None:
+    """`(desde, hasta, tambo que frena, {tambo: último día completo}, avisos)`; None si de alguno todavía no se sabe."""
+    leidos = _comparar_ultimos_dias(pedido["tambos"], _COMPARAR_ULTIMO_ESPERA_S if espera_s is None else espera_s)
+    if None in leidos.values():
+        return None
+    hasta_de, avisos = {}, []
+    for t, (fecha, problema) in leidos.items():
+        hasta_de[t] = fecha
+        if problema:
+            avisos.append(f"{nombres[t]}: {problema}")
+    desde, hasta, frena = comparar.resolver_periodo(pedido["periodo"], hasta_de, datetime.date.today())
+    return desde, hasta, frena, hasta_de, avisos
+
+
+@app.get("/comparar/")
+@auth.requiere_rol("admin")
+def comparar_pagina():
+    """La pantalla de «Comparar tambos»: plantilla propia, que el menú principal muestra dentro de un marco."""
+    return render_template("comparar.html", embebido=request.args.get("embebido") == "1", v=_version_estaticos())
+
+
+@app.get("/api/comparar/opciones")
+@auth.requiere_rol("admin")
+def api_comparar_opciones():
+    disponibles = _tambos_para_comparar()
+    ids = {t["id"] for t in disponibles}
+    return jsonify({"tambos": [{"id": t["id"], "nombre": t["nombre"], "sala": t["sala"],
+                                # de entrada se marcan todos menos las copias locales de otro que ya está en la lista
+                                "marcado": not (t["id"].endswith("_local") and t["id"][:-len("_local")] in ids)}
+                               for t in disponibles],
+                    "indicadores": comparar.catalogo(), "dias_por_defecto": comparar.DIAS_POR_DEFECTO,
+                    "dias_maximos": comparar.DIAS_MAXIMOS})
+
+
+@app.post("/api/comparar/datos")
+@auth.requiere_rol("admin")
+def api_comparar_datos():
+    """La comparación armada. Lo que no está guardado se manda a leer aparte: mientras no haya nada para mostrar se
+    contesta 202; después, lo que ya está y en `calculando` lo que falta."""
+    disponibles, pedido, error = _comparar_pedido()
+    if error:
+        return error
+    nombres = {i: t["nombre"] for i, t in disponibles.items()}
+    periodo = _comparar_periodo(pedido, nombres)
+    if periodo is None:                # la base de algún tambo está ocupada: se vuelve a preguntar
+        return jsonify({"calculando": True, "faltan": 1, "total": 1, "avisos": []}), 202
+    desde, hasta, frena, hasta_de, avisos = periodo
+    todos_los_dias = [desde + datetime.timedelta(days=n) for n in range((hasta - desde).days + 1)]
+    faltan, total, lecturas, incompletas = 0, 0, [], set()
+    for fuente in comparar.fuentes_de(pedido["indicadores"]):   # fuente por fuente: así las rápidas de todos salen antes
+        for t in pedido["tambos"]:
+            fin = hasta_de[t]
+            dias = [d for d in todos_los_dias if fin is None or d <= fin]
+            clave = comparar.clave_fuente(fuente, _comparar_firma(t, fuente))
+            fechas = [comparar.TODO] if fuente == "rcs" else dias
+            lecturas.append((t, fuente, clave, fechas))
+            if fin is None:          # no se pudo leer la base: se muestra lo que ya había guardado
+                continue
+            por_leer = comparar.pendientes(fechas, comparar.leer_guardados(t, clave, fechas), fin,
+                                           comparar.FUENTES[fuente]["rehacer"])
+            quedan = _comparar_calculo.pedir(t, fuente, clave, por_leer, fin)
+            faltan += quedan
+            total += len(fechas)
+            if quedan:
+                incompletas.add(fuente)
+            falla = _comparar_calculo.falla(t, fuente, clave)
+            if falla:
+                avisos.append(f"{nombres[t]}: no se pudo leer {comparar.FUENTES[fuente]['nombre']} ({falla}).")
+    listos = comparar.listos(pedido["indicadores"], incompletas)
+    if faltan and not listos:
+        return jsonify({"calculando": True, "faltan": faltan, "total": total, "avisos": avisos}), 202
+
+    datos: dict = {}
+    for t, fuente, clave, fechas in lecturas:
+        if fuente in incompletas:
+            continue
+        guardados = comparar.leer_guardados(t, clave, fechas)
+        if fuente == "rcs":
+            datos.setdefault(t, {})[fuente] = (guardados.get(comparar.TODO) or (None,))[0] or {}
+        else:
+            datos.setdefault(t, {})[fuente] = {f: v[0] for f, v in guardados.items() if v[0] is not None}
+    res = comparar.armar({**pedido, "indicadores": listos}, desde, hasta, nombres, datos)
+    if faltan:
+        res["calculando"] = {"faltan": faltan, "total": total,
+                             "indicadores": [{"clave": c, "nombre": comparar.POR_CLAVE[c]["nombre"]}
+                                             for c in pedido["indicadores"] if c not in listos]}
+    res["texto"] = f"Del {sala_panel.texto_fecha(desde)} al {sala_panel.texto_fecha(hasta)}"
+    if frena:
+        res["texto"] += f" (hasta donde llegan los datos de {nombres[frena]})"
+    res["tambos"] = [{"id": t, "nombre": nombres[t], "hasta": sala_panel.texto_fecha(hasta_de[t])}
+                     for t in pedido["tambos"]]
+    res["avisos"] = avisos
+    return jsonify(res)
+
+
+@app.post("/api/comparar/recalcular")
+@auth.requiere_rol("admin")
+def api_comparar_recalcular():
+    """Tira lo guardado del período pedido para volver a leerlo de DelPro (por si se cargaron datos atrasados)."""
+    disponibles, pedido, error = _comparar_pedido()
+    if error:
+        return error
+    for t in pedido["tambos"]:
+        _comparar_ultimo.pop(t, None)
+    periodo = _comparar_periodo(pedido, {i: t["nombre"] for i, t in disponibles.items()}, espera_s=60)
+    if periodo is None:
+        return jsonify({"error": "La base está ocupada con otras consultas. Probá de nuevo en un minuto."}), 503
+    desde, hasta = periodo[:2]
+    comparar.olvidar(pedido["tambos"], desde, hasta)
+    _comparar_calculo.reintentar(pedido["tambos"])
+    return jsonify({"ok": True})
+
+
+@app.get("/api/comparar/guardadas")
+@auth.requiere_rol("admin")
+def api_comparar_guardadas():
+    return jsonify({"guardadas": comparar.listar_guardadas(puede=auth.puede_ver)})
+
+
+@app.post("/api/comparar/guardadas")
+@auth.requiere_rol("admin")
+def api_comparar_guardar():
+    _, pedido, error = _comparar_pedido()
+    if error:
+        return error
+    try:
+        hecha = comparar.guardar_comparacion(request.get_json().get("nombre"), pedido, auth.usuario_actual(),
+                                             puede=auth.puede_ver)
+    except comparar.ErrorDeComparacion as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(hecha)
+
+
+@app.post("/api/comparar/guardadas/borrar")
+@auth.requiere_rol("admin")
+def api_comparar_borrar():
+    cuerpo = request.get_json(silent=True) if request.is_json else None
+    if not isinstance(cuerpo, dict) or not comparar.archivar_comparacion(cuerpo.get("id"), puede=auth.puede_ver):
+        return jsonify({"error": "Esa comparación ya no está."}), 404
+    return jsonify({"ok": True})
 
 
 if __name__ == "__main__":

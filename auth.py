@@ -7,7 +7,10 @@ contraseña ya HASHEADA (nunca en texto plano). Se administran en ⚙ Configurac
 (no queda en el historial de la terminal ni la ve nadie más).
 
 Roles:
-  "admin"     -- ve todo: Dashboard, Ordeño, Rutina, Evolución, Tareas, Consultas.
+  "superadmin" -- el administrador general: todo, en TODOS los tambos. En el archivo se guarda como "admin" sin lista de
+                 tambos (así los administradores de antes quedan como superadministradores, y una versión anterior del
+                 programa los sigue leyendo como administradores).
+  "admin"     -- ve todo (Dashboard, Ordeño, Rutina, Evolución, Tareas, Consultas), pero solo de SUS tambos.
   "operario"  -- ve Ordeño, Rutina, Tareas y Consultas. NO ve Dashboard (alertas,
                  integraciones CICLA/La Serenísima) ni Evolución.
   "checklist" -- solo el check-list del celular (ver `app._PANTALLAS_SOLO_CHECKLIST`).
@@ -16,10 +19,12 @@ Roles:
                  «revision» y «puesto»): los usuarios que ya estaban guardados con los otros dos valen como «revision»
                  (ver `ROLES_ANTIGUOS_DE_TABLET`).
 
-Cada usuario es {"password_hash", "rol", "activo", "sello"}. El `sello` cambia al
-cambiar la contraseña o al darlo de baja, y con eso se cortan las sesiones que
-tuviera abiertas (ver `revisar_sesion`). Los usuarios de antes no tienen
-"activo" (valen como activos) ni "sello".
+Cada usuario es {"password_hash", "rol", "activo", "sello"} y, si no ve todos
+los tambos, "tambos": [ids]. Sin esa clave ve todos, también los que se agreguen
+después (así siguen los usuarios que ya estaban). El `sello` cambia al cambiar
+la contraseña o al darlo de baja, y con eso se cortan las sesiones que tuviera
+abiertas (ver `revisar_sesion`). Los usuarios de antes no tienen "activo" (valen
+como activos) ni "sello".
 """
 import functools
 import json
@@ -32,6 +37,8 @@ import time
 from flask import jsonify, redirect, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from tambos import existe as existe_tambo
+
 _RUTA_USUARIOS = os.path.join(os.path.dirname(__file__), "usuarios.json")
 
 ROL_CHECKLIST = "checklist"
@@ -40,10 +47,12 @@ ROLES_DE_TABLET = (ROL_TABLET,)
 # Los dos niveles de tablet que hubo el 05/12/2026 y se unificaron en «revision». No se pueden elegir (no están en ROLES),
 # pero un usuario guardado con ellos sigue entrando y se lo trata como «revision» (ver `_con_niveles_vigentes`).
 ROLES_ANTIGUOS_DE_TABLET = ("palco", "puesto")
-ROLES = ("admin", "operario", ROL_CHECKLIST, ROL_TABLET)
+ROL_SUPERADMIN = "superadmin"
+ROLES_DE_ADMINISTRADOR = ("admin", ROL_SUPERADMIN)
+ROLES = ("admin", "operario", ROL_CHECKLIST, ROL_TABLET, ROL_SUPERADMIN)
 # Cómo se llaman en pantalla, del que menos puede al que más.
 NIVELES = ((ROL_CHECKLIST, "Solo check-list"), (ROL_TABLET, "Tablet: revisión"), ("operario", "Operario"),
-           ("admin", "Administrador"))
+           ("admin", "Administrador"), (ROL_SUPERADMIN, "Superadministrador"))
 
 # Para las contraseñas que se ponen desde la web (la app está publicada en internet).
 MIN_CONTRASENA = 8
@@ -71,24 +80,44 @@ PAGINAS_POR_ROL = {
     # El orden sigue al del menú lateral (ver templates/index.html): cosmético
     # para esta lista (solo se usa para membresía, "x in ..."), pero mantenerlo
     # igual evita que alguien lea un orden que ya no es el real.
-    "admin": ["dashboard", "consultas", "informes", "tablero", "ordeno", "sala_cms", "rutina", "devolucion",
+    "admin": ["dashboard", "consultas", "informes", "comparar", "tablero", "ordeno", "sala_cms", "rutina", "devolucion",
               "unidades", "rendimiento", "flujos", "produccion", "evolucion", "proyeccion", "repro", "alimentacion", "entregas",
               "salud", "ficha", "iot", "tareas", "checklist", "sensehub", "configuracion"],
     # "rendimiento" (Rendimiento Sala) estaba dentro de la página "rutina", así
     # que el operario ya lo veía: se le deja al pasar a sección propia.
     "operario": ["ordeno", "sala_cms", "rutina", "rendimiento", "tareas", "consultas"],
 }
+PAGINAS_POR_ROL[ROL_SUPERADMIN] = PAGINAS_POR_ROL["admin"]
 
 
 def _con_niveles_vigentes(usuarios):
     """Los usuarios con los niveles de tablet de antes (`ROLES_ANTIGUOS_DE_TABLET`) como el de ahora. Se aplica al leer, así
     que todo lo demás (entrar, la lista del panel, el nivel de una sesión abierta) ve un solo nivel; el archivo se actualiza
-    solo la próxima vez que se guarda algo."""
+    solo la próxima vez que se guarda algo. Un administrador sin lista de tambos ve todos: es el superadministrador."""
     if isinstance(usuarios, dict):
         for datos in usuarios.values():
-            if isinstance(datos, dict) and datos.get("rol") in ROLES_ANTIGUOS_DE_TABLET:
+            if not isinstance(datos, dict):
+                continue
+            if datos.get("rol") in ROLES_ANTIGUOS_DE_TABLET:
                 datos["rol"] = ROL_TABLET
+            if datos.get("rol") == "admin" and datos.get("tambos") is None:
+                datos["rol"] = ROL_SUPERADMIN
     return usuarios
+
+
+def _como_se_guarda(datos):
+    """El superadministrador se escribe como «admin» sin lista de tambos (ver arriba)."""
+    if not isinstance(datos, dict) or datos.get("rol") != ROL_SUPERADMIN:
+        return datos
+    return {**{k: v for k, v in datos.items() if k != "tambos"}, "rol": "admin"}
+
+
+def _tambos_guardados(datos):
+    """Los tambos de un usuario: None = todos. Cualquier cosa rara en el archivo no da acceso a ninguno."""
+    lista = datos.get("tambos")
+    if lista is None:
+        return None
+    return [t for t in lista if isinstance(t, str)] if isinstance(lista, list) else []
 
 
 def _leer_estricto() -> dict:
@@ -113,7 +142,7 @@ def _guardar_usuarios(usuarios: dict) -> None:
     """Se escribe aparte y se reemplaza de una: un corte a mitad no deja el archivo por la mitad."""
     temporal = _RUTA_USUARIOS + ".tmp"
     with open(temporal, "w", encoding="utf-8") as f:
-        json.dump(usuarios, f, indent=2, ensure_ascii=False)
+        json.dump({u: _como_se_guarda(d) for u, d in usuarios.items()}, f, indent=2, ensure_ascii=False)
     for intento in range(5):
         try:
             os.replace(temporal, _RUTA_USUARIOS)
@@ -140,12 +169,15 @@ def _sello_nuevo() -> str:
     return secrets.token_hex(8)
 
 
-def _registro(password: str, rol: str) -> dict:
-    return {"password_hash": generate_password_hash(password), "rol": rol, "activo": True, "sello": _sello_nuevo()}
+def _registro(password: str, rol: str, tambos=None) -> dict:
+    datos = {"password_hash": generate_password_hash(password), "rol": rol, "activo": True, "sello": _sello_nuevo()}
+    if tambos is not None and rol != ROL_SUPERADMIN:
+        datos["tambos"] = tambos
+    return datos
 
 
-def _es_admin_activo(datos: dict) -> bool:
-    return datos["rol"] == "admin" and datos.get("activo", True)
+def _es_superadmin_activo(datos: dict) -> bool:
+    return datos["rol"] == ROL_SUPERADMIN and datos.get("activo", True)
 
 
 def _validar_password(password) -> None:
@@ -158,13 +190,38 @@ def _validar_rol(rol) -> None:
         raise ValueError(f"Nivel de acceso inválido (opciones: {', '.join(ROLES)}).")
 
 
-def crear_o_actualizar(usuario: str, password: str, rol: str) -> None:
-    """La que usa `gestionar_usuarios.py`, desde la consola del servidor: crea o pisa, y lo deja activo."""
+def _validar_tambos(rol, tambos):
+    """La lista de tambos que se guarda para ese nivel; None = todos."""
+    if rol == ROL_SUPERADMIN:
+        return None
+    if tambos is None:
+        if rol == "admin":
+            raise ValueError("Elegí los tambos de ese administrador (el que ve todos es el superadministrador).")
+        return None
+    if not isinstance(tambos, list) or not tambos or not all(isinstance(t, str) and existe_tambo(t) for t in tambos):
+        raise ValueError("Elegí al menos un tambo de la lista.")
+    return list(dict.fromkeys(tambos))
+
+
+SIN_CAMBIO = object()          # «los tambos que tenga» (None ya significa «todos»)
+
+
+def crear_o_actualizar(usuario: str, password: str, rol: str, tambos=SIN_CAMBIO) -> None:
+    """La que usa `gestionar_usuarios.py`, desde la consola del servidor: crea o pisa, y lo deja activo. Sin `tambos`,
+    uno que ya estaba conserva los suyos y uno nuevo ve todos (un «admin» así es superadministrador)."""
     _validar_rol(rol)
-    _modificar(lambda usuarios: usuarios.__setitem__(usuario, _registro(password, rol)))
+
+    def alta(usuarios):
+        if tambos is SIN_CAMBIO:
+            lista = _tambos_guardados(usuarios.get(usuario) or {})
+        else:
+            lista = None if tambos is None else _validar_tambos(rol, tambos)
+        usuarios[usuario] = _registro(password, rol, lista)
+
+    _modificar(alta)
 
 
-def crear(usuario, password, rol) -> None:
+def crear(usuario, password, rol, tambos=None) -> None:
     """Un usuario NUEVO desde la web."""
     usuario = usuario.strip() if isinstance(usuario, str) else ""
     if not _NOMBRE_VALIDO.fullmatch(usuario):
@@ -172,18 +229,19 @@ def crear(usuario, password, rol) -> None:
                          "guion, guion bajo o espacio).")
     _validar_rol(rol)
     _validar_password(password)
+    lista = _validar_tambos(rol, tambos)
 
     def alta(usuarios):
         if any(u.casefold() == usuario.casefold() for u in usuarios):
             raise ValueError(f"Ya existe el usuario «{usuario}».")
-        usuarios[usuario] = _registro(password, rol)
+        usuarios[usuario] = _registro(password, rol, lista)
 
     _modificar(alta)
 
 
-def cambiar(usuario, rol=None, password=None, activo=None) -> None:
-    """Cambia el nivel, la contraseña o da de baja / reactiva. Lo que viene en None no se toca. No se borra a nadie: la
-    baja se puede deshacer, y las cargas que hizo siguen teniendo su nombre."""
+def cambiar(usuario, rol=None, password=None, activo=None, tambos=SIN_CAMBIO) -> None:
+    """Cambia el nivel, los tambos, la contraseña o da de baja / reactiva. Lo que no viene no se toca. No se borra a
+    nadie: la baja se puede deshacer, y las cargas que hizo siguen teniendo su nombre."""
     if rol is not None:
         _validar_rol(rol)
     if password is not None:
@@ -198,6 +256,17 @@ def cambiar(usuario, rol=None, password=None, activo=None) -> None:
         datos = dict(antes)
         if rol is not None:
             datos["rol"] = rol
+        if rol is not None or tambos is not SIN_CAMBIO:
+            if tambos is not SIN_CAMBIO:
+                lista = tambos
+            else:       # cambia solo el nivel: conserva los que tenía (los que todavía existen)
+                guardados = _tambos_guardados(antes)
+                lista = None if guardados is None else [t for t in guardados if existe_tambo(t)]
+            lista = _validar_tambos(datos["rol"], lista)
+            if lista is None:
+                datos.pop("tambos", None)
+            else:
+                datos["tambos"] = lista
         if password is not None:
             datos["password_hash"] = generate_password_hash(password)
             datos["sello"] = _sello_nuevo()
@@ -205,9 +274,9 @@ def cambiar(usuario, rol=None, password=None, activo=None) -> None:
             if not activo and antes.get("activo", True):
                 datos["sello"] = _sello_nuevo()
             datos["activo"] = activo
-        if (_es_admin_activo(antes) and not _es_admin_activo(datos)
-                and not any(u != usuario and _es_admin_activo(d) for u, d in usuarios.items())):
-            raise ValueError("Tiene que quedar al menos un administrador activo.")
+        if (_es_superadmin_activo(antes) and not _es_superadmin_activo(datos)
+                and not any(u != usuario and _es_superadmin_activo(d) for u, d in usuarios.items())):
+            raise ValueError("Tiene que quedar al menos un administrador general (superadministrador) activo.")
         usuarios[usuario] = datos
 
     _modificar(modificacion)
@@ -218,7 +287,14 @@ def eliminar(usuario: str) -> None:
 
 
 def listar() -> list:
-    return [{"usuario": u, "rol": d["rol"], "activo": d.get("activo", True)} for u, d in _leer_usuarios().items()]
+    return [{"usuario": u, "rol": d["rol"], "activo": d.get("activo", True), "tambos": _tambos_guardados(d)}
+            for u, d in _leer_usuarios().items()]
+
+
+def tambos_de(usuario: str):
+    """Los tambos de un usuario guardado (None = todos); ninguno si no existe."""
+    datos = _leer_usuarios().get(usuario)
+    return _tambos_guardados(datos) if datos else []
 
 
 def hay_usuarios() -> bool:
@@ -239,8 +315,9 @@ def sello_de(usuario: str):
 
 def revisar_sesion() -> None:
     """Una sesión iniciada en /login dura 30 días. En cada pedido se mira que siga valiendo: se corta si al usuario lo
-    dieron de baja, lo borraron o le cambiaron la contraseña; un cambio de nivel se aplica en el momento. Las sesiones
-    que el programa arma para sí mismo (agente de IA, modo televisor, pruebas) no son permanentes y no se tocan."""
+    dieron de baja, lo borraron o le cambiaron la contraseña; un cambio de nivel o de tambos se aplica en el momento. Las
+    sesiones que el programa arma para sí mismo (agente de IA, modo televisor, pruebas) no son permanentes y no se
+    tocan."""
     if "usuario" not in session or not session.permanent:
         return
     try:
@@ -249,8 +326,32 @@ def revisar_sesion() -> None:
         return                       # no se pudo leer: no se echa a todos por eso
     if not datos or not datos.get("activo", True) or datos.get("sello") != session.get("sello"):
         session.clear()
-    elif session.get("rol") != datos["rol"]:
+        return
+    if session.get("rol") != datos["rol"]:
         session["rol"] = datos["rol"]
+    lista = _tambos_guardados(datos)
+    if session.get("tambos") != lista:
+        session["tambos"] = lista
+
+
+def tambos_permitidos():
+    """Los ids de tambo que puede ver esta sesión; None = todos. Sin sesión (rutas públicas) no hay límite: lo que
+    abren es público a propósito."""
+    if "usuario" not in session or session.get("rol") == ROL_SUPERADMIN:
+        return None
+    lista = session.get("tambos")
+    return lista if lista is None or isinstance(lista, list) else []
+
+
+def puede_ver(tambo: str) -> bool:
+    permitidos = tambos_permitidos()
+    return permitidos is None or tambo in permitidos
+
+
+def es_superadmin() -> bool:
+    """Un administrador sin límite de tambos (también las sesiones de administrador que el programa arma para sí)."""
+    rol = session.get("rol")
+    return rol == ROL_SUPERADMIN or (rol == "admin" and session.get("tambos") is None)
 
 
 def usuario_actual():
@@ -321,14 +422,18 @@ def limpiar_intentos(ip: str) -> None:
 
 def requiere_rol(*roles_permitidos):
     """Decorador para endpoints de una sección restringida a ciertos roles
-    (ej. Dashboard/Evolución solo para 'admin'). El login en sí ya lo exige
-    `_requerir_login` en app.py para toda la app."""
+    (ej. Dashboard/Evolución solo para 'admin'; el superadministrador entra
+    donde entra el admin). El login en sí ya lo exige `_requerir_login` en
+    app.py para toda la app."""
     def decorador(vista):
         @functools.wraps(vista)
         def envoltorio(*args, **kwargs):
             if "usuario" not in session:
                 return jsonify({"error": "No autenticado"}), 401
-            if session.get("rol") not in roles_permitidos:
+            rol = session.get("rol")
+            if rol == ROL_SUPERADMIN and "admin" in roles_permitidos:
+                rol = "admin"
+            if rol not in roles_permitidos:
                 return jsonify({"error": "No tenés permiso para acceder a esta sección."}), 403
             return vista(*args, **kwargs)
         return envoltorio

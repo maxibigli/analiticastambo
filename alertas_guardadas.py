@@ -142,7 +142,7 @@ def sincronizar_todos(tambos=None, proveedor_de=None, hoy=None, ahora=None) -> d
     conectados, se omiten con el motivo."""
     if tambos is None:
         import tambos as _tambos
-        tambos = list(_tambos.TAMBOS)
+        tambos = _tambos.ids()             # los dados de baja no se copian
     if proveedor_de is None:
         import proveedores
         proveedor_de = proveedores.de

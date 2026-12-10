@@ -2,8 +2,10 @@
 """Configuración de los tambos del cliente.
 
 Cada tambo de DelPro tiene su propia base DDM (una instalación por tambo).
-Para AGREGAR UN TAMBO NUEVO basta con copiar un bloque aquí y completar el
-servidor y la base — el listbox de la aplicación se actualiza solo.
+Acá van los tambos «de fábrica». Para sumar otro en una instalación se usa
+⚙ Configuración › 🐄 Tambos (queda en `tambos_registro.json`, fuera de git, ver
+`tambos_registro.py`); desde la misma pantalla se dan de baja y se reactivan.
+También se puede copiar un bloque aquí: el listbox se actualiza solo.
 
   server:   instancia de SQL Server. Ejemplos:
               "localhost\\DELPRO"        (esta misma PC)
@@ -48,7 +50,12 @@ lee de una VARIABLE DE ENTORNO (ver `password_de` más abajo):
 Es decir: DELPRO_PWD_ + el id del tambo en MAYÚSCULAS. Si preferís otro nombre
 de variable, indicalo con la clave "password_env".
 """
+import datetime
 import os
+import re
+import unicodedata
+
+import tambos_registro
 
 TAMBOS = {
     "ponderosa": {
@@ -129,19 +136,29 @@ TAMBOS = {
 DEFAULT_TAMBO = "ponderosa"
 
 
+def _declarado(tambo_id: str) -> dict:
+    """Lo declarado del tambo: el bloque de arriba o, si se agregó desde la pantalla, lo de `tambos_registro.json`. Un
+    agregado no trae servidor ni base: salen de ⚙ Configuración, y sin ellos no se conecta a nada."""
+    if tambo_id in TAMBOS:
+        return dict(TAMBOS[tambo_id])
+    datos = tambos_registro.leer()["agregados"].get(tambo_id)
+    if not datos:
+        return {}
+    return {"nombre": datos.get("nombre") or tambo_id, "rebanos": datos.get("rebanos") or [], "auth": "windows"}
+
+
 def _config_manual(tambo_id: str) -> dict:
-    """Config de este archivo, combinada con los overrides de la página
-    "⚙ Configuración" (ver `configuracion_tambo.py`). El tambo tiene que
-    existir ACÁ primero (id, database, rebaños); lo editable desde la UI son
-    la conexión (ip/puerto/usuario/contraseña), el nombre y el tipo de sala —
-    si no se configuró nada, esto es exactamente `TAMBOS.get(tambo_id, {})`,
-    sin cambiar un bit el comportamiento de siempre.
+    """Lo declarado del tambo (ver `_declarado`), combinado con los overrides de
+    la página "⚙ Configuración" (ver `configuracion_tambo.py`). Lo editable
+    desde la UI son la conexión (ip/puerto/usuario/contraseña), la base, el
+    nombre y el tipo de sala — si no se configuró nada, esto es exactamente lo
+    declarado, sin cambiar un bit el comportamiento de siempre.
 
     Import adentro de la función (no arriba del archivo): evita un ciclo,
     `configuracion_tambo.py` no importa `tambos` pero podría hacerlo a futuro.
     """
     import configuracion_tambo
-    base = dict(TAMBOS.get(tambo_id, {}))
+    base = _declarado(tambo_id)
     cfg = configuracion_tambo.config_de(tambo_id)
 
     if cfg.get("nombre"):
@@ -215,14 +232,130 @@ def conexion(tambo_id: str) -> dict:
 
 
 def existe(tambo_id: str) -> bool:
-    return tambo_id in TAMBOS
+    """Es un tambo de esta instalación, esté activo o dado de baja."""
+    return isinstance(tambo_id, str) and (tambo_id in TAMBOS or tambo_id in tambos_registro.leer()["agregados"])
+
+
+def de_baja(tambo_id: str) -> bool:
+    """Lo dieron de baja desde la pantalla. El de por defecto no se puede dar de baja."""
+    return tambo_id != DEFAULT_TAMBO and tambo_id in tambos_registro.leer()["bajas"]
+
+
+def activo(tambo_id: str) -> bool:
+    """Existe y no está dado de baja."""
+    return existe(tambo_id) and not de_baja(tambo_id)
+
+
+def ids(incluir_bajas: bool = False) -> list:
+    """Los ids de la instalación: los de fábrica y después los agregados, en el orden en que se agregaron."""
+    registro = tambos_registro.leer()
+    todos = list(TAMBOS) + [i for i in registro["agregados"] if i not in TAMBOS]
+    if incluir_bajas:
+        return todos
+    return [i for i in todos if i == DEFAULT_TAMBO or i not in registro["bajas"]]
 
 
 def resolver(tambo_id: str) -> str:
     """Devuelve un id de tambo válido (usa el default si no existe)."""
-    return tambo_id if tambo_id in TAMBOS else DEFAULT_TAMBO
+    return tambo_id if existe(tambo_id) else DEFAULT_TAMBO
 
 
-def lista() -> list:
+def lista(incluir_bajas: bool = False) -> list:
     return [{"id": k, "nombre": nombre_de(k), "produccion": es_produccion(k), "sala": tipo_sala(k)}
-            for k, v in TAMBOS.items()]
+            for k in ids(incluir_bajas)]
+
+
+# --- Alta, baja y reactivación (⚙ Configuración › 🐄 Tambos) ----------------------------------------------------------
+
+_MAX_NOMBRE = 60
+
+
+def validar_nombre(nombre) -> str:
+    """El nombre limpio, o ValueError. Sin «<» ni «>»: el nombre se dibuja en las pantallas de todos."""
+    limpio = nombre.strip() if isinstance(nombre, str) else ""
+    if not 2 <= len(limpio) <= _MAX_NOMBRE or any(c in "<>" or c < " " for c in limpio):
+        raise ValueError(f"El nombre del tambo tiene que tener de 2 a {_MAX_NOMBRE} caracteres, sin «<» ni «>».")
+    return limpio
+
+
+def validar_rebanos(rebanos) -> list:
+    """Los números de rebaño (`Herd`) del tambo, de una lista o de un texto como «1, 4». Hace falta declararlos: sin eso la
+    aplicación los deduce de los grupos de ordeñe, y en una base con varios tambos mostraría el de otro."""
+    if isinstance(rebanos, str):
+        rebanos = [p for p in re.split(r"[,; ]+", rebanos.strip()) if p]
+    elif isinstance(rebanos, int):
+        rebanos = [rebanos]
+    try:
+        numeros = [int(str(v)) for v in rebanos]
+    except (TypeError, ValueError):
+        numeros = []
+    if not numeros or any(n <= 0 for n in numeros):
+        raise ValueError("Indicá el rebaño (o los rebaños) del tambo en DelPro: un número, por ejemplo 1.")
+    return list(dict.fromkeys(numeros))
+
+
+def _id_libre(nombre: str, usados: set) -> str:
+    """Un id que sale del nombre (letras sin acentos, números y «_»). No cambia nunca más: con él se guarda todo."""
+    base = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode().lower()
+    base = re.sub(r"[^a-z0-9]+", "_", base).strip("_")[:30].strip("_") or "tambo"
+    nuevo, n = base, 2
+    while nuevo in usados:
+        nuevo, n = f"{base}_{n}", n + 1
+    return nuevo
+
+
+def _ahora() -> str:
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+def agregar(nombre, rebanos, por: str) -> str:
+    """Registra un tambo nuevo y devuelve su id. La conexión se carga aparte (⚙ Configuración)."""
+    nombre, rebanos = validar_nombre(nombre), validar_rebanos(rebanos)
+    nuevo = []
+
+    def alta(registro):
+        usados = set(TAMBOS) | set(registro["agregados"])
+        if any(nombre_de(i).casefold() == nombre.casefold() for i in usados):
+            raise ValueError(f"Ya hay un tambo que se llama «{nombre}» (puede estar dado de baja).")
+        nuevo.append(_id_libre(nombre, usados))
+        registro["agregados"][nuevo[0]] = {"nombre": nombre, "rebanos": rebanos, "creado": _ahora(), "por": por}
+
+    tambos_registro.modificar(alta)
+    return nuevo[0]
+
+
+def cambiar_rebanos(tambo_id: str, rebanos) -> list:
+    """Solo en un tambo agregado desde la pantalla: los de fábrica los declaran arriba."""
+    rebanos = validar_rebanos(rebanos)
+
+    def cambio(registro):
+        datos = registro["agregados"].get(tambo_id)
+        if not datos or tambo_id in TAMBOS:
+            raise ValueError("Los rebaños de ese tambo están fijos en el programa.")
+        datos["rebanos"] = rebanos
+
+    tambos_registro.modificar(cambio)
+    return rebanos
+
+
+def dar_de_baja(tambo_id: str, por: str) -> None:
+    """Deja de aparecer y de poder consultarse. No se borra nada y se puede reactivar."""
+    if tambo_id == DEFAULT_TAMBO:
+        raise ValueError(f"«{nombre_de(tambo_id)}» es el tambo por defecto de la instalación: no se puede dar de baja.")
+    if not existe(tambo_id):
+        raise ValueError("No existe ese tambo.")
+
+    def baja(registro):
+        if tambo_id in registro["bajas"]:
+            raise ValueError("Ese tambo ya está dado de baja.")
+        registro["bajas"][tambo_id] = {"cuando": _ahora(), "por": por}
+
+    tambos_registro.modificar(baja)
+
+
+def reactivar(tambo_id: str) -> None:
+    def alta(registro):
+        if registro["bajas"].pop(tambo_id, None) is None:
+            raise ValueError("Ese tambo no está dado de baja.")
+
+    tambos_registro.modificar(alta)

@@ -7,7 +7,7 @@ import threading
 
 import pyodbc
 
-from tambos import DEFAULT_TAMBO, TAMBOS, conexion, nombre_variable_password, password_de
+from tambos import DEFAULT_TAMBO, conexion, nombre_de, nombre_variable_password, password_de, resolver
 
 # SQL Server de DelPro es Express y suele quedar con muy poca memoria (el
 # equipo tiene 8 GB compartidos): consultas concurrentes se apilan esperando
@@ -24,21 +24,27 @@ def _slot_for(server: str) -> threading.Semaphore:
         return _slots[server]
 
 
-def _conn_str(tambo_id: str) -> tuple[str, str]:
+def _conn_str(tambo_id: str, base: str | None = None) -> tuple[str, str]:
     """Construye la cadena de conexión del tambo. Devuelve (cadena, servidor).
 
-    `conexion(tid)` ya combina lo declarado en `tambos.TAMBOS` con los
+    `conexion(tid)` ya combina lo declarado en `tambos.py` (o al agregar el tambo) con los
     overrides guardados desde la página "⚙ Configuración" (ver
     `tambos._config_manual`/`configuracion_tambo.py`) — server/auth/user
     pueden venir de cualquiera de los dos lados, sin que a este módulo le
     importe cuál."""
-    tid = tambo_id if tambo_id in TAMBOS else DEFAULT_TAMBO
+    tid = resolver(tambo_id)
     cfg = conexion(tid)
-    server = cfg["server"]
+    server = cfg.get("server")
+    base = base or cfg.get("database")
+    # Un tambo recién agregado no trae conexión: se dice qué falta, en vez de un error sin explicación.
+    if not server or not base:
+        falta = "el servidor" if not server else "el nombre de la base"
+        raise RuntimeError(f"El tambo «{nombre_de(tid)}» todavía no tiene cargado {falta}: "
+                           "se carga en «⚙ Configuración › Conexión a la base».")
     partes = [
         "DRIVER={ODBC Driver 18 for SQL Server}",
         f"SERVER={server}",
-        f"DATABASE={cfg['database']}",
+        f"DATABASE={base}",
         "TrustServerCertificate=yes",
         "ApplicationIntent=ReadOnly",
     ]
@@ -72,8 +78,7 @@ def listar_bases(tambo: str = DEFAULT_TAMBO) -> list:
     # PESADAS contra SQL Express, y esta es una lectura de metadatos instantánea.
     # Haciéndola esperar el turno, la pantalla de Configuración quedaba colgada
     # detrás del calentamiento de todo el tablero (minutos, con la base ocupada).
-    conn_str, _ = _conn_str(tambo)
-    conn_str = re.sub(r"DATABASE=[^;]*;", "DATABASE=master;", conn_str)
+    conn_str, _ = _conn_str(tambo, base="master")      # un tambo nuevo todavía no tiene base elegida
     conn = pyodbc.connect(conn_str, timeout=10)
     try:
         cur = conn.cursor()

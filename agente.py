@@ -563,7 +563,7 @@ _FORMATO = {
 }
 
 
-def _cliente_interno():
+def _cliente_interno(tambo: str):
     # Import diferido: `app.py` importa este módulo para registrar el
     # endpoint, así que importarlo acá arriba en frío formaría un ciclo. Para
     # cuando se llama a esta función la app ya terminó de inicializar.
@@ -572,6 +572,7 @@ def _cliente_interno():
     with client.session_transaction() as s:
         s["usuario"] = "agente-ia"
         s["rol"] = "admin"
+        s["tambos"] = [tambo]          # las herramientas no salen del tambo por el que se preguntó
     return client
 
 
@@ -761,7 +762,7 @@ def _mensaje_sistema(tambo: str, estilo: str | None = None, formato: str | None 
 
 
 def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: str | None = None,
-              formato: str | None = None) -> dict:
+              formato: str | None = None, sql_libre: bool = True) -> dict:
     """Responde una pregunta encadenando herramientas hasta `MAX_TURNOS`
     veces. Devuelve {"respuesta": str, "pasos": [{"herramienta", "args"}, ...],
     "mensajes": [...], "graficos": [...]} — `mensajes` sirve para seguir la
@@ -772,14 +773,18 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
     `formato` ("auto", "grafico", "informe", "tabla") es lo que eligió el usuario en
     la pantalla; solo cambia CÓMO se presenta la respuesta, nunca de dónde salen los
     datos. `graficos` son los gráficos que armó el modelo con `graficar`, listos
-    para dibujar; el texto de la respuesta los ubica con marcadores [[g1]]."""
-    client = _cliente_interno()
+    para dibujar; el texto de la respuesta los ubica con marcadores [[g1]].
+
+    `sql_libre=False` saca la herramienta de SQL: lee la base entera, que puede tener otros tambos (lo decide `app.py`)."""
+    client = _cliente_interno(tambo)
     mensajes = list(historial or []) + [{"role": "user", "content": pregunta}]
     pasos = []
     graficos: list[dict] = []
     numeros: list[float] = []          # todo número que devolvió una herramienta en ESTA pregunta
     con_graficos = estilo != "whatsapp"
     herramientas = _TOOLS + [_TOOL_GRAFICAR] if con_graficos else _TOOLS
+    if not sql_libre:
+        herramientas = [h for h in herramientas if h["name"] != "sql_libre"]
     max_tokens = MAX_TOKENS_INFORME if (formato == "informe" and con_graficos) else MAX_TOKENS
     system = _mensaje_sistema(tambo, estilo, formato)
     # La MISMA herramienta con los MISMOS argumentos, dos veces en una sola
@@ -833,6 +838,8 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
             repetida = clave in cache
             if repetida:
                 resultado = cache[clave]
+            elif bloque.name == "sql_libre" and not sql_libre:
+                resultado = {"error": "Las preguntas con SQL libre no están disponibles para este usuario."}
             elif bloque.name == "graficar" and con_graficos:
                 resultado = _armar_grafico(args, numeros, graficos)
                 cache[clave] = resultado

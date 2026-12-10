@@ -979,6 +979,13 @@ def _vista(job: dict) -> dict:
             "segundos": round(fin - job["inicio"])}
 
 
+def tambo_de(job_id: str) -> str | None:
+    """De qué tambo es un análisis en curso o terminado; None si no existe."""
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        return job["clave"][0] if job else None
+
+
 def estado(job_id: str) -> dict | None:
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)

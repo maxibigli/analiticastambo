@@ -35,6 +35,7 @@ import envio_red
 import informes_excel
 import informes_guardados
 import informes_motor
+import tambos
 import telegram_bot
 
 log = logging.getLogger("informes_envios")
@@ -659,7 +660,8 @@ def pasada(enviar, canales_disponibles, ahora=None, ejecutar=None) -> dict:
         con.execute("UPDATE envios_registro SET estado = 'sin_confirmar', detalle = 'No se pudo confirmar si salió: revisalo antes de reenviar.', fin = ? "
                     "WHERE estado = 'en_curso' AND inicio < ?", (_iso(inicio), _iso(inicio - datetime.timedelta(minutes=COLGADO_MIN))))
         _cerrar_promesas_vencidas(con, inicio)
-        programados = [_fila_a_envio(r, inicio) for r in con.execute("SELECT * FROM envios_programados WHERE activo = 1").fetchall()]
+        programados = [_fila_a_envio(r, inicio) for r in con.execute("SELECT * FROM envios_programados WHERE activo = 1").fetchall()
+                       if not tambos.de_baja(r["tambo"])]                  # los de un tambo dado de baja no salen
         for e in programados:
             _anotar_perdidos(con, e, inicio)
     for e in programados:

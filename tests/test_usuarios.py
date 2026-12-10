@@ -264,10 +264,10 @@ class TestPanel(Base):
     def test_la_lista_trae_niveles_enlace_y_ninguna_contrasena(self):
         d = self.jefe().get("/api/usuarios").get_json()
         self.assertEqual([(u["usuario"], u["rol"], u["activo"]) for u in d["usuarios"]],
-                         [("jefe", "admin", True), ("peon", "checklist", True), ("tambero", "operario", True)])
+                         [("jefe", "superadmin", True), ("peon", "checklist", True), ("tambero", "operario", True)])
         self.assertEqual(d["yo"], "jefe")
         self.assertEqual(d["enlace_checklist"], "https://tambo.ejemplo.invalid/checklist/")
-        self.assertEqual([n["id"] for n in d["niveles"]], ["checklist", "revision", "operario", "admin"])
+        self.assertEqual([n["id"] for n in d["niveles"]], ["checklist", "revision", "operario", "admin", "superadmin"])
         self.assertNotRegex(json.dumps(d), "password|hash|scrypt|pbkdf2|sello")
 
     def test_crear_un_usuario_que_despues_entra(self):

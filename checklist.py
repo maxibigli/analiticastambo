@@ -643,6 +643,22 @@ def ruta_de_foto_visita(foto_id: int) -> tuple | None:
     return _ruta_en_disco("SELECT archivo FROM visita_foto WHERE id = ?", foto_id)
 
 
+# De qué tambo es cada foto: se mira antes de entregarla, para no mostrarle a nadie la de un tambo que no ve.
+def tambo_de_foto(foto_id: int) -> str | None:
+    return _tambo_de("SELECT c.tambo FROM foto f JOIN respuesta r ON r.id = f.respuesta_id "
+                     "JOIN corrida c ON c.id = r.corrida_id WHERE f.id = ?", foto_id)
+
+
+def tambo_de_foto_visita(foto_id: int) -> str | None:
+    return _tambo_de("SELECT c.tambo FROM visita_foto f JOIN corrida c ON c.id = f.corrida_id WHERE f.id = ?", foto_id)
+
+
+def _tambo_de(consulta: str, foto_id: int) -> str | None:
+    with _db_lock, _conectar() as con:
+        fila = con.execute(consulta, (foto_id,)).fetchone()
+    return fila["tambo"] if fila else None
+
+
 # --- Lectura (la usa la etapa 2, y la pantalla para saber qué falta hoy) -----
 
 def corridas(tambo: str, desde: str, hasta: str) -> list:

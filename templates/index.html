@@ -1074,7 +1074,10 @@
   }
 </style>
 </head>
-<body>
+<body class="{{ '' if ve_instalacion else 'sin-instalacion' }} {{ '' if es_superadmin else 'sin-superadmin' }}">
+{# Lo de la instalación (Vigilat, entradas/salidas, alertas, televisor…) no es de un tambo: sin acceso a todos, no se ve. #}
+<style>body.sin-instalacion [data-instalacion], body.sin-superadmin [data-superadmin] { display: none !important; }
+#config-general-card [data-origen]:disabled { opacity: .5; cursor: not-allowed; }</style>
 <!-- Qué está calculando la aplicación en este momento. Se llena solo desde
      pedirJSON: cualquier llamada al servidor aparece acá. -->
 <div id="procesos-caja" hidden></div>
@@ -1086,6 +1089,7 @@
     {% if 'dashboard' in paginas_visibles %}<button class="nav-item" data-pagina="dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-dashboard"/></svg><span>Dashboard</span></button>{% endif %}
     {% if 'consultas' in paginas_visibles %}<button class="nav-item" data-pagina="consultas"><svg class="nav-ico" aria-hidden="true"><use href="#i-consultas"/></svg><span>Consultas e IA</span></button>{% endif %}
     {% if 'informes' in paginas_visibles %}<button class="nav-item" data-pagina="informes"><svg class="nav-ico" aria-hidden="true"><use href="#i-informes"/></svg><span>Informes</span></button>{% endif %}
+    {% if 'comparar' in paginas_visibles %}<button class="nav-item" data-pagina="comparar"><svg class="nav-ico" aria-hidden="true"><use href="#i-comparar"/></svg><span>Comparar tambos</span></button>{% endif %}
     {% if 'tablero' in paginas_visibles %}<button class="nav-item" data-pagina="tablero"><svg class="nav-ico" aria-hidden="true"><use href="#i-tablero"/></svg><span>Tablero de Diagnóstico</span></button>{% endif %}
     {% if 'ordeno' in paginas_visibles %}<button class="nav-item" data-pagina="ordeno"><svg class="nav-ico" aria-hidden="true"><use href="#i-ordeno"/></svg><span>Ordeño en vivo</span></button>{% endif %}
     {% if 'sala_cms' in paginas_visibles %}<button class="nav-item" data-pagina="sala_cms"><svg class="nav-ico" aria-hidden="true"><use href="#i-sala_cms"/></svg><span>Sala en vivo</span></button>{% endif %}
@@ -1125,7 +1129,7 @@
          style="padding:6px 12px;border-radius:999px;font-size:14px;color:var(--accent);border:1px solid var(--border);text-decoration:none;white-space:nowrap">📱 Vista tablet</a>
       <span class="sub" id="ia-estado">{% if ia_disponible %}IA activa{% else %}IA no configurada — solo consultas predefinidas{% endif %}</span>
       <span class="sub" style="margin-left:auto;display:flex;align-items:center;gap:10px">
-        {% include '_vigilat_luz.html' %}
+        {% if ve_instalacion %}{% include '_vigilat_luz.html' %}{% endif %}
         <button id="btn-tema" type="button"
                 title="Cambiar entre tema claro y oscuro"
                 aria-label="Cambiar tema"
@@ -3855,6 +3859,11 @@
     <iframe id="informes-marco" title="Informes" style="width:100%;border:0;height:calc(100vh - 110px);min-height:520px;background:transparent"></iframe>
   </div>
 
+  <!-- «Comparar tambos»: también es una pantalla propia (/comparar/). No depende del tambo elegido arriba. -->
+  <div class="page" id="page-comparar" hidden>
+    <iframe id="comparar-tambos-marco" title="Comparar tambos" style="width:100%;border:0;height:calc(100vh - 110px);min-height:520px;background:transparent"></iframe>
+  </div>
+
   <div class="page" id="page-checklist" hidden>
   <section class="card">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -4094,29 +4103,86 @@
   </div>
 
   <div class="page" id="page-configuracion" hidden>
+  <div class="controls" style="margin-bottom:10px">
+    <label class="aviso" style="display:flex;align-items:center;gap:6px">Configurando el tambo:
+      <select id="cfg-sel-tambo" style="padding:7px 8px"></select>
+    </label>
+  </div>
   <div class="lac-segment" id="config-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
     <button class="lac-segment__item" data-tab="general" aria-pressed="true">⚙ Configuración</button>
     {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="calificacion" aria-pressed="false">⏱️ Calificación de ordeño</button>{% endif %}
     {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="ordeno_vivo" aria-pressed="false">🔧 Ordeño en vivo</button>{% endif %}
     <button class="lac-segment__item" data-tab="tablero" aria-pressed="false">🚦 Tablero de Diagnóstico</button>
     <button class="lac-segment__item" data-tab="checklist" aria-pressed="false">📋 Check-list de control</button>
+    <button class="lac-segment__item" data-tab="tambos" aria-pressed="false">🐄 Tambos</button>
     <button class="lac-segment__item" data-tab="usuarios" aria-pressed="false">👥 Usuarios</button>
     <button class="lac-segment__item" data-tab="parametros" aria-pressed="false">🧬 Parámetros Reproductivos</button>
     <button class="lac-segment__item" data-tab="metas" aria-pressed="false">🎯 Calibración de Objetivos</button>
     {% if 'devolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="devolucion" aria-pressed="false">📅 Devolución semanal</button>{% endif %}
     <button class="lac-segment__item" data-tab="ia_whatsapp" aria-pressed="false">🤖 IA por WhatsApp</button>
-    <button class="lac-segment__item" data-tab="vigilante" aria-pressed="false">👁 Vigilat</button>
-    <button class="lac-segment__item" data-tab="iot_canales" aria-pressed="false">🔌 Entradas/Salidas</button>
-    <button class="lac-segment__item" data-tab="pantalla" aria-pressed="false">📲 Pantalla táctil</button>
-    <button class="lac-segment__item" data-tab="lavado_auto" aria-pressed="false">🧼 Lavado Automático</button>
-    <button class="lac-segment__item" data-tab="tv" aria-pressed="false">📺 Modo televisor</button>
+    <button class="lac-segment__item" data-tab="vigilante" data-instalacion aria-pressed="false">👁 Vigilat</button>
+    <button class="lac-segment__item" data-tab="iot_canales" data-instalacion aria-pressed="false">🔌 Entradas/Salidas</button>
+    <button class="lac-segment__item" data-tab="pantalla" data-instalacion aria-pressed="false">📲 Pantalla táctil</button>
+    <button class="lac-segment__item" data-tab="lavado_auto" data-instalacion aria-pressed="false">🧼 Lavado Automático</button>
+    <button class="lac-segment__item" data-tab="tv" data-superadmin aria-pressed="false">📺 Modo televisor</button>
     <button class="lac-segment__item" data-tab="camaras" aria-pressed="false">🎥 Cámaras</button>
   </div>
+
+  <section class="card" id="config-tambos-card" hidden>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">🐄 Tambos</h2>
+      <span class="aviso">Los tambos de esta instalación que tenés habilitados.</span>
+    </div>
+    <p class="explica" style="margin-top:10px">
+      <b>Dar de baja</b> un tambo lo saca de las listas y corta sus envíos programados. No borra nada y se puede reactivar.
+      <br>El nombre, la conexión y los proveedores se cambian en <b>⚙ Configuración</b> (botón «Configurar»). Quién ve cada
+      tambo se elige en <b>👥 Usuarios</b>.
+    </p>
+    <div class="aviso" id="cfg-tam-estado" role="status" style="margin:8px 0"></div>
+    <div style="overflow-x:auto"><table class="tabla" id="cfg-tam-tabla"></table></div>
+    <form id="cfg-tam-form" data-superadmin style="margin-top:18px">
+      <div class="aviso" style="margin:0 0 6px;font-weight:600">Agregar un tambo</div>
+      <div class="controls" style="flex-wrap:wrap;gap:14px">
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Nombre del tambo
+          <input type="text" id="cfg-tam-nombre" maxlength="60" required autocomplete="off" style="width:220px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Rebaño en DelPro
+          <input type="text" id="cfg-tam-rebanos" inputmode="numeric" required placeholder="1" autocomplete="off" style="width:110px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Tipo de sala
+          <select id="cfg-tam-sala" style="padding:7px 8px">
+            <option value="rotativa">Rotativa</option>
+            <option value="convencional">Convencional (espina de pescado)</option>
+          </select>
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Servidor (IP o nombre)
+          <input type="text" id="cfg-tam-ip" required autocomplete="off" placeholder="192.168.1.20" style="width:180px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Puerto
+          <input type="number" id="cfg-tam-puerto" placeholder="1433" style="width:100px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario de SQL (vacío = Windows)
+          <input type="text" id="cfg-tam-usuario" autocomplete="off" style="width:180px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña
+          <input type="password" id="cfg-tam-clave" autocomplete="new-password" style="width:160px;padding:7px 8px">
+        </label>
+        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Base de datos
+          <input type="text" id="cfg-tam-base" required autocomplete="off" placeholder="DDM" style="width:180px;padding:7px 8px">
+        </label>
+      </div>
+      <div class="aviso" style="margin-top:6px">El <b>rebaño</b> es el número que ese tambo tiene en DelPro. En una base con varios tambos
+        es lo que separa uno de otro.</div>
+      <button type="submit" style="margin-top:10px">+ Agregar tambo</button>
+    </form>
+  </section>
 
   <section class="card" id="config-general-card">
     <h2 style="margin:0">⚙ Configuración</h2>
     <span class="aviso">Conexión, hardware y proveedores del tambo seleccionado arriba.</span>
     <div class="aviso" id="config-estado" style="margin-top:8px"></div>
+    <div class="aviso" id="config-bloqueo-nota" style="margin-top:8px;color:var(--warning)" hidden>La conexión, las cuentas de los
+      proveedores y las planillas las cambia el superadministrador: acá se ven, pero no se pueden editar.</div>
 
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Datos generales</div>
     <div class="controls" style="flex-wrap:wrap;gap:14px">
@@ -4126,32 +4192,34 @@
     </div>
 
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Conexión a la base</div>
-    <span class="aviso">Vacío = se sigue usando lo declarado en <code>tambos.py</code>.</span>
+    <span class="aviso" data-fabrica>Vacío = se sigue usando lo declarado en <code>tambos.py</code>.</span>
+    <span class="aviso" data-agregado hidden>Tambo agregado desde 🐄 Tambos: la conexión es solo la de acá (sin usuario,
+      autenticación de Windows).</span>
     <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:6px">
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Dirección IP
-        <input type="text" id="cfg-ip" placeholder="192.168.1.20" style="width:160px;padding:7px 8px">
+        <input type="text" id="cfg-ip" data-origen="ip" placeholder="192.168.1.20" style="width:160px;padding:7px 8px">
       </label>
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Puerto
-        <input type="number" id="cfg-puerto" placeholder="1433" style="width:100px;padding:7px 8px">
+        <input type="number" id="cfg-puerto" data-origen="puerto" placeholder="1433" style="width:100px;padding:7px 8px">
       </label>
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario
-        <input type="text" id="cfg-usuario" style="width:160px;padding:7px 8px">
+        <input type="text" id="cfg-usuario" data-origen="usuario" style="width:160px;padding:7px 8px">
       </label>
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña
-        <input type="password" id="cfg-contrasena" placeholder="(sin cambios)" style="width:160px;padding:7px 8px">
+        <input type="password" id="cfg-contrasena" data-origen="contrasena" placeholder="(sin cambios)" style="width:160px;padding:7px 8px">
       </label>
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Base de datos
         <span style="display:flex;gap:6px">
-          <input type="text" id="cfg-base" list="cfg-bases-lista" placeholder="(la de tambos.py)" autocomplete="off"
+          <input type="text" id="cfg-base" data-origen="base_datos" list="cfg-bases-lista" placeholder="(la de tambos.py)" autocomplete="off"
                  style="width:200px;padding:7px 8px">
-          <button type="button" class="secundario" id="cfg-bases-ver" title="Lista las bases del servidor a las que puede entrar el usuario guardado">Ver bases</button>
+          <button type="button" class="secundario" id="cfg-bases-ver" data-origen="base_datos" title="Lista las bases del servidor a las que puede entrar el usuario guardado">Ver bases</button>
         </span>
         <datalist id="cfg-bases-lista"></datalist>
       </label>
     </div>
     <div class="aviso" id="config-contrasena-nota" style="margin-top:6px"></div>
     <div class="aviso" id="config-bases-nota" style="margin-top:4px">
-      <b>Base de datos</b>: vacío = la declarada en <code>tambos.py</code>. <b>Ver bases</b> muestra las que el usuario
+      <b>Base de datos</b><span data-fabrica>: vacío = la declarada en <code>tambos.py</code></span>. <b>Ver bases</b> muestra las que el usuario
       <b>guardado</b> puede abrir (si cambiaste IP, usuario o contraseña, guardá primero). Al cambiarla se descarta lo
       calculado con la base anterior. Si el servidor está ocupado, <b>Ver bases</b> puede tardar medio minuto.</div>
 
@@ -4171,10 +4239,10 @@
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Entrega de leche</div>
     <div class="controls" style="flex-wrap:wrap;gap:14px">
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Origen de las cargas (caudalímetro)
-        <select id="cfg-caudalimetro" style="padding:7px 8px"></select>
+        <select id="cfg-caudalimetro" data-origen="caudalimetro" style="padding:7px 8px"></select>
       </label>
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usina láctea
-        <select id="cfg-usina-lactea" style="padding:7px 8px"></select>
+        <select id="cfg-usina-lactea" data-origen="usina_lactea" style="padding:7px 8px"></select>
       </label>
     </div>
     <!-- La Serenísima de ESTE tambo (07/12/2026): se ve solo si es la usina elegida. Los campos se llenan aunque estén
@@ -4182,14 +4250,14 @@
     <div id="cfg-laser" hidden>
       <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:10px">
         <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario de La Serenísima
-          <input type="text" id="cfg-laser-usuario" autocomplete="off" style="width:220px;padding:7px 8px">
+          <input type="text" id="cfg-laser-usuario" data-origen="laser_usuario" autocomplete="off" style="width:220px;padding:7px 8px">
         </label>
         <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña de La Serenísima
-          <input type="password" id="cfg-laser-contrasena" autocomplete="new-password" placeholder="(sin cambios)"
+          <input type="password" id="cfg-laser-contrasena" data-origen="laser_contrasena" autocomplete="new-password" placeholder="(sin cambios)"
                  style="width:160px;padding:7px 8px">
         </label>
         <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Número de tambo en La Serenísima
-          <input type="text" id="cfg-laser-tambo" inputmode="numeric" autocomplete="off" placeholder="(sin cargar)"
+          <input type="text" id="cfg-laser-tambo" data-origen="laser_tambo" inputmode="numeric" autocomplete="off" placeholder="(sin cargar)"
                  style="width:110px;padding:7px 8px">
         </label>
       </div>
@@ -4199,7 +4267,7 @@
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Alimentación</div>
     <div class="controls" style="flex-wrap:wrap;gap:14px">
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Sistema de alimentación
-        <select id="cfg-sistema-alimentacion" style="padding:7px 8px"></select>
+        <select id="cfg-sistema-alimentacion" data-origen="sistema_alimentacion" style="padding:7px 8px"></select>
       </label>
     </div>
     <!-- La cuenta de MixerOne de ESTE tambo (07/12/2026): se ve solo cuando el sistema que vale es MixerOne. Los campos se
@@ -4208,17 +4276,17 @@
     <div id="cfg-mixerone" hidden>
       <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:10px">
         <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario de MixerOne
-          <input type="text" id="cfg-mixerone-usuario" autocomplete="off" style="width:220px;padding:7px 8px">
+          <input type="text" id="cfg-mixerone-usuario" data-origen="mixerone_usuario" autocomplete="off" style="width:220px;padding:7px 8px">
         </label>
         <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña de MixerOne
-          <input type="password" id="cfg-mixerone-contrasena" autocomplete="new-password" placeholder="(sin cambios)"
+          <input type="password" id="cfg-mixerone-contrasena" data-origen="mixerone_contrasena" autocomplete="new-password" placeholder="(sin cambios)"
                  style="width:160px;padding:7px 8px">
         </label>
         <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Tambo en MixerOne (número)
           <span style="display:flex;gap:6px">
-            <input type="text" id="cfg-mixerone-cliente" inputmode="numeric" autocomplete="off" placeholder="(sin elegir)"
+            <input type="text" id="cfg-mixerone-cliente" data-origen="mixerone_cliente" inputmode="numeric" autocomplete="off" placeholder="(sin elegir)"
                    style="width:110px;padding:7px 8px">
-            <button type="button" class="secundario" id="cfg-mixerone-ver"
+            <button type="button" class="secundario" id="cfg-mixerone-ver" data-origen="mixerone_cliente"
                     title="Entra a MixerOne con la cuenta guardada y lista sus establecimientos (solo lectura)">Ver establecimientos</button>
           </span>
         </label>
@@ -4317,13 +4385,13 @@
     <div class="controls" style="flex-direction:column;align-items:stretch;gap:10px;margin-top:8px">
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">
         Catálogo genético de toros
-        <input type="text" id="cfg-ruta-toros" placeholder="D:\Tambo\Genetica  o  D:\Tambo\Toros.xlsx"
+        <input type="text" id="cfg-ruta-toros" data-origen="ruta_toros" placeholder="D:\Tambo\Genetica  o  D:\Tambo\Toros.xlsx"
                style="padding:7px 8px">
         <span class="aviso" id="cfg-estado-toros"></span>
       </label>
       <label class="aviso" style="display:flex;flex-direction:column;gap:3px">
         Precios de alimentos y de la leche
-        <input type="text" id="cfg-ruta-precios" placeholder="D:\Tambo\Precios_alimentos.xlsx"
+        <input type="text" id="cfg-ruta-precios" data-origen="ruta_precios" placeholder="D:\Tambo\Precios_alimentos.xlsx"
                style="padding:7px 8px">
         <span class="aviso" id="cfg-estado-precios"></span>
       </label>
@@ -4488,12 +4556,12 @@
     <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <button id="config-tablero-guardar">Guardar límites</button>
       <button class="secundario" id="config-tablero-reset">Volver a los valores por defecto</button>
-      <button class="secundario" id="config-tablero-probar-resumen">Probar resumen ahora</button>
+      <button class="secundario" id="config-tablero-probar-resumen" data-instalacion>Probar resumen ahora</button>
       <span class="aviso" id="config-tablero-resumen-estado"></span>
     </div>
   </section>
 
-  <section class="card" id="alertas-whatsapp-card" hidden>
+  <section class="card" id="alertas-whatsapp-card" data-instalacion hidden>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <h2 style="margin:0">🔔 Alertas</h2>
       <span class="aviso" id="alertas-horario-texto">Revisa a las 8:00 y 20:00: temp. caudalímetro &gt;5°C, U.F.C. &gt;40, score de rutina &lt;60%, incidencias de la rotativa.</span>
@@ -4561,6 +4629,7 @@
       <div style="overflow-x:auto" id="cfg-cl-versiones"></div>
     </div>
 
+    <div data-instalacion>
     <div class="aviso" style="margin:16px 0 6px;font-weight:600">Resumen periódico</div>
     <label class="aviso" style="display:flex;align-items:center;gap:6px">
       <input type="checkbox" id="cfg-cl-resumen">
@@ -4570,6 +4639,7 @@
     <div style="display:flex;gap:10px;margin-top:10px;align-items:center">
       <button class="secundario" id="cfg-cl-probar-resumen">Probar novedades ahora</button>
       <span class="aviso" id="cfg-cl-resumen-estado"></span>
+    </div>
     </div>
   </section>
 
@@ -4606,10 +4676,11 @@
     </div>
     <p class="explica" style="margin-top:10px">
       <b>Solo check-list</b>: carga el check-list y las visitas a los lugares con QR, y no ve nada más.
-      <b>Operario</b>: ordeño, rutina, tareas y consultas. <b>Administrador</b>: todo, incluida esta pantalla.
+      <b>Operario</b>: ordeño, rutina, tareas y consultas. <b>Administrador</b>: todo, incluida esta pantalla, pero solo de
+      sus tambos. <b>Superadministrador</b>: todos los tambos, también los que se agreguen, y las conexiones a las bases.
       <br><b>Dar de baja o cambiar la contraseña corta el acceso en el momento</b>, aunque ese celular tuviera la
       sesión abierta. Dar de baja no borra nada y se puede reactivar.
-      <br>Los usuarios valen para todos los tambos de esta instalación. Los del tambo se crean entrando por
+      <br>Cada usuario ve solo los tambos que tenga marcados. Los del tambo se crean entrando por
       <code>www.analiticastambo.com</code>.
       <br><b>Tablet: revisión</b>: un usuario por tablet o pantalla táctil de la sala; no ve nada más que su pantalla. En una
       rotativa, la rueda con las vacas para revisar al lado; en una sala convencional, la sala puesto por puesto con cómo va el
@@ -4631,6 +4702,7 @@
       <label class="aviso" style="display:flex;align-items:center;gap:5px;margin:0">
         <input type="checkbox" id="cfg-usu-ver"> Ver contraseñas
       </label>
+      <div id="cfg-usu-tambos" style="flex-basis:100%;display:flex;gap:10px;flex-wrap:wrap;align-items:center"></div>
     </form>
     <div class="aviso" id="cfg-usu-estado" role="status" style="margin:8px 0"></div>
     <div style="overflow-x:auto"><table class="tabla" id="cfg-usu-tabla"></table></div>
@@ -4681,9 +4753,11 @@
       Una meta vacía deja al indicador sin evaluar: se muestra el valor pero sin semáforo.
       <br>Los cambios se guardan en el servidor y quedan para todos.
     </p>
+    {% if not es_superadmin %}<div class="aviso" style="color:var(--warning)">Los objetivos son los mismos para todos los
+      tambos: los cambia el superadministrador.</div>{% endif %}
     <div class="aviso" id="repro-metas-info" style="margin-top:8px"></div>
     <div style="display:flex;gap:10px;margin-top:10px">
-      <button class="secundario" id="repro-metas-guardar">Guardar objetivos</button>
+      <button class="secundario" id="repro-metas-guardar" data-superadmin>Guardar objetivos</button>
       <button class="secundario" id="repro-metas-revertir">Descartar cambios</button>
     </div>
     <div style="overflow-x:auto;margin-top:14px" id="repro-metas-tabla"></div>
@@ -5061,6 +5135,8 @@
 <script src="/static/js/enlace_ficha.js?v={{ v }}"></script>
 <script>
 const ia_disp = {% if ia_disponible %}true{% else %}false{% endif %};
+const VE_INSTALACION = {% if ve_instalacion %}true{% else %}false{% endif %};   // ve todos los tambos
+const ES_SUPERADMIN = {% if es_superadmin %}true{% else %}false{% endif %};
 // Paletas de gráficas alineadas a la identidad DeLaval: azul de marca a la cabeza,
 // seguido de tonos afines (navy, celeste) y acentos para distinguir series. Cuál
 // va lo dice el tema de la app (el botón de arriba, data-theme), no el del
@@ -13356,6 +13432,7 @@ function actualizarBotonTablet() {
 
 async function cargarTambos() {
   const sel = document.getElementById('sel-tambo');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);   // los nombres los carga la gente
   try {
     const d = await pedirJSON('/api/tambos');
     tambosInfo = Object.fromEntries(d.tambos.map(t => [t.id, t]));
@@ -13371,13 +13448,19 @@ async function cargarTambos() {
     tamboActual = (ultimo && d.tambos.some(t => t.id === ultimo)) ? ultimo
       : d.default || (d.tambos[0] && d.tambos[0].id) || '';
     sel.innerHTML = d.tambos.map(t =>
-      `<option value="${t.id}"${t.id === tamboActual ? ' selected' : ''}>${t.nombre}${t.produccion ? ' (producción)' : ''}</option>`).join('');
+      `<option value="${esc(t.id)}"${t.id === tamboActual ? ' selected' : ''}>${esc(t.nombre)}${t.produccion ? ' (producción)' : ''}</option>`).join('');
+    // El mismo combo, repetido en ⚙ Configuración: elegir en cualquiera de los dos cambia el tambo.
+    const enConfig = document.getElementById('cfg-sel-tambo');
+    enConfig.innerHTML = sel.innerHTML;
+    enConfig.value = tamboActual;
+    enConfig.onchange = () => { sel.value = enConfig.value; sel.onchange(); };
     aplicarCandadoProduccion();
     actualizarBotonTablet();
     aplicarMenuDeSala();
     // `onchange` y no `addEventListener`: cada vuelta sumaba otro oyente y cambiar de tambo repetía todos los pedidos.
     sel.onchange = () => {
       tamboActual = sel.value;
+      document.getElementById('cfg-sel-tambo').value = tamboActual;
       actualizarBotonTablet();
       aplicarMenuDeSala();
       try { localStorage.setItem(ULTIMO_TAMBO_KEY, tamboActual); } catch (e) { /* modo privado, etc. */ }
@@ -16231,7 +16314,7 @@ const PAGINAS_VISIBLES = {{ paginas_visibles | tojson }};
 // dentro de otra: 'rendimiento'/'flujos'/'evolucion' en 'rutina', y
 // 'proyeccion' en 'repro'. Siguen existiendo como PERMISOS en
 // auth.PAGINAS_POR_ROL, que es lo que decide si cada pestaña se dibuja.
-const PAGINAS = ['dashboard', 'consultas', 'informes', 'tablero', 'ordeno', 'sala_cms', 'rutina', 'produccion', 'repro', 'alimentacion', 'entregas', 'salud', 'ficha', 'iot', 'tareas', 'checklist', 'sensehub', 'configuracion']
+const PAGINAS = ['dashboard', 'consultas', 'informes', 'comparar', 'tablero', 'ordeno', 'sala_cms', 'rutina', 'produccion', 'repro', 'alimentacion', 'entregas', 'salud', 'ficha', 'iot', 'tareas', 'checklist', 'sensehub', 'configuracion']
   .filter(p => PAGINAS_VISIBLES.includes(p));
 
 // Id viejo -> dónde vive ahora. `irAPagina` lo traduce para que un favorito,
@@ -16477,6 +16560,7 @@ function cargarDatosDePagina(id) {
   else if (id === 'sensehub') cargarSenseHub();
   else if (id === 'consultas') cargarPredefinidas();
   else if (id === 'informes') cargarInformes();
+  else if (id === 'comparar') cargarComparaTambos();
   else if (id === 'tablero') cargarTablero();
   else if (id === 'configuracion') cargarConfiguracion();
   // La pestaña "Evolución" (dentro de 'rutina') NO se autocarga: sigue
@@ -16562,6 +16646,12 @@ function cargarInformes() {
   const marco = document.getElementById('informes-marco');
   const destino = '/informes/?embebido=1&tambo=' + encodeURIComponent(tamboActual);
   if (marco.getAttribute('src') !== destino) marco.setAttribute('src', destino);
+}
+
+// «Comparar tambos»: se carga una sola vez, y al cambiar el tambo de arriba no se vuelve a pedir (tiene su propia lista).
+function cargarComparaTambos() {
+  const marco = document.getElementById('comparar-tambos-marco');
+  if (!marco.getAttribute('src')) marco.setAttribute('src', '/comparar/?embebido=1');
 }
 
 function irAPagina(id) {
@@ -16746,6 +16836,18 @@ function pintarLaser(cfg) {
   mostrarLaser();
 }
 
+// Un tambo agregado no tiene nada declarado en el código a donde caer: los textos de la conexión lo dicen.
+function pintarAyudaConexion(d) {
+  document.querySelectorAll('#config-general-card [data-fabrica]').forEach(e => { e.hidden = !!d.agregado; });
+  document.querySelectorAll('#config-general-card [data-agregado]').forEach(e => { e.hidden = !d.agregado; });
+  document.getElementById('cfg-base').placeholder = d.agregado ? 'DDM' : '(la de tambos.py)';
+  const elegido = document.querySelector('#cfg-sel-tambo option:checked');
+  document.getElementById('cfg-nombre').placeholder = elegido ? elegido.textContent : '';   // vacío = queda este
+  if (d.agregado && !d.config.contrasena_configurada) {
+    document.getElementById('config-contrasena-nota').textContent = 'Sin contraseña guardada.';
+  }
+}
+
 async function cargarConfiguracion() {
   const estado = document.getElementById('config-estado');
   estado.textContent = 'Cargando…';
@@ -16762,6 +16864,7 @@ async function cargarConfiguracion() {
     document.getElementById('config-contrasena-nota').textContent = cfg.contrasena_configurada
       ? 'Ya hay una contraseña guardada — dejá el campo vacío para conservarla.'
       : 'Sin contraseña guardada (se usa la variable de entorno de tambos.py, si hay).';
+    pintarAyudaConexion(d);
     document.getElementById('cfg-tiene-bcs').checked = !!cfg.tiene_bcs;
     document.getElementById('cfg-tiene-podal').checked = !!cfg.tiene_podal;
     _llenarSelect('cfg-sistema-actividad', cat.sistema_actividad, cfg.sistema_actividad);
@@ -16793,33 +16896,40 @@ async function cargarConfiguracion() {
     document.getElementById('cfg-ruta-toros').value = cfg.ruta_toros || '';
     document.getElementById('cfg-ruta-precios').value = cfg.ruta_precios || '';
     pintarEstadoArchivos(d);
+    // Lo que decide de dónde salen los datos (base, cuentas, planillas) lo cambia solo el superadministrador.
+    const bloqueados = d.campos_bloqueados || [];
+    document.querySelectorAll('#config-general-card [data-origen]').forEach(e => { e.disabled = bloqueados.includes(e.dataset.origen); });
+    document.getElementById('config-bloqueo-nota').hidden = !bloqueados.length;
 
     await _actualizarPuestosConfig(cfg.sala_efectiva === 'convencional');
     cargarCalificacion();
     cargarOrdenoVivo();
     cargarConfigTablero();
     cargarConfigChecklist();
-    cargarConfigChecklistResumen();
     cargarLugares();
+    cargarTambosAdmin();
     cargarUsuarios();
     cargarParametros();
     cargarMetas();
-    cargarCanalesAlertas();
-    cargarHorarioAlertas();
     cargarWhatsappIa();
-    cargarVigilat();
-    cargarPantallaTactil();
     window.cargarDevolucionConfig?.();
-    cargarConexionIot();
-    cargarCanalesGateway();
-    cargarMapaModbus();
-    cargarOrigenes();
-    cargarSensoresConfig();
-    cargarAnalogicas(true);
-    cargarVumetrosConfig();
-    cargarConfigTv();
-    cargarLavadoAuto();
     cargarConfigCamaras();
+    if (VE_INSTALACION) {      // lo de la instalación: el servidor no se lo contesta a quien no ve todos los tambos
+      cargarConfigChecklistResumen();
+      cargarCanalesAlertas();
+      cargarHorarioAlertas();
+      cargarVigilat();
+      cargarPantallaTactil();
+      cargarConexionIot();
+      cargarCanalesGateway();
+      cargarMapaModbus();
+      cargarOrigenes();
+      cargarSensoresConfig();
+      cargarAnalogicas(true);
+      cargarVumetrosConfig();
+      cargarLavadoAuto();
+    }
+    if (ES_SUPERADMIN) cargarConfigTv();
     estado.textContent = '';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
@@ -17109,6 +17219,8 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
     b.setAttribute('aria-pressed', String(b === btn)));
   const tab = btn.dataset.tab;
   document.getElementById('config-general-card').hidden = tab !== 'general';
+  document.getElementById('config-tambos-card').hidden = tab !== 'tambos';
+  if (tab === 'tambos') cargarTambosAdmin();
   document.getElementById('config-tablero-card').hidden = tab !== 'tablero';
   document.getElementById('alertas-whatsapp-card').hidden = tab !== 'tablero';
   document.getElementById('config-checklist-card').hidden = tab !== 'checklist';
@@ -17370,12 +17482,58 @@ document.getElementById('cfg-lug-lista').addEventListener('click', async ev => {
 
 // --- Usuarios (⚙ Configuración › 👥 Usuarios) --------------------------------
 // Solo el administrador (el servidor además lo exige). Cada cambio se guarda en el momento.
-let cfgUsu = { usuarios: [], niveles: [], yo: '', enlace_checklist: '', min_contrasena: 8 };
+let cfgUsu = { usuarios: [], niveles: [], yo: '', enlace_checklist: '', min_contrasena: 8, tambos: [], puede_dar_todos: false };
 const usuAviso = texto => { document.getElementById('cfg-usu-estado').textContent = texto; };
 const usuTipoClave = () => document.getElementById('cfg-usu-ver').checked ? 'text' : 'password';
 const usuMandar = (ruta, cuerpo) => pedirJSON(ruta, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
 });
+
+// Qué tambos ve cada uno. Sin lista (null) = todos, también los que se agreguen después; el superadministrador, siempre.
+const usuNombreTambo = id => (cfgUsu.tambos.find(t => t.id === id) || { nombre: id }).nombre;
+const usuTambosEnPalabras = u => u.tambos === null ? 'Todos' : (u.tambos.map(usuNombreTambo).join(', ') || 'Ninguno');
+
+function usuCasillas(marcados, rol) {
+  // «Todos» no es para un administrador: el que ve todos es el superadministrador.
+  const todos = cfgUsu.puede_dar_todos && rol !== 'admin'
+    ? `<label class="aviso" style="display:flex;align-items:center;gap:5px;margin:0">
+         <input type="checkbox" data-todos${marcados === null ? ' checked' : ''}> Todos (y los que se agreguen)</label>` : '';
+  return `<span data-casillas style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${todos}${cfgUsu.tambos.map(t =>
+    `<label class="aviso" style="display:flex;align-items:center;gap:5px;margin:0">
+       <input type="checkbox" data-tam="${escHtml(t.id)}"${marcados !== null && marcados.includes(t.id) ? ' checked' : ''}${marcados === null ? ' disabled' : ''}>
+       ${escHtml(t.nombre)}${t.activo ? '' : ' (de baja)'}</label>`).join('')}</span>`;
+}
+
+// Lo marcado en un grupo de casillas: null = todos.
+function usuElegidos(caja) {
+  if (caja.querySelector('[data-todos]')?.checked) return null;
+  return [...caja.querySelectorAll('[data-tam]:checked')].map(c => c.dataset.tam);
+}
+
+// Las casillas del usuario que se está por crear. `previo`: lo que ya había marcado (undefined = primera vez).
+function usuPintarNuevo(previo) {
+  const caja = document.getElementById('cfg-usu-tambos');
+  const rol = document.getElementById('cfg-usu-nivel').value;
+  if (rol === 'superadmin') {
+    caja.innerHTML = '<span class="aviso">El superadministrador ve todos los tambos.</span>';
+    return;
+  }
+  let marcados = previo === undefined ? [tamboActual] : previo;
+  if (marcados === null && (rol === 'admin' || !cfgUsu.puede_dar_todos)) marcados = [tamboActual];
+  caja.innerHTML = '<span class="aviso">Tambos que va a ver:</span>' + usuCasillas(marcados, rol);
+}
+
+// Las casillas de un usuario que ya está, debajo de su fila.
+function usuAbrirTambos(fila, u) {
+  const rol = fila.querySelector('[data-nivel]').value;
+  // Quien veía todos y pasa a administrador arranca con todo marcado, para sacar lo que no corresponda.
+  const marcados = u.tambos ?? (rol === 'admin' ? cfgUsu.tambos.filter(t => t.activo).map(t => t.id) : null);
+  const caja = fila.querySelector('[data-editor]');
+  caja.innerHTML = usuCasillas(marcados, rol)
+    + ' <button type="button" data-acc="guardar-tambos">Guardar</button>'
+    + ' <button type="button" class="secundario" data-acc="cerrar-tambos">Cancelar</button>';
+  caja.hidden = false;
+}
 
 async function cargarUsuarios() {
   try { pintarUsuarios(await pedirJSON('/api/usuarios')); }
@@ -17394,13 +17552,18 @@ function pintarUsuarios(d) {
   document.getElementById('cfg-usu-clave').placeholder = `Contraseña (${d.min_contrasena} o más)`;
   const nivel = document.getElementById('cfg-usu-nivel');
   if (!nivel.options.length) nivel.innerHTML = opciones('checklist');
+  const nuevo = document.getElementById('cfg-usu-tambos');
+  usuPintarNuevo(nuevo.querySelector('[data-casillas]') ? usuElegidos(nuevo) : undefined);
   document.getElementById('cfg-usu-tabla').innerHTML = `
-    <thead><tr><th>Usuario</th><th>Nivel de acceso</th><th>Estado</th><th></th></tr></thead>
+    <thead><tr><th>Usuario</th><th>Nivel de acceso</th><th>Tambos</th><th>Estado</th><th></th></tr></thead>
     <tbody>${d.usuarios.map(u => {
       const yo = u.usuario === d.yo;
       return `<tr data-usuario="${escHtml(u.usuario)}">
         <td><b>${escHtml(u.usuario)}</b>${yo ? ' <span class="aviso">(vos)</span>' : ''}</td>
         <td><select data-nivel aria-label="Nivel de ${escHtml(u.usuario)}"${yo ? ' disabled' : ''}>${opciones(u.rol)}</select></td>
+        <td>${escHtml(usuTambosEnPalabras(u))}
+          ${yo || u.rol === 'superadmin' ? '' : '<button type="button" class="secundario" data-acc="tambos">Cambiar</button>'}
+          <div data-editor hidden style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"></div></td>
         <td>${u.activo ? 'Activo' : '<span class="aviso">De baja</span>'}</td>
         <td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <button type="button" class="secundario" data-acc="clave">Cambiar contraseña</button>
@@ -17428,8 +17591,10 @@ document.getElementById('cfg-usu-form').addEventListener('submit', async ev => {
   const nombre = document.getElementById('cfg-usu-nombre');
   const clave = document.getElementById('cfg-usu-clave');
   const rol = document.getElementById('cfg-usu-nivel').value;
+  const tambos = rol === 'superadmin' ? null : usuElegidos(document.getElementById('cfg-usu-tambos'));
+  if (tambos && !tambos.length) { usuAviso('Marcá al menos un tambo.'); return; }
   try {
-    pintarUsuarios(await usuMandar('/api/usuarios', { usuario: nombre.value, password: clave.value, rol }));
+    pintarUsuarios(await usuMandar('/api/usuarios', { usuario: nombre.value, password: clave.value, rol, tambos }));
     const tablet = (cfgUsu.enlaces_tablets || []).some(t => t.rol === rol);
     usuAviso(`Usuario «${nombre.value.trim()}» creado.`
       + (rol === 'checklist' ? ' Pasale el enlace de arriba y su contraseña.'
@@ -17459,12 +17624,32 @@ document.getElementById('cfg-usu-tablets').addEventListener('click', ev => {
   if (boton) usuCopiar(boton.dataset.copiar);
 });
 
+document.getElementById('cfg-usu-nivel').addEventListener('change', () => {
+  const caja = document.getElementById('cfg-usu-tambos');
+  usuPintarNuevo(caja.querySelector('[data-casillas]') ? usuElegidos(caja) : undefined);
+});
+// «Todos» apaga las casillas sueltas (en el alta y en la fila de un usuario).
+document.getElementById('config-usuarios-card').addEventListener('change', ev => {
+  const todos = ev.target.closest('[data-todos]');
+  if (!todos) return;
+  todos.closest('[data-casillas]').querySelectorAll('[data-tam]').forEach(c => {
+    c.disabled = todos.checked;
+    if (todos.checked) c.checked = false;
+  });
+});
+
 document.getElementById('cfg-usu-tabla').addEventListener('change', async ev => {
   const select = ev.target.closest('[data-nivel]');
   if (!select) return;
-  const usuario = select.closest('[data-usuario]').dataset.usuario;
+  const fila = select.closest('[data-usuario]');
+  const u = cfgUsu.usuarios.find(x => x.usuario === fila.dataset.usuario);
+  if (select.value === 'admin' && u.tambos === null) {      // un administrador lleva lista: se pide antes de guardar
+    usuAbrirTambos(fila, u);
+    usuAviso(`Marcá qué tambos va a ver «${u.usuario}» y apretá Guardar.`);
+    return;
+  }
   // Si no se pudo, el selector vuelve a lo que está guardado.
-  if (!await usuCambiar({ usuario, rol: select.value }, `Nivel de «${usuario}» cambiado.`)) pintarUsuarios(cfgUsu);
+  if (!await usuCambiar({ usuario: u.usuario, rol: select.value }, `Nivel de «${u.usuario}» cambiado.`)) pintarUsuarios(cfgUsu);
 });
 
 document.getElementById('cfg-usu-tabla').addEventListener('click', async ev => {
@@ -17480,6 +17665,16 @@ document.getElementById('cfg-usu-tabla').addEventListener('click', async ev => {
     await usuCambiar({ usuario: u.usuario, password: fila.querySelector('[data-nueva]').value },
       u.usuario === cfgUsu.yo ? 'Tu contraseña quedó cambiada.'
         : `Contraseña de «${u.usuario}» cambiada: si tenía la sesión abierta, se cerró.`);
+  } else if (boton.dataset.acc === 'tambos') {
+    usuAbrirTambos(fila, u);
+  } else if (boton.dataset.acc === 'cerrar-tambos') {
+    pintarUsuarios(cfgUsu);
+  } else if (boton.dataset.acc === 'guardar-tambos') {
+    const tambos = usuElegidos(fila.querySelector('[data-editor]'));
+    if (tambos && !tambos.length) { usuAviso('Marcá al menos un tambo.'); return; }
+    const rol = fila.querySelector('[data-nivel]').value;
+    await usuCambiar({ usuario: u.usuario, tambos, rol: rol === u.rol ? undefined : rol },
+      `Listo: cambiaron los tambos de «${u.usuario}».`);
   } else if (boton.dataset.acc === 'activo') {
     if (u.activo && !confirm(`Dar de baja a «${u.usuario}»: deja de poder entrar, en el momento. `
         + 'Se puede reactivar. ¿Seguir?')) return;
@@ -17492,6 +17687,92 @@ document.getElementById('cfg-usu-tabla').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && ev.target.matches('[data-nueva]')) {
     ev.target.closest('[data-usuario]').querySelector('[data-acc="guardar-clave"]').click();
   }
+});
+
+// --- Tambos (⚙ Configuración › 🐄 Tambos) -------------------------------------
+// Alta (superadministrador), baja y reactivación. No se borra nada. El nombre, la conexión y los proveedores se cambian en la
+// pestaña ⚙ Configuración, con el tambo elegido en el combo.
+let cfgTam = { tambos: [], puede_agregar: false };
+const tamAviso = texto => { document.getElementById('cfg-tam-estado').textContent = texto; };
+
+async function cargarTambosAdmin() {
+  try { pintarTambosAdmin(await pedirJSON('/api/tambos/administrar')); }
+  catch (e) { tamAviso('Error: ' + e.message); }
+}
+
+function pintarTambosAdmin(d) {
+  cfgTam = d;
+  const boton = (acc, texto) => `<button type="button" class="secundario" data-acc="${acc}">${texto}</button>`;
+  document.getElementById('cfg-tam-tabla').innerHTML = `
+    <thead><tr><th>Tambo</th><th>Estado</th><th>Sala</th><th>Rebaño</th><th></th></tr></thead>
+    <tbody>${d.tambos.map(t => `<tr data-tambo="${escHtml(t.id)}">
+      <td><b>${escHtml(t.nombre)}</b>${t.por_defecto ? ' <span class="aviso">(principal)</span>' : ''}</td>
+      <td>${!t.activo ? '<span class="aviso">De baja</span>'
+        : t.sin_conexion ? '<span style="color:var(--warning)">Falta la conexión</span>' : 'Activo'}</td>
+      <td>${t.sala === 'convencional' ? 'Convencional' : 'Rotativa'}</td>
+      <td>${t.rebanos.length ? escHtml(t.rebanos.join(', ')) : '<span class="aviso">automático</span>'}</td>
+      <td><div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${t.activo ? boton('configurar', 'Configurar') : ''}
+        ${d.puede_agregar && t.agregado && t.activo ? boton('rebanos', 'Cambiar rebaño') : ''}
+        ${!t.activo ? boton('reactivar', 'Reactivar') : t.puede_baja ? boton('baja', 'Dar de baja') : ''}
+      </div></td></tr>`).join('')}</tbody>`;
+}
+
+// Elegir un tambo desde la pantalla es lo mismo que elegirlo en el combo de arriba.
+function elegirTambo(id) {
+  if (id === tamboActual) return;
+  const sel = document.getElementById('sel-tambo');
+  sel.value = id;
+  sel.onchange();
+}
+
+async function cambiarTambos(ruta, cuerpo, hecho) {
+  tamAviso('Guardando…');
+  try {
+    const d = await usuMandar(ruta, cuerpo);
+    pintarTambosAdmin(d);
+    // La lista cambió: se vuelve a armar el combo y, si el tambo elegido ya no está, se cargan los datos del que quede.
+    const antes = tamboActual;
+    await cargarTambos();
+    if (antes !== tamboActual) document.getElementById('sel-tambo').onchange();
+    tamAviso(hecho);
+    return d;
+  } catch (e) {
+    tamAviso('No se pudo: ' + e.message);
+    return null;
+  }
+}
+
+document.getElementById('cfg-tam-tabla').addEventListener('click', async ev => {
+  const boton = ev.target.closest('[data-acc]');
+  if (!boton) return;
+  const t = cfgTam.tambos.find(x => x.id === boton.closest('[data-tambo]').dataset.tambo);
+  const acc = boton.dataset.acc;
+  if (acc === 'configurar') {
+    elegirTambo(t.id);
+    document.querySelector('#config-tabs [data-tab="general"]').click();
+  } else if (acc === 'rebanos') {
+    const rebanos = prompt(`Rebaño de «${t.nombre}» en DelPro (varios, separados por coma):`, t.rebanos.join(', '));
+    if (rebanos !== null) await cambiarTambos('/api/tambos/rebanos', { tambo: t.id, rebanos }, `Rebaño de «${t.nombre}» cambiado.`);
+  } else if (acc === 'baja') {
+    if (confirm(`Dar de baja «${t.nombre}»: deja de verse y de mandar avisos. No se borra nada y se puede reactivar. ¿Seguir?`)) {
+      await cambiarTambos('/api/tambos/baja', { tambo: t.id }, `«${t.nombre}» quedó de baja.`);
+    }
+  } else if (acc === 'reactivar') {
+    await cambiarTambos('/api/tambos/reactivar', { tambo: t.id }, `«${t.nombre}» reactivado.`);
+  }
+});
+
+document.getElementById('cfg-tam-form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const form = ev.target;
+  const v = id => document.getElementById(id).value.trim();
+  const nombre = v('cfg-tam-nombre');
+  const d = await cambiarTambos('/api/tambos/agregar', {
+    nombre, rebanos: v('cfg-tam-rebanos'), sala: v('cfg-tam-sala'), ip: v('cfg-tam-ip'), puerto: v('cfg-tam-puerto'),
+    usuario: v('cfg-tam-usuario'), contrasena: document.getElementById('cfg-tam-clave').value, base_datos: v('cfg-tam-base'),
+  }, `Tambo «${nombre}» agregado. Con «Configurar» se le cargan los proveedores; en 👥 Usuarios se elige quién lo ve.`);
+  if (d) form.reset();
 });
 
 // --- Números de WhatsApp autorizados a preguntarle a la IA -----------------
@@ -19478,6 +19759,8 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
   };
   const preciosMixer = document.getElementById('cfg-mixerone-precios').value;
   if (preciosMixer !== mixeronePreciosEnUso) datos.precios_mixerone = preciosMixer;
+  // Lo que este usuario no puede cambiar quedó deshabilitado (ver cargarConfiguracion): no se manda.
+  (document.querySelectorAll?.('#config-general-card [data-origen]:disabled') || []).forEach(e => { delete datos[e.dataset.origen]; });
   estado.textContent = 'Guardando…';
   const postJSON = (url, body) => pedirJSON(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -19528,7 +19811,7 @@ document.querySelectorAll('.nav-item').forEach(el =>
 // pestañas reales, y una pestaña que el usuario no tiene permiso de ver tampoco aparece en el árbol.
 (function armarMenuArbol() {
   const GRUPOS = [
-    ['', ['dashboard', 'tablero', 'consultas', 'informes']],
+    ['', ['dashboard', 'tablero', 'consultas', 'informes', 'comparar']],
     ['Ordeño', ['ordeno', 'sala_cms', 'rutina']],
     ['Leche', ['produccion', 'entregas']],
     ['Rodeo', ['salud', 'repro', 'alimentacion', 'ficha']],
@@ -19569,7 +19852,8 @@ document.querySelectorAll('.nav-item').forEach(el =>
     const barra = BARRAS[p] && document.getElementById(BARRAS[p]);
     if (barra) {
       barra.querySelectorAll('[data-tab]').forEach(b => {
-        if (b.hidden) return;
+        // Tampoco lo que el CSS esconde a quien no ve todos los tambos (secciones de la instalación).
+        if (b.hidden || b.matches?.('body.sin-instalacion [data-instalacion], body.sin-superadmin [data-superadmin]')) return;
         let rotulo = limpiar(b.textContent);
         if (rotulo === limpiar(items[p].textContent)) rotulo = 'General';
         botones.push({ rotulo, tab: b.dataset.tab });

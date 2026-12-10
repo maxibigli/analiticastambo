@@ -573,6 +573,43 @@ propio («Check-list del tambo»). `usuarios.json` es de cada instalación: los 
     el servidor había guardado y se perdió la respuesta, queda dos veces.
   * Sin probar en un celular real.
 
+## Tambos desde la pantalla y qué tambos ve cada usuario (10/12/2026)
+
+Pedido del tambo: agregar, modificar y eliminar tambos desde ⚙ Configuración y dar acceso a cada uno a determinados usuarios.
+Decisiones del usuario ese día: «eliminar» es dar de baja y se puede reactivar; hay un nivel **Superadministrador** (todos los
+tambos) y el **Administrador** hace todo, pero solo en los suyos; el combo de tambos está arriba y también en Configuración; los
+usuarios que ya existían siguen viendo todos. Los permisos por sector quedan para más adelante.
+
+  * **⚙ Configuración › 🐄 Tambos**: lista, alta (solo superadministrador: nombre, rebaños, sala y conexión), rebaños de los
+    agregados, baja y reactivación. Los de fábrica siguen declarados en `tambos.py`; los agregados y las bajas quedan en
+    `tambos_registro.json` (fuera de git, de cada instalación). Un tambo agregado se conecta con lo cargado en su configuración
+    (autenticación de Windows si no tiene usuario) y nace con `delpro` como sistema de alimentación, sin la cuenta de otro.
+  * **Baja**: no se borra nada. Un tambo dado de baja contesta 403 a todos, sus envíos programados no salen y la IA por WhatsApp
+    lo ignora. El tambo por defecto no se puede dar de baja, ni el único que le queda a un administrador.
+  * **Usuarios**: en 👥 Usuarios cada uno tiene «Tambos» (todos o una lista). Un administrador con lista no puede dar ni darse
+    tambos que no tiene, crear superadministradores ni cambiar a quien ve un tambo que él no; siempre queda un superadministrador
+    activo. El superadministrador se guarda en `usuarios.json` como `admin` sin lista (la versión anterior lee el archivo igual)
+    y un `admin` sin lista se lee como superadministrador.
+  * **Dónde se hace cumplir** (en el servidor, no en el combo): `app._tambo_del_request` (sin `tambo` cae al de por defecto de la
+    sesión, nunca a uno ajeno), `app._requerir_login` (corta cualquier pedido que nombre un tambo ajeno),
+    `app._exigir_tambo_del_objeto` (fotos, lugares, bitácora y diagnósticos que se piden por número), y los clientes internos del
+    agente de IA y del modo televisor, limitados a ese tambo. `tests/test_tambos_permisos.py` recorre las rutas con usuarios
+    limitados.
+  * **Lo que es de la instalación y no de un tambo** (`app._DE_LA_INSTALACION`: IoT, UPS, lavado, pantalla táctil, Vigilat,
+    alertas, resumen del Tablero) lo usa quien tiene el tambo por defecto. El modo televisor es solo del superadministrador: su
+    clave abre cualquier tambo.
+  * **De dónde salen los datos** (IP, puerto, usuario, contraseña, base, caudalímetro, usina, La Serenísima, sistema de
+    alimentación, MixerOne, SenseHub y planillas de toros y precios) lo cambia solo un superadministrador. También las metas
+    de reproducción, que son una sola lista para todos los tambos.
+  * **SQL libre de la IA**: a un usuario con lista de tambos (y a los números de WhatsApp de tambos que no son el de por defecto)
+    se le ofrece solo si la base de ese tambo no tiene rebaños de otros, porque lee la base entera.
+  * **Límites**: las rutas públicas de la pantalla táctil siguen aceptando `?tambo=` sin sesión (estado de la sala y sensores,
+    sin animales ni plata); el video de las cámaras no está separado por tambo; las planillas de precios y toros y los canales
+    de alertas son de la instalación (un tambo sin planilla propia usa la de La Ponderosa).
+  * Probado con las copias locales en una vista aislada (el Dashboard de un tambo agregado que apunta a `DDM_LAMARTINA` es
+    idéntico al de La Martina). **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador); al actualizar, los
+    administradores de hoy quedan como superadministradores y el resto sigue viendo todos.
+
 ## Dónde quedamos (05/08/2026)
 
 **Restaurar DDM en SERVER-DELPRO DEJA A LA APP SIN LEER LA BASE.** El backup
@@ -5460,3 +5497,30 @@ clásico perdía casi un día de sus tres (151 con alerta contra 197).
 
 Pruebas: `tests/test_salud_ultimo_dia.py` y `tests/test_salud_produccion_fechas.py` (con el JavaScript real, con Node).
 **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
+
+## «Comparar tambos»: los mismos indicadores de varios tambos, lado a lado (10/12/2026)
+
+Pedido del tambo: una sección en el menú principal para comparar parámetros entre tambos y, además, armar consultas propias
+que queden como KPI. **Está hecha la primera etapa (indicadores fijos)**; la segunda (KPI armados por el usuario con el
+armador de «📑 Informes») no. Solo administradores.
+
+  * **Piezas**: `comparar.py` (catálogo, cuentas, períodos, fila de cálculo y `comparar.db` —fuera de git— con lo leído por
+    tambo y día y las comparaciones guardadas), `templates/comparar.html` + `static/js/comparar.js` (la pantalla, en un marco
+    dentro del menú) y las rutas `/api/comparar/*` de `app.py`.
+  * **Cada número sale de la misma cuenta que su pantalla**: producción como «Producción del día» del Dashboard (vacas
+    identificadas y con total válido: **la leche sin identificar no entra**); vacas/h, kg/h, horas e identificación como
+    Rendimiento Sala; unidades como «Unidades con fallas»; RCS del control lechero, por mes. Un indicador nuevo sigue la misma
+    regla, y **si cambia cómo se calcula un dato guardado hay que subir `comparar.VERSION`**.
+  * **Unidades con fallas usa los criterios de fábrica en todos los tambos** (no los de ⚙ Configuración de cada uno). Medido en
+    las copias (06/09 a 05/10): La Ponderosa 46 %, La Martina 99 %, San José 57 %. Con 99 % esos criterios no distinguen nada en
+    La Martina: calibrarlos antes de leer ese número.
+  * **No se calcula en el pedido**: lo que falta lo lee aparte una sola fila de trabajo, primero lo rápido y las unidades al
+    final (van día por día: minutos la primera vez). La ruta contesta 202 hasta que hay algo y después muestra lo listo y dice
+    qué falta. Los últimos días se vuelven a leer cuando la base avanza; «Volver a leer» tira lo guardado del período.
+  * **Período**: «últimos N días» se cuenta desde el último día completo del tambo más atrasado, y de entrada entran solo los
+    días que tienen todos. Una semana o un mes incompleto dice cuántos días tiene, y sus totales van tenues o punteados.
+  * **Una sesión sin ningún ordeño no promedia** en vacas/h ni kg/h (La Ponderosa tiene una el 04/10 a las 23:55 que bajaba el
+    día de ~348 a 232 vacas/h). El Tablero de Diagnóstico, por el código, todavía la promedia.
+  * Cada usuario compara solo los tambos que ve, y no ve las comparaciones guardadas que incluyen uno ajeno.
+  * Pruebas: `tests/test_comparar.py` y `tests/js/comparar.test.js`. Probado solo con las copias locales. **Falta actualizar
+    SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).

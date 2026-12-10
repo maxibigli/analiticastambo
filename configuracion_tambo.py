@@ -385,14 +385,15 @@ def estado_rutas(tambo_id: str) -> dict:
     }
 
 
-def guardar(tambo_id: str, datos: dict) -> dict:
-    """Guarda (mergea) la config del tambo. Ignora claves desconocidas en vez
-    de fallar; valida los enum y el puerto."""
-    actual = config_de(tambo_id)
+def limpiar(tambo_id: str, datos: dict) -> dict:
+    """Lo que `guardar` escribiría, ya validado y sin escribirlo (ValueError si algo está mal)."""
     entrantes = {}
     for clave, valor in (datos or {}).items():
         if clave in _CAMPOS_TEXTO:
             entrantes[clave] = (str(valor).strip() or None) if valor is not None else None
+            if clave == "nombre" and entrantes[clave] and (len(entrantes[clave]) > 60
+                                                           or any(c in "<>" or c < " " for c in entrantes[clave])):
+                raise ValueError("El nombre del tambo va de hasta 60 caracteres, sin «<» ni «>».")
             if clave == "base_datos" and entrantes[clave] and not _RE_BASE_DATOS.fullmatch(entrantes[clave]):
                 raise ValueError(f"Nombre de base inválido: {entrantes[clave]!r} (solo letras, números, "
                                  "guion, guion bajo y punto).")
@@ -458,7 +459,14 @@ def guardar(tambo_id: str, datos: dict) -> dict:
             import calificacion   # adentro: calificacion lee de este módulo, y la sala depende del tambo
             entrantes[clave] = calificacion.validar_pesos(tambo_id, valor)
         # claves desconocidas: se ignoran (URL manual mal armada no rompe nada)
+    return entrantes
 
+
+def guardar(tambo_id: str, datos: dict) -> dict:
+    """Guarda (mergea) la config del tambo. Ignora claves desconocidas en vez
+    de fallar; valida los enum y el puerto."""
+    actual = config_de(tambo_id)
+    entrantes = limpiar(tambo_id, datos)
     if "usina_lactea" in entrantes:
         entrantes["usina_elegida"] = True
     nueva = {**actual, **entrantes}
