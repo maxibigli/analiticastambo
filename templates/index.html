@@ -13413,6 +13413,7 @@ function aplicarCandadoProduccion() {
 // en el tambo por defecto del backend y hay que cambiarlo a mano, calentando
 // el caché de un tambo (el default) y después el que realmente se quería ver.
 const ULTIMO_TAMBO_KEY = 'delpro_ultimo_tambo';
+const MIS_TAMBOS_KEY = 'lactia_mis_tambos';      // los de quien entró: con eso arma su combo la pantalla de ingreso
 
 // La pantalla en vivo de cada tipo de sala. El menú muestra solo la del tambo elegido, y pedir la de la otra lleva a la suya.
 const PAGINAS_DE_ORDENO = { rotativa: 'ordeno', convencional: 'sala_cms' };
@@ -13464,6 +13465,12 @@ async function cargarTambos() {
       sel.dataset.ingreso = '';       // vale una sola vez: queda como el último elegido, y después manda el selector
       try { localStorage.setItem(ULTIMO_TAMBO_KEY, tamboActual); } catch (e) { /* modo privado, etc. */ }
     }
+    // La pantalla de ingreso ofrece estos, con el último puesto (ver login.html). Quedan guardados en este equipo.
+    try {
+      localStorage.setItem(MIS_TAMBOS_KEY, JSON.stringify(d.tambos.map(t =>
+        ({ id: t.id, nombre: t.nombre + (t.produccion ? ' (producción)' : '') }))));
+      if (!d.tambos.some(t => t.id === localStorage.getItem(ULTIMO_TAMBO_KEY))) localStorage.setItem(ULTIMO_TAMBO_KEY, tamboActual);
+    } catch (e) { /* modo privado, etc. */ }
     aplicarCandadoProduccion();
     actualizarBotonTablet();
     aplicarMenuDeSala();

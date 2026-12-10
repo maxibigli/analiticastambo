@@ -47,9 +47,9 @@
   h1 { margin: 0; font-size: 21px; letter-spacing: -.01em; }
   .sub { color: var(--text-secondary); font-size: 13px; margin-bottom: 20px; }
   label { display: block; font-size: 13px; color: var(--text-secondary); margin: 14px 0 5px; }
-  input {
+  input, select {
     width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--page); color: var(--text-primary); font-size: 15px;
+    background: var(--page); color: var(--text-primary); font-size: 15px; font-family: inherit;
   }
   button {
     width: 100%; margin-top: 20px; padding: 10px; border: none; border-radius: 8px;
@@ -79,9 +79,33 @@
            spellcheck="false" autofocus required>
     <label for="password">Contraseña</label>
     <input type="password" id="password" name="password" autocomplete="current-password" required>
+    {% if con_tambo %}
+    {# La lista y el último elegido los guarda la aplicación en este equipo (ver `cargarTambos` en index.html): el servidor no
+       manda ningún nombre acá, así que a quien nunca puso la clave este campo no le aparece. #}
+    <div id="campo-tambo" hidden>
+      <label for="tambo">Tambo</label>
+      <select id="tambo" name="tambo" data-elegido="{{ tambo_elegido }}" disabled></select>
+    </div>
+    {% endif %}
     <button type="submit">Ingresar</button>
     {% if error %}<div class="error">{{ error }}</div>{% endif %}
     {% endif %}
   </form>
+  {% if con_tambo %}
+  <script>
+    (function () {
+      const sel = document.getElementById('tambo');
+      let lista = [], ultimo = '';
+      try {
+        lista = JSON.parse(localStorage.getItem('lactia_mis_tambos') || '[]');
+        ultimo = sel.dataset.elegido || localStorage.getItem('delpro_ultimo_tambo');    // `elegido`: falló la clave
+      } catch (e) { return; }                                   // modo privado, o algo guardado que no se entiende
+      if (!Array.isArray(lista) || lista.length < 2) return;    // con uno solo no hay nada que elegir
+      lista.forEach(t => sel.add(new Option(t.nombre, t.id, false, t.id === ultimo)));
+      sel.disabled = false;
+      document.getElementById('campo-tambo').hidden = false;
+    })();
+  </script>
+  {% endif %}
 </body>
 </html>

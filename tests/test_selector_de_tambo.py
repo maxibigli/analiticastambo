@@ -101,6 +101,58 @@ class ElSelectorDeTambo(unittest.TestCase):
         """)
         self.assertEqual((tambo, en_el_selector), ("lamartina", "lamartina"))
 
+    def test_si_lo_recordado_ya_no_esta_queda_el_que_se_esta_mirando(self):
+        ultimo = _correr("""
+            localStorage.setItem(ULTIMO_TAMBO_KEY, 'uno_que_ya_no_esta');
+            await cargarTambos();
+            return localStorage.getItem(ULTIMO_TAMBO_KEY);
+        """)
+        self.assertEqual(ultimo, "ponderosa")
+
+
+def _script_del_ingreso():
+    with open(os.path.join(RAIZ, "templates", "login.html"), encoding="utf-8") as f:
+        html = f.read()
+    desde = html.index("<script>") + len("<script>")
+    return html[desde:html.index("</script>", desde)]
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class ElComboDelIngreso(unittest.TestCase):
+    """El campo «Tambo» de la pantalla de ingreso se arma con lo que la aplicación dejó guardado en ese equipo."""
+
+    def correr(self, guardado, elegido=""):
+        programa = f"""
+const guardado = new Map(Object.entries({json.dumps(guardado)}));
+const localStorage = {{ getItem: k => guardado.has(k) ? guardado.get(k) : null }};
+function Option(texto, valor, porDefecto, elegida) {{ return {{ texto, valor, elegida }}; }}
+const sel = {{ dataset: {{ elegido: {json.dumps(elegido)} }}, disabled: true, opciones: [], add(o) {{ this.opciones.push(o); }} }};
+const campo = {{ hidden: true }};
+const document = {{ getElementById: id => id === 'tambo' ? sel : campo }};
+{_script_del_ingreso()}
+process.stdout.write(JSON.stringify({{ visible: !campo.hidden, habilitado: !sel.disabled,
+  opciones: sel.opciones.map(o => [o.valor, o.texto, o.elegida]) }}));
+"""
+        r = subprocess.run([NODE, "-e", programa], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        if r.returncode:
+            raise AssertionError(r.stderr)
+        return json.loads(r.stdout)
+
+    def test_muestra_lo_que_guardo_la_aplicacion_con_el_ultimo_elegido(self):
+        guardado = _correr("await cargarTambos(); elegir('lamartina'); return Object.fromEntries(guardado);")
+        r = self.correr(guardado)
+        self.assertEqual((r["visible"], r["habilitado"]), (True, True))
+        self.assertEqual(r["opciones"], [["ponderosa", "La Ponderosa", False], ["lamartina", "La Martina", True]])
+        otra = self.correr(guardado, elegido="ponderosa")          # falló la clave: queda lo que se había elegido
+        self.assertEqual([o[2] for o in otra["opciones"]], [True, False])
+
+    def test_sin_lista_con_uno_solo_o_con_basura_no_aparece(self):
+        uno = json.dumps([{"id": "ponderosa", "nombre": "La Ponderosa"}])
+        for guardado in ({}, {"lactia_mis_tambos": uno}, {"lactia_mis_tambos": "{no es json"},
+                         {"lactia_mis_tambos": '{"id": 1}'}):
+            with self.subTest(guardado=guardado):
+                self.assertEqual(self.correr(guardado), {"visible": False, "habilitado": False, "opciones": []})
+
 
 def _plantilla():
     with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:

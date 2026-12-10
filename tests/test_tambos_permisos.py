@@ -192,12 +192,13 @@ class TestSinNombrarTambo(Base):
 
 
 class TestElegirAlIngresar(Base):
-    """El ingreso principal de la web pide el tambo DESPUÉS de la clave (pedido del 10/12/2026)."""
+    """En el ingreso principal de la web el tambo va junto con el usuario y la clave (pedido del 10/12/2026). La primera vez
+    en un equipo la pantalla todavía no tiene la lista, y se elige después de la clave."""
 
-    def ingresar(self, usuario, siguiente=None, clave=CLAVE):
+    def ingresar(self, usuario, siguiente=None, clave=CLAVE, tambo=None):
         cliente = app.app.test_client()
-        r = cliente.post("/login", query_string={"siguiente": siguiente} if siguiente else None,
-                         data={"usuario": usuario, "password": clave})
+        datos = {"usuario": usuario, "password": clave, **({} if tambo is None else {"tambo": tambo})}
+        r = cliente.post("/login", query_string={"siguiente": siguiente} if siguiente else None, data=datos)
         return cliente, r
 
     def ofrecidos(self, cliente):
@@ -220,6 +221,41 @@ class TestElegirAlIngresar(Base):
         self.assertEqual(r.headers["Location"], "/")
         self.assertEqual(cliente.get("/login/tambo").headers["Location"], "/")          # no hay nada que elegir
         self.assertEqual(self.puesto_arriba(cliente), "")
+
+    def test_el_que_viene_con_la_clave_entra_directo_y_queda_puesto_arriba(self):
+        auth.crear("dos", CLAVE, "operario", [MIO, OTRO])
+        for siguiente in (None, "/"):
+            with self.subTest(siguiente=siguiente):
+                cliente, r = self.ingresar("dos", siguiente=siguiente, tambo=OTRO)
+                self.assertEqual((r.status_code, r.headers["Location"]), (302, "/"))
+                self.assertEqual(self.puesto_arriba(cliente), OTRO)
+
+    def test_uno_ajeno_dado_de_baja_o_inventado_no_se_toma(self):
+        auth.crear("tres", CLAVE, "operario", [MIO, OTRO, "ponderosa_local"])
+        tambos.dar_de_baja(OTRO, "dueno")
+        for mal in (PRINCIPAL, OTRO, "no_existe", ""):
+            with self.subTest(tambo=mal):
+                cliente, r = self.ingresar("tres", tambo=mal)
+                self.assertEqual((r.status_code, r.headers["Location"]), (302, "/login/tambo"))
+                self.assertEqual(self.puesto_arriba(cliente), "")
+
+    def test_el_campo_esta_solo_en_el_ingreso_de_la_web(self):
+        nadie = app.app.test_client()
+        self.assertIn('name="tambo"', nadie.get("/login").get_data(as_text=True))
+        for siguiente in ("/checklist/", "/rotativa/revision", "/sala/revision"):
+            with self.subTest(siguiente=siguiente):
+                pagina = nadie.get("/login", query_string={"siguiente": siguiente}).get_data(as_text=True)
+                self.assertNotIn('name="tambo"', pagina)
+
+    def test_si_falla_la_clave_queda_lo_que_estaba_elegido(self):
+        _, r = self.ingresar("dueno", clave="equivocada", tambo=OTRO)
+        self.assertIn(f'data-elegido="{OTRO}"', r.get_data(as_text=True))
+
+    def test_desde_la_web_el_checklist_y_las_tablets_abren_el_elegido(self):
+        auth.crear("peon", CLAVE, "checklist", [MIO, OTRO])
+        auth.crear("pared", CLAVE, "revision", [MIO, OTRO])
+        self.assertEqual(self.ingresar("peon", tambo=OTRO)[1].headers["Location"], f"/checklist/?tambo={OTRO}")
+        self.assertEqual(self.ingresar("pared", tambo=OTRO)[1].headers["Location"], f"/rotativa/revision?tambo={OTRO}")
 
     def test_sin_la_clave_no_se_ve_ningun_nombre(self):
         nadie = app.app.test_client()

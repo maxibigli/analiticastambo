@@ -603,12 +603,15 @@ instalaciones.
     superadministrador elija otro (activo y con la conexión cargada; `/api/tambos/principal`). Con él van las alertas, Vigilat,
     el Monitoreo IoT, la pantalla táctil y a dónde cae quien no nombra tambo. **No se mudan** el caudalímetro Milky ni el SQL
     libre por WhatsApp (siguen siendo de `PRINCIPAL_DE_FABRICA`) ni las cámaras de podal (`config_podal.PODAL_TAMBOS`).
-  * **Elegir el tambo al ingresar**: en el ingreso principal de la web, DESPUÉS de la clave, quien tiene más de un tambo activo
-    elige con cuál entra (`/login/tambo`, `app.elegir_tambo`); con uno solo entra directo. No es una ruta pública: sin la clave
-    no se ve ningún nombre. Lo elegido queda puesto en el selector de arriba (`data-ingreso`, vale una vez) y como el último
-    elegido. El ingreso del check-list, el de las tablets y quien pedía otra pantalla (`siguiente`) entran como antes. El
-    check-list y la Bitácora del celular no tienen selector: abren el tambo por defecto de la sesión, salvo que la dirección
-    traiga `?tambo=`.
+  * **Elegir el tambo al ingresar**: el ingreso principal de la web tiene un campo «Tambo» junto al usuario y la contraseña,
+    con el último elegido puesto (pedido del 10/12/2026; la primera versión lo preguntaba en un paso aparte). **El servidor no
+    manda ningún nombre antes de la clave**: el campo lo arma el navegador con la lista que la aplicación dejó guardada en ESE
+    equipo (`cargarTambos` → `lactia_mis_tambos`; el último, `delpro_ultimo_tambo`). La primera vez en un equipo no está, y
+    quien tiene más de un tambo lo elige después de la clave (`/login/tambo`, `app.elegir_tambo`, no es una ruta pública). Lo
+    elegido vale solo si es de ese usuario y está activo, y queda puesto en el selector de arriba (`data-ingreso`, vale una
+    vez). En un equipo compartido la lista es la del último que entró. El ingreso del check-list y el de las tablets no tienen
+    el campo. El check-list y la Bitácora del celular no tienen selector: abren el tambo por defecto de la sesión, salvo que
+    la dirección traiga `?tambo=`.
   * **Baja**: no se borra nada. Un tambo dado de baja contesta 403 a todos, sus envíos programados no salen y la IA por WhatsApp
     lo ignora. El principal no se puede dar de baja, ni el único que le queda a un administrador.
   * **Usuarios**: en 👥 Usuarios cada uno tiene «Tambos» (todos o una lista). Un administrador con lista no puede dar ni darse

@@ -124,6 +124,8 @@ class TestBorrar(ConCopia):
         with self.assertRaises(RuntimeError):                  # lo de fondo que lo tenga guardado tampoco lo lee
             tambos.resolver(OTRO)
         self.assertTrue(tambos.de_baja(OTRO))                  # ni salen sus envíos programados
+        r = app.app.test_client().post("/login", data={"usuario": "dueno", "password": CLAVE, "tambo": OTRO})
+        self.assertEqual(r.status_code, 302)                   # el combo de un equipo puede traer uno viejo: no traba el ingreso
 
     def test_un_tambo_nuevo_no_hereda_lo_de_uno_borrado(self):
         cliente = self.entrar("dueno")

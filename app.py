@@ -344,8 +344,11 @@ def login():
     tablet = (_PANTALLAS_ROTATIVA if ruta.startswith("/rotativa/")
               else _PANTALLAS_SALA if ruta.startswith("/sala/") else {}).get("revision")
 
+    en_la_web = siguiente in (None, "/")      # el ingreso principal: ahí el tambo se elige junto con la clave
+
     def pantalla(error, codigo=200):
-        return render_template("login.html", error=error, para_checklist=para_checklist, tablet=tablet), codigo
+        return render_template("login.html", error=error, para_checklist=para_checklist, tablet=tablet,
+                               con_tambo=en_la_web, tambo_elegido=request.form.get("tambo", "")), codigo
 
     if request.method == "POST":
         ip = auth.ip_cliente()
@@ -362,13 +365,19 @@ def login():
             session["rol"] = rol
             session["sello"] = auth.sello_de(usuario)
             session["tambos"] = auth.tambos_de(usuario)
+            visibles = _tambos_visibles()
+            # El que vino elegido con la clave, solo si es de los suyos y está activo.
+            elegido = next((t["id"] for t in visibles if t["id"] == request.form.get("tambo")), None)
             if rol in auth.ROLES_DE_TABLET:
-                siguiente = _destino_de_tablet(siguiente) or url_for("rotativa_revision")
+                siguiente = _destino_de_tablet(siguiente) or url_for("rotativa_revision", tambo=elegido)
             elif rol == auth.ROL_CHECKLIST and not para_checklist:
-                siguiente = url_for("checklist_pagina")
-            elif siguiente in (None, "/") and len(_tambos_visibles()) > 1:
-                # El ingreso principal de la web: recién con la clave puesta se elige el tambo.
-                return redirect(url_for("elegir_tambo", siguiente=siguiente))
+                siguiente = url_for("checklist_pagina", tambo=elegido)
+            elif en_la_web:
+                if elegido:
+                    session["tambo_de_ingreso"] = elegido       # la página lo deja puesto en el selector de arriba
+                elif len(visibles) > 1:
+                    # La primera vez en un equipo la pantalla no tiene la lista: se elige recién con la clave puesta.
+                    return redirect(url_for("elegir_tambo", siguiente=siguiente))
             return redirect(siguiente or url_for("index"))
         auth.registrar_intento_fallido(ip)
         return pantalla("Usuario o contraseña incorrectos.")
