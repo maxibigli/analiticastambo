@@ -136,7 +136,7 @@ _CORREGIR = "Corregí los puestos por lado en ⚙ Configuración y volvé a abri
 
 
 # ------------------------------------------------------------------------------ armado
-def _revisar_sala(puestos, lados: int, por_lado: int) -> tuple:
+def _revisar_sala(puestos, lados: int, por_lado: int, corregir: str = _CORREGIR) -> tuple:
     """`(problema que impide calcular, puestos que se dejan afuera)`: si los puestos que aparecen no entran en la sala
     cargada, juntarlos de a dos daría unidades inventadas."""
     conteo = collections.Counter(p for p in puestos if p is not None and p >= 1)
@@ -148,13 +148,13 @@ def _revisar_sala(puestos, lados: int, por_lado: int) -> tuple:
     sobran = {p for p in conteo if p > lados * por_lado}
     forma = f"{lados} lados × {por_lado} puestos"
     if sum(conteo[p] for p in sobran) > total * 0.02:
-        return f"Hay ordeños hasta el puesto {maximo} y la sala está cargada como {forma}. {_CORREGIR}", set()
+        return f"Hay ordeños hasta el puesto {maximo} y la sala está cargada como {forma}. {corregir}", set()
     if maximo <= (lados - 1) * por_lado:
-        return f"La sala está cargada como {forma}, pero no hay ordeños después del puesto {maximo}. {_CORREGIR}", set()
+        return f"La sala está cargada como {forma}, pero no hay ordeños después del puesto {maximo}. {corregir}", set()
     return None, sobran
 
 
-def _revisar_lados(puestos, anotados, lados: int, por_lado: int):
+def _revisar_lados(puestos, anotados, lados: int, por_lado: int, corregir: str = _CORREGIR):
     """Con los puestos por lado bien cargados, cada lado que anota DelPro cae entero en una tanda de `por_lado` puestos.
     Si no, la sala tiene otra cantidad y se juntarían puestos que no comparten unidad. `None` si cierra o no se sabe."""
     conteo = collections.defaultdict(collections.Counter)
@@ -172,7 +172,7 @@ def _revisar_lados(puestos, anotados, lados: int, por_lado: int):
     for p, lado in de_puesto.items():
         por_numero[lado].append(p)
     donde = _en_texto([f"el lado {lado} en los puestos {min(ps)} a {max(ps)}" for lado, ps in sorted(por_numero.items())])
-    return f"La sala está cargada como {lados} lados × {por_lado} puestos, pero DelPro registra {donde}. {_CORREGIR}"
+    return f"La sala está cargada como {lados} lados × {por_lado} puestos, pero DelPro registra {donde}. {corregir}"
 
 
 def _si_no(columna) -> list:
@@ -327,6 +327,56 @@ def agregar(columnas, filas, sala: str, dias: int, lados: int = 1, puestos_por_l
             if n[j]:
                 m[medida] = [n[j], s[j], e[j], t[j]]
     return res
+
+
+def revisar_forma(puestos, anotados, lados: int, por_lado: int) -> tuple:
+    """Para quien junta de a dos en el momento («Tareas», el diagnóstico): `(problema o None, puestos que se dejan
+    afuera)`, con la misma revisión que la pestaña «Unidades». `puestos` y `anotados` (el lado) van uno por ordeño."""
+    corregir = "Corregí los puestos por lado en ⚙ Configuración."
+    problema, afuera = _revisar_sala(puestos, lados, por_lado, corregir)
+    return problema or _revisar_lados(puestos, anotados, lados, por_lado, corregir), afuera
+
+
+# ------------------------------------------------------------------------------ incidencias de las últimas 24 horas
+_SE_SUMAN = ("desliz", "patadas", "bloqueos", "recoloc", "retiradas", "ordenos_dia", "ordenos_con_desliz",
+             "ordenos_con_bloqueo", "ordenos_con_esperado")
+
+
+def incidencias_por_unidad(columnas, filas, lados: int, puestos_por_lado: int, compartidas: bool) -> tuple:
+    """`(unidades, problema)` a partir de las incidencias por puesto de una espina (`sala_convencional.sql_sala_incidencias`):
+    cada unidad suma el puesto k de cada lado, como la pestaña «Unidades». De cada una, `unidad`, `puestos` y los conteos;
+    `prod_relativa_pct` pesa cada puesto por los ordeños que tenían producción esperada (None: ninguno la tenía). La que no
+    ordeñó en las 24 horas no se lista. Si los puestos de la última semana (`ordenos_forma`) no entran en la sala cargada,
+    no junta nada y dice por qué (`problema`)."""
+    di = {c: i for i, c in enumerate(columnas)}
+    juntar = bool(compartidas and lados > 1 and puestos_por_lado)
+    puestos, anotados = [], []                      # uno por ordeño, como los espera la revisión de la pestaña
+    for f in filas:
+        puestos += [f[di["puesto"]]] * (f[di["ordenos_forma"]] or 0)
+        anotados += [f[di["lado"]]] * (f[di["ordenos_forma"]] or 0)
+    afuera = set()
+    if juntar:
+        problema, afuera = revisar_forma(puestos, anotados, lados, puestos_por_lado)
+        if problema:
+            return [], problema
+
+    sumas, pesos = {}, {}
+    for f in filas:
+        puesto = f[di["puesto"]]
+        if puesto is None or puesto < 1 or puesto in afuera:
+            continue
+        u = unidad_de(puesto, juntar, puestos_por_lado)
+        suma = sumas.setdefault(u, dict.fromkeys(_SE_SUMAN, 0))
+        for c in _SE_SUMAN:
+            suma[c] += f[di[c]] or 0
+        con_esperado, relativa = f[di["ordenos_con_esperado"]] or 0, f[di["prod_relativa_pct"]]
+        if con_esperado and relativa is not None:
+            peso = pesos.setdefault(u, [0.0, 0])
+            peso[0] += relativa * con_esperado
+            peso[1] += con_esperado
+    return [{"unidad": u, "puestos": [u + lado * puestos_por_lado for lado in range(lados)] if juntar else [u],
+             **sumas[u], "prod_relativa_pct": pesos[u][0] / pesos[u][1] if u in pesos else None}
+            for u in sorted(sumas) if sumas[u]["ordenos_dia"]], None
 
 
 # ------------------------------------------------------------------------------ puntaje

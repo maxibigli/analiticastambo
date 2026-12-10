@@ -33,7 +33,8 @@ COLUMNAS = ["lado", "puesto", "bloque", "rp", "grupo", "dias", "produccion_kg", 
             "ultimo_parto", "ult_tratamiento", "ult_tratamiento_fecha", "esperada_kg", "a_baja", "a_cond", "a_sangre",
             "a_retirada", "posicion", "permiso", "tratamiento", "descartar", "apartar", "real_kg", "aviso_accion",
             "aviso_diag", "aviso_trat", "aviso_fin_retiro", "sin_id", "dur_seg", "terminado", "desliz", "patadas",
-            "bloqueos", "recoloc", "ordenos_dia", "ordenos_con_desliz", "ordenos_con_bloqueo", "grupo_nombre"]
+            "bloqueos", "recoloc", "ordenos_dia", "ordenos_con_desliz", "ordenos_con_bloqueo", "unidad_de_chips",
+            "grupo_nombre"]
 
 
 def vaca(puesto, rp, lado=None, **otros):
@@ -409,6 +410,22 @@ class LaRutinaYLaVacaDeAhora(Dibujo):
         html = self.correr("ahoraSala(6, d.rows[0], indiceDe(d), p)", d=d, p=panel())
         self.assertIn("Unidad 3", html)
         self.assertIn("Bloqueos", html)
+
+    def test_los_contadores_sumados_dicen_de_que_unidad_son(self):
+        d = grilla([vaca(5, 111, lado=2, desliz=3, bloqueos=1, unidad_de_chips=1)])
+        html = self.correr("ahoraSala(5, d.rows[0], indiceDe(d), {})", d=d)
+        self.assertRegex(html, r"unidad 1:</span> <span class=\"chip ambar\">desliz ×3")
+
+    def test_con_cualquiera_de_los_contadores_se_nombra_la_unidad(self):
+        for contador in ("patadas", "bloqueos", "recoloc"):
+            with self.subTest(contador=contador):
+                d = grilla([vaca(5, 111, lado=2, unidad_de_chips=1, **{contador: 2})])
+                self.assertIn("unidad 1:", self.correr("ahoraSala(5, d.rows[0], indiceDe(d), {})", d=d))
+
+    def test_sin_contadores_o_sin_unidad_compartida_no_se_nombra_ninguna(self):
+        for vacas in ([vaca(1, 111, unidad_de_chips=1)], [vaca(1, 111, desliz=3)]):
+            html = self.correr("ahoraSala(1, d.rows[0], indiceDe(d), {})", d=grilla(vacas))
+            self.assertNotIn("unidad", html.lower())
 
     def test_la_sin_identificar_muestra_lo_que_midio_el_equipo(self):
         d = grilla([vaca(3, 0, sin_id=1, kg=11.2, conductividad=120)])

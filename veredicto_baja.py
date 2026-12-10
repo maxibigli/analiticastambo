@@ -257,13 +257,17 @@ def _equipo(d):
     b = d.get("bocas")
     if b is None:
         return _causa("equipo", "Bocas de ordeñe", "sin_dato", ["No se pudo leer el rendimiento por boca."])
+    # En la espina la unidad suma sus dos puestos (`diagnostico_baja._juntar_unidades`): se la nombra así.
+    unidad = b.get("es") == "unidad"
+    nombre, las = ("Unidades de ordeñe", "unidades") if unidad else ("Bocas de ordeñe", "bocas")
     caidas = b.get("caidas") or []
     if not caidas:
-        return _causa("equipo", "Bocas de ordeñe", "descartada",
-                      [f"Ninguna de las {b.get('medidas', 0)} bocas medidas cayó de forma llamativa."])
-    ev = [f"Boca {c['boca']}: ordeñó {c['ratio'] * 100:.0f} % de lo habitual." for c in caidas[:5]]
+        return _causa("equipo", nombre, "descartada",
+                      [f"Ninguna de las {b.get('medidas', 0)} {las} medidas cayó de forma llamativa."])
+    ev = [(f"Unidad {c['boca']} (puestos {' y '.join(str(p) for p in c['puestos'])})" if unidad else f"Boca {c['boca']}")
+          + f": ordeñó {c['ratio'] * 100:.0f} % de lo habitual." for c in caidas[:5]]
     nivel = "probable" if len(caidas) >= BOCAS_PROBABLE else "posible"
-    return _causa("equipo", f"{len(caidas)} boca(s) casi sin ordeñar", nivel, ev,
+    return _causa("equipo", f"{len(caidas)} {'unidad(es)' if unidad else 'boca(s)'} casi sin ordeñar", nivel, ev,
                   revisar="Esas unidades: pulsación, lector, manguera, que no estén fuera de servicio.")
 
 

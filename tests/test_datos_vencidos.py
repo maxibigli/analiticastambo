@@ -100,13 +100,15 @@ class IncidenciasDeLaSalaConvencional(Base):
     def setUp(self):
         super().setUp()
         self.assertEqual(app.tambos.tipo_sala(CONVENCIONAL), "convencional")
-        self.parchar(app.sala_convencional, "configuracion", lambda tambo: {"ventana_vivo_min": 15})
+        self.parchar(app.sala_convencional, "configuracion",
+                     lambda tambo: {"lados": 2, "puestos_por_lado": 30, "ventana_vivo_min": 15})
         self.guardar("sala_sesion", {"columns": ["momento_ordeno", "lado", "puesto", "rp"],
                                      "rows": [["2026-11-20 01:11:00", 1, 4, 111]]}, tambo=CONVENCIONAL)
 
     def guardar_incidencias(self, hace_s=0):
-        columnas = ["lado", "puesto"] + app.sala_convencional.INC_COLS
-        fila = [1, 4] + [3] + [0] * (len(app.sala_convencional.INC_COLS) - 1)     # 3 deslizamientos
+        otras = ["retiradas", "ordenos_con_esperado", "prod_relativa_pct", "ordenos_forma"]   # las demás de la consulta
+        columnas = ["lado", "puesto"] + app.sala_convencional.INC_COLS + otras
+        fila = [1, 4] + [3] + [0] * (len(app.sala_convencional.INC_COLS) - 1) + [0, 0, None, 50]     # 3 deslizamientos
         self.guardar("sala_inc", {"columns": columnas, "rows": [fila]}, hace_s, tambo=CONVENCIONAL)
 
     def vaca(self):

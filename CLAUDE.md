@@ -5202,6 +5202,23 @@ del selector, en el grupo **«Tiempos (no restan puntos)»**, y valen para el gr
   * Visto en el navegador con la copia local de La Martina (vie 27/11 a jue 03/12/2026): duración promedio de la semana 4:48 a 5:24 según la unidad, total por día 7:36 a 8:48. **Falta `actualizar.bat` como
     Administrador en SERVER-DELPRO** (cambia `unidades.py`).
 
+### Unidades: los dos puestos de cada unidad también fuera de la pestaña (09/12/2026)
+
+Pedido del tambo (mié 09/12/2026): «las unidades 1 y 31, 2 y 32 y así sucesivamente deben ir juntando sus valores en el tipo de sala espina de pescado, como hicimos en análisis de unidades». La pestaña, las marcas 🔧 y
+«Sala en vivo» › Unidades ya lo hacían; quedaban contando por puesto:
+
+  * **Tareas › «Unidades de ordeño a revisar»** (`app._unidades_a_revisar`): lista la unidad con sus puestos. En la espina pedía la consulta de la rotativa (`ordeno_inc`), que ahí no existe, y quedaba en «calculando…»;
+    ahora usa `sala_inc`.
+  * **Los contadores de la ficha de un puesto** (web y tablet): son los de la unidad y lo dicen («unidad 22: desliz ×14…»).
+  * **La línea de incidencias de las alertas** (`app._incidencias_para_el_aviso`).
+  * **Las bocas del diagnóstico de baja** (`diagnostico_baja._juntar_unidades`): por `MPCNo` y `SideNo` en vez de `MilkingDevice`.
+
+  * Se juntan solo si la unidad es compartida (⚙ Configuración › Ordeño en vivo) y la sala tiene dos lados o más (`unidades.incidencias_por_unidad`). Si los puestos no entran en la sala cargada no se junta: Tareas y
+    el aviso dicen qué corregir, la ficha muestra lo del puesto y el diagnóstico sigue por boca.
+  * `sql_sala_incidencias` revisa la forma de la sala con la última semana (`DIAS_FORMA`) y cuenta lo demás en las últimas 24 horas con datos: después de un corte, las 24 horas pueden traer un solo lado.
+  * Las alertas automáticas se arman solo para el tambo por defecto (la rotativa): la línea de la espina sale con «Probar» y ese tambo elegido.
+  * Pruebas: `tests/test_unidades_espina.py`. Visto con las copias locales de La Martina y San José. **Falta `actualizar.bat` como Administrador en SERVER-DELPRO**.
+
 ## Calificación de ordeño: es de cada tambo (07/12/2026)
 
 Pedido del usuario, con captura del panel «Configurar análisis» de Rutina: los parámetros de la calificación tienen que ser de

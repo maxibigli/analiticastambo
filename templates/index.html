@@ -419,6 +419,7 @@
   .puesto-card .prp { font-size: 14px; font-weight: 650; }
   .puesto-card .pmeta { font-size: 11.5px; color: var(--text-secondary); }
   .puesto-card .chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 20px; margin-left: 4px; }
+  .puesto-card .chips-de { font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-left: 4px; }
   .chip.rojo { background: color-mix(in srgb, var(--critical) 18%, transparent); color: var(--critical); }
   .chip.ambar { background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning); }
   .chip.violeta { background: color-mix(in srgb, var(--violeta) 20%, transparent); color: var(--violeta); }
@@ -12991,9 +12992,10 @@ function pintarTareas() {
     if (t.calculando) {
       return `<div class="tarea-card" title="${t.descripcion}"><div class="t-titulo">${t.titulo}</div><div class="t-calc">calculando…</div></div>`;
     }
-    const cls = t.cantidad === 0 ? 't-num cero' : 't-num';
+    // Si la lista no se pudo armar (`problema`), un 0 se leería como «todo bien».
+    const cls = t.cantidad === 0 && !t.problema ? 't-num cero' : 't-num';
     const activa = t.id === tareaAbierta ? ' activa' : '';
-    return `<button class="tarea-card${activa}" data-id="${t.id}" title="${t.descripcion}"><div class="t-titulo">${t.titulo}</div><div class="${cls}">${t.cantidad}</div></button>`;
+    return `<button class="tarea-card${activa}" data-id="${t.id}" title="${t.descripcion}"><div class="t-titulo">${t.titulo}</div><div class="${cls}">${t.problema ? '—' : t.cantidad}</div></button>`;
   }).join('');
   grid.querySelectorAll('.tarea-card[data-id]').forEach(el =>
     el.addEventListener('click', () => abrirTarea(el.dataset.id)));
@@ -13009,11 +13011,15 @@ function pintarDetalleTarea() {
   const cont = document.getElementById('tareas-detalle');
   const t = tareasData.find(x => x.id === tareaAbierta);
   if (!t || t.calculando) { cont.innerHTML = ''; return; }
+  if (t.problema) {
+    cont.innerHTML = `<h3>${t.titulo}</h3><div class="aviso">${escHtml(t.problema)}</div>`;
+    return;
+  }
   if (!t.rows.length) {
     // Con los dos límites en 0 no es que ninguna los pase: no hay con qué listar, y lo dice la descripción.
     const sinLimites = t.id === 'unidades' && t.limites && !t.limites.deslizamientos && !t.limites.bloqueos;
     const vacio = sinLimites ? t.descripcion : (t.id === 'mantenimiento' ? 'Sin contadores en alerta.'
-      : t.id === 'unidades' ? 'Ningún puesto pasa los límites de falla.'
+      : t.id === 'unidades' ? (t.por_unidad ? 'Ninguna unidad' : 'Ningún puesto') + ' pasa los límites de falla.'
       : 'Sin animales en esta tarea.') + ' ✔';
     cont.innerHTML = `<h3>${t.titulo}</h3><div class="aviso">${vacio}</div>`;
     return;
@@ -13028,10 +13034,13 @@ function pintarDetalleTarea() {
     const limites = t.limites || {};                    // los de ⚙ Configuración › Ordeño en vivo; 0 = no se usa
     const pct = (v, limite) => v == null ? '—'
       : limite && v > limite ? `<span style="color:var(--critical);font-weight:700">⚠ ${v}%</span>` : `${v}%`;
-    const tabla = `<table><thead><tr><th>Puesto</th><th>Ordeños</th><th>Deslizamiento</th>
+    // En la espina se lista la unidad, con los dos puestos que atiende (`por_unidad`); en la rotativa, el puesto.
+    const dePuestos = p => ` <span style="color:var(--muted);font-weight:400;font-size:.85em;white-space:nowrap">puesto${p.length === 1 ? ''
+      : 's'} ${p.length === 1 ? p[0] : p.slice(0, -1).join(', ') + ' y ' + p[p.length - 1]}</span>`;
+    const tabla = `<table><thead><tr><th>${t.por_unidad ? 'Unidad' : 'Puesto'}</th><th>Ordeños</th><th>Deslizamiento</th>
         <th>Bloqueo</th><th>Patadas</th><th>Recolocaciones</th><th>Ret. forzada</th><th>Prod. relativa</th></tr></thead>
       <tbody>` + t.rows.map(r => `<tr>
-        <td class="num">${fmt(r[idx.posicion])}</td><td class="num">${fmt(r[idx.ordenos_dia])}</td>
+        <td class="num">${fmt(r[idx.posicion])}${t.por_unidad ? dePuestos(r[idx.puestos]) : ''}</td><td class="num">${fmt(r[idx.ordenos_dia])}</td>
         <td class="num">${pct(r[idx.deslizamiento_pct], limites.deslizamientos)}</td>
         <td class="num">${pct(r[idx.bloqueo_pct], limites.bloqueos)}</td>
         <td class="num">${fmt(r[idx.patadas])}</td><td class="num">${fmt(r[idx.recolocaciones])}</td>

@@ -152,6 +152,7 @@ def guardar_configuracion(tambo: str, cambios: dict) -> dict:
 VENTANA_HORAS = 3          # sesión completa (último ordeño)
 VIVO_LIMITE_MIN = 30       # si la última visita supera esto, no hay ordeño en curso
 DIA_HORAS = 24             # ventana de incidencias por puesto
+DIAS_FORMA = 7             # con cuántos días se revisa que los puestos entren en la sala cargada
 
 # A DIFERENCIA del resto de la app, estas consultas NO llevan `MAXDOP 1`. Se
 # probó porque es la convención establecida (evitar RESOURCE_SEMAPHORE en SQL
@@ -475,22 +476,34 @@ def sql_sala_marcas() -> str:
 
 # --- Incidencias del equipo por puesto (cacheada con TTL largo) -------------
 def sql_sala_incidencias() -> str:
-    """Sin filtro de rebaño — ver la nota de `sql_sala_sesion`."""
+    """Sin filtro de rebaño — ver la nota de `sql_sala_sesion`. Va por puesto: donde dos puestos comparten la unidad
+    los suma `unidades.incidencias_por_unidad` (por eso cuenta también `ordenos_con_esperado`, el peso de la producción
+    relativa). Todo es de las últimas 24 horas con datos menos `ordenos_forma`, que cuenta la última semana: es con lo
+    que se revisa que los puestos entren en la sala cargada (después de un corte, las 24 horas pueden traer un solo
+    lado)."""
+    del_dia = f"y.BeginTime >= DATEADD(hour, -{DIA_HORAS}, fin.f)"
+
+    def suma(valor: str) -> str:
+        return f"SUM(CASE WHEN {del_dia} THEN {valor} ELSE 0 END)"
+
     return f"""
     WITH fin AS (SELECT MAX(BeginTime) AS f FROM SessionMilkYield)
     SELECT ex.SideNo AS lado, ex.MPCNo AS puesto,
-           SUM(ISNULL(ex.Slips, 0))          AS desliz,
-           SUM(ISNULL(ex.KickOffs, 0))       AS patadas,
-           SUM(ISNULL(ex.Blocks, 0))         AS bloqueos,
-           SUM(ISNULL(ex.NoOfReattaches, 0)) AS recoloc,
-           SUM(ISNULL(CAST(ex.ForcedRetract AS int), 0)) AS retiradas,
-           COUNT(*) AS ordenos_dia,
-           SUM(CASE WHEN ex.Slips  > 0 THEN 1 ELSE 0 END) AS ordenos_con_desliz,
-           SUM(CASE WHEN ex.Blocks > 0 THEN 1 ELSE 0 END) AS ordenos_con_bloqueo,
-           AVG(CASE WHEN y.ExpectedYield > 0 THEN 100.0 * y.TotalYield / y.ExpectedYield END) AS prod_relativa_pct
+           {suma("ISNULL(ex.Slips, 0)")}          AS desliz,
+           {suma("ISNULL(ex.KickOffs, 0)")}       AS patadas,
+           {suma("ISNULL(ex.Blocks, 0)")}         AS bloqueos,
+           {suma("ISNULL(ex.NoOfReattaches, 0)")} AS recoloc,
+           {suma("ISNULL(CAST(ex.ForcedRetract AS int), 0)")} AS retiradas,
+           {suma("1")} AS ordenos_dia,
+           SUM(CASE WHEN {del_dia} AND ex.Slips  > 0 THEN 1 ELSE 0 END) AS ordenos_con_desliz,
+           SUM(CASE WHEN {del_dia} AND ex.Blocks > 0 THEN 1 ELSE 0 END) AS ordenos_con_bloqueo,
+           SUM(CASE WHEN {del_dia} AND y.ExpectedYield > 0 THEN 1 ELSE 0 END) AS ordenos_con_esperado,
+           AVG(CASE WHEN {del_dia} AND y.ExpectedYield > 0
+                    THEN 100.0 * y.TotalYield / y.ExpectedYield END) AS prod_relativa_pct,
+           COUNT(*) AS ordenos_forma
     FROM SessionMilkYield y CROSS JOIN fin
     JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
-    WHERE y.BeginTime >= DATEADD(hour, -{DIA_HORAS}, fin.f)
+    WHERE y.BeginTime >= DATEADD(day, -{DIAS_FORMA}, fin.f)
     GROUP BY ex.SideNo, ex.MPCNo
     OPTION (MAX_GRANT_PERCENT = 25)
 """

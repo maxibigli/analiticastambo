@@ -320,6 +320,11 @@ function tarjetaPuesto(p, f, idx, conHistorial, extra) {
   if (f[idx.permiso] === 'NO ordeñar') chips.push('<span class="chip rojo">sin permiso</span>');
   if (f[idx.tratamiento] === 'Sí') chips.push('<span class="chip ambar">tratamiento</span>');
   if (f[idx.apartar] === 'Apartar') chips.push('<span class="chip violeta">apartar</span>');
+  // En la espina dos puestos comparten la unidad y los contadores de abajo son los de la unidad, sumados: se dice cuál.
+  if (f[idx.unidad_de_chips] != null &&
+      [idx.desliz, idx.patadas, idx.bloqueos, idx.recoloc].some(i => f[i] > 0)) {
+    chips.push(`<span class="chips-de">unidad ${f[idx.unidad_de_chips]}:</span>`);
+  }
   if (f[idx.desliz] > 0) chips.push(`<span class="chip ambar">desliz ×${f[idx.desliz]}</span>`);
   if (f[idx.patadas] > 0) chips.push(`<span class="chip rojo">patadas ×${f[idx.patadas]}</span>`);
   if (f[idx.bloqueos] > 0) chips.push(`<span class="chip ambar">bloqueos ×${f[idx.bloqueos]}</span>`);

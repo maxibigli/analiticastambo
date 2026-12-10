@@ -74,8 +74,9 @@ class TestFilasDeLaSala(unittest.TestCase):
         for archivo in ("rotativa_dibujo.js", "historial_vaca.js"):
             leidos |= set(re.findall(r"\bidx\.(\w+)", (RAIZ / "static" / "js" / archivo).read_text("utf-8")))
         trae = set(columnas_de_la_consulta(self.vivo, "tanda ta")) | set(sala_convencional.INC_COLS)
-        # `visita` es de la rotativa (para pegar sus alarmas); `grupo_nombre` lo agrega la app.
-        self.assertEqual(leidos - trae - {"visita", "grupo_nombre"}, set())
+        # `visita` es de la rotativa (para pegar sus alarmas); `grupo_nombre` lo agrega la app, y `unidad_de_chips`
+        # también, solo en la espina con unidades compartidas.
+        self.assertEqual(leidos - trae - {"visita", "grupo_nombre", "unidad_de_chips"}, set())
 
     def test_lo_nuevo_de_cada_fila(self):
         trae = columnas_de_la_consulta(self.vivo, "tanda ta")

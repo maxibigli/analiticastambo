@@ -584,5 +584,93 @@ class Tiempos(unittest.TestCase):
         self.assertEqual(self.celdas(r, "tiempo_total", 3)[0], [1.167, 0, 14, 0])           # el total no pide mínimo
 
 
+COLS_INC_SALA = ["lado", "puesto", "desliz", "patadas", "bloqueos", "recoloc", "retiradas", "ordenos_dia",
+                 "ordenos_con_desliz", "ordenos_con_bloqueo", "ordenos_con_esperado", "prod_relativa_pct", "ordenos_forma"]
+
+
+def incidencias_de(lado, puesto, ordenos=50, **cambios):
+    datos = {"lado": lado, "puesto": puesto, "ordenos_dia": ordenos, "ordenos_con_esperado": ordenos, "ordenos_forma": ordenos,
+             "prod_relativa_pct": 100.0, **{c: 0 for c in COLS_INC_SALA[2:7]}, "ordenos_con_desliz": 0,
+             "ordenos_con_bloqueo": 0}
+    datos.update(cambios)
+    return [datos[c] for c in COLS_INC_SALA]
+
+
+class IncidenciasPorUnidad(unittest.TestCase):
+    """«Tareas» y la ficha del puesto en la espina: lo de las últimas 24 h, sumando los dos puestos de cada unidad."""
+
+    def juntar(self, filas, lados=2, por_lado=4, compartidas=True):
+        return unidades.incidencias_por_unidad(COLS_INC_SALA, filas, lados, por_lado, compartidas)
+
+    def test_junta_el_puesto_p_con_el_de_enfrente(self):
+        lista, problema = self.juntar([
+            incidencias_de(1, 1, 60, desliz=2, bloqueos=1, ordenos_con_desliz=2, ordenos_con_bloqueo=1,
+                           ordenos_con_esperado=50, prod_relativa_pct=100.0),
+            incidencias_de(2, 5, 40, desliz=8, patadas=1, recoloc=3, retiradas=2, ordenos_con_desliz=8,
+                           ordenos_con_esperado=25, prod_relativa_pct=70.0),
+            incidencias_de(1, 2), incidencias_de(2, 7)])
+        self.assertIsNone(problema)
+        self.assertEqual([u["unidad"] for u in lista], [1, 2, 3])
+        una = lista[0]
+        self.assertEqual(una["puestos"], [1, 5])
+        self.assertEqual([una[c] for c in ("ordenos_dia", "desliz", "patadas", "bloqueos", "recoloc", "retiradas",
+                                           "ordenos_con_desliz", "ordenos_con_bloqueo")], [100, 10, 1, 1, 3, 2, 10, 1])
+        self.assertAlmostEqual(una["prod_relativa_pct"], 90.0)        # pesada por los ordeños que tenían esperado
+        self.assertEqual(lista[1]["puestos"], [2, 6])                 # aunque el de enfrente no tenga ordeños
+        self.assertEqual((lista[2]["puestos"], lista[2]["ordenos_dia"]), ([3, 7], 50))
+
+    def test_con_un_corte_no_dice_que_la_sala_esta_mal(self):
+        # En las 24 horas solo se había cargado el lado 1 (3 ordeños por puesto); en la semana están los dos.
+        filas = [incidencias_de(1, p, 3, ordenos_forma=500) for p in range(1, 5)]
+        lista, problema = self.juntar(filas + [incidencias_de(2, p, 0, ordenos_forma=500) for p in range(5, 9)])
+        self.assertIsNone(problema)
+        self.assertEqual([(u["unidad"], u["puestos"], u["ordenos_dia"]) for u in lista],
+                         [(p, [p, p + 4], 3) for p in range(1, 5)])
+
+    def test_la_unidad_sin_ordenos_en_las_24_horas_no_se_lista(self):
+        lista, problema = self.juntar([incidencias_de(1, 1), incidencias_de(2, 5),
+                                       incidencias_de(1, 3, 0, ordenos_forma=300), incidencias_de(2, 7, 0, ordenos_forma=300)])
+        self.assertIsNone(problema)
+        self.assertEqual([u["unidad"] for u in lista], [1])
+
+    def test_la_sala_mal_cargada_se_ve_con_la_semana_aunque_hoy_haya_pocos_ordenos(self):
+        # Sala de 2 × 4 cargada como 2 × 6: con 4 ordeños por puesto la revisión no llegaba a contarlos y juntaba mal.
+        filas = [incidencias_de(1 + (p > 4), p, 4, ordenos_forma=500) for p in range(1, 9)]
+        lista, problema = self.juntar(filas, por_lado=6)
+        self.assertEqual(lista, [])
+        self.assertIn("2 lados × 6 puestos", problema)
+
+    def test_lo_que_no_es_de_la_sala_no_se_le_suma_a_ninguna_unidad(self):
+        # Un ordeño suelto anotado en el puesto 9 (la sala tiene 8) y otro en el 0.
+        filas = [incidencias_de(1 + (p > 4), p, 100) for p in range(1, 9)]
+        lista, problema = self.juntar(filas + [incidencias_de(2, 9, 1, desliz=7), incidencias_de(1, 0, 1, desliz=7)])
+        self.assertIsNone(problema)
+        self.assertEqual([(u["unidad"], u["desliz"], u["ordenos_dia"]) for u in lista], [(p, 0, 200) for p in range(1, 5)])
+
+    def test_sin_unidades_compartidas_no_se_revisa_la_forma_de_la_sala(self):
+        # Cada puesto es su unidad: no importa cuántos puestos por lado estén cargados.
+        lista, problema = self.juntar([incidencias_de(1, p) for p in (1, 9, 40)], compartidas=False)
+        self.assertIsNone(problema)
+        self.assertEqual([u["unidad"] for u in lista], [1, 9, 40])
+
+    def test_sin_unidades_compartidas_cada_puesto_es_su_unidad(self):
+        lista, problema = self.juntar([incidencias_de(1, 1, desliz=2), incidencias_de(2, 5, desliz=3)],
+                                      compartidas=False)
+        self.assertIsNone(problema)
+        self.assertEqual([(u["unidad"], u["puestos"], u["desliz"]) for u in lista], [(1, [1], 2), (5, [5], 3)])
+
+    def test_con_la_sala_mal_cargada_no_se_junta_nada(self):
+        filas = [incidencias_de(1 + (p > 30), p) for p in range(1, 61)]
+        lista, problema = self.juntar(filas, por_lado=4)
+        self.assertEqual(lista, [])
+        self.assertIn("2 lados × 4 puestos", problema)
+        self.assertIn("puesto 60", problema)
+
+    def test_sin_dato_de_esperado_no_inventa_la_produccion(self):
+        lista, _ = self.juntar([incidencias_de(1, 1, ordenos_con_esperado=0, prod_relativa_pct=None),
+                                incidencias_de(2, 5, ordenos_con_esperado=0, prod_relativa_pct=None)])
+        self.assertIsNone(lista[0]["prod_relativa_pct"])
+
+
 if __name__ == "__main__":
     unittest.main()

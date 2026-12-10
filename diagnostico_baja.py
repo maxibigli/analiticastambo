@@ -145,18 +145,58 @@ def sql_sesiones(d0, d1, tambo):
     """
 
 
-def sql_bocas(d0, d1, tambo):
-    """kg por día y unidad de ordeñe (MilkingDevice)."""
+def _unidades_de_dos_puestos(tambo):
+    """`(lados, puestos por lado)` si en este tambo cada unidad atiende un puesto de cada lado (la espina con las unidades
+    compartidas, como en la pestaña «Unidades»); None si cada boca es una unidad."""
+    import sala_convencional
+    import tambos
+    import unidades_config
+    if tambos.tipo_sala(tambo) != "convencional" or not unidades_config.leer(tambo, "convencional")[0]["compartidas"]:
+        return None
+    cfg = sala_convencional.configuracion(tambo)
+    return (cfg["lados"], cfg["puestos_por_lado"]) if cfg["lados"] > 1 else None
+
+
+def _juntar_unidades(filas, lados: int, por_lado: int) -> tuple:
+    """De filas `(fecha, puesto, ordeños, kg, lado)` a `(filas (fecha, número, ordeños, kg), qué es el número, problema)`:
+    el número es la unidad, que suma el puesto k de cada lado. Si los puestos no entran en la sala cargada, queda el puesto
+    (en la espina DelPro tiene un equipo en cada uno: es la «boca»)."""
+    import unidades
+    puestos, anotados = [], []
+    for _, puesto, n, _, lado in filas:
+        puestos += [puesto] * int(n)
+        anotados += [lado] * int(n)
+    problema, afuera = unidades.revisar_forma(puestos, anotados, lados, por_lado)
+    sumas = {}
+    for fecha, puesto, n, kg, _ in filas:
+        if puesto is None or puesto < 1 or (not problema and puesto in afuera):
+            continue
+        numero = puesto if problema else unidades.unidad_de(puesto, True, por_lado)
+        suma = sumas.setdefault((fecha, numero), [0, 0.0])
+        suma[0] += int(n)
+        suma[1] += float(kg or 0)
+    return [[fecha, numero, n, kg] for (fecha, numero), (n, kg) in sumas.items()], \
+        "boca" if problema else "unidad", problema
+
+
+def sql_bocas(d0, d1, tambo, por_puesto: bool = False):
+    """kg por día y equipo de ordeñe (MilkingDevice). `por_puesto` (espina con la unidad compartida): por el puesto y el
+    lado que anota DelPro, para sumar después los dos puestos de cada unidad."""
     filtro = _del_rebano(tambo)
+    boca, lado, junto, grupo = "sm.MilkingDevice", "", "", "sm.MilkingDevice"
+    if por_puesto:
+        boca, lado, grupo = "ex.MPCNo", ", ex.SideNo AS lado", "ex.MPCNo, ex.SideNo"
+        junto = "JOIN SessionMilkYieldEx ex ON ex.OID = sm.OID"
     desde_t = (datetime.date.fromisoformat(d0) - datetime.timedelta(days=1)).isoformat()
     hasta_t = (datetime.date.fromisoformat(d1) + datetime.timedelta(days=2)).isoformat()
     return f"""
-    SELECT CAST(ad.Date AS date) AS fecha, sm.MilkingDevice AS boca, COUNT(*) AS ordenes, SUM(sm.TotalYield) AS kg
+    SELECT CAST(ad.Date AS date) AS fecha, {boca} AS boca, COUNT(*) AS ordenes, SUM(sm.TotalYield) AS kg{lado}
     FROM SessionMilkYield sm
     JOIN AnimalDaily ad ON ad.OID = sm.AnimalDaily AND ad.GCRecord IS NULL
+    {junto}
     WHERE sm.BeginTime >= '{desde_t}' AND sm.BeginTime < '{hasta_t}'
       AND ad.Date >= '{d0}' AND ad.Date <= '{d1}' AND sm.TotalYield > 0 AND {filtro}
-    GROUP BY ad.Date, sm.MilkingDevice
+    GROUP BY ad.Date, {grupo}
     OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
     """
 
@@ -693,9 +733,16 @@ def generar(tambo, dia, base_desde=None, base_hasta=None) -> str:
 
     # ---- 5. bocas ---------------------------------------------------------------------------
     titulo("5. ¿ALGUNA BOCA O UNIDAD DE ORDEÑE CAÍDA?")
-    bocas = corre(sql_bocas(d0, d1, tambo), tambo)
+    forma = _unidades_de_dos_puestos(tambo)
+    bocas = corre(sql_bocas(d0, d1, tambo, por_puesto=forma is not None), tambo)
+    es = "boca"
+    if bocas and forma:
+        bocas, es, problema = _juntar_unidades(bocas, *forma)
+        if problema:
+            _p(f"   (no se suman los dos puestos de cada unidad. {problema})")
     datos["bocas"] = None
     if bocas:
+        las = "unidades" if es == "unidad" else "bocas"
         b_d, b_b = {}, defaultdict(list)
         for fecha, boca, n, kg in bocas:
             f = str(fecha)[:10]
@@ -711,16 +758,22 @@ def generar(tambo, dia, base_desde=None, base_hasta=None) -> str:
             if nb >= 5:
                 rel.append((boca, nd, nb, kd, kb, nd / nb))
         rel.sort(key=lambda x: x[5])
-        _p(f"   Bocas con menos ordeños que lo habitual (de {len(rel)} bocas medidas):")
-        _p(f"   {'boca':>7}{'ordeños día':>13}{'base':>8}{'kg día':>9}{'base':>9}{'día/base':>10}")
+        _p(f"   {las.capitalize()} con menos ordeños que lo habitual (de {len(rel)} {las} medidas):")
+        _p(f"   {es:>7}{'ordeños día':>13}{'base':>8}{'kg día':>9}{'base':>9}{'día/base':>10}")
         for boca, nd, nb, kd, kb, r in rel[:LIMITE]:
             _p(f"   {str(boca):>7}{nd:>13}{nb:>8.1f}{f0(kd):>9}{f0(kb):>9}{r:>10.2f}")
         malas = [x for x in rel if x[5] < 0.6]
-        datos["bocas"] = {"medidas": len(rel), "caidas": [{"boca": x[0], "ratio": x[5]} for x in malas]}
+        caidas = [{"boca": x[0], "ratio": x[5]} for x in malas]
+        if es == "unidad":
+            lados, por_lado = forma
+            for c in caidas:
+                c["puestos"] = [c["boca"] + lado * por_lado for lado in range(lados)]
+        datos["bocas"] = {"es": es, "medidas": len(rel), "caidas": caidas}
         if malas:
-            _p(f"   -> {len(malas)} boca(s) rindieron menos de 60 % de lo normal: revisar unidad/pulsación/lector")
+            _p(f"   -> {len(malas)} {'unidad(es)' if es == 'unidad' else 'boca(s)'} rindieron menos de 60 % de lo normal: "
+               "revisar unidad/pulsación/lector")
         else:
-            _p("   -> ninguna boca cayó de forma llamativa; no parece un problema de equipo puntual")
+            _p(f"   -> ninguna {es} cayó de forma llamativa; no parece un problema de equipo puntual")
 
     # ---- 6. eventos / mezcla del rodeo -------------------------------------------------------
     titulo("6. CAMBIOS EN EL RODEO: PARTOS, GRUPOS, BAJAS, TRATAMIENTOS")

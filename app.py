@@ -5063,15 +5063,70 @@ def predefinidas():
     ])
 
 
-def _descripcion_unidades_a_revisar(limites: dict) -> str:
-    """Qué puestos lista Tareas, con los límites de falla crítica del tambo ({medida: %}; 0 = no se usa)."""
+def _descripcion_unidades_a_revisar(limites: dict, por_unidad: bool = False) -> str:
+    """Qué lista Tareas, con los límites de falla crítica del tambo ({medida: %}; 0 = no se usa). `por_unidad`: en la
+    espina, donde cada unidad atiende un puesto de cada lado, se lista por unidad y no por puesto."""
     nombres = {"deslizamientos": "deslizamiento", "bloqueos": "bloqueo"}
     partes = [f"{nombres[m]} en más del {f'{limite:g}'.replace('.', ',')} %" for m, limite in limites.items() if limite]
     donde = "(⚙ Configuración › Ordeño en vivo)"
     if not partes:
-        return f"Los límites de deslizamiento y de bloqueo están en 0 {donde}: no se lista ningún puesto."
-    return (f"Puestos con {' o '.join(partes)} de los ordeños de las últimas 24 horas con datos "
-            f"{donde}.")
+        que = "ninguna unidad" if por_unidad else "ningún puesto"
+        return f"Los límites de deslizamiento y de bloqueo están en 0 {donde}: no se lista {que}."
+    suma = ", sumando los dos puestos que atiende cada una" if por_unidad else ""
+    return (f"{'Unidades' if por_unidad else 'Puestos'} con {' o '.join(partes)} de los ordeños de las últimas 24 horas "
+            f"con datos{suma} {donde}.")
+
+
+def _unidades_a_revisar(tambo: str) -> dict:
+    """La tarjeta «Unidades de ordeño a revisar» de Tareas: lo de las últimas 24 horas que pasa los límites de falla
+    crítica del tambo (⚙ Configuración › Ordeño en vivo), lo peor primero. En la rotativa la unidad es el puesto
+    (`ordeno_inc`, las mismas incidencias de Ordeño en vivo). En la espina sale de `sala_inc` (la de «Sala en vivo»: allá
+    no existen las tablas de la rotativa) y, donde cada unidad atiende un puesto de cada lado, los suma."""
+    sala = tambos.tipo_sala(tambo)
+    consulta_id = "sala_inc" if sala == "convencional" else "ordeno_inc"
+    data, fresca = _cache_get(_clave(tambo, consulta_id), allow_stale=True)
+    if not fresca:                    # vencida o sin calcular: se muestra lo último y se recalcula aparte
+        if sala == "convencional":
+            _refresh_sala_inc_async(tambo)
+        else:
+            _refresh_async(tambo, consulta_id)
+    cfg = unidades_config.leer(tambo, sala)[0]
+    limites = {medida: cfg["limites"][medida] for medida in ("deslizamientos", "bloqueos")}
+    lados, por_lado = _forma_unidades(tambo, sala)
+    por_unidad = bool(sala == "convencional" and cfg["compartidas"] and lados > 1 and por_lado)
+    tarea = {"id": "unidades", "titulo": "Unidades de ordeño a revisar",
+             "descripcion": _descripcion_unidades_a_revisar(limites, por_unidad)}
+    if data is None:
+        return {**tarea, "calculando": True}
+
+    if sala == "convencional":
+        lista, problema = unidades.incidencias_por_unidad(data["columns"], data["rows"], lados, por_lado, por_unidad)
+    else:
+        idx = {c: i for i, c in enumerate(data["columns"])}
+        medidas = ("ordenos_dia", "ordenos_con_desliz", "ordenos_con_bloqueo", "patadas", "recoloc", "retiradas",
+                   "prod_relativa_pct")
+        lista = [{"unidad": r[idx["posicion"]], **{c: r[idx[c]] for c in medidas}} for r in data["rows"]]
+        problema = None
+
+    filas = []
+    for u in lista:
+        n = u["ordenos_dia"] or 0
+        if n <= 0:
+            continue
+        pct = {"deslizamientos": 100 * (u["ordenos_con_desliz"] or 0) / n,
+               "bloqueos": 100 * (u["ordenos_con_bloqueo"] or 0) / n}
+        excesos = [pct[medida] - limite for medida, limite in limites.items() if limite]
+        if excesos and max(excesos) > 0:
+            prod = u["prod_relativa_pct"]
+            fila = [u["unidad"], n, round(pct["deslizamientos"]), round(pct["bloqueos"]), u["patadas"], u["recoloc"],
+                    u["retiradas"], round(prod) if prod is not None else None]
+            filas.append((max(excesos), fila + [u["puestos"]] if por_unidad else fila))
+    columnas = ["posicion", "ordenos_dia", "deslizamiento_pct", "bloqueo_pct",
+                "patadas", "recolocaciones", "retiradas", "prod_relativa_pct"] + (["puestos"] if por_unidad else [])
+    filas = [fila for _, fila in sorted(filas, key=lambda f: -f[0])]
+    tarea.update(cantidad=len(filas), limites=limites, columns=columnas, rows=filas, truncated=False,
+                 por_unidad=por_unidad)
+    return {**tarea, "problema": problema} if problema else tarea
 
 
 @app.get("/api/tareas")
@@ -5119,40 +5174,7 @@ def api_tareas():
                        "descripcion": desc_mant, "cantidad": len(filas),
                        "columns": data["columns"], "rows": filas, "truncated": False})
 
-    # Unidades de ordeño con incidencias: las últimas 24 h (ordeno_inc, las mismas incidencias de Ordeño en vivo), para que
-    # el operario de cada sesión tenga una lista puntual de puestos a revisar. Los límites son los de falla crítica del
-    # tambo (⚙ Configuración › Ordeño en vivo).
-    key = _clave(tambo, "ordeno_inc")
-    data, fresca = _cache_get(key, allow_stale=True)
-    if not fresca:
-        _refresh_async(tambo, "ordeno_inc")   # vencida o sin calcular: se muestra lo último y se recalcula aparte
-    limites = unidades_config.leer(tambo, tambos.tipo_sala(tambo))[0]["limites"]
-    limites = {medida: limites[medida] for medida in ("deslizamientos", "bloqueos")}
-    desc_unid = _descripcion_unidades_a_revisar(limites)
-    cols_unid = ["posicion", "ordenos_dia", "deslizamiento_pct", "bloqueo_pct",
-                 "patadas", "recolocaciones", "retiradas", "prod_relativa_pct"]
-    if data is None:
-        salida.append({"id": "unidades", "titulo": "Unidades de ordeño a revisar",
-                       "descripcion": desc_unid, "calculando": True})
-    else:
-        idx = {c: i for i, c in enumerate(data["columns"])}
-        filas = []
-        for r in data["rows"]:
-            n = r[idx["ordenos_dia"]] or 0
-            if n <= 0:
-                continue
-            pct = {"deslizamientos": 100 * (r[idx["ordenos_con_desliz"]] or 0) / n,
-                   "bloqueos": 100 * (r[idx["ordenos_con_bloqueo"]] or 0) / n}
-            excesos = [pct[medida] - limite for medida, limite in limites.items() if limite]
-            if excesos and max(excesos) > 0:
-                prod = r[idx["prod_relativa_pct"]]
-                filas.append((max(excesos), [r[idx["posicion"]], n, round(pct["deslizamientos"]), round(pct["bloqueos"]),
-                                             r[idx["patadas"]], r[idx["recoloc"]], r[idx["retiradas"]],
-                                             round(prod) if prod is not None else None]))
-        filas = [fila for _, fila in sorted(filas, key=lambda f: -f[0])]
-        salida.append({"id": "unidades", "titulo": "Unidades de ordeño a revisar",
-                       "descripcion": desc_unid, "cantidad": len(filas), "limites": limites,
-                       "columns": cols_unid, "rows": filas, "truncated": False})
+    salida.append(_unidades_a_revisar(tambo))
 
     pendientes = sum(1 for s in salida if s.get("calculando"))
     return jsonify({"tareas": salida, "calculando": pendientes > 0})
@@ -8789,6 +8811,25 @@ def _scores_rutina_de_hoy(tambo: str) -> list:
     return [s["score"] for s in resultado["sesiones"]]
 
 
+def _incidencias_para_el_aviso(tambo: str) -> tuple:
+    """`(filas, por_unidad, problema)` para la línea de incidencias de las alertas: cada fila es `(número, sus puestos,
+    incidencias de las últimas 24 horas)`. Donde en la espina dos puestos comparten la unidad, el número es el de la
+    unidad y suma los dos (`problema`: por qué no se pudieron juntar)."""
+    medidas = ("desliz", "patadas", "bloqueos", "recoloc")
+    if tambos.tipo_sala(tambo) != "convencional":
+        data = _consulta_al_dia("ordeno_inc", tambo)
+        if not data or not data.get("rows"):
+            return [], False, None
+        idx = {c: i for i, c in enumerate(data["columns"])}
+        return [(r[idx["posicion"]], [r[idx["posicion"]]], sum(r[idx[c]] or 0 for c in medidas))
+                for r in data["rows"]], False, None
+    data = _consulta_al_dia("sala_inc", tambo, sql=sala_convencional.sql_sala_incidencias(), max_rows=500)
+    lados, por_lado = _forma_unidades(tambo, "convencional")
+    por_unidad = bool(unidades_config.leer(tambo, "convencional")[0]["compartidas"] and lados > 1 and por_lado)
+    lista, problema = unidades.incidencias_por_unidad(data["columns"], data["rows"], lados, por_lado, por_unidad)
+    return [(u["unidad"], u["puestos"], sum(u[c] for c in medidas)) for u in lista], por_unidad, problema
+
+
 def _lineas_alertas_puntuales(tambo: str, registrar: bool = False) -> list:
     """Una línea de texto por tipo de alerta puntual que tenga algo que
     contar HOY (temperatura CICLA, U.F.C. de La Serenísima, score de
@@ -8858,30 +8899,28 @@ def _lineas_alertas_puntuales(tambo: str, registrar: bool = False) -> list:
         lineas.append(f"⚠️ Rutina de ordeño: no se pudo evaluar ({exc}).")
 
     try:
-        data = _consulta_al_dia("ordeno_inc", tambo)
-        if data and data.get("rows"):
-            idx = {c: i for i, c in enumerate(data["columns"])}
-            totales = [
-                (r[idx["posicion"]], (r[idx["desliz"]] or 0) + (r[idx["patadas"]] or 0)
-                 + (r[idx["bloqueos"]] or 0) + (r[idx["recoloc"]] or 0))
-                for r in data["rows"]
-            ]
-            if totales:
-                mediana = statistics.median(t for _p, t in totales)
-                umbral_rojo = max(round(mediana * 2.5), 4)
-                problemas = sorted([(p, t) for p, t in totales if t >= umbral_rojo], key=lambda x: -x[1])
-                if problemas:
-                    # Si ya hay un registro abierto en la Bitácora para ese puesto, se
-                    # aclara en vez de repetir el mismo aviso como si fuera nuevo cada
-                    # vez que se dispara la alerta (ver bitacora.abiertos_por_puesto).
-                    reportados = bitacora.abiertos_por_puesto(tambo)
-                    partes = []
-                    for p, t in problemas:
-                        fecha_rep = reportados.get(int(p)) if p is not None else None
-                        extra = f", ya reportado el {fecha_rep}" if fecha_rep else ""
-                        partes.append(f"puesto {p} ({t}{extra})")
-                    lineas.append(f"🔧 Incidencias: {len(problemas)} puesto(s) muy por encima de la mediana "
-                                  f"({mediana:.0f}) hoy — {', '.join(partes)}. Posible unidad fallada.")
+        totales, por_unidad, problema = _incidencias_para_el_aviso(tambo)
+        if problema:
+            lineas.append(f"⚠️ Incidencias: no se pudo evaluar. {problema}")
+        if totales:
+            mediana = statistics.median(t for _n, _p, t in totales)
+            umbral_rojo = max(round(mediana * 2.5), 4)
+            problemas = sorted([x for x in totales if x[2] >= umbral_rojo], key=lambda x: -x[2])
+            if problemas:
+                # Si ya hay un registro abierto en la Bitácora para ese puesto (en la unidad, para cualquiera de los
+                # dos), se aclara en vez de repetir el mismo aviso como si fuera nuevo cada vez que se dispara la
+                # alerta (ver bitacora.abiertos_por_puesto).
+                reportados = bitacora.abiertos_por_puesto(tambo)
+                partes = []
+                for numero, puestos, t in problemas:
+                    fechas = [reportados[int(p)] for p in puestos if p is not None and int(p) in reportados]
+                    extra = f", ya reportado el {min(fechas)}" if fechas else ""      # el más viejo (fechas ISO)
+                    cual = (f"unidad {numero} (puestos {' y '.join(str(p) for p in puestos)})" if por_unidad
+                            else f"puesto {numero}")
+                    partes.append(f"{cual} ({t}{extra})")
+                que = "unidad(es)" if por_unidad else "puesto(s)"
+                lineas.append(f"🔧 Incidencias: {len(problemas)} {que} muy por encima de la mediana "
+                              f"({mediana:.0f}) hoy — {', '.join(partes)}. Posible unidad fallada.")
     except Exception as exc:  # noqa: BLE001
         lineas.append(f"⚠️ Incidencias: no se pudo evaluar ({exc}).")
 
@@ -9874,6 +9913,17 @@ def _refresh_sala_inc_async(tambo: str):
     threading.Thread(target=worker, daemon=True).start()
 
 
+def _incidencias_de_la_unidad(tambo: str, cfg: dict, incidencias: dict) -> dict:
+    """{puesto: (unidad, [sala_convencional.INC_COLS])} de la unidad que atiende ese puesto, donde cada una atiende un
+    puesto de cada lado: los contadores de la ficha son los mismos que los de «Tareas» y la pestaña «Unidades». Vacío (cada
+    puesto muestra lo suyo) si la sala tiene un solo lado, si el tambo no las comparte o si está mal cargada."""
+    if cfg["lados"] <= 1 or not unidades_config.leer(tambo, "convencional")[0]["compartidas"]:
+        return {}
+    lista, _ = unidades.incidencias_por_unidad(incidencias["columns"], incidencias["rows"], cfg["lados"],
+                                               cfg["puestos_por_lado"], True)
+    return {puesto: (u["unidad"], [u[c] for c in sala_convencional.INC_COLS]) for u in lista for puesto in u["puestos"]}
+
+
 def _no_es_sala_convencional(tambo: str):
     """None si el tambo es de sala convencional; si no, la respuesta de error
     lista para devolver. Este módulo entero (`/api/sala*`) solo tiene sentido
@@ -9967,20 +10017,27 @@ def api_sala():
         columns = columns[1:]
         rows = [r[1:] for r in rows]
 
-    # Incidencias del equipo por puesto: consulta aparte, TTL largo (cambian
-    # de a poco), se pegan por (lado, puesto).
+    # Incidencias del equipo: consulta aparte, TTL largo (cambian de a poco). Vienen por (lado, puesto); donde dos puestos
+    # comparten la unidad, los dos muestran la suma (ver `_incidencias_de_la_unidad`).
     inc_data, inc_fresca = _cache_get(_clave(tambo, "sala_inc"), allow_stale=True)
     if not inc_fresca:
         _refresh_sala_inc_async(tambo)   # vencidas o sin calcular: se muestran las últimas y se recalculan aparte
-    mapa_inc = {}
+    mapa_inc, de_unidad = {}, {}
     if inc_data:
         di = {c: i for i, c in enumerate(inc_data["columns"])}
         for r in inc_data["rows"]:
             mapa_inc[(r[di["lado"]], r[di["puesto"]])] = [r[di[c]] for c in sala_convencional.INC_COLS]
+        de_unidad = _incidencias_de_la_unidad(tambo, cfg, inc_data)
     il, ip = columns.index("lado"), columns.index("puesto")
-    columns = columns + sala_convencional.INC_COLS
+    # `unidad_de_chips`: de qué unidad son los contadores, para que la ficha lo diga (solo si se juntaron).
+    columns = columns + sala_convencional.INC_COLS + (["unidad_de_chips"] if de_unidad else [])
     defecto_inc = [0] * len(sala_convencional.INC_COLS)
-    rows = [r + (mapa_inc.get((r[il], r[ip])) or defecto_inc) for r in rows]
+    con_incidencias = []
+    for r in rows:
+        unidad, suma = de_unidad.get(r[ip], (None, None))
+        propias = suma or mapa_inc.get((r[il], r[ip])) or defecto_inc
+        con_incidencias.append(r + propias + ([unidad] if de_unidad else []))
+    rows = con_incidencias
     if "grupo" in columns:                 # el nombre del rodeo como lo muestra DelPro, para la tarjeta y la ficha
         ig, nombres = columns.index("grupo"), _nombres_grupos(tambo)
         columns = columns + ["grupo_nombre"]
