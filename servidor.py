@@ -52,13 +52,9 @@ def _tomar_lock_de_instancia_unica() -> bool:
 
 
 if __name__ == "__main__":
-    # Chequeo ANTES de importar `app` a propósito: ese import es pesado (carga
-    # Flask entero y ya arranca sus hilos de fondo, entre ellos el ciclo de
-    # alertas de las 8:00/20:00) y tarda unos segundos. Si el chequeo fuera
-    # DESPUÉS del import, una instancia duplicada quedaría viva ese rato largo
-    # con sus propios hilos ya corriendo ANTES de detectar el conflicto y
-    # cerrarse -- exactamente el problema que esto tiene que evitar, solo que
-    # retrasado en vez de prevenido.
+    # Chequeo ANTES de importar `app`: ese import es pesado (carga Flask entero)
+    # y tarda unos segundos, y una instancia duplicada no tiene que llegar a
+    # arrancar sus hilos de fondo (dos ciclos de alertas = cada aviso dos veces).
     if not _tomar_lock_de_instancia_unica():
         print(f"Ya hay otra instancia de Analitica DelPro corriendo (lock tomado en {_LOCK_PATH}). "
               "No se arranca una segunda -- cerrando esta.")
@@ -66,9 +62,14 @@ if __name__ == "__main__":
 
     from waitress import serve
 
-    from app import app, iniciar_avisos_iot, iniciar_copia_alertas, iniciar_envios_informes, iniciar_vigilante
+    from app import app, iniciar_alertas_programadas, iniciar_avisos_iot, iniciar_copia_alertas, iniciar_envios_informes, iniciar_precalentado, iniciar_vigilante
 
-    # El vigilante se arranca ACA y no al importar `app`: solo esta instancia, la que tomó el candado, puede tener uno.
+    # Los hilos de fondo se arrancan ACA y no al importar `app`: las pruebas, precalentar.py y los diagnósticos también la
+    # importan, y no tienen que ir a la base por su cuenta ni mandar avisos.
+    iniciar_precalentado()
+    # El ciclo de las 8:00/20:00 (alertas y resumen).
+    iniciar_alertas_programadas()
+    # El vigilante: solo esta instancia, la que tomó el candado, puede tener uno.
     iniciar_vigilante()
     # Idem la copia diaria de las alertas del mixer (ver alertas_guardadas.py).
     iniciar_copia_alertas()

@@ -39,6 +39,12 @@ comparten): `usuarios.json`, `secret_key.txt`, `alertas_canales.json`.
 Cambios en `.py` requieren reiniciar el proceso; cambios en `templates/*.html`
 se aplican solos (`TEMPLATES_AUTO_RELOAD=True`).
 
+**Importar `app` no arranca nada en segundo plano (10/12/2026).** El precalentado del tambo por defecto, el ciclo de las
+8:00/20:00 y los demás procesos de fondo los arranca `servidor.py`, después del candado de instancia única
+(`app.iniciar_*`); `python app.py` tampoco los arranca. Así las pruebas, `precalentar.py` y los diagnósticos no van a la
+base por su cuenta ni mandan avisos. Un proceso de fondo nuevo se suma igual: `tests/test_hilos_de_fondo.py` falla si algo
+arranca al importar.
+
 ## Credenciales
 
 Nunca hardcodear contraseñas/tokens en el código. Todo sale de variables de

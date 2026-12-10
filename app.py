@@ -1055,9 +1055,13 @@ def _warmup(tambo: str):
             pass
 
 
-# Al iniciar solo se precalienta el tambo por defecto; los demás se calientan
-# la primera vez que se los selecciona en el listbox.
-threading.Thread(target=_warmup, args=(tambos.DEFAULT_TAMBO,), daemon=True).start()
+def iniciar_precalentado():
+    """Precalienta en segundo plano el tambo por defecto; los demás se calientan la primera vez que se los selecciona en
+    el listbox.
+
+    Lo llama `servidor.py` y no se hace al importar `app`: las pruebas, precalentar.py y los diagnósticos también la
+    importan, y cada uno salía a consultar la base de ese tambo por su cuenta."""
+    threading.Thread(target=_warmup, args=(tambos.DEFAULT_TAMBO,), daemon=True).start()
 
 
 _calentados: set = set()
@@ -1103,6 +1107,7 @@ def _tambo_del_request() -> str:
         nuevo = tambo not in _calentados
         if nuevo:
             _calentados.add(tambo)
+    # El de por defecto no: ése lo precalienta `iniciar_precalentado` al arrancar el servidor.
     if nuevo and tambo != tambos.DEFAULT_TAMBO:
         threading.Thread(target=_warmup, args=(tambo,), daemon=True).start()
     return tambo
@@ -9477,13 +9482,19 @@ def _bucle_alertas_whatsapp():
             pass
 
 
-threading.Thread(target=_bucle_alertas_whatsapp, daemon=True).start()
+def iniciar_alertas_programadas():
+    """Arranca el ciclo de las horas fijas: las alertas y el resumen de las 8:00/20:00.
+
+    NO se arranca al importar `app`: lo llama `servidor.py` después de tomar el candado de instancia única. Cada proceso
+    que lo tuviera mandaría los mismos avisos por los canales reales."""
+    threading.Thread(target=_bucle_alertas_whatsapp, daemon=True).start()
+
 
 def iniciar_vigilante():
     """Arranca el hilo de Vigilat (las reglas de aviso, ver `vigilat_motor.py`). Viene APAGADO: no hace nada hasta que
     se lo enciende en ⚙ Configuración › 👁 Vigilat.
 
-    NO se arranca al importar `app`, a diferencia del ciclo de alertas de arriba: lo llama `servidor.py` DESPUÉS de tomar
+    NO se arranca al importar `app`: lo llama `servidor.py` DESPUÉS de tomar
     el candado de instancia única. Otros procesos importan `app` (precalentar.py, los diagnósticos, las pruebas) y con el
     vigilante encendido cada uno tendría el suyo mandando avisos por los canales reales: «consultar, enviar, registrar»
     no es atómico entre procesos y el mismo aviso saldría dos veces."""
