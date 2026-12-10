@@ -99,6 +99,34 @@ prueba('avance: lo leído sobre lo pedido, sin pasar de 99 mientras se espera', 
   assert.strictEqual(C.avance(5, undefined), 0);
 });
 
+prueba('formato: los tiempos van como en «Unidades» (min:s y h:min)', () => {
+  assert.strictEqual(C.formato(268.5, 0, 'mss'), '4:29');
+  assert.strictEqual(C.formato(65, 0, 'mss'), '1:05');
+  assert.strictEqual(C.formato(7.5, 2, 'hmm'), '7:30');
+  assert.strictEqual(C.formato(null, 0, 'mss'), '—');
+  assert.strictEqual(C.diferencia(300, 270, 'min:s', 0, 'mss'), '+0:30 (+11 %)');
+  assert.strictEqual(C.diferencia(270.2, 270, 'min:s', 0, 'mss'), 'igual');
+  assert.strictEqual(C.diferencia(6, 6.5, 'h:min', 2, 'hmm'), '−0:30 (−8 %)');
+});
+
+prueba('mejores: un cero que puede ser un equipo que no registra no gana', () => {
+  const series = [{ tambo: 'a', resumen: 5 }, { tambo: 'b', resumen: 0, en_cero: true }, { tambo: 'c', resumen: 11 }];
+  assert.deepStrictEqual(C.mejores(indicador({ mejor: 'bajo', series })), ['a']);
+  assert.deepStrictEqual(C.mejores(indicador({ mejor: 'bajo', series: series.slice(0, 2) })), []);
+});
+
+prueba('grupos: en el orden en que vienen', () => {
+  const g = C.grupos([{ clave: 'a', grupo: 'Uno' }, { clave: 'b', grupo: 'Uno' }, { clave: 'c', grupo: 'Dos' }]);
+  assert.deepStrictEqual(g.map(x => [x.nombre, x.indicadores.map(i => i.clave)]), [['Uno', ['a', 'b']], ['Dos', ['c']]]);
+});
+
+prueba('coincide: buscar sin mayúsculas ni acentos', () => {
+  assert.ok(C.coincide('Duración promedio del ordeño', 'duracion'));
+  assert.ok(C.coincide('Ordeños con deslizamientos', '  DESLI '));
+  assert.ok(C.coincide('Leche total', ''));
+  assert.ok(!C.coincide('Leche total', 'flujo'));
+});
+
 prueba('etiquetaCorta: la semana entra en el eje', () => {
   assert.strictEqual(C.etiquetaCorta({ etiqueta: 'semana del lun 09/11' }, 'semana'), 'sem. lun 09/11');
   assert.strictEqual(C.etiquetaCorta({ etiqueta: 'mié 18/11' }, 'dia'), 'mié 18/11');

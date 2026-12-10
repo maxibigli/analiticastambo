@@ -329,6 +329,26 @@ def agregar(columnas, filas, sala: str, dias: int, lados: int = 1, puestos_por_l
     return res
 
 
+def totales(columnas, filas, sala: str) -> dict:
+    """Todos los ordeños juntos, sin separar por unidad: cuántos hubo y, por medida, `[datos, suma]`. Son los mismos
+    valores por ordeño con que se comparan las unidades (`_valores`), así que lo de la sala es suma / datos (en los sí/no,
+    el % de ordeños en que pasó). Lo usa «Comparar tambos»; la forma de la sala acá no importa."""
+    res = {"ordenos": 0, "medidas": {}}
+    if not filas:
+        return res
+    posicion = {c: list(columnas).index(c) for c in COLUMNAS}
+    traspuestas = list(zip(*filas))
+    c = {nombre: traspuestas[posicion[nombre]] for nombre in COLUMNAS}
+    indices = [i for i, p in enumerate(c["puesto"]) if p is not None and p >= 1]
+    res["ordenos"] = len(indices)
+    valores = _valores(c, sala)
+    for medida in medidas_de(sala):
+        x = [valores[medida][i] for i in indices if valores[medida][i] is not None]
+        if x:
+            res["medidas"][medida] = [len(x), sum(x)]
+    return res
+
+
 def revisar_forma(puestos, anotados, lados: int, por_lado: int) -> tuple:
     """Para quien junta de a dos en el momento («Tareas», el diagnóstico): `(problema o None, puestos que se dejan
     afuera)`, con la misma revisión que la pestaña «Unidades». `puestos` y `anotados` (el lado) van uno por ordeño."""

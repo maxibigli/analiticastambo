@@ -5545,17 +5545,32 @@ armador de «📑 Informes») no. Solo administradores.
   * **Cada número sale de la misma cuenta que su pantalla**: producción como «Producción del día» del Dashboard (vacas
     identificadas y con total válido: **la leche sin identificar no entra**); vacas/h, kg/h, horas e identificación como
     Rendimiento Sala; unidades como «Unidades con fallas»; RCS del control lechero, por mes. Un indicador nuevo sigue la misma
-    regla, y **si cambia cómo se calcula un dato guardado hay que subir `comparar.VERSION`**.
+    regla, y **si cambia cómo se calcula un dato guardado hay que subir `comparar.VERSION`** (o el `cambio` de esa sola fuente
+    en `comparar.FUENTES`, y se vuelve a leer solo esa).
+  * **Qué comparar** (pedido del tambo del 10/12/2026: sumar deslizamientos y bloqueos, y «todos los valores que se usan para
+    comparar en las unidades de ordeño»): un menú «Elegir qué comparar» por grupos —Producción, Sala de ordeño, Incidentes en
+    el ordeño, Leche y flujo por ordeño, Sanidad y alarmas, Unidades de ordeño— con buscador, «todos» y «ninguno» por grupo y
+    una ficha por cada elegido. Un indicador nuevo es una línea en `comparar.INDICADORES` y aparece solo en el menú.
+  * **Lo de cada ordeño** (fuente `ordenos`): los valores por ordeño de «Unidades» con todos los ordeños de la sala juntos
+    (`unidades.totales`), leídos día por día con la misma consulta. Un sí/no es el % de ordeños en que pasó. **Una medida nueva
+    en «Unidades» tiene que sumarse a `comparar.INDICADORES`**: `tests/test_comparar.py` falla si falta.
+  * **Lo que un tambo no registra se dice y no se dibuja**: error de medidor y flujo bajo al arrancar (segundos) son de la
+    rotativa, y el tiempo con flujo bajo (%) de la espina («No lo registra su sala»). Un sí/no en 0 en todo el período mientras
+    en otro tambo pasa se avisa («Puede que su equipo no lo registre») y no compite por «mejor» (en las copias, la retirada
+    forzada de las dos espinas). **No llevan «mejor»** los números que no dicen cuál tambo está mejor: leche por ordeño, flujos
+    por tramo y al retirar, duración, bloqueo anulado, conductividad, alarmas, puntaje medio y tiempo por unidad.
   * **Unidades con fallas usa los criterios de fábrica en todos los tambos** (no los de ⚙ Configuración de cada uno). Medido en
     las copias (06/09 a 05/10): La Ponderosa 46 %, La Martina 99 %, San José 57 %. Con 99 % esos criterios no distinguen nada en
-    La Martina: calibrarlos antes de leer ese número.
-  * **No se calcula en el pedido**: lo que falta lo lee aparte una sola fila de trabajo, primero lo rápido y las unidades al
-    final (van día por día: minutos la primera vez). La ruta contesta 202 hasta que hay algo y después muestra lo listo y dice
-    qué falta. Los últimos días se vuelven a leer cuando la base avanza; «Volver a leer» tira lo guardado del período.
+    La Martina: calibrarlos antes de leer ese número. Lo explica sobre todo el límite fijo de deslizamientos (15 %): del lun
+    28/09 al dom 04/10 La Martina deslizó en 24 % de sus ordeños, contra 11 % las otras dos.
+  * **No se calcula en el pedido**: lo que falta lo lee aparte una sola fila de trabajo, primero lo rápido y al final lo de cada
+    ordeño y las unidades (van día por día: minutos la primera vez). La ruta contesta 202 hasta que hay algo y después muestra
+    lo listo y dice qué falta. Los últimos días se vuelven a leer cuando la base avanza; «Volver a leer» tira lo guardado del
+    período.
   * **Período**: «últimos N días» se cuenta desde el último día completo del tambo más atrasado, y de entrada entran solo los
     días que tienen todos. Una semana o un mes incompleto dice cuántos días tiene, y sus totales van tenues o punteados.
   * **Una sesión sin ningún ordeño no promedia** en vacas/h ni kg/h (La Ponderosa tiene una el 04/10 a las 23:55 que bajaba el
     día de ~348 a 232 vacas/h). El Tablero de Diagnóstico, por el código, todavía la promedia.
   * Cada usuario compara solo los tambos que ve, y no ve las comparaciones guardadas que incluyen uno ajeno.
-  * Pruebas: `tests/test_comparar.py` y `tests/js/comparar.test.js`. Probado solo con las copias locales. **Falta actualizar
-    SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
+  * Pruebas: `tests/test_comparar.py`, `tests/js/comparar.test.js` y `tests/test_unidades.py` (`TotalesDeLaSala`). Probado
+    solo con las copias locales. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).

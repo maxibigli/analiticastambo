@@ -10771,6 +10771,17 @@ def _comparar_leer_rendimiento(tambo: str, fechas: list, guardar) -> None:
             guardar(f, por_dia.get(f.isoformat()))
 
 
+def _comparar_leer_ordenos(tambo: str, fechas: list, guardar) -> None:
+    """Lo de cada ordeño, con todas las unidades juntas: la consulta y los valores por ordeño de «Unidades», día por día."""
+    sala = tambos.tipo_sala(tambo)
+    for dia in fechas:
+        time.sleep(UNIDADES_PAUSA_ENTRE_DIAS_S)
+        data = _traer_unidades(tambo, dia, dia)
+        if data.get("truncated"):
+            raise RuntimeError("la base devolvió demasiadas filas")
+        guardar(dia, comparar.datos_ordenos(unidades.totales(data["columns"], data["rows"], sala), sala))
+
+
 def _comparar_leer_unidades(tambo: str, fechas: list, guardar) -> None:
     """Día por día, con los 14 días que mira «Unidades con fallas» para ese día y los criterios de fábrica (los mismos para
     todos los tambos). De cada tambo salen solo la forma de la sala y si las unidades son compartidas."""
@@ -10813,6 +10824,7 @@ def _comparar_leer_rcs(tambo: str, fechas: list, guardar) -> None:
 
 _comparar_calculo = comparar.Calculo({"produccion": _comparar_leer_produccion,
                                       "rendimiento": _comparar_leer_rendimiento,
+                                      "ordenos": _comparar_leer_ordenos,
                                       "unidades": _comparar_leer_unidades,
                                       "rcs": _comparar_leer_rcs})
 
@@ -10910,7 +10922,8 @@ def api_comparar_datos():
             datos.setdefault(t, {})[fuente] = (guardados.get(comparar.TODO) or (None,))[0] or {}
         else:
             datos.setdefault(t, {})[fuente] = {f: v[0] for f, v in guardados.items() if v[0] is not None}
-    res = comparar.armar({**pedido, "indicadores": listos}, desde, hasta, nombres, datos)
+    res = comparar.armar({**pedido, "indicadores": listos}, desde, hasta, nombres, datos,
+                         salas={t: tambos.tipo_sala(t) for t in pedido["tambos"]})
     if faltan:
         res["calculando"] = {"faltan": faltan, "total": total,
                              "indicadores": [{"clave": c, "nombre": comparar.POR_CLAVE[c]["nombre"]}

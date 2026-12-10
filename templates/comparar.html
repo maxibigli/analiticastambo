@@ -40,6 +40,30 @@ legend,.campo>span{font:600 11px/1 var(--lac-font-display);letter-spacing:.09em;
 .chip input{margin:0;accent-color:var(--lac-accent)}
 .chip:has(input:checked){background:var(--lac-accent-soft);border-color:var(--lac-accent)}
 .chip small{color:var(--lac-fg-muted)}
+button.chip{background:var(--lac-accent-soft);border-color:var(--lac-accent)}
+.chip .cruz{color:var(--lac-fg-muted);font-size:16px;line-height:1}
+/* «Qué comparar»: la lista es larga y va a crecer, así que vive en un menú desplegable por grupos. */
+.que{display:flex;flex-wrap:wrap;gap:7px;align-items:flex-start}
+/* Lo elegido, en chico y con tope: marcando un grupo entero no tiene que empujar el botón «Comparar» fuera de la pantalla. */
+#elegidos{flex:1 1 280px;min-width:0;max-height:118px;overflow-y:auto;padding:3px;margin:-3px}
+#elegidos .chip{min-height:30px;padding:2px 10px;font-size:13px;gap:7px}
+.menu{position:relative}
+.menu>summary{display:inline-flex;align-items:center;gap:8px;list-style:none;cursor:pointer;user-select:none}
+.menu>summary::-webkit-details-marker{display:none}
+.menu>summary::after{content:"▾";font-size:11px;color:var(--lac-fg-muted)}
+.menu[open]>summary::after{content:"▴"}
+.menu-panel{position:absolute;z-index:20;top:calc(100% + 5px);left:0;width:min(460px,calc(100vw - 64px));max-height:min(62vh,460px);overflow:auto;overscroll-behavior:contain;
+  background:var(--lac-surface);border:1px solid var(--lac-border-strong);border-radius:var(--lac-radius-control);box-shadow:0 14px 34px rgb(0 0 0 / .3);padding-bottom:6px}
+.menu-busca{position:sticky;top:0;z-index:1;background:var(--lac-surface);padding:8px;border-bottom:1px solid var(--lac-border)}
+.menu-busca .in{width:100%}
+.grupo h3{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0;padding:11px 12px 4px;
+  font:600 11px/1.2 var(--lac-font-display);letter-spacing:.09em;text-transform:uppercase;color:var(--lac-fg-muted)}
+.grupo h3 button{border:0;background:none;padding:2px 4px;color:var(--lac-accent);font:500 12px var(--lac-font-body);letter-spacing:0;text-transform:none}
+.item{display:flex;align-items:center;gap:9px;min-height:32px;padding:5px 12px;cursor:pointer}
+.item:hover{background:var(--lac-accent-soft)}
+.item input{margin:0;flex:none;accent-color:var(--lac-accent)}
+.item small{margin-left:auto;padding-left:8px;color:var(--lac-fg-muted);font-size:12px;text-align:right}
+.sin-resultados{margin:0;padding:14px 12px;color:var(--lac-fg-muted)}
 .muestra{display:inline-block;width:11px;height:11px;border-radius:3px;flex:none}
 .fila{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 .campo{display:grid;gap:0;min-width:0}
@@ -103,7 +127,17 @@ td.dif{color:var(--lac-fg-muted)}
     </fieldset>
     <fieldset>
       <legend>Qué comparar</legend>
-      <div class="chips" id="indicadores"></div>
+      <div class="que">
+        <details class="menu" id="menu">
+          <summary class="btn" id="menu-boton">Elegir qué comparar</summary>
+          <div class="menu-panel">
+            <div class="menu-busca"><input type="search" class="in" id="buscar" placeholder="Buscar…" aria-label="Buscar en la lista"></div>
+            <div id="indicadores"></div>
+            <p class="sin-resultados" id="sin-resultados" hidden>No hay nada con ese nombre.</p>
+          </div>
+        </details>
+        <div class="chips" id="elegidos" aria-label="Elegidos para comparar"></div>
+      </div>
     </fieldset>
     <div class="fila">
       <label class="campo"><span>Período</span>

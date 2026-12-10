@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import comparar  # noqa: E402
 import db  # noqa: E402
+import unidades  # noqa: E402
 
 D = datetime.date
 
@@ -84,11 +85,94 @@ class TestLecturas(unittest.TestCase):
     def test_unidades_y_rcs(self):
         analisis = {"unidades": [{"ordenos": 10}, {"ordenos": 0}, {"ordenos": 3}]}
         self.assertEqual(comparar.datos_unidades(analisis, {"lista": [1]}), {"fallas": 1, "unidades": 2})
+        # del mapa sale lo del día que se juzga (la última columna): el puntaje y las horas de ordeño de cada unidad
+        analisis["mapa"] = {"puntaje": [[70, 90], [None, None], [80, 100]], "medidas": {"tiempo_total": [
+            [[5.0, 0, 90, 0], [6.5, 0, 100, 0]], [None, None], [None, [7.0, 0, 90, 0]]]}}
+        self.assertEqual(comparar.datos_unidades(analisis, {"lista": [1]}),
+                         {"fallas": 1, "unidades": 2, "puntaje": 190, "puntaje_n": 2, "horas": 13.5, "horas_n": 2})
         self.assertIsNone(comparar.datos_unidades({"unidades": []}, {"lista": []}))
         columnas = ["fecha", "grupo", "altas", "vacas"]
         filas = [["2026-11-05T00:00:00", 1, 3, 40], ["2026-11-05T00:00:00", 2, 1, 10], ["2026-10-06", 1, 0, 50]]
         self.assertEqual(comparar.datos_rcs(columnas, filas), {"controles": [
             {"fecha": "2026-10-06", "altas": 0, "vacas": 50}, {"fecha": "2026-11-05", "altas": 4, "vacas": 50}]})
+
+
+class TestValoresDeUnidades(unittest.TestCase):
+    """Los valores con que se comparan las unidades de ordeño, comparados entre tambos (pedido del 10/12/2026)."""
+
+    def test_esta_cada_cosa_que_se_mide_en_las_unidades(self):
+        medidas = set(unidades.medidas_de("rotativa")) | set(unidades.medidas_de("convencional"))
+        hay = {i["num"] for i in comparar.INDICADORES if i["fuente"] == "ordenos"}
+        # el flujo bajo es otra medida en cada tipo de sala (segundos o % del ordeño): una clave para cada una
+        self.assertEqual(hay, (medidas - {"bajo_arranque"}) | {"arranque_s", "flujo_bajo"})
+        self.assertIn("puntaje", comparar.POR_CLAVE)
+        self.assertIn("tiempo_total", comparar.POR_CLAVE)
+
+    def test_cada_uno_tiene_su_grupo_y_los_grupos_van_juntos(self):
+        grupos = [i["grupo"] for i in comparar.catalogo()]
+        self.assertTrue(all(grupos))
+        seguidos = [g for n, g in enumerate(grupos) if not n or grupos[n - 1] != g]
+        self.assertEqual(len(seguidos), len(set(seguidos)))
+        self.assertEqual(len({i["clave"] for i in comparar.INDICADORES}), len(comparar.INDICADORES))
+
+    def test_los_dos_que_se_pidieron_primero(self):
+        self.assertEqual(comparar.POR_CLAVE["deslizamientos"]["nombre"], "Ordeños con deslizamientos")
+        self.assertEqual(comparar.POR_CLAVE["bloqueos"]["nombre"], "Ordeños con bloqueos")
+        for clave in ("deslizamientos", "bloqueos"):
+            self.assertEqual((comparar.POR_CLAVE[clave]["unidad"], comparar.POR_CLAVE[clave]["mejor"]), ("%", "bajo"))
+
+    def test_lo_de_cada_ordeno_se_guarda_plano_y_el_flujo_bajo_segun_la_sala(self):
+        totales = {"ordenos": 3, "medidas": {"deslizamientos": [3, 100.0], "bajo_arranque": [2, 30.0]}}
+        self.assertEqual(comparar.datos_ordenos(totales, "rotativa"),
+                         {"ordenos": 3, "deslizamientos": 100.0, "deslizamientos_n": 3, "arranque_s": 30.0,
+                          "arranque_s_n": 2})
+        espina = comparar.datos_ordenos(totales, "convencional")
+        self.assertEqual((espina["flujo_bajo"], espina["flujo_bajo_n"]), (30.0, 2))
+        self.assertNotIn("arranque_s", espina)
+        self.assertIsNone(comparar.datos_ordenos({"ordenos": 0, "medidas": {}}, "rotativa"))
+
+    def armar(self, clave, a, b, salas=None):
+        dia = "2026-11-03"
+        datos = {t: {"produccion": {dia: prod(1000, 100)}, "ordenos": {dia: d} if d else {}}
+                 for t, d in (("a", a), ("b", b))}
+        res = comparar.armar(config([clave]), D(2026, 11, 1), D(2026, 11, 5), {"a": "Uno", "b": "Dos"}, datos, salas=salas)
+        return res["indicadores"][0]
+
+    def test_es_el_porcentaje_de_ordenos_en_que_paso(self):
+        r = self.armar("deslizamientos", {"deslizamientos": 5000.0, "deslizamientos_n": 200},
+                       {"deslizamientos": 2000.0, "deslizamientos_n": 400})
+        self.assertEqual([s["resumen"] for s in r["series"]], [25.0, 5.0])
+        self.assertEqual((r["no_registran"], r["en_cero"], r["sin_datos"]), ([], [], []))
+
+    def test_lo_que_una_sala_no_registra_se_dice_aparte(self):
+        r = self.armar("arranque_s", {"arranque_s": 1000.0, "arranque_s_n": 100},
+                       {"flujo_bajo": 500.0, "flujo_bajo_n": 100}, salas={"a": "rotativa", "b": "convencional"})
+        self.assertEqual([s["tambo"] for s in r["series"]], ["a"])
+        self.assertEqual((r["no_registran"], r["sin_datos"]), (["Dos"], []))
+        self.assertEqual(r["series"][0]["resumen"], 10.0)
+
+    def test_un_cero_de_punta_a_punta_se_avisa_y_no_gana(self):
+        # San José no tiene ni una retirada forzada en miles de ordeños: puede que su equipo no la registre
+        r = self.armar("deslizamientos", {"deslizamientos": 500.0, "deslizamientos_n": 100},
+                       {"deslizamientos": 0.0, "deslizamientos_n": 100})
+        self.assertEqual(r["en_cero"], ["Dos"])
+        self.assertEqual([s.get("en_cero", False) for s in r["series"]], [False, True])
+        # si están todos en cero no hay nada que advertir
+        r = self.armar("deslizamientos", {"deslizamientos": 0.0, "deslizamientos_n": 100},
+                       {"deslizamientos": 0.0, "deslizamientos_n": 100})
+        self.assertEqual(r["en_cero"], [])
+        # en una medida que no es de «pasó o no pasó» un cero es un número como cualquier otro
+        r = self.armar("flujo_retiro", {"flujo_retiro": 50.0, "flujo_retiro_n": 100},
+                       {"flujo_retiro": 0.0, "flujo_retiro_n": 100})
+        self.assertEqual(r["en_cero"], [])
+
+    def test_lo_guardado_de_las_unidades_de_antes_no_se_usa(self):
+        # antes no se guardaban el puntaje ni las horas
+        self.assertNotEqual(comparar.clave_fuente("unidades", "x"), f"unidades/{comparar.VERSION}/x")
+        self.assertEqual(comparar.clave_fuente("produccion", "x"), f"produccion/{comparar.VERSION}/x")
+
+    def test_lo_de_cada_ordeno_se_lee_antes_que_las_unidades(self):
+        self.assertEqual(comparar.fuentes_de(["puntaje", "deslizamientos"]), ["produccion", "ordenos", "unidades"])
 
 
 class TestPedido(unittest.TestCase):
@@ -331,8 +415,20 @@ ULTIMO = {"ponderosa_local": "2026-11-19", "san_jose": "2026-11-17"}
 KG = {"ponderosa_local": 3000.0, "san_jose": 1500.0}
 
 
+ORDENO = {"dia": 0, "puesto": 1, "lado": None, "animal": 1, "comodin": 0, "kg": 10.0, "esperado": 10.0}
+
+
+def ordenos_de_mentira(tambo):
+    """Cuatro ordeños: en La Ponderosa uno con deslizamientos; en San José dos, y uno con bloqueos."""
+    desliz, bloqueos = {"ponderosa_local": (1, 0), "san_jose": (2, 1)}[tambo]
+    return [[{**ORDENO, "puesto": n + 1, "deslizamientos": int(n < desliz), "bloqueos": int(n < bloqueos)}.get(c)
+             for c in unidades.COLUMNAS] for n in range(4)]
+
+
 def base_de_mentira(sql, *a, tambo=None, **k):
-    """Contesta las dos consultas que hace «Comparar» para la leche; cualquier otra es un error de la prueba."""
+    """Contesta las consultas de «Comparar» para la leche y para lo de cada ordeño; otra es un error de la prueba."""
+    if "AS deslizamientos" in sql and "AS puesto" in sql:
+        return {"columns": list(unidades.COLUMNAS), "rows": ordenos_de_mentira(tambo), "truncated": False}
     if sql in (app.resumen.SQL_ULTIMO_DIA_COMPLETO, app.resumen.SQL_ULTIMO_DIA_COMPLETO_ATRASADO):
         return {"columns": ["d"], "rows": [[ULTIMO[tambo]]], "truncated": False}
     if "AS con_leche" in sql:
@@ -434,6 +530,22 @@ class TestRutas(unittest.TestCase):
         self.assertEqual([i["clave"] for i in datos["indicadores"]], ["leche_total"])
         self.assertEqual([i["clave"] for i in datos["calculando"]["indicadores"]], ["unidades_fallas"])
         self.assertEqual((datos["calculando"]["faltan"], datos["calculando"]["total"]), (6, 12))
+
+    def test_lo_de_cada_ordeno_se_compara_juntando_todas_las_unidades(self):
+        cuerpo = self.pedido(indicadores=["deslizamientos", "bloqueos"])
+        r = self.comparar_hasta_el_final(self.cliente(), cuerpo)
+        self.assertEqual(r.status_code, 200, r.get_json())
+        desliz, bloqueos = r.get_json()["indicadores"]
+        self.assertEqual([s["resumen"] for s in desliz["series"]], [25.0, 50.0])
+        self.assertEqual([s["resumen"] for s in bloqueos["series"]], [0.0, 25.0])
+        self.assertEqual(bloqueos["en_cero"], ["Copia"])
+        self.assertEqual((desliz["comunes"], r.get_json()["avisos"]), (3, []))
+
+    def test_las_opciones_dicen_el_grupo_de_cada_cosa(self):
+        opciones = self.cliente().get("/api/comparar/opciones").get_json()["indicadores"]
+        desliz = next(i for i in opciones if i["clave"] == "deslizamientos")
+        self.assertTrue(desliz["grupo"])
+        self.assertEqual(next(i for i in opciones if i["clave"] == "arranque_s")["solo"], "rotativa")
 
     def test_lo_ya_leido_no_se_vuelve_a_leer_salvo_que_se_pida(self):
         c = self.cliente()

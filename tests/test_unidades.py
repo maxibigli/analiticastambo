@@ -584,6 +584,41 @@ class Tiempos(unittest.TestCase):
         self.assertEqual(self.celdas(r, "tiempo_total", 3)[0], [1.167, 0, 14, 0])           # el total no pide mínimo
 
 
+class TotalesDeLaSala(unittest.TestCase):
+    """`totales`: todos los ordeños juntos, sin separar por unidad (lo usa «Comparar tambos»)."""
+
+    def totales(self, filas, sala="rotativa"):
+        return unidades.totales(unidades.COLUMNAS, filas, sala)
+
+    def test_suma_cada_medida_sobre_los_ordenos_que_la_tienen(self):
+        r = self.totales([fila(deslizamientos=2, kg=12.0), fila(bloqueos=1, kg=8.0, puesto=2),
+                          fila(duracion_s=None, flujo_medio=0, puesto=3)])
+        self.assertEqual(r["ordenos"], 3)
+        self.assertEqual(r["medidas"]["deslizamientos"], [3, 100.0])      # 100 por ordeño en que pasó, no por cada vez
+        self.assertEqual(r["medidas"]["bloqueos"], [3, 100.0])
+        self.assertEqual(r["medidas"]["kg"], [3, 30.0])
+        self.assertEqual(r["medidas"]["duracion"], [2, 600.0])
+        self.assertEqual(r["medidas"]["flujo_medio"], [2, 5.0])            # un 0 de flujo no es un flujo
+
+    def test_lo_que_ningun_ordeno_tiene_no_figura(self):
+        r = self.totales([fila(error_medidor=None, conductividad=0)], "convencional")
+        self.assertNotIn("error_medidor", r["medidas"])
+        self.assertNotIn("conductividad", r["medidas"])
+
+    def test_los_ordenos_sin_puesto_quedan_afuera_como_en_la_pestana(self):
+        self.assertEqual(self.totales([fila(puesto=None), fila(puesto=0), fila(puesto=1)])["ordenos"], 1)
+
+    def test_sin_ordenos(self):
+        self.assertEqual(self.totales([]), {"ordenos": 0, "medidas": {}})
+
+    def test_da_lo_mismo_que_juntar_las_unidades_de_la_pestana(self):
+        filas = sala_pareja(range(1, 5), regla=en(2, deslizamientos=1))
+        datos, suma = self.totales(filas)["medidas"]["deslizamientos"]
+        de_las_unidades = [u["medidas"]["deslizamientos"] for u in analizar(filas)["unidades"]]
+        self.assertEqual(datos, sum(m["n"] for m in de_las_unidades))
+        self.assertAlmostEqual(suma / datos, sum(m["obs"] * m["n"] for m in de_las_unidades) / datos, places=6)
+
+
 COLS_INC_SALA = ["lado", "puesto", "desliz", "patadas", "bloqueos", "recoloc", "retiradas", "ordenos_dia",
                  "ordenos_con_desliz", "ordenos_con_bloqueo", "ordenos_con_esperado", "prod_relativa_pct", "ordenos_forma"]
 

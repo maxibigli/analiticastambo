@@ -40,47 +40,152 @@ TODO = "todo"   # el RCS no se lee por día: una sola lectura trae todos los con
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
 # `rehacer`: cuántos días del final se vuelven a leer cuando la base del tambo avanzó (los datos que llegan tarde).
-# El orden es el de lectura: las unidades, que van día por día y tardan minutos, al final.
+# `cambio`: se agrega a `VERSION` cuando cambia lo que se guarda de esa fuente sola (lo de antes se vuelve a leer).
+# El orden es el de lectura: lo de cada ordeño y las unidades, que van día por día y tardan minutos, al final.
 FUENTES = {
     "produccion": {"nombre": "la producción", "rehacer": 7},
     "rendimiento": {"nombre": "el rendimiento de la sala", "rehacer": 3},
     "rcs": {"nombre": "los controles lecheros", "rehacer": 1},
-    "unidades": {"nombre": "las unidades de ordeño", "rehacer": 3},
+    "ordenos": {"nombre": "lo de cada ordeño", "rehacer": 3},
+    "unidades": {"nombre": "las unidades de ordeño", "rehacer": 3, "cambio": ".2"},     # .2: puntaje y horas
 }
 
 
-def _indicador(clave, nombre, unidad, decimales, fuente, num, den, ayuda, mejor=None, factor=1.0, agrupar=None):
+def _indicador(clave, nombre, unidad, decimales, fuente, num, den, ayuda, mejor=None, factor=1.0, agrupar=None,
+               solo=None, como=None, si_no=False):
     return {"clave": clave, "nombre": nombre, "unidad": unidad, "decimales": decimales, "fuente": fuente, "num": num,
-            "den": den, "factor": factor, "mejor": mejor, "agrupar": agrupar, "ayuda": ayuda}
+            "den": den, "factor": factor, "mejor": mejor, "agrupar": agrupar, "ayuda": ayuda, "solo": solo,
+            "como": como, "si_no": si_no}
+
+
+def _de_ordeno(medida, nombre, unidad, decimales, ayuda, **mas):
+    """Un dato de cada ordeño, de los que se miran en «Unidades», juntando todos los ordeños de la sala."""
+    return _indicador(medida, nombre, unidad, decimales, "ordenos", medida, f"{medida}_n", ayuda, **mas)
+
+
+def _ordenos_en_que(medida, nombre, ayuda, decimales=1, **mas):
+    """Algo que en un ordeño pasó o no pasó: el % de ordeños en que pasó (cada uno vale 100 o 0, `unidades._valores`)."""
+    return _de_ordeno(medida, nombre, "%", decimales, ayuda, si_no=True, **mas)
+
+
+def _grupo(nombre, *indicadores):
+    return [{**i, "grupo": nombre} for i in indicadores]
 
 
 # `den`: None = se SUMA; "dias" = promedio por día; otra clave = cociente de sumas (suma de num / suma de den).
 # `mejor` solo donde comparar el tamaño no engaña (por vaca, por hora, porcentajes): nunca en totales ni cantidades.
+# `solo`: el tipo de sala que lo registra. `como`: cómo se escribe un tiempo ("mss" es min:s y "hmm", h:min).
+# El orden es el del menú.
 INDICADORES = (
-    _indicador("leche_total", "Leche total", "kg", 0, "produccion", "kg", None,
-               "Kg producidos en el período, con la misma cuenta que «Producción del día» del Dashboard: vacas "
-               "identificadas y con la producción del día válida (la leche sin identificar no entra)."),
-    _indicador("leche_dia", "Leche por día", "kg/día", 0, "produccion", "kg", "dias",
-               "La leche total dividida por los días con datos."),
-    _indicador("leche_vaca", "Leche por vaca", "kg/vaca/día", 1, "produccion", "kg", "vacas",
-               "Kg por vaca ordeñada y por día.", mejor="alto"),
-    _indicador("vacas_dia", "Vacas ordeñadas por día", "vacas", 0, "produccion", "vacas", "dias",
-               "Vacas identificadas con la producción del día válida, promedio por día."),
-    _indicador("vacas_hora", "Vacas ordeñadas por hora", "vacas/h", 0, "rendimiento", "vph", "vph_n",
-               "Promedio simple de los ordeños, como el Tablero de Diagnóstico.", mejor="alto"),
-    _indicador("kg_hora", "Kg de leche por hora", "kg/h", 0, "rendimiento", "kgph", "kgph_n",
-               "Promedio simple de los ordeños, como «Litros/hora promedio» del Tablero.", mejor="alto"),
-    _indicador("horas_dia", "Horas de ordeño por día", "h", 1, "rendimiento", "min", "dias",
-               "Suma de lo que duró cada ordeño del día, promedio por día.", factor=1 / 60),
-    _indicador("identificacion", "Ordeños identificados", "%", 1, "rendimiento", "ident", "ordenos",
-               "Ordeños con vaca identificada sobre todos los ordeños.", mejor="alto", factor=100.0),
-    _indicador("unidades_fallas", "Unidades con fallas", "%", 0, "unidades", "fallas", "unidades",
-               "Unidades que salen en «Unidades con fallas» sobre las que ordeñaron. Se usan los criterios de fábrica "
-               "en todos los tambos (no los de ⚙ Configuración de cada uno), para medir a todos con la misma vara.",
-               mejor="bajo", factor=100.0),
-    _indicador("rcs_altas", "Vacas con RCS alto", "%", 1, "rcs", "altas", "vacas",
-               "Vacas con más de 300.000 células en el control lechero, sobre las controladas. Se junta por mes.",
-               mejor="bajo", factor=100.0, agrupar="mes"),
+    *_grupo(
+        "Producción",
+        _indicador("leche_total", "Leche total", "kg", 0, "produccion", "kg", None,
+                   "Kg producidos en el período, con la misma cuenta que «Producción del día» del Dashboard: vacas "
+                   "identificadas y con la producción del día válida (la leche sin identificar no entra)."),
+        _indicador("leche_dia", "Leche por día", "kg/día", 0, "produccion", "kg", "dias",
+                   "La leche total dividida por los días con datos."),
+        _indicador("leche_vaca", "Leche por vaca", "kg/vaca/día", 1, "produccion", "kg", "vacas",
+                   "Kg por vaca ordeñada y por día.", mejor="alto"),
+        _indicador("vacas_dia", "Vacas ordeñadas por día", "vacas", 0, "produccion", "vacas", "dias",
+                   "Vacas identificadas con la producción del día válida, promedio por día."),
+    ),
+    *_grupo(
+        "Sala de ordeño",
+        _indicador("vacas_hora", "Vacas ordeñadas por hora", "vacas/h", 0, "rendimiento", "vph", "vph_n",
+                   "Promedio simple de los ordeños, como el Tablero de Diagnóstico.", mejor="alto"),
+        _indicador("kg_hora", "Kg de leche por hora", "kg/h", 0, "rendimiento", "kgph", "kgph_n",
+                   "Promedio simple de los ordeños, como «Litros/hora promedio» del Tablero.", mejor="alto"),
+        _indicador("horas_dia", "Horas de ordeño por día", "h", 1, "rendimiento", "min", "dias",
+                   "Suma de lo que duró cada ordeño del día, promedio por día.", factor=1 / 60),
+        _indicador("identificacion", "Ordeños identificados", "%", 1, "rendimiento", "ident", "ordenos",
+                   "Ordeños con vaca identificada sobre todos los ordeños.", mejor="alto", factor=100.0),
+    ),
+    *_grupo(
+        "Incidentes en el ordeño",
+        _ordenos_en_que("deslizamientos", "Ordeños con deslizamientos",
+                        "Ordeños en los que la pezonera se deslizó al menos una vez, sobre todos los de la sala.",
+                        mejor="bajo"),
+        _ordenos_en_que("bloqueos", "Ordeños con bloqueos",
+                        "Ordeños con al menos un bloqueo registrado, sobre todos los de la sala.", mejor="bajo"),
+        _ordenos_en_que("patadas", "Ordeños con patadas", "Ordeños con al menos una patada registrada.",
+                        mejor="bajo"),
+        _ordenos_en_que("recolocaciones", "Ordeños con recolocaciones",
+                        "Ordeños en los que hubo que volver a colocar la unidad al menos una vez.", mejor="bajo"),
+        _ordenos_en_que("forzada", "Ordeños con retirada forzada",
+                        "Ordeños en los que el equipo registró una retirada forzada.", mejor="bajo"),
+        _ordenos_en_que("manual", "Ordeños en retiro o modo manual",
+                        "Ordeños en los que la unidad se retiró a mano o estuvo en modo manual.", mejor="bajo"),
+        _ordenos_en_que("sin_leche", "Ordeños casi sin leche",
+                        "Ordeños que no sacaron nada, o menos del 20 % de lo que DelPro esperaba de esa vaca.",
+                        decimales=2, mejor="bajo"),
+        _ordenos_en_que("error_medidor", "Ordeños con error de medidor",
+                        "Ordeños en los que el equipo marcó que la medición de la leche puede estar mal.",
+                        mejor="bajo", solo="rotativa"),
+        _ordenos_en_que("sobre_bloqueo", "Ordeños con bloqueo anulado",
+                        "Ordeños en los que se anuló un bloqueo de la unidad."),
+    ),
+    *_grupo(
+        "Leche y flujo por ordeño",
+        _de_ordeno("kg", "Leche por ordeño", "kg", 1,
+                   "Promedio de lo que sacó cada ordeño (sin contar los de 0 kg). Depende de cuántas veces por día se "
+                   "ordeña y de las vacas."),
+        _de_ordeno("leche", "Leche contra lo previsto", "%", 1,
+                   "Lo que sacó cada ordeño contra lo que DelPro esperaba de esa vaca, en promedio (100 % es lo "
+                   "previsto). Cuentan las vacas identificadas con una previsión de 3 a 60 kg que sacaron entre el "
+                   "20 % y el 250 % de ella.", mejor="alto"),
+        _de_ordeno("flujo_medio", "Flujo medio", "kg/min", 2, "Promedio del flujo medio de cada ordeño.",
+                   mejor="alto"),
+        _de_ordeno("flujo_pico", "Flujo pico", "kg/min", 2, "Promedio del flujo máximo de cada ordeño.",
+                   mejor="alto"),
+        _de_ordeno("flujo_0_15", "Flujo 0 a 15 s", "kg/min", 2,
+                   "Flujo en los primeros 15 segundos del ordeño, en promedio."),
+        _de_ordeno("flujo_15_30", "Flujo 15 a 30 s", "kg/min", 2,
+                   "Flujo entre los segundos 15 y 30 del ordeño, en promedio."),
+        _de_ordeno("flujo_30_60", "Flujo 30 a 60 s", "kg/min", 2,
+                   "Flujo entre los segundos 30 y 60 del ordeño, en promedio."),
+        _de_ordeno("flujo_60_120", "Flujo 60 a 120 s", "kg/min", 2,
+                   "Flujo entre el primer y el segundo minuto del ordeño, en promedio."),
+        _de_ordeno("flujo_retiro", "Flujo al retirar", "kg/min", 2,
+                   "Flujo que había cuando se retiró la unidad, en promedio."),
+        _de_ordeno("arranque_s", "Flujo bajo al arrancar", "s", 1,
+                   "Segundos con flujo bajo al comienzo del ordeño, en promedio. Es lo que registra la rotativa.",
+                   mejor="bajo", solo="rotativa"),
+        _de_ordeno("flujo_bajo", "Tiempo con flujo bajo", "%", 1,
+                   "Parte del ordeño con flujo bajo, en promedio. Es lo que registra la espina, que no da los segundos "
+                   "del arranque.", mejor="bajo", solo="convencional"),
+        _de_ordeno("duracion", "Duración promedio del ordeño", "min:s", 0,
+                   "De comienzo a fin de cada ordeño, en promedio (entran los de 30 segundos a 30 minutos).",
+                   como="mss"),
+    ),
+    *_grupo(
+        "Sanidad y alarmas",
+        _indicador("rcs_altas", "Vacas con RCS alto", "%", 1, "rcs", "altas", "vacas",
+                   "Vacas con más de 300.000 células en el control lechero, sobre las controladas. Se junta por mes.",
+                   mejor="bajo", factor=100.0, agrupar="mes"),
+        _de_ordeno("conductividad", "Conductividad", "", 1,
+                   "Conductividad relativa, en promedio, de los ordeños que la tienen. Entre tambos no dice cuál está "
+                   "mejor."),
+        _ordenos_en_que("alarma_conductividad", "Ordeños con alarma de conductividad",
+                        "Ordeños en los que el equipo marcó alarma de conductividad."),
+        _ordenos_en_que("alarma_sangre", "Ordeños con alarma de sangre",
+                        "Ordeños en los que el equipo marcó alarma de sangre.", decimales=2),
+        _ordenos_en_que("alarma_baja", "Ordeños con alarma de baja producción",
+                        "Ordeños en los que el equipo marcó alarma de baja producción."),
+    ),
+    *_grupo(
+        "Unidades de ordeño",
+        _indicador("unidades_fallas", "Unidades con fallas", "%", 0, "unidades", "fallas", "unidades",
+                   "Unidades que salen en «Unidades con fallas» sobre las que ordeñaron. Se usan los criterios de "
+                   "fábrica en todos los tambos (no los de ⚙ Configuración de cada uno), para medir a todos con la "
+                   "misma vara.", mejor="bajo", factor=100.0),
+        _indicador("puntaje", "Puntaje medio de las unidades", "puntos", 1, "unidades", "puntaje", "puntaje_n",
+                   "Cada unidad tiene por día un puntaje de 0 a 100 contra las demás de su sala (100 es que no pierde "
+                   "puntos), con los criterios de fábrica. El promedio dice qué tan parejas están las unidades de cada "
+                   "tambo, no cuál ordeña mejor."),
+        _indicador("tiempo_total", "Tiempo de ordeño por unidad y día", "h:min", 2, "unidades", "horas", "horas_n",
+                   "Cuánto estuvo ordeñando cada unidad en el día, en promedio. Solo los días completos; una unidad "
+                   "que no ordeñó en todo el día cuenta como 0.", como="hmm"),
+    ),
 )
 POR_CLAVE = {i["clave"]: i for i in INDICADORES}
 
@@ -90,7 +195,8 @@ class ErrorDeComparacion(ValueError):
 
 
 def catalogo() -> list:
-    return [{k: i[k] for k in ("clave", "nombre", "unidad", "decimales", "mejor", "ayuda")} for i in INDICADORES]
+    campos = ("clave", "grupo", "nombre", "unidad", "decimales", "mejor", "solo", "como", "ayuda")
+    return [{k: i[k] for k in campos} for i in INDICADORES]
 
 
 def fuentes_de(claves) -> list:
@@ -199,11 +305,34 @@ def datos_rendimiento(sesiones: list, identificacion: list) -> dict:
 
 
 def datos_unidades(analisis: dict, a_mirar: dict) -> dict | None:
-    """Cuántas unidades salen en «Unidades con fallas» sobre las que ordeñaron en los días que se juzgan."""
+    """Cuántas unidades salen en «Unidades con fallas» sobre las que ordeñaron en los días que se juzgan y, del último de
+    esos días (el que se está guardando), la suma de los puntajes y de las horas de ordeño de las unidades que los tienen."""
     ordenaron = sum(1 for u in analisis.get("unidades") or [] if u.get("ordenos"))
     if not ordenaron:
         return None
-    return {"fallas": len(a_mirar.get("lista") or []), "unidades": ordenaron}
+    res = {"fallas": len(a_mirar.get("lista") or []), "unidades": ordenaron}
+    mapa = analisis.get("mapa") or {}
+    puntajes = [f[-1] for f in mapa.get("puntaje") or [] if f and f[-1] is not None]
+    horas = [f[-1][0] for f in (mapa.get("medidas") or {}).get("tiempo_total") or [] if f and f[-1] is not None]
+    for clave, valores in (("puntaje", puntajes), ("horas", horas)):
+        if valores:
+            res[clave], res[f"{clave}_n"] = sum(valores), len(valores)
+    return res
+
+
+# El «flujo bajo» no es la misma medida en las dos salas (ver `salas/convencional.sql_unidades`): cada una, con su clave.
+_FLUJO_BAJO = {"rotativa": "arranque_s", "convencional": "flujo_bajo"}
+
+
+def datos_ordenos(totales: dict, sala: str) -> dict | None:
+    """De `unidades.totales` de un día a lo que se guarda: por medida, la suma y cuántos ordeños la tienen."""
+    if not totales.get("ordenos"):
+        return None
+    res = {"ordenos": totales["ordenos"]}
+    for medida, (cuantos, suma) in totales["medidas"].items():
+        clave = _FLUJO_BAJO[sala] if medida == "bajo_arranque" else medida
+        res[clave], res[f"{clave}_n"] = suma, cuantos
+    return res
 
 
 def datos_rcs(columnas, filas) -> dict:
@@ -354,17 +483,24 @@ def _por_fecha(ind: dict, datos_tambo: dict, desde: datetime.date, hasta: dateti
     return res
 
 
-def armar(config: dict, desde: datetime.date, hasta: datetime.date, nombres: dict, datos: dict) -> dict:
+def armar(config: dict, desde: datetime.date, hasta: datetime.date, nombres: dict, datos: dict,
+          salas: dict | None = None) -> dict:
     """Lo que dibuja la pantalla: por indicador, los períodos, una serie por tambo y el resumen de cada uno.
     `datos`: `{tambo: {fuente: {fecha: dato}}}` (el RCS, `{"controles": [...]}`).
+    `salas`: `{tambo: tipo de sala}`; con eso, lo que una sala no registra (`solo`) se dice aparte (`no_registran`).
 
     Con `comun`, cada indicador usa solo los días (el RCS: los meses) que tienen TODOS los tambos que tienen algo de él;
-    el que no tiene nada figura en `sin_datos` y no achica la comparación."""
+    el que no tiene nada figura en `sin_datos` y no achica la comparación.
+
+    De un «pasó o no pasó», el tambo que da cero en todo el período mientras otro no, se dice (`en_cero`): puede que su
+    equipo no lo registre."""
     res = []
     for clave in config["indicadores"]:
         ind = POR_CLAVE[clave]
         agrupar = ind["agrupar"] or config["agrupar"]
-        por_tambo = {t: _por_fecha(ind, datos.get(t) or {}, desde, hasta) for t in config["tambos"]}
+        otra_sala = [t for t in config["tambos"] if ind["solo"] and (salas or {}).get(t) not in (None, ind["solo"])]
+        por_tambo = {t: {} if t in otra_sala else _por_fecha(ind, datos.get(t) or {}, desde, hasta)
+                     for t in config["tambos"]}
         con_datos = [t for t in config["tambos"] if por_tambo[t]]
         comunes = None
         if config["comun"] and len(con_datos) > 1:
@@ -387,11 +523,21 @@ def armar(config: dict, desde: datetime.date, hasta: datetime.date, nombres: dic
         for i, k in enumerate(claves):
             faltan = None if ind["fuente"] == "rcs" else dias_que_faltan(k, agrupar, [s["cuantos"][i] for s in series])
             periodos.append({"clave": k, "etiqueta": etiqueta_periodo(k, agrupar), "dias": faltan})
+        en_cero = []
+        if ind["si_no"]:
+            veces = {t: sum(num for num, _ in por_tambo[t].values()) for t in con_datos if por_tambo[t]}
+            if any(veces.values()):
+                en_cero = [t for t in veces if not veces[t]]
+        for serie in series:
+            if serie["tambo"] in en_cero:
+                serie["en_cero"] = True
         res.append({"clave": clave, "nombre": ind["nombre"], "unidad": ind["unidad"], "decimales": ind["decimales"],
-                    "mejor": ind["mejor"], "ayuda": ind["ayuda"], "agrupar": agrupar, "suma": ind["den"] is None,
-                    "de_a": "controles" if ind["fuente"] == "rcs" else "días",
-                    "periodos": periodos,
-                    "series": series, "sin_datos": [nombres.get(t, t) for t in config["tambos"] if t not in con_datos],
+                    "mejor": ind["mejor"], "como": ind["como"], "ayuda": ind["ayuda"], "agrupar": agrupar,
+                    "suma": ind["den"] is None, "de_a": "controles" if ind["fuente"] == "rcs" else "días",
+                    "periodos": periodos, "series": series,
+                    "sin_datos": [nombres.get(t, t) for t in config["tambos"] if t not in con_datos + otra_sala],
+                    "no_registran": [nombres.get(t, t) for t in otra_sala],
+                    "en_cero": [nombres.get(t, t) for t in en_cero],
                     "comunes": None if comunes is None else len(comunes)})
     return {"desde": desde.isoformat(), "hasta": hasta.isoformat(), "agrupar": config["agrupar"],
             "vista": config["vista"], "comun": config["comun"], "indicadores": res}
@@ -426,7 +572,7 @@ def _ahora() -> str:
 
 def clave_fuente(fuente: str, firma: str = "") -> str:
     """Con qué se guarda un dato: la fuente, la versión de la cuenta y lo del tambo que la cambia (rebaño, sala...)."""
-    return f"{fuente}/{VERSION}/{firma}"
+    return f"{fuente}/{VERSION}{FUENTES.get(fuente, {}).get('cambio', '')}/{firma}"
 
 
 def leer_guardados(tambo: str, fuente: str, fechas: list, ruta: str | None = None) -> dict:
