@@ -5103,6 +5103,8 @@ impresa. **Solo administrador** (muestra desempeño por persona). Solo lectura s
     solo entre los completos, el operario que más las tiene sería al que menos se le verían (columnas «Sin identificar» y «Bretes X de Y»; una fila de operario existe aunque no tenga ningún brete completo).
   * **«Un brete, vaca por vaca»** (`detalle_turno`): las sin identificar van en el magenta del gráfico de ordeño (`--sinid`), los puestos sin ningún ordeño anotado quedan como hueco (`huecos`: el puesto 30 del brete 33 del
     16/11 no tiene visita y antes no se notaba) y un brete que queda afuera de los promedios dice por qué (`motivos`: pocas vacas, sin identificar, sin hora de retiro, pezonera antes de entrar, último brete de su lado…).
+    **Las filas van por número de puesto, el más bajo abajo y el más alto arriba (pedido del tambo, jue 10/12/2026), y no en el orden en que entraron** (en 10 de los 362 bretes de La Martina de la semana del 30/11 no coinciden los dos órdenes); los puestos sin
+    ordeño van en su lugar y no al final. Pruebas: `tests/test_devolucion_js.py`.
   * **Medido en La Martina (copia local, 21 turnos de cada semana): las sin identificar se juntan en el ÚLTIMO PUESTO de cada lado.** Semana del 09/11/2026: 835 de 19.718 ordeños (4,2 %), 88 % en los puestos 21 a 30 (y 51 a 60);
     el puesto 30 (y el 60) tiene sin identificar al 47 % de sus vacas, el 29 al 28 %, el 28 al 16 %, y del 1 al 20 ronda el 0,6 a 0,9 %. Semana del 16/11: 293 de 20.705 (1,4 %), 80 % en el último sector y 21 % de las vacas
     del puesto 30, contra 4 % o menos en los demás. Casi todas son «nunca se leyó el collar» (1.046 de 1.069 y 339 de 369, contando los días vecinos que trae la consulta). **Causa sin determinar** (¿el lector de las últimas vacas

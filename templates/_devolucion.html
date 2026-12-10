@@ -660,7 +660,13 @@
     const paso = [60, 120, 300, 600, 900, 1800, 3600]
       .find(p => p >= (mayor > 1200 ? 300 : mayor > 600 ? 120 : 60) && Math.ceil(mayor / p) <= huecos) || 3600;
     const tope = Math.ceil(mayor / paso) * paso;
-    const alto = arriba + (vacas.length + sinOrdeno.length) * fila + abajo;
+    // Las filas van por número de puesto: el más bajo abajo (el 1, o el 31 del otro lado) y el más alto arriba. Los puestos
+    // sin ordeño van en su lugar, y una vaca sin puesto, arriba de todo.
+    const renglones = [
+      ...sinOrdeno.map(([a, z]) => ({ puesto: a, hueco: [a, z] })),
+      ...[...vacas].reverse().map(v => ({ puesto: v.puesto == null ? Infinity : v.puesto, v })),
+    ].sort((a, b) => a.puesto === b.puesto ? 0 : b.puesto - a.puesto);
+    const alto = arriba + renglones.length * fila + abajo;
     const x = s => izq + Math.max(0, s) / tope * (ancho - izq - der);
     const punta = (s, y, forma) => forma === 'entra'
       ? `<path class="devo-marca" d="M${x(s)} ${y - 5}L${x(s) + 5} ${y}L${x(s)} ${y + 5}L${x(s) - 5} ${y}Z"/>`
@@ -673,14 +679,28 @@
     if (puestas.length && objetivo != null) {
       const desde = Math.min(...puestas);
       svg += `<rect class="devo-banda" x="${x(desde)}" y="${arriba}" width="${x(Math.min(tope, desde + objetivo)) - x(desde)}"`
-        + ` height="${vacas.length * fila}"><title>Colocación en objetivo: ${mss(objetivo)} desde la primera pezonera</title></rect>`;
+        + ` height="${renglones.length * fila}"><title>Colocación en objetivo: ${mss(objetivo)} desde la primera pezonera</title></rect>`;
     }
     for (let s = 0; s <= tope; s += paso) {
       svg += `<line class="devo-grilla" x1="${x(s)}" x2="${x(s)}" y1="${arriba}" y2="${alto - abajo}"/>`
         + `<text class="devo-eje" x="${x(s)}" y="${alto - 6}" text-anchor="middle">${mss(s)}</text>`;
     }
-    vacas.forEach((v, i) => {
+    renglones.forEach(({ v, hueco }, i) => {
       const y = arriba + i * fila + fila / 2;
+      if (hueco) {
+        const [a, z] = hueco;
+        const rotulo = a === z ? `puesto ${a}` : `${a} a ${z}`;
+        const aviso = a === z ? 'sin ordeño anotado' : 'puestos sin ordeño anotado';
+        const desde = izq + 6 + (a === z ? 112 : 142);
+        svg += `<g><title>${escHtml(`${a === z ? 'Puesto' : 'Puestos'} ${a === z ? a : `${a} a ${z}`}: ningún ordeño anotado en este brete`
+            + ' (estaba vacío, o no quedó registrado)')}</title>`
+          + `<rect class="devo-toque" x="0" y="${y - fila / 2}" width="${ancho}" height="${fila}"/>`
+          + `<text class="devo-eje" x="${izq - 8}" y="${y + 3.5}" text-anchor="end">${escHtml(rotulo)}</text>`
+          + `<text class="devo-eje devo-hueco-rotulo" x="${izq + 6}" y="${y + 3.5}">${aviso}</text>`
+          + (ancho - der - desde > 24 ? `<line class="devo-hueco-linea" x1="${desde}" x2="${ancho - der}" y1="${y}" y2="${y}"/>` : '')
+          + '</g>';
+        return;
+      }
       const rotulo = (v.puesto == null ? 'sin puesto' : `puesto ${v.puesto}`) + (v.suelta ? ' *' : '');
       const puntos = [v.entra_s, v.pezonera_s, v.retiro_s].filter(s => s != null);
       // La que DelPro no reconoció va toda en magenta, como en el gráfico de ordeño; el sector sigue en el tooltip.
@@ -696,20 +716,6 @@
         + (v.entra_s == null ? '' : punta(v.entra_s, y, 'entra'))
         + (v.pezonera_s == null ? '' : punta(v.pezonera_s, y, 'pezonera'))
         + (v.retiro_s == null ? '' : punta(v.retiro_s, y, 'retiro')) + '</g>';
-    });
-    // Los puestos del lado sin ningún ordeño, debajo de las vacas: una fila por tramo de puestos seguidos.
-    sinOrdeno.forEach(([a, z], k) => {
-      const y = arriba + (vacas.length + k) * fila + fila / 2;
-      const rotulo = a === z ? `puesto ${a}` : `${a} a ${z}`;
-      const aviso = a === z ? 'sin ordeño anotado' : 'puestos sin ordeño anotado';
-      const desde = izq + 6 + (a === z ? 112 : 142);
-      svg += `<g><title>${escHtml(`${a === z ? 'Puesto' : 'Puestos'} ${a === z ? a : `${a} a ${z}`}: ningún ordeño anotado en este brete`
-          + ' (estaba vacío, o no quedó registrado)')}</title>`
-        + `<rect class="devo-toque" x="0" y="${y - fila / 2}" width="${ancho}" height="${fila}"/>`
-        + `<text class="devo-eje" x="${izq - 8}" y="${y + 3.5}" text-anchor="end">${escHtml(rotulo)}</text>`
-        + `<text class="devo-eje devo-hueco-rotulo" x="${izq + 6}" y="${y + 3.5}">${aviso}</text>`
-        + (ancho - der - desde > 24 ? `<line class="devo-hueco-linea" x1="${desde}" x2="${ancho - der}" y1="${y}" y2="${y}"/>` : '')
-        + '</g>';
     });
     caja.innerHTML = `<svg class="devo-svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" role="img"`
       + ` aria-label="${escHtml(rotuloBrete(b) + marcaSinId(b))}">${svg}</svg>`;
