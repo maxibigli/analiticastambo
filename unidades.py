@@ -26,6 +26,8 @@ VUELTAS = 8               # tope de vueltas de «primero las vacas, después las
 VARIACION = 2.0           # tolerancia = tantas veces lo que varían normalmente las unidades entre sí (nunca bajo el piso)
 MIN_SUCESOS = 3           # un suceso resta recién si pasó en tantos ordeños: con pocos, dos de casualidad ya se pasan
 COBERTURA_TOTAL = 0.9     # con menos de esta parte de sus ordeños con duración, una unidad no tiene tiempo total ese día
+DIA_ENTERO = 0.8          # con menos de esta parte de los ordeños de un día normal, el día de la sala está a medias
+DIAS_CERCANOS = 7         # un día normal es la mediana de los días leídos a no más de estos de distancia
 
 # (clave, nombre, medidas, para dónde va mal, puntos máximos)
 FACTORES = (
@@ -532,32 +534,69 @@ def analizar(agregado: dict, ventana_desde: datetime.date, desde: datetime.date,
                 a = por_dia[dia][u]["m"][medida]
                 mapa["medidas"][medida][fila][columna] = [round(a[1] / a[0], 2), puntos]
     if "duracion" in res["medidas"]:
-        _tiempos(res, por_dia, indices)
+        _tiempos(res, por_dia, indices, _dias_enteros(agregado["celdas"]))
     return res
 
 
-def _tiempos(res: dict, por_dia: dict, indices: list) -> None:
+def _dias_enteros(celdas: dict) -> set:
+    """Los días de la ventana (contados desde su comienzo) en los que la sala tiene casi todos sus ordeños: al menos
+    `DIA_ENTERO` de los de un día normal, que es la mediana de los días cercanos (el 80 % es la regla de `salud._ANCLA`).
+    Quedan afuera el día de un backup sacado a mitad de camino y los días sin ningún ordeño. Contra la mediana de TODA la
+    ventana, cuando el rodeo cambió de golpe (La Martina: de unos 2.450 a 3.070 ordeños por día) los días enteros de antes
+    salían como incompletos."""
+    por_dia = collections.Counter()
+    for (dia, _, _), celda in celdas.items():
+        por_dia[dia] += celda["ordenos"]
+    return {dia for dia, ordenos in por_dia.items()
+            if ordenos >= DIA_ENTERO * statistics.median(n for d, n in por_dia.items() if abs(d - dia) <= DIAS_CERCANOS)}
+
+
+def _fecha_corta(iso: str) -> str:
+    """«dom 29/11»: en los textos de la app el día va con su nombre."""
+    fecha = datetime.date.fromisoformat(iso)
+    return f"{('lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom')[fecha.weekday()]} {fecha:%d/%m}"
+
+
+def _tiempos(res: dict, por_dia: dict, indices: list, enteros: set) -> None:
     """Suma al mapa los dos tiempos de cada unidad por día, que no restan puntos: cuánto duró en promedio un ordeño
     (segundos) y cuánto estuvo ordeñando en total (horas). La celda del promedio es `[valor, 0, ordeños con duración]` y
     la del total `[valor, 0, ordeños, sin duración]`.
 
-    El total no pide un mínimo de ordeños (un día de poco uso es justo lo que se mira). A los ordeños sin duración se les
-    cuenta el promedio de los demás de esa unidad en el día: sumando solo lo que hay, parecería que se usó menos (en La
-    Martina, 1 de cada 5 celdas pintadas lo estaba solo por eso). Con demasiados sin duración queda en blanco."""
+    El total no pide un mínimo de ordeños (un día de poco uso es justo lo que se mira), y la unidad que no ordeñó en todo
+    el día vale 0 (la que no ordeñó en todo el período queda en blanco: ya se avisa aparte; y si ese día a la mayoría le
+    falta la duración, también: el 0 sería casi el único número y la media del tambo daría 0). Si el día de la SALA está a
+    medias (`enteros`) no hay total para nadie: se vería como poco uso. A los ordeños sin duración se les cuenta el
+    promedio de los demás de esa unidad en el día: sumando solo lo que hay, parecería que se usó menos (en La Martina,
+    1 de cada 5 celdas pintadas lo estaba solo por eso). Con demasiados sin duración queda en blanco."""
     numeros = res["mapa"]["unidades"]
     promedio = [[None] * len(indices) for _ in numeros]
     total = [[None] * len(indices) for _ in numeros]
+    en_uso = {u for dia in indices for u in por_dia[dia]}
     for columna, dia in enumerate(indices):
+        con_total = sum(c["m"].get("duracion", [0])[0] >= COBERTURA_TOTAL * c["ordenos"] for c in por_dia[dia].values())
+        hay_ceros = dia in enteros and 2 * con_total >= len(por_dia[dia])
         for fila, u in enumerate(numeros):
             celda = por_dia[dia].get(u)
-            a = celda["m"].get("duracion") if celda else None
+            if not celda:
+                if hay_ceros and u in en_uso:
+                    total[fila][columna] = [0.0, 0, 0, 0]
+                continue
+            a = celda["m"].get("duracion")
             if not a:
                 continue
             if celda["ordenos"] >= MIN_ORDENOS_DIA and a[0] >= MIN_DATOS_DIA:
                 promedio[fila][columna] = [round(a[1] / a[0], 1), 0, a[0]]
-            if a[0] >= COBERTURA_TOTAL * celda["ordenos"]:
+            if dia in enteros and a[0] >= COBERTURA_TOTAL * celda["ordenos"]:
                 ordenos = celda["ordenos"]
                 total[fila][columna] = [round(a[1] / a[0] * ordenos / 3600, 3), 0, ordenos, ordenos - a[0]]
+    a_medias = [f"el {_fecha_corta(res['dias'][columna])}" for columna, dia in enumerate(indices)
+                if por_dia[dia] and dia not in enteros]
+    if a_medias:
+        varios = len(a_medias) > 1
+        lista = f"{', '.join(a_medias[:-1])} y {a_medias[-1]}" if varios else a_medias[0]
+        res["avisos"].append(f"{lista[0].upper()}{lista[1:]} {'están incompletos' if varios else 'está incompleto'} (la sala "
+                             f"tiene menos del {DIA_ENTERO * 100:.0f} % de los ordeños de un día normal): "
+                             f"{'no entran' if varios else 'no entra'} en el tiempo total de ordeño.")
     res["mapa"]["medidas"]["duracion"] = promedio
     if any(map(any, total)):
         res["mapa"]["medidas"]["tiempo_total"] = total

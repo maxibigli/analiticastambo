@@ -697,6 +697,55 @@ class Pantalla(unittest.TestCase):
             # En los tiempos no hay un «típico» contra el que se puntúe: se compara contra la unidad del medio.
             (self.assertNotIn if vista in ("duracion", "tiempo_total") else self.assertIn)("lo típico", leyenda_mapa, vista)
 
+    def test_el_color_de_los_tiempos_arranca_en_5_y_es_entero_desde_15_para_los_dos_lados(self):
+        def regla(datos, vaca, puesto, vez):
+            datos["duracion_s"] = {1: 312, 2: 330, 3: 360, 4: 240}.get(puesto, 300)       # +4 %, +10 %, +20 % y -20 %
+        p = self.sesion(respuesta(sala_pareja(range(1, 12), veces=20, regla=regla)),
+                        "cambiar('uni-que', { value: 'duracion' });")
+        tonos = {u: set(re.findall(r"var\(--uni-tiempo\) (\d+)%", self.celdas_de(p["mapa"], u))) for u in (1, 2, 3, 4, 5)}
+        self.assertEqual(tonos, {1: set(), 2: {"38"}, 3: {"62"}, 4: {"62"}, 5: set()})
+
+    def test_antes_y_despues_del_total_dice_que_entran_los_dias_de_pocos_ordenos(self):
+        pasos = seguir(4) + f"cambiar('uni-cambio', {{ value: '{DIA_DEL_CAMBIO}' }}); "
+        total = self.sesion(self.tiempos_dispares(), pasos + "cambiar('uni-que', { value: 'tiempo_total' });")["seguimiento"]
+        self.assertIn("también los de pocos ordeños", total)
+        self.assertNotIn("los días con pocos ordeños no entran", total)
+        self.assertIn("los días incompletos de la sala no", total)
+        otra = self.sesion(self.tiempos_dispares(), pasos + "cambiar('uni-que', { value: 'duracion' });")["seguimiento"]
+        self.assertIn("los días con pocos ordeños no entran", otra)
+
+    def test_una_unidad_parada_se_ve_en_cero_y_la_leyenda_explica_los_blancos(self):
+        def regla(datos, vaca, puesto, vez):
+            if puesto == 7 and datos["dia"] < 3:
+                datos["dia"] = None
+        p = self.sesion(respuesta(sala_pareja(range(1, 12), veces=20, regla=regla)),
+                        "cambiar('uni-que', { value: 'tiempo_total' });")
+        celdas = self.celdas_de(p["mapa"], 7)
+        self.assertIn("var(--uni-tiempo) 62%", celdas)
+        self.assertIn(">0:00</td>", celdas)
+        leyenda_mapa = re.search(r'</table></div>\s*<p class="aviso">(.*?)</p>', p["mapa"], re.S).group(1)
+        self.assertIn("0:00", leyenda_mapa)
+        self.assertIn("día incompleto", leyenda_mapa)
+
+    def test_las_marcas_de_los_tiempos_no_se_repiten_aunque_casi_no_haya_diferencia(self):
+        def regla(datos, vaca, puesto, vez):
+            if puesto == 3:
+                datos["duracion_s"] = 301                          # 1 s por ordeño: 20 s en el total del día
+        datos = respuesta(sala_pareja(range(1, 12), veces=20, regla=regla))
+        for vista in ("duracion", "tiempo_total"):
+            s = self.sesion(datos, seguir(3) + f"cambiar('uni-que', {{ value: '{vista}' }});")["seguimiento"]
+            marcas = re.findall(r'text-anchor="end">([^<]+)</text>', s)
+            self.assertTrue(2 <= len(marcas) <= 12, (vista, marcas))
+            self.assertEqual(len(marcas), len(set(marcas)), (vista, marcas))
+
+    def test_el_globo_de_la_duracion_dice_cuantos_tenian_duracion(self):
+        def sin_fin(datos, vaca, puesto, vez):
+            if puesto == 6 and vaca == 1:
+                datos["duracion_s"] = None
+        p = self.sesion(respuesta(sala_pareja(range(1, 12), veces=20, regla=sin_fin)),
+                        "cambiar('uni-que', { value: 'duracion' });")
+        self.assertIn("5:00 · 18 ordeños con duración", self.celdas_de(p["mapa"], 6))
+
     def test_sin_duraciones_no_se_ofrecen_los_tiempos(self):
         filas = sala_pareja(range(1, 12), veces=20, regla=lambda datos, *_: datos.update(duracion_s=None))
         p = self.sesion(respuesta(filas))

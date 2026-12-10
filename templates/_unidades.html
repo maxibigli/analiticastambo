@@ -528,8 +528,9 @@
       if (delMedio) {
         const aparte = delMedio[j] ? (Math.abs(obs - delMedio[j]) / delMedio[j] - 0.05) / 0.1 : 0;
         const estimados = sin ? `, ${sin} sin duración (se ${sin === 1 ? 'le' : 'les'} cuenta el promedio)` : '';
+        const deCuales = E.mapa === 'duracion' ? ' con duración' : '';          // el promedio sale solo de esos
         return `<td${j === cambio ? ' class="uni-cambio"' : ''}${calor(aparte, '--uni-tiempo')} title="${fecha(dia)} · unidad ${u}: `
-          + `${valor(E.mapa, obs)} · ${cuantos(ordenos, 'ordeño', 'ordeños')}${estimados}">${valor(E.mapa, obs, true)}</td>`;
+          + `${valor(E.mapa, obs)} · ${cuantos(ordenos, 'ordeño', 'ordeños')}${deCuales}${estimados}">${valor(E.mapa, obs, true)}</td>`;
       }
       return `<td${j === cambio ? ' class="uni-cambio"' : ''}${calor(factor.peso ? puntos / factor.peso : 0)} title="${fecha(dia)} · unidad ${u}: ${valor(E.mapa, obs)}`
         + `${puntos ? ` (resta ${puntos})` : ''}">${valor(E.mapa, obs, true)}</td>`;
@@ -539,9 +540,10 @@
     const leyenda = E.mapa === 'puntaje'
       ? 'El número es el puntaje del día: cuanto más intenso el color, más puntos perdió.'
       : E.mapa === 'duracion' ? `El número es lo que duró en promedio un ordeño en la unidad (min:s). ${sinPuntos}`
-        : E.mapa === 'tiempo_total' ? `El número es cuánto estuvo ordeñando la unidad, sumando todos sus ordeños del día (h:min); a los que no tienen duración se les cuenta el promedio de los demás. ${sinPuntos}`
+        : E.mapa === 'tiempo_total' ? `El número es cuánto estuvo ordeñando la unidad, sumando todos sus ordeños del día (h:min); a los que no tienen duración se les cuenta el promedio de los demás. Un 0:00 es una unidad que no ordeñó en todo el día. ${sinPuntos}`
           : `El número es lo que dio la unidad en el día${unidad ? ` (en ${unidad})` : ''}: cuanto más intenso, más resta.`;
-    const vacio = E.mapa === 'tiempo_total' ? 'sin ordeños, o a más de 1 de cada 10 le falta la duración'
+    const vacio = E.mapa === 'tiempo_total'
+      ? 'a más de 1 de cada 10 ordeños le falta la duración, día incompleto de la sala, o unidad sin ningún ordeño en todo el período'
       : 'pocos ordeños o sin dato';
     // El borde de cada unidad que se sigue es del color con que se dibuja en el gráfico de arriba (a rayas si repite color).
     const estiloDe = Object.fromEntries(siguen.map(s => [s.unidad, s]));
@@ -633,7 +635,8 @@
   }
 
   // El promedio de todas las unidades de la sala cada día (no solo las que se siguen), del puntaje o de la medida elegida.
-  // Las que ese día tuvieron pocos ordeños no entran; si no entra ninguna, ese día no hay dato.
+  // Las que ese día tuvieron pocos ordeños no entran (en el tiempo total sí: no pide un mínimo); si no entra ninguna, ese
+  // día no hay dato.
   function mediaTambo() {
     const m = E.datos.mapa;
     const filas = E.mapa === 'puntaje' ? m.puntaje : (m.medidas[E.mapa] || []).map(f => f.map(c => c ? c[0] : null));
@@ -851,8 +854,16 @@
     } else {
       const bajo = todos.length ? Math.min(...todos) : 0, alto = todos.length ? Math.max(...todos) : 1, margen = (alto - bajo) * 0.1;
       const por = medida === 'duracion' ? 60 : 1;                // la duración, con marcas en minutos (no en cientos de segundos)
-      const e = barras ? escala(0, alto / por, true)
-        : escala((bajo >= 0 ? Math.max(0, bajo - margen) : bajo - margen) / por, (alto + margen) / por);
+      let desde = bajo >= 0 ? Math.max(0, bajo - margen) : bajo - margen, hasta = alto + margen;
+      if (TIEMPOS.includes(medida)) {
+        // Las etiquetas llegan al segundo (min:s) o al minuto (h:min): con un eje de menos de 4 de esos, se repetían.
+        const minimo = medida === 'duracion' ? 4 : 4 / 60;
+        if (hasta - desde < minimo) {
+          desde = Math.max(0, desde - (minimo - (hasta - desde)) / 2);
+          hasta = desde + minimo;
+        }
+      }
+      const e = barras ? escala(0, alto / por, true) : escala(desde / por, hasta / por);
       escalaY = { min: e.min * por, max: e.max * por, marcas: e.marcas.map(v => v * por) };
     }
     const titulo = `${nombre}${unidad ? ` (${unidad})` : ''}, día por día`;
@@ -902,7 +913,9 @@
     const celda = p => `<td class="uni-num">${fmt(p.media)}${p.n ? `<small>${cuantos(p.n, 'día', 'días')}</small>` : ''}</td>`;
     const deLasQueSeVen = filas.slice(0, propias.length);              // sin la mediana de la sala
     let nota = `El día del cambio (${fecha(E.cambio)}) no cuenta ni en el «antes» ni en el «después»: pasó una parte con lo viejo y otra con lo nuevo. `
-      + 'Cada día vale lo mismo; los días con pocos ordeños no entran.';
+      + (E.mapa === 'tiempo_total'
+        ? 'Cada día vale lo mismo y entra con su total, también los de pocos ordeños; los días incompletos de la sala no.'
+        : 'Cada día vale lo mismo; los días con pocos ordeños no entran.');
     if (!deLasQueSeVen.some(f => f.despues.n)) {
       nota = 'Todavía no hay días con datos después del cambio. ' + nota;
     } else if (deLasQueSeVen.some(f => f.antes.n && f.despues.n && Math.min(f.antes.n, f.despues.n) < 3)) {

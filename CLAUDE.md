@@ -5187,6 +5187,14 @@ del selector, en el grupo **«Tiempos (no restan puntos)»**, y valen para el gr
     se les cuenta el promedio de los demás de esa unidad en el día** (el globo de la celda dice cuántos) y **queda en blanco si son más de 1 de cada 10** (`COBERTURA_TOTAL`). Sumando solo lo que hay, el mapa mentía: en la copia
     de La Martina (06/11 a 03/12/2026), 49 de las 244 celdas pintadas lo estaban solo por los fines que faltan (relleno de la convencional); en La Ponderosa casi nunca falta. No pide un mínimo de ordeños: un día de poco uso
     es lo que se busca ver.
+  * **Un día incompleto de la sala no tiene total.** Con menos del 80 % de los ordeños de un día normal (`DIA_ENTERO` y `_dias_enteros`; el 80 % es el de `salud.py`) —un backup
+    sacado durante el día— no se calcula para ninguna unidad y un aviso dice qué días (con su nombre y fecha). **Un día normal es la mediana de los días leídos a no más de 7** (`DIAS_CERCANOS`): contra toda la
+    ventana, cuando el rodeo cambió de golpe (La Martina, de unos 2.450 a 3.070 por día) salían como incompletos días enteros. Límite: un backup sacado tarde, con más del 80 % de los ordeños, se cuenta entero. Sin esto, un día a medio cargar se veía como poco uso de todas y arrastraba la media, la
+    mediana y el «antes y después» (en una simulación, de 8:15 a 2:45 sin ningún color ni aviso). Un día sin ningún ordeño queda en blanco en todas las medidas, como siempre.
+  * **En un día entero, la unidad que no ordeñó vale 0:00** (si ordeñó algún otro día del período; la que no ordeñó en todo el período queda en blanco, con el aviso de siempre). En blanco, el «antes y
+    después» de una unidad que estuvo parada daba sin cambio. Salvo que ese día a la mayoría le falte la duración: el 0 sería casi el único número y la media del tambo daría 0:00.
+  * La nota de «Antes y después» y la leyenda cambian con la medida: en el total también entran los días de pocos ordeños de una unidad, los incompletos de la sala no. El eje del gráfico de los dos
+    tiempos abarca al menos 4 etiquetas distintas (con casi ninguna diferencia se repetía «1:40, 1:40…»).
   * **Ninguno resta puntos** (no hay un número confirmado de cuánto es mucho). El color es otro (`--uni-tiempo`, azul; el naranja sigue siendo «restó puntos»): marca cuánto se aparta cada unidad de la del medio de ese día,
     nada hasta 5 % y entero desde 15 %.
   * El detalle de una unidad muestra la duración promedio (es por ordeño) y no el total del día (`medidas.tiempo_total.por_dia`).

@@ -157,6 +157,9 @@ Pestaña **«🔧 Unidades»** en «Rutina de ordeño». Por defecto los último
 - **Tiempo total de ordeño** (h:min), por unidad y día: la suma de las duraciones (en espina, los dos puestos). A los
   ordeños sin duración se les cuenta el promedio de los demás de la unidad en el día, y queda en blanco si son más de 1 de
   cada 10: sumando solo lo que hay, una unidad con fines sin registrar parecería usarse menos. Sin mínimo de ordeños.
+  Un día de la sala con menos del 80 % de los ordeños de un día normal (la mediana de los días leídos a no más de 7) no
+  tiene total para ninguna unidad y se avisa con la fecha: un backup sacado durante el día se vería como poco uso. En un
+  día entero, la unidad que no ordeñó (pero sí otro día del período) vale 0:00, si la mayoría de las otras tiene total.
 
 No restan puntos porque no hay un valor confirmado de cuánto es mucho o poco. En el mapa, un color distinto al de los puntos
 marca cuánto se aparta cada unidad de la del medio de ese día: nada hasta 5 %, entero desde 15 %.

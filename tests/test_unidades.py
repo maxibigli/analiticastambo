@@ -495,6 +495,94 @@ class Tiempos(unittest.TestCase):
         self.assertNotIn("tiempo_total", r["mapa"]["medidas"])
         self.assertNotIn("tiempo_total", r["medidas"])
 
+    # ------------------------------------------------------------ un día que no está entero
+    @staticmethod
+    def sin_estos(cuales):
+        """Regla que deja afuera los ordeños que cumplan `cuales(dia, vaca, puesto, vez)`."""
+        def regla(datos, vaca, puesto, vez):
+            if cuales(datos["dia"], vaca, puesto, vez):
+                datos["dia"] = None
+        return regla
+
+    def test_un_dia_a_medio_cargar_no_tiene_tiempo_total_y_se_avisa(self):
+        # Un backup sacado durante el día trae una parte de los ordeños: el total de todas las unidades se vería bajo.
+        # Del dom 29/11 quedan 6 de los 20 de cada unidad, y ninguno de la 5.
+        ultimo = DIAS - 1
+        r = analizar(sala_pareja(range(1, 12), veces=20,
+                                 regla=self.sin_estos(lambda dia, vaca, puesto, vez: dia == ultimo and (vaca > 3 or puesto == 5))))
+        self.assertEqual([c[ultimo] for c in r["mapa"]["medidas"]["tiempo_total"]], [None] * 11)      # ni 0 h para la 5
+        self.assertEqual(self.celdas(r, "tiempo_total", 3)[0], [1.667, 0, 20, 0])
+        self.assertIn("El dom 29/11 está incompleto (la sala tiene menos del 80 % de los ordeños de un día normal): "
+                      "no entra en el tiempo total de ordeño.", r["avisos"])
+
+    def test_dos_dias_incompletos_se_avisan_juntos(self):
+        r = analizar(sala_pareja(range(1, 12), veces=20,
+                                 regla=self.sin_estos(lambda dia, vaca, puesto, vez: dia in (0, 9) and vaca > 3)))
+        self.assertIn("El vie 20/11 y el dom 29/11 están incompletos (la sala tiene menos del 80 % de los ordeños de un "
+                      "día normal): no entran en el tiempo total de ordeño.", r["avisos"])
+
+    def test_un_dia_con_la_mayoria_de_los_ordenos_si_cuenta(self):
+        r = analizar(sala_pareja(range(1, 12), veces=20,                                   # 17 de 20: el 85 %
+                                 regla=self.sin_estos(lambda dia, vaca, puesto, vez: dia == 9 and vaca <= 3 and vez >= DIAS)))
+        self.assertEqual(self.celdas(r, "tiempo_total", 3)[9], [1.417, 0, 17, 0])
+        self.assertFalse([a for a in r["avisos"] if "incompleto" in a], r["avisos"])
+
+    def test_una_unidad_parada_en_un_dia_completo_tiene_cero_horas(self):
+        r = analizar(sala_pareja(range(1, 12), veces=20,
+                                 regla=self.sin_estos(lambda dia, vaca, puesto, vez: puesto == 7 and dia < 3)))
+        self.assertEqual(self.celdas(r, "tiempo_total", 7)[:4], [[0.0, 0, 0, 0]] * 3 + [[1.667, 0, 20, 0]])
+        self.assertEqual(self.celdas(r, "duracion", 7)[0], None)                           # sin ordeños no hay promedio
+
+    def test_la_que_no_ordeno_en_todo_el_periodo_queda_en_blanco_y_no_en_cero(self):
+        r = analizar(sala_pareja(range(1, 12), veces=20), puestos=12)
+        self.assertEqual(self.celdas(r, "tiempo_total", 12), [None] * DIAS)
+
+    def test_si_a_casi_todas_les_falta_la_duracion_la_parada_no_queda_en_cero(self):
+        # El 0:00 sería casi el único número del día: la media del tambo y la mediana de la sala darían 0:00 h.
+        def regla(datos, vaca, puesto, vez):
+            if datos["dia"] == 9:
+                if puesto == 5:
+                    datos["dia"] = None
+                elif vaca <= 3 and vez < DIAS:                      # 3 de 20 sin duración: ninguna tiene total
+                    datos["duracion_s"] = None
+        r = analizar(sala_pareja(range(1, 12), veces=20, regla=regla))
+        self.assertEqual([c[9] for c in r["mapa"]["medidas"]["tiempo_total"]], [None] * 11)
+        self.assertEqual(self.celdas(r, "tiempo_total", 3)[0], [1.667, 0, 20, 0])
+
+    def test_un_cambio_de_nivel_del_rodeo_no_deja_dias_completos_sin_total(self):
+        # La Martina pasó de unos 2.450 a 3.070 ordeños por día: contra la mediana de toda la ventana, días enteros de
+        # antes del salto salían como incompletos. Cada día se compara contra los días cercanos.
+        def regla(datos, vaca, puesto, vez):
+            datos["dia"] = vez % 28
+            if datos["dia"] < 8 and vez >= 3 * 28:                  # los primeros 8 días, 15 ordeños por unidad y no 20
+                datos["dia"] = None
+        filas = sala_pareja(range(1, 12), vacas=5, veces=4 * 28, regla=regla)
+        agregado = unidades.agregar(unidades.COLUMNAS, filas, "rotativa", 28)
+        r = unidades.analizar(agregado, DESDE, DESDE, DESDE + datetime.timedelta(days=27), None)
+        self.assertEqual(self.celdas(r, "tiempo_total", 3)[:9], [[1.25, 0, 15, 0]] * 8 + [[1.667, 0, 20, 0]])
+        self.assertFalse([a for a in r["avisos"] if "incompleto" in a], r["avisos"])
+
+    # ------------------------------------------------------------ los cortes
+    def test_con_18_de_20_hay_total_y_con_17_no(self):
+        def sin_fin(datos, vaca, puesto, vez):
+            if datos["dia"] == 0 and vez < DIAS and vaca <= {2: 3, 4: 2}.get(puesto, 0):
+                datos["duracion_s"] = None
+        r = analizar(sala_pareja(range(1, 12), veces=20, regla=sin_fin))
+        self.assertIsNone(self.celdas(r, "tiempo_total", 2)[0])                             # 17 de 20
+        self.assertEqual(self.celdas(r, "tiempo_total", 4)[0], [1.667, 0, 20, 2])           # 18 de 20
+
+    def test_el_promedio_pide_15_ordenos_y_10_con_duracion(self):
+        def regla(datos, vaca, puesto, vez):
+            if (puesto == 1 and vaca <= 5) or (puesto == 2 and vaca <= 6):                  # 10 y 9 con duración, de 15
+                datos["duracion_s"] = None
+            if puesto == 3 and vaca == 15:                                                  # 14 ordeños
+                datos["dia"] = None
+        r = analizar(sala_pareja(range(1, 12), vacas=15, regla=regla))
+        self.assertEqual(self.celdas(r, "duracion", 1)[0], [300.0, 0, 10])
+        self.assertIsNone(self.celdas(r, "duracion", 2)[0])
+        self.assertIsNone(self.celdas(r, "duracion", 3)[0])
+        self.assertEqual(self.celdas(r, "tiempo_total", 3)[0], [1.167, 0, 14, 0])           # el total no pide mínimo
+
 
 if __name__ == "__main__":
     unittest.main()
