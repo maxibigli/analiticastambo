@@ -35,9 +35,11 @@ git reset --hard origin/master
 
 echo.
 echo === (extra) instalando dependencias nuevas si hay ===
-where python >nul 2>&1 && (python -m pip install -q -r requirements.txt) || (
-    "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" -m pip install -q -r requirements.txt
-)
+REM OJO al editar este .bat: "git reset" lo reemplaza mientras esta
+REM corriendo y cmd sigue leyendo desde la misma posicion. Lo que esta
+REM antes de la linea del "git reset" no tiene que cambiar.
+call "%~dp0buscar_python.bat"
+"%PY%" -m pip install -q -r requirements.txt
 
 echo.
 echo === 2/3: deteniendo el servidor actual ===

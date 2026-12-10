@@ -13,7 +13,7 @@ Tiempo estimado: 20-30 minutos.
 | Requisito | Cómo obtenerlo | Notas |
 |---|---|---|
 | **Windows** 10/11 o Windows Server | — | |
-| **Python 3.12** | <https://www.python.org/downloads/> | ⚠️ Al instalar, tildar **"Add python.exe to PATH"** |
+| **Python 3.14** | <https://www.python.org/downloads/> | Se instala el *Python install manager* y después, en PowerShell, `py install 3.14` |
 | **ODBC Driver 18 for SQL Server** | <https://learn.microsoft.com/sql/connect/odbc/download-odbc-driver-for-sql-server> | Suele venir con DelPro; verificar (paso 2) |
 | **Acceso a la base DDM** | SQL Server local o por red | Ver paso 4 |
 
@@ -22,11 +22,14 @@ Tiempo estimado: 20-30 minutos.
 Abrí PowerShell y ejecutá:
 
 ```powershell
-python --version
+py -3.14 --version
 Get-OdbcDriver | Where-Object { $_.Name -like '*SQL Server*' } | Select-Object Name
 ```
 
-Tenés que ver Python 3.12+ y `ODBC Driver 18 for SQL Server` en la lista.
+Tenés que ver Python 3.14 y `ODBC Driver 18 for SQL Server` en la lista.
+
+> LactIA corre con **Python 3.14**, no con el que Windows tenga por defecto: `python` a secas abre la última versión instalada, y una versión más nueva no tiene las librerías.
+> Los `.bat` buscan el 3.14 por su ruta (`buscar_python.bat`). Por eso en esta guía los comandos van con `py -3.14`.
 
 ---
 
@@ -48,7 +51,7 @@ En PowerShell, parado en la carpeta:
 
 ```powershell
 cd C:\DelProAnalitica
-python -m pip install -r requirements.txt
+py -3.14 -m pip install -r requirements.txt
 ```
 
 Instala Flask, pyodbc, waitress y la librería de Anthropic (para las preguntas por IA).
@@ -146,7 +149,7 @@ Doble clic en **`iniciar.bat`**, o desde PowerShell:
 
 ```powershell
 cd C:\DelProAnalitica
-python servidor.py
+py -3.14 servidor.py
 ```
 
 Abrí <http://localhost:5310> en el navegador.
@@ -265,7 +268,7 @@ Detalle completo en `PRECALENTAR.md`.
 |---|---|
 | `Data source name not found` | Falta el **ODBC Driver 18**. Instalarlo. |
 | `Login failed for user` | Usuario/clave mal, o autenticación SQL deshabilitada (ver 4.1). |
-| `python no se reconoce` | Python no está en el PATH. Reinstalar tildando "Add to PATH", o poner la ruta completa en `iniciar.bat`. |
+| La ventana del servidor dice `no se encontro Python 3.14` | Falta Python 3.14 (sección 1). Mientras tanto se usa el `python` de Windows, que puede no tener las librerías. |
 | Se queda en "Cargando datos…" | Normal en el primer arranque. Si pasan >10 min, revisar `server.log.err`. |
 | Las preguntas por IA dan error | Falta `ANTHROPIC_API_KEY` o la cuenta no tiene saldo/está deshabilitada. |
 | Todo se cuelga en "Cargando datos…" y no avanza | **Falta de RAM en la PC**: SQL Server no consigue memoria y las consultas se traban. Cerrar navegadores y apps pesadas (revisar con `Get-Process \| Sort WorkingSet64 -Descending`). SQL Express necesita RAM libre para trabajar. |
@@ -545,7 +548,7 @@ del dashboard, funciona incluso en tambos de producción).
 1. Necesita todo lo de la sección anterior (WhatsApp configurado) más la
    dependencia nueva instalada:
    ```powershell
-   python -m pip install -r requirements.txt
+   py -3.14 -m pip install -r requirements.txt
    ```
 2. En la consola de Twilio: **Messaging → Try it out → Send a WhatsApp
    message** → configuración del sandbox → **"WHEN A MESSAGE COMES IN"**
@@ -576,11 +579,11 @@ la app, EN ESTE ORDEN:
 
 1. Dependencia nueva (`vosk`):
    ```powershell
-   python -m pip install -r requirements.txt
+   py -3.14 -m pip install -r requirements.txt
    ```
 2. **Confirmar que se puede importar en ESTA máquina** antes de seguir:
    ```powershell
-   python -c "import vosk; print('vosk OK')"
+   py -3.14 -c "import vosk; print('vosk OK')"
    ```
    Si esto falla (Windows Smart App Control puede bloquear binarios nativos
    de Python — ya pasó en la PC de desarrollo con otro motor de voz), la
@@ -590,10 +593,10 @@ la app, EN ESTE ORDEN:
    proyecto — la primera vez baja ~38 MB, y si eso pasa dentro del primer
    comando de voz, pasa dentro del pedido HTTP y sin límite de tiempo:
    ```powershell
-   python -c "import voz_stt; voz_stt._cargar_modelo(); print('modelo listo')"
+   py -3.14 -c "import voz_stt; voz_stt._cargar_modelo(); print('modelo listo')"
    ```
 4. Reiniciar `iot_lavado.py` (doble clic en `iniciar_iot.bat`, o
-   `python iot_lavado.py` **desde la carpeta del proyecto**: la base
+   `py -3.14 iot_lavado.py` **desde la carpeta del proyecto**: la base
    `iot_sensores.db` se abre por ruta relativa). Los cambios de ese archivo
    no se aplican solos.
 5. Después de ese primer reinicio, **mirar los 8 relés del módulo físico** y

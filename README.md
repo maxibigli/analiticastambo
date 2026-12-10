@@ -8,20 +8,20 @@ reportes para la toma de decisiones del tambo.
 
 - Windows con la instancia SQL Server `DELPRO` corriendo (autenticación de Windows).
 - Driver **ODBC Driver 18 for SQL Server** (ya instalado en esta máquina).
-- Python 3.12 con `flask`, `pyodbc` y `anthropic` (`pip install -r requirements.txt`).
+- Python 3.14 con `flask`, `pyodbc` y `anthropic` (`py -3.14 -m pip install -r requirements.txt`).
 
 ## Ejecutar
 
 **Producción** (servidor waitress, es el que hay que usar en el tambo):
 
 ```powershell
-python servidor.py     # o doble clic en iniciar.bat
+py -3.14 servidor.py   # o doble clic en iniciar.bat
 ```
 
 **Desarrollo** (servidor de Flask, solo para probar cambios):
 
 ```powershell
-python app.py
+py -3.14 app.py
 ```
 
 Luego abrir <http://localhost:5310>.

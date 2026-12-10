@@ -3577,15 +3577,26 @@ hay datos" ni "la consulta tardó": esos casos tienen sus propios mensajes.
   desarrollo, devuelven 200 con JSON válido. O sea: ni el código ni los
   datos producían el error.
 
-**PRODUCCIÓN CORRE PYTHON 3.14.6, y no por decisión de nadie.** El intérprete
-es `C:\Users\DelPro\AppData\Local\Python\pythoncore-3.14-64\python.exe`,
-instalado por el **Python Manager de la Microsoft Store**. `iniciar.bat`
-arranca con `python` a secas y la Store lo resuelve a lo que tenga por
-defecto — o sea que **una actualización de Windows puede cambiar la versión
-de Python en producción sin que nadie toque nada**, con cuatro dependencias
-de binarios nativos de por medio (`pyodbc`, `opencv-python-headless`,
-`numpy`, `vosk`). Conviene que `iniciar.bat` use la RUTA COMPLETA del
-intérprete con el que se corrió `pip install -r requirements.txt`.
+**PRODUCCIÓN CORRE PYTHON 3.14, y desde el 10/12/2026 los `.bat` lo piden por
+su ruta.** El intérprete medido (3.14.6) es
+`C:\Users\DelPro\AppData\Local\Python\pythoncore-3.14-64\python.exe`, instalado
+por el **Python Manager de la Microsoft Store**. Antes `iniciar.bat` arrancaba
+con `python` a secas, que abre la última versión instalada: **una versión más
+nueva habría cambiado la de producción sin que nadie tocara nada**, con
+dependencias de binarios nativos de por medio (`pyodbc`,
+`opencv-python-headless`, `numpy`, `vosk`). Ahora todos los `.bat` que corren
+Python lo buscan con `buscar_python.bat` (Python Manager, instalador clásico,
+`C:\Python314`, `py -3.14`); si no hay ningún 3.14 usan `python` y lo dicen en
+la ventana, para no dejar el servidor caído. El panel lanza LactIA con el mismo
+intérprete con que se abrió (salvo que se haya cargado otro en sus ajustes).
+Un `.bat` nuevo hace lo mismo (`tests/test_arranque.py`).
+
+**Al editar un `.bat` que ya está en el servidor:** `git reset --hard` lo
+reemplaza mientras puede estar corriendo, y `cmd` sigue leyendo el archivo nuevo
+**desde la misma posición**. En `actualizar.bat`, lo que está antes de la línea
+del `git reset` tiene que quedar igual byte por byte. En los demás, la ventana
+vieja retoma cuando muere su Python: desde esa posición no puede haber nada que
+arranque otro servidor.
 
 **LOS DOS `servidor.py` DEL ADMINISTRADOR DE TAREAS NO SON DOS INSTANCIAS.**
 Se ven así:
@@ -4331,7 +4342,7 @@ verificando que no quede ninguno. Probado con servicio/procesos simulados (`Test
 
 ## Entorno de desarrollo (esta PC)
 
-Python no está en el PATH (`C:\Users\MAXI\AppData\Local\Programs\Python\Python312\`).
+`python` y `py` son 3.14 (`C:\Python314\`), la misma versión que en producción.
 SQL Server Express local con poca RAM — consultas pesadas necesitan
 `OPTION (MAXDOP 1, MAX_GRANT_PERCENT ...)` para no colgarse en
 `RESOURCE_SEMAPHORE`. Detalle completo en la memoria de Claude de este usuario

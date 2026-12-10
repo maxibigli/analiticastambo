@@ -13,9 +13,7 @@ REM  Para que corra solo, ver PRECALENTAR.md.
 REM ===========================================================
 cd /d "%~dp0"
 
-REM Busca Python en el PATH; si no esta, usa la instalacion del usuario.
-set PY=python
-where python >nul 2>&1 || set PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe
+call "%~dp0buscar_python.bat"
 
 if not defined DELPRO_PORT set DELPRO_PORT=5310
 

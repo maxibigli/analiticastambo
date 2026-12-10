@@ -18,8 +18,8 @@ if errorlevel 1 (
   exit /b 1
 )
 
-set PY=python
-where python >nul 2>&1 || set PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe
+REM Python 3.14 buscado por su ruta completa (ver buscar_python.bat)
+call "%~dp0buscar_python.bat"
 
 "%PY%" restaurar_backup.py %*
 set RESULTADO=%errorlevel%

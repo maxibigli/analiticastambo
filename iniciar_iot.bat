@@ -6,8 +6,7 @@ REM  Corre aparte de la app principal (iniciar.bat).
 REM ===========================================================
 cd /d "%~dp0"
 
-set PY=python
-where python >nul 2>&1 || set PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe
+call "%~dp0buscar_python.bat"
 
 echo Iniciando poller IoT (Ctrl+C para cortar)...
 "%PY%" iot_lavado.py

@@ -8,8 +8,7 @@ REM  puede guardar variables de Equipo ni cerrar procesos.
 REM ===========================================================
 cd /d "%~dp0"
 
-set PY=python
-where python >nul 2>&1 || set PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe
+call "%~dp0buscar_python.bat"
 
 "%PY%" panel_despliegue.py
 if errorlevel 1 pause
