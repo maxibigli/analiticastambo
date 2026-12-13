@@ -133,7 +133,7 @@ class TestSoloChecklist(Base):
                         frenadas.append((metodo, url, r.status_code, r.headers.get("Location")))
         publicas = {regla.endpoint for regla in app.app.url_map.iter_rules()
                     if regla.rule in app._RUTAS_PUBLICAS
-                    or regla.rule.startswith(("/static/", "/api/iot/ingreso/", "/vigilat/c/"))}
+                    or regla.rule.startswith(("/static/", "/api/iot/ingreso/", "/api/ia/ingreso/", "/vigilat/c/"))}
         return pasaron, frenadas, publicas
 
     def test_no_puede_abrir_nada_mas_que_el_checklist(self):

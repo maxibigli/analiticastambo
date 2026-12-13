@@ -60,6 +60,8 @@ import flujos
 import genetica
 import herencia
 import gestacion
+import ia_analiticas
+import ia_eventos
 import iot_analogicas
 import iot_avisos
 import iot_canales
@@ -216,8 +218,9 @@ def _requerir_login():
         return None
     # Antes de mirar si la ruta es pública: alguna cambia lo que deja hacer según la sesión (comandos de voz).
     auth.revisar_sesion()
+    # `/api/ia/ingreso/<tambo>`: lo mismo para el equipo de visión del tambo (ver `api_ia_ingreso`): exige la clave de ese tambo.
     if (request.path in _RUTAS_PUBLICAS or request.path.startswith("/api/iot/ingreso/")
-            or request.path.startswith("/vigilat/c/")):
+            or request.path.startswith("/api/ia/ingreso/") or request.path.startswith("/vigilat/c/")):
         return None
     if "usuario" not in session:
         if request.path.startswith("/api/"):
@@ -4919,6 +4922,150 @@ def api_iot_ingreso_orden_ok(origen_id, orden):
     except sqlite3.OperationalError:
         return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
     return jsonify({"ok": True, "estado": r["estado"]})
+
+
+# --- IA: análisis con inteligencia artificial (⚙ Configuración › 🧠 IA) -----------------------------------------------------
+# Qué análisis están encendidos y sus parámetros: `ia_analiticas`. Lo que mide el equipo de visión del tambo: `ia_eventos`. El
+# equipo (una Jetson, con su propio proyecto) MANDA lo que mide por HTTP, como los orígenes IoT, y le pregunta a LactIA qué
+# análisis tiene encendidos. Sin sesión, pero NO abierto: exige la clave de ESE tambo (cabecera `X-Token`, que se genera en la
+# pantalla y se ve una sola vez).
+_IA_MAX_BYTES = 262_144       # 200 eventos con sus datos
+
+
+def _autenticar_equipo_ia(tambo: str):
+    """Lo que un pedido del equipo de visión pasa ANTES de que se mire su cuerpo: el bloqueo por IP y la clave del tambo. El mismo
+    403 para clave mala, sin clave, tambo que no existe, dado de baja o borrado (no se distingue cuáles hay). Devuelve None si
+    pasa, o la respuesta de rechazo."""
+    clave_intentos = ("ia", _ip_para_el_bloqueo(), zlib.crc32(tambo.encode("utf-8")) % 64)
+    if auth.login_bloqueado(clave_intentos):
+        return jsonify({"error": "Demasiados intentos con una clave incorrecta. Esperá unos minutos."}), 429
+    candidato = request.headers.get("X-Token", "").strip()
+    if not (tambos.activo(tambo) and ia_analiticas.clave_valida(tambo, candidato)):
+        auth.registrar_intento_fallido(clave_intentos)
+        cuerpo, codigo = _INGRESO_NO_AUTORIZADO
+        return jsonify(cuerpo), codigo
+    auth.limpiar_intentos(clave_intentos)
+    return None
+
+
+def _ia_anotar(tambo: str, texto: str | None = None) -> None:
+    """Anota que el equipo habló (y lo que salió mal) para la pantalla. Con la base ocupada no se anota: el equipo reintenta."""
+    try:
+        ia_eventos.anotar_contacto(tambo, error=texto)
+    except sqlite3.OperationalError:
+        pass
+
+
+@app.post("/api/ia/ingreso/<tambo>")
+def api_ia_ingreso(tambo):
+    """El equipo de visión manda lo que midió (el formato está en `ia_eventos`). Autoriza SOLO con la clave del tambo. La clave no
+    se loguea ni se devuelve. Un evento malo no tira a los demás: la respuesta dice cuáles se rechazaron."""
+    from werkzeug.exceptions import RequestEntityTooLarge
+    rechazo = _autenticar_equipo_ia(tambo)
+    if rechazo:
+        return rechazo
+    request.max_content_length = _IA_MAX_BYTES        # también corta un cuerpo sin Content-Length (chunked)
+    demasiado = "El pedido es demasiado grande: mandá menos eventos por vez."
+    if (request.content_length or 0) > _IA_MAX_BYTES:
+        _ia_anotar(tambo, demasiado)
+        return jsonify({"error": demasiado}), 413
+    try:
+        cuerpo = request.get_json(force=True, silent=True)
+    except RequestEntityTooLarge:
+        _ia_anotar(tambo, demasiado)
+        return jsonify({"error": demasiado}), 413
+    except RecursionError:                            # «[[[[…» miles de veces: json no lo atrapa como error de formato
+        cuerpo = None
+    try:
+        if not isinstance(cuerpo, dict):
+            texto = "El cuerpo tiene que ser un objeto JSON."
+            _ia_anotar(tambo, texto)
+            return jsonify({"error": texto}), 400
+        resultado = ia_eventos.recibir(tambo, cuerpo, ia_analiticas.habilitadas(tambo))
+    except ia_eventos.IngresoError as exc:
+        _ia_anotar(tambo, str(exc))
+        return jsonify({"error": str(exc)}), 400
+    except sqlite3.OperationalError:
+        return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
+    return jsonify({"ok": True, **resultado})
+
+
+@app.get("/api/ia/ingreso/<tambo>/config")
+def api_ia_ingreso_config(tambo):
+    """El equipo de visión pregunta qué análisis tiene encendidos este tambo (y qué hora es acá, para ver si su reloj anda bien).
+    Cuenta como un latido: la pantalla lo muestra conectado. Con la configuración ilegible NO contesta que todo está apagado
+    (el equipo dejaría de medir): contesta 503 y el equipo se queda con lo que tenía."""
+    rechazo = _autenticar_equipo_ia(tambo)
+    if rechazo:
+        return rechazo
+    _ia_anotar(tambo)
+    config, problema = ia_analiticas.leer(tambo)
+    if problema:
+        return jsonify({"error": "LactIA no puede leer la configuración de IA de este tambo."}), 503
+    return jsonify({"version": ia_eventos.VERSION_FORMATO, "ahora": datetime.datetime.now().isoformat(timespec="seconds"),
+                    "analiticas": {clave: {"habilitada": a["habilitada"]} for clave, a in config["analiticas"].items()}})
+
+
+def _ia_para_pantalla(tambo: str) -> dict:
+    """Todo lo que dibuja ⚙ Configuración › 🧠 IA: el catálogo con sus parámetros, lo guardado y cómo anda el equipo."""
+    config, problema = ia_analiticas.leer(tambo)
+    try:
+        contacto = ia_eventos.contacto(tambo)
+    except sqlite3.Error:
+        contacto = None
+    return {"tambo": tambo, "catalogo": ia_analiticas.catalogo(), "config": config, "problema": problema,
+            "contacto": contacto, "ahora": datetime.datetime.now().isoformat(timespec="seconds")}
+
+
+@app.get("/api/ia/config")
+@auth.requiere_rol("admin")
+def api_ia_config():
+    return jsonify(_ia_para_pantalla(_tambo_del_request()))
+
+
+@app.post("/api/ia/config")
+@auth.requiere_rol("admin")
+def api_ia_config_guardar():
+    """Enciende o apaga análisis y guarda sus parámetros: `{"cambios": {"renguera": {"habilitada": true, "parametros": {…}}}}`."""
+    cuerpo = _cuerpo_json_o_400()
+    if cuerpo is None:
+        return jsonify({"error": "Se espera un cuerpo JSON."}), 400
+    tambo = _tambo_del_request()
+    try:
+        ia_analiticas.guardar(tambo, cuerpo.get("cambios"))
+    except ia_analiticas.ArchivoDanado as exc:
+        return jsonify({"error": str(exc)}), 409
+    except ia_analiticas.ConfigError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(_ia_para_pantalla(tambo))
+
+
+@app.post("/api/ia/clave")
+@auth.requiere_rol("admin")
+def api_ia_clave_nueva():
+    """Genera la clave del equipo de visión de este tambo (la anterior deja de servir). Sale UNA vez, en esta respuesta."""
+    tambo = _tambo_del_request()
+    try:
+        clave = ia_analiticas.clave_nueva(tambo)
+    except ia_analiticas.ArchivoDanado as exc:
+        return jsonify({"error": str(exc)}), 409
+    respuesta = jsonify({"clave": clave, **_ia_para_pantalla(tambo)})
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+@app.get("/api/ia/renguera")
+@auth.requiere_rol("admin")
+def api_ia_renguera():
+    """Las pasadas de renguera de los últimos días y las vacas para revisar (ver `ia_eventos.renguera`)."""
+    tambo = _tambo_del_request()
+    renguera = ia_analiticas.leer(tambo)[0]["analiticas"]["renguera"]
+    if not renguera["habilitada"]:
+        return jsonify({"habilitada": False})
+    try:
+        return jsonify({"habilitada": True, **ia_eventos.renguera(tambo, renguera["parametros"])})
+    except sqlite3.OperationalError:
+        return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
 
 
 def _contexto_de_origenes() -> dict:

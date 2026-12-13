@@ -42,7 +42,8 @@ CLAVE = "una-clave-larga"
 
 # Lo que pasa sin sesión (cada una se cuida sola: token, llave o red del tambo). Una ruta pública nueva se revisa acá.
 def _es_publica(regla) -> bool:
-    return regla.rule in app._RUTAS_PUBLICAS or regla.rule.startswith(("/static/", "/api/iot/ingreso/", "/vigilat/c/"))
+    return regla.rule in app._RUTAS_PUBLICAS or regla.rule.startswith(("/static/", "/api/iot/ingreso/", "/api/ia/ingreso/",
+                                                                       "/vigilat/c/"))
 
 
 def _url(regla) -> str:

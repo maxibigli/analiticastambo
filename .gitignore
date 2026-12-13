@@ -172,6 +172,15 @@ unidades_config.json
 unidades_config.anterior.json
 unidades_config.json.tmp
 
+# Análisis con IA (ver ia_analiticas.py e ia_eventos.py): qué tiene encendido cada tambo, el hash de la clave de su equipo de
+# visión y lo que el equipo midió (números de vacas, nombres de recortes). Estado de cada instalación, nunca al repo.
+ia_config.json
+ia_config.anterior.json
+ia_config.json.tmp
+ia_eventos.db
+ia_eventos.db-wal
+ia_eventos.db-shm
+
 # «Comparar tambos»: lo leído de cada tambo y las comparaciones guardadas, propio de cada instalación.
 comparar.db
 comparar.db-wal

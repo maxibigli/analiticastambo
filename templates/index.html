@@ -4121,6 +4121,7 @@
     <button class="lac-segment__item" data-tab="lavado_auto" data-instalacion aria-pressed="false">🧼 Lavado Automático</button>
     <button class="lac-segment__item" data-tab="tv" data-superadmin aria-pressed="false">📺 Modo televisor</button>
     <button class="lac-segment__item" data-tab="camaras" aria-pressed="false">🎥 Cámaras</button>
+    {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="ia_analiticas" aria-pressed="false">🧠 IA</button>{% endif %}
   </div>
 
   <section class="card" id="config-tambos-card" hidden>
@@ -4799,6 +4800,8 @@
   {% include '_pantalla.html' %}
 
   {% if 'devolucion' in paginas_visibles %}{% include '_devolucion_config.html' %}{% endif %}
+
+  {% if 'configuracion' in paginas_visibles %}{% include '_ia_config.html' %}{% endif %}
 
   <section class="card" id="config-iot-canales-card" hidden>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -16930,6 +16933,7 @@ async function cargarConfiguracion() {
     cargarMetas();
     cargarWhatsappIa();
     window.cargarDevolucionConfig?.();
+    window.cargarIaConfig?.();
     cargarConfigCamaras();
     if (VE_INSTALACION) {      // lo de la instalación: el servidor no se lo contesta a quien no ve todos los tambos
       cargarConfigChecklistResumen();
@@ -17260,6 +17264,11 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
   if (devolucion) {
     devolucion.hidden = tab !== 'devolucion';
     if (tab === 'devolucion') window.cargarDevolucionConfig?.();
+  }
+  const ia = document.getElementById('config-ia-analiticas-card');        // solo existe para administradores
+  if (ia) {
+    ia.hidden = tab !== 'ia_analiticas';
+    if (tab === 'ia_analiticas') window.cargarIaConfig?.();
   }
 });
 

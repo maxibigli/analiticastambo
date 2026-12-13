@@ -645,6 +645,60 @@ instalaciones.
     idéntico al de La Martina). **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador); al actualizar, los
     administradores de hoy quedan como superadministradores y el resto sigue viendo todos.
 
+## Configuración › 🧠 IA: análisis con cámaras, encendidos por tambo (13/12/2026)
+
+Pedido del tambo (sáb 12/12/2026, de noche): un sector de IA en ⚙ Configuración, con los análisis a habilitar, **en este orden: renguera,
+detección de celo, detección de mastitis, score corporal y pesaje**. Se empezó por renguera. **Decisión de diseño («las dos
+cosas, en dos piezas»):** el **motor de visión** (cámaras, detección, modelo, puntaje de cada pasada) vive en un equipo aparte del
+tambo —una Jetson— y **en su propio proyecto, privado**; LactIA es el **panel de control** (qué análisis están encendidos en cada
+tambo) y el **lugar donde se guardan los resultados** para cruzarlos con DelPro. **El video, las fotos, las direcciones y
+contraseñas de las cámaras y los pesos del modelo NO van en este repositorio, que es público.** Sin el equipo conectado la función
+queda inerte: nada de lo demás de LactIA depende de ella.
+
+  * **Piezas**: `ia_analiticas.py` (qué análisis hay, cuáles están encendidos y con qué parámetros, y la clave del equipo; archivo
+    `ia_config.json` con copia `ia_config.anterior.json`, escritura atómica), `ia_eventos.py` (el formato de lo que manda el equipo
+    y la base `ia_eventos.db`, SQLite), las rutas `/api/ia/…` de `app.py` y `templates/_ia_config.html` (la pantalla, incluida
+    desde `index.html` solo para administradores). **`ia_config.json` y `ia_eventos.db` son estado de cada instalación
+    (en `.gitignore`).**
+  * **El contrato con el equipo está en `docs/ia-equipo-de-vision.md`** (versión 1; es lo que se le pasa a quien programa la
+    Jetson): `GET /api/ia/ingreso/<tambo>/config` cada 60 s (qué análisis hacer; cuenta como latido) y
+    `POST /api/ia/ingreso/<tambo>` con los eventos (hasta 200 por pedido y 256 KB; `id` único por evento: mandar dos veces el
+    mismo no duplica). **Se autoriza SOLO con la clave del tambo** (cabecera `X-Token`; `_requerir_login` deja pasar el prefijo
+    `/api/ia/ingreso/` y la ruta decide). **Una clave por tambo; en el archivo queda solo su hash SHA-256**, la clave en claro se
+    muestra **una sola vez** al generarla y generar otra deja sin efecto la anterior. Contesta **403 igual** para clave mala, sin
+    clave, tambo desconocido, dado de baja o borrado (no se revela cuál), **429** tras varias claves malas desde la misma
+    IP para ese tambo, 413 si es muy grande, 400 si el cuerpo no sirve y **503** si LactIA no puede leer su configuración (el equipo
+    conserva lo último que supo: nunca «todo apagado» por un archivo dañado).
+  * **Cada evento se valida solo**: uno inválido se rechaza y el resto entra; el último problema queda en la pantalla. `momento` no puede
+    ser más de 10 min en el futuro ni de más de 90 días atrás; un análisis apagado o que todavía no está disponible se rechaza; una lista
+    vacía es un latido. **Hoy solo está disponible la renguera**: celo, mastitis, score corporal y pesaje salen «Próximamente» y no se
+    pueden encender (`ConfigError`: «todavía no está disponible»). Sumar uno = su entrada en `ia_analiticas.ANALITICAS`/`PARAMETROS`, su
+    validador en `ia_eventos.VALIDADORES` y su cuenta; la pantalla se arma sola desde el catálogo (**el orden lo da la lista
+    `catalogo`, no las claves de un objeto: `jsonify` las ordena alfabéticamente**).
+  * **Renguera** (supuestos sin confirmar con quien arme el modelo): puntaje de **1 a 5** por pasada por la manga de salida, y una
+    vaca queda «para revisar» si tiene **al menos N pasadas marcadas** (puntaje ≥ umbral y confianza ≥ mínima) **en los últimos D días**.
+    Parámetros por tambo (de fábrica): puntaje desde el que se marca 3, pasadas mínimas 2, días 7, confianza mínima 60 %. Una sola pasada
+    puede ser un mal paso: por eso se pide que se repita. **Las pasadas sin vaca identificada y las de confianza baja se guardan pero se
+    cuentan aparte** (no entran a la lista de vacas) y la pantalla dice cuántas son. El número de vaca abre su ficha (`enlaceRP`).
+  * **La pantalla** (⚙ Configuración › 🧠 IA, solo administradores, para el tambo que está elegido arriba): estado del equipo
+    («Conectado» si habló en los últimos 5 min, último mensaje, equipo y modelo, último problema), las dos direcciones, generar la clave,
+    una casilla por análisis con sus parámetros, **Guardar** y la lista de vacas para revisar (se refresca sola cada 30 s). Mientras se
+    guarda, lo que se edite no se pierde: queda «sucio» y avisa que hay que guardar otra vez; un error de guardado deja lo escrito.
+  * **Todo lo que llega del servidor entra escapado a un `innerHTML`** (`escHtml`): las pruebas lo comprueban dos veces
+    (`tests/test_ia_js.py`): un revisor estático recorre cada `${…}` de la plantilla y exige `escHtml(...)` o una excepción justificada
+    en `SIN_ESCAPAR`, y otra prueba mete un texto con una etiqueta y un manejador de eventos en cada campo que lee del servidor y revisa,
+    con un parser HTML, que no aparezca ninguna etiqueta ni atributo nuevo. **Un `${…}` nuevo en la plantilla tiene que pasar por
+    `escHtml` o sumarse a esa lista con su motivo.**
+  * **Pruebas**: `tests/test_ia_analiticas.py`, `tests/test_ia_eventos.py`, `tests/test_ia_api.py` y `tests/test_ia_js.py` (esta
+    corre el JavaScript real de la plantilla con **Node** sobre un DOM de mentira: sin `node` en el PATH se saltea). Se sumó
+    `/api/ia/ingreso/` a las listas de rutas públicas de `test_tambos_permisos.py`, `test_rotativa_tablets.py` y `test_usuarios.py`.
+    Además se vio en una vista aislada con las respuestas reales de las rutas, en tema oscuro, claro y ancho de celular.
+  * **No está hecho**: el motor de visión en sí; que las vacas para revisar aparezcan en la ficha de la vaca, en Tareas o en las
+    alertas; los agregados en la central y en la comparación entre tambos; una política de retención (la tabla de eventos crece sin
+    límite); los otros cuatro análisis. **Sin probar con el equipo real.**
+  * **Despliegue**: cambian `.py` (`actualizar.bat` como Administrador en SERVER-DELPRO). No hay variables de entorno ni dependencias
+    nuevas. Después, en la pantalla, generar la clave del tambo y cargarla en el equipo (en un archivo de configuración suyo, fuera de git).
+
 ## Dónde quedamos (05/08/2026)
 
 **Restaurar DDM en SERVER-DELPRO DEJA A LA APP SIN LEER LA BASE.** El backup

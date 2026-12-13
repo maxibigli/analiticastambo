@@ -1,0 +1,341 @@
+{# ⚙ Configuración › 🧠 IA. Se incluye desde index.html solo para administradores. Usa `pedirJSON`, `escHtml`, `tamboActual`,
+   `tambosInfo`, `fechaCortaIot` y `enlaceRP` del script principal recién al abrirse. Lo que se enciende y sus parámetros están en
+   ia_analiticas.py; lo que mide el equipo de visión, en ia_eventos.py. #}
+{% raw %}
+<section class="card" id="config-ia-analiticas-card" hidden>
+  <style>
+    #config-ia-analiticas-card h3 { margin: 20px 0 4px; font-size: 14px; color: var(--accent); }
+    #config-ia-analiticas-card code { font-size: 12px; word-break: break-all; }
+    #config-ia-analiticas-card .iaan-fila { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--grid); border-radius: 10px; }
+    #config-ia-analiticas-card .iaan-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+    #config-ia-analiticas-card .iaan-num { color: var(--muted); font-size: 12px; min-width: 14px; }
+    #config-ia-analiticas-card .iaan-desc { margin: 4px 0 0 28px; }
+    #config-ia-analiticas-card .iaan-params { margin: 8px 0 0 28px; }
+    #config-ia-analiticas-card .iaan-param { margin-top: 8px; }
+    #config-ia-analiticas-card .iaan-param label { font-size: 13px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    #config-ia-analiticas-card .iaan-corto { width: 80px; padding: 6px 8px; }
+    #config-ia-analiticas-card .iaan-fila-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+    #config-ia-analiticas-card .iaan-direcciones { margin-top: 10px; line-height: 1.7; }
+    #config-ia-analiticas-card .iaan-clave { margin-top: 10px; padding: 8px 10px; border-radius: 8px;
+      background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 13px; }
+    #config-ia-analiticas-card .iaan-problema { margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+      background: color-mix(in srgb, var(--critical) 16%, transparent); }
+    #config-ia-analiticas-card .iaan-tabla { overflow-x: auto; margin-top: 8px; }
+    #config-ia-analiticas-card .iaan-tabla td, #config-ia-analiticas-card .iaan-tabla th { text-align: right; }
+    #config-ia-analiticas-card .iaan-tabla td:first-child, #config-ia-analiticas-card .iaan-tabla th:first-child { text-align: left; }
+  </style>
+  <h2>🧠 IA</h2>
+  <span class="aviso">Los análisis con inteligencia artificial de <b id="iaan-tambo"></b>. Cada uno se enciende por tambo y lo hace el
+    equipo de visión del tambo (una Jetson con las cámaras); LactIA recibe lo que mide, lo cruza con DelPro y lo muestra.</span>
+  <div id="iaan-aviso" class="aviso" role="status" style="margin-top:8px"></div>
+  <div id="iaan-cuerpo"></div>
+</section>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const enc = encodeURIComponent;
+  const ACTUALIZAR_MS = 30000;    // con la solapa abierta, el estado del equipo y la lista de renguera se vuelven a pedir
+  const CONECTADO_MIN = 5;        // el equipo pregunta su configuración cada minuto: pasados 5, se lo da por sin novedades
+
+  let M = null;                   // lo que está en pantalla
+  let pedido = 0, pedidoEstado = 0, pedidoRenguera = 0;
+
+  const conComa = v => v == null ? '' : String(v).replace('.', ',');
+  const pasadasContadas = n => `${n} ${n === 1 ? 'pasada contada' : 'pasadas contadas'}`;
+  const pasadasDescartadas = n => `${n} ${n === 1 ? 'pasada descartada' : 'pasadas descartadas'} por confianza baja`;
+  const ultimosDias = n => n === 1 ? 'el último día' : `los últimos ${n} días`;
+  const minutosDesde = (iso, ahora) => Math.round((new Date(ahora) - new Date(iso)) / 60000);
+  function haceCuanto(min) {
+    if (min < 1) return 'hace menos de 1 min';
+    if (min < 60) return `hace ${min} min`;
+    if (min < 1440) return `hace ${Math.floor(min / 60)} h`;
+    return `hace ${Math.floor(min / 1440)} días`;
+  }
+  // Un día con el día de la semana: 'lun 07/12' (nunca «ayer»).
+  const diaCorto = iso => fechaCortaIot(iso + 'T00:00:00').slice(0, 9);
+
+  function cargar() {
+    const card = $('config-ia-analiticas-card');
+    if (!card || card.hidden || !tamboActual) return;
+    if (M && M.tambo === tamboActual && M.sucio) return;      // no pisar lo que se está escribiendo
+    leer(tamboActual);
+  }
+
+  // Lo que muestran los campos: solo lo que se cambió; lo vacío es «de fábrica» (se ve en el recuadro).
+  function formDe(catalogo, config) {
+    const form = {};
+    catalogo.forEach(a => {
+      const guardado = config.analiticas[a.clave];
+      const parametros = {};
+      a.parametros.forEach(p => { parametros[p.clave] = guardado.personalizados.includes(p.clave) ? conComa(guardado.parametros[p.clave]) : ''; });
+      form[a.clave] = { habilitada: guardado.habilitada, parametros };
+    });
+    return form;
+  }
+
+  async function leer(tambo) {
+    const mio = ++pedido;
+    if (!M || M.tambo !== tambo) {
+      M = null;
+      $('iaan-cuerpo').innerHTML = '';
+    }
+    $('iaan-tambo').textContent = (tambosInfo[tambo] || {}).nombre || tambo;
+    $('iaan-aviso').textContent = 'Leyendo…';
+    let r;
+    try {
+      r = await pedirJSON(`/api/ia/config?tambo=${enc(tambo)}`);
+    } catch (e) {
+      if (mio === pedido) $('iaan-aviso').textContent = e.message;
+      return;
+    }
+    if (mio !== pedido) return;
+    M = { tambo, catalogo: r.catalogo, config: r.config, contacto: r.contacto, ahora: r.ahora, problema: r.problema,
+          sucio: false, ediciones: 0, clave: null, errorClave: '', renguera: null, form: formDe(r.catalogo, r.config) };
+    $('iaan-aviso').innerHTML = r.problema ? `<div class="iaan-problema">⚠ ${escHtml(r.problema)}</div>` : '';
+    pintar();
+    leerRenguera();
+  }
+
+  // Con la solapa abierta: cómo anda el equipo y las vacas para revisar. Lo que se está escribiendo no se toca.
+  async function refrescar() {
+    const card = $('config-ia-analiticas-card');
+    if (!card || card.hidden || !M || M.tambo !== tamboActual) return;
+    const tambo = M.tambo, mio = ++pedidoEstado;
+    try {
+      const r = await pedirJSON(`/api/ia/config?tambo=${enc(tambo)}`);
+      if (M && M.tambo === tambo && mio === pedidoEstado) {
+        M.contacto = r.contacto;
+        M.ahora = r.ahora;
+        pintarEquipo();
+      }
+    } catch (e) { /* se vuelve a intentar en la próxima */ }
+    leerRenguera();
+  }
+  setInterval(refrescar, ACTUALIZAR_MS);
+
+  // ---------------------------------------------------------- pintar
+  function pintar() {
+    $('iaan-cuerpo').innerHTML = `
+      <h3>Equipo de visión</h3>
+      <div id="iaan-equipo"></div>
+      <h3>Análisis</h3>
+      <span class="aviso">En el orden en que se van a ir sumando. El equipo de visión hace solo los que estén encendidos.</span>
+      <div id="iaan-lista"></div>
+      <div class="controls" style="margin-top:14px">
+        <button type="button" id="iaan-guardar" data-accion="guardar"${M.problema ? ' disabled' : ''}>Guardar</button>
+        <span class="aviso" id="iaan-estado" role="status"></span>
+      </div>
+      <div id="iaan-renguera"></div>`;
+    pintarEquipo();
+    pintarLista();
+    pintarRenguera();
+  }
+
+  function pintarEquipo() {
+    const caja = $('iaan-equipo');
+    if (!caja) return;
+    const c = M.contacto;
+    const base = `${location.origin}/api/ia/ingreso/${enc(M.tambo)}`;
+    let estado;
+    if (!c) {
+      estado = `<span class="lac-badge lac-badge--idle">Sin conexión</span> <span class="aviso">Todavía no se conectó ningún equipo.</span>`;
+    } else {
+      const min = minutosDesde(c.ultimo, M.ahora);
+      const vivo = min <= CONECTADO_MIN;
+      estado = `<span class="lac-badge ${vivo ? 'lac-badge--ok' : 'lac-badge--warn'}">${vivo ? 'Conectado' : 'Sin novedades'}</span>
+        <span class="aviso">Último mensaje: ${escHtml(fechaCortaIot(c.ultimo))} (${haceCuanto(min)})${c.equipo ? ` · equipo ${escHtml(c.equipo)}` : ''}${c.modelo ? ` · modelo ${escHtml(c.modelo)}` : ''}</span>`;
+    }
+    const problema = c && c.ultimo_error
+      ? `<div class="iaan-problema">Último problema (${escHtml(fechaCortaIot(c.ultimo_error_en))}): ${escHtml(c.ultimo_error)}</div>` : '';
+    const tiene = M.config.equipo.con_clave;
+    caja.innerHTML = `
+      <div class="iaan-fila-estado">${estado}</div>${problema}
+      <div class="iaan-direcciones aviso">
+        Mandar lo medido: <code>POST ${escHtml(base)}</code><br>
+        Preguntar qué análisis hacer: <code>GET ${escHtml(base)}/config</code><br>
+        En los dos, la clave va en la cabecera <code>X-Token</code>. Desde la red del tambo conviene la dirección de esta PC y no la de
+        internet. El formato de los mensajes está en <code>docs/ia-equipo-de-vision.md</code>.
+      </div>
+      ${M.clave ? `<div class="iaan-clave"><b>Clave nueva.</b> Se ve esta única vez: cargala en el equipo ahora.<br>
+        <code id="iaan-clave-texto">${escHtml(M.clave)}</code>
+        <button type="button" class="secundario" data-accion="copiar-clave">Copiar</button></div>` : ''}
+      <div class="iaan-fila-estado">
+        <button type="button" class="secundario" data-accion="generar-clave">${tiene ? 'Generar una clave nueva' : 'Generar la clave del equipo'}</button>
+        <span class="aviso">${tiene
+          ? `Hay una clave generada el ${escHtml(fechaCortaIot(M.config.equipo.creada))}. Si generás otra, la anterior deja de servir.`
+          : 'Todavía no hay clave: sin ella el equipo no puede conectarse.'}</span>
+      </div>
+      ${M.errorClave ? `<div class="iaan-problema">${escHtml(M.errorClave)}</div>` : ''}`;
+  }
+
+  function pintarLista() {
+    $('iaan-lista').innerHTML = M.catalogo.map((a, i) => `
+      <div class="iaan-fila" data-fila="${escHtml(a.clave)}">
+        <label class="iaan-titulo">
+          <input type="checkbox" data-campo="habilitada" data-a="${escHtml(a.clave)}"${a.disponible ? '' : ' disabled'}${M.form[a.clave].habilitada ? ' checked' : ''}>
+          <span class="iaan-num">${i + 1}</span><span aria-hidden="true">${escHtml(a.icono)}</span><b>${escHtml(a.nombre)}</b>
+          ${a.disponible ? '<span class="lac-badge lac-badge--ok">Disponible</span>' : '<span class="lac-badge lac-badge--idle">Próximamente</span>'}
+        </label>
+        <div class="aviso iaan-desc">${escHtml(a.descripcion)}</div>
+        <div class="iaan-params" id="iaan-params-${escHtml(a.clave)}"></div>
+      </div>`).join('');
+    M.catalogo.forEach(a => pintarParametros(a.clave));
+  }
+
+  function pintarParametros(clave) {
+    const caja = $('iaan-params-' + clave);
+    const a = M.catalogo.find(x => x.clave === clave);
+    if (!caja || !a) return;
+    if (!a.disponible || !a.parametros.length || !M.form[clave].habilitada) { caja.innerHTML = ''; return; }
+    caja.innerHTML = a.parametros.map(p => `
+      <div class="iaan-param">
+        <label>${escHtml(p.nombre)}
+          <input class="iaan-corto" data-campo="parametro" data-a="${escHtml(clave)}" data-p="${escHtml(p.clave)}" inputmode="decimal"
+            value="${escHtml(M.form[clave].parametros[p.clave])}" placeholder="${escHtml(conComa(p.defecto))}">
+          ${p.unidad ? escHtml(p.unidad) : ''}</label>
+        <span class="aviso">de fábrica: ${escHtml(conComa(p.defecto))}${p.ayuda ? ` · ${escHtml(p.ayuda)}` : ''}</span>
+      </div>`).join('');
+  }
+
+  function pintarRenguera() {
+    const caja = $('iaan-renguera');
+    if (!caja) return;
+    if (!M.config.analiticas.renguera.habilitada) { caja.innerHTML = ''; return; }
+    const titulo = '<h3>🦶 Renguera: vacas para revisar</h3>';
+    const r = M.renguera;
+    if (!r) { caja.innerHTML = `${titulo}<span class="aviso">Leyendo…</span>`; return; }
+    if (r.error) { caja.innerHTML = `${titulo}<div class="iaan-problema">${escHtml(r.error)}</div>`; return; }
+    if (!r.pasadas && !r.descartadas) {
+      caja.innerHTML = `${titulo}<span class="aviso">Todavía no llegó ninguna pasada de este tambo en ${escHtml(ultimosDias(r.dias))}.</span>`;
+      return;
+    }
+    const resumen = [pasadasContadas(r.pasadas), `${r.vacas_medidas} ${r.vacas_medidas === 1 ? 'vaca medida' : 'vacas medidas'}`,
+      r.sin_identificar ? `${r.sin_identificar} sin identificar` : '',
+      r.descartadas ? pasadasDescartadas(r.descartadas) : ''].filter(Boolean).join(' · ');
+    const filas = r.a_revisar.map(v => `<tr>
+      <td>${enlaceRP(v.vaca) || escHtml(v.vaca)}</td><td>${escHtml(v.marcadas)} de ${escHtml(v.pasadas)}</td><td>${escHtml(conComa(v.maximo))}</td>
+      <td>${escHtml(conComa(v.ultimo))}</td><td>${escHtml(fechaCortaIot(v.ultima_vez))}</td></tr>`).join('');
+    const cuerpo = r.a_revisar.length
+      ? `<div class="iaan-tabla"><table class="tabla"><thead><tr><th>Vaca</th><th>Pasadas marcadas</th><th>Puntaje máximo</th>
+          <th>Última pasada</th><th>Última vez</th></tr></thead><tbody>${filas}</tbody></table></div>
+         ${r.a_revisar_total > r.a_revisar.length ? `<span class="aviso">Se muestran ${escHtml(r.a_revisar.length)} de ${escHtml(r.a_revisar_total)}.</span>` : ''}`
+      : '<span class="aviso">Ninguna vaca cumple los criterios de arriba.</span>';
+    caja.innerHTML = `${titulo}
+      <span class="aviso">Desde el ${escHtml(diaCorto(r.desde))}: ${escHtml(resumen)}.</span>
+      <div style="margin-top:6px"><b>${escHtml(r.a_revisar_total)}</b> ${r.a_revisar_total === 1 ? 'vaca para revisar' : 'vacas para revisar'}</div>${cuerpo}`;
+  }
+
+  async function leerRenguera() {
+    if (!M) return;
+    const mio = ++pedidoRenguera, tambo = M.tambo;
+    if (!M.config.analiticas.renguera.habilitada) { M.renguera = null; pintarRenguera(); return; }
+    try {
+      const r = await pedirJSON(`/api/ia/renguera?tambo=${enc(tambo)}`);
+      if (!M || M.tambo !== tambo || mio !== pedidoRenguera) return;
+      M.renguera = r;
+    } catch (e) {
+      if (!M || M.tambo !== tambo || mio !== pedidoRenguera) return;
+      M.renguera = { error: e.message };
+    }
+    pintarRenguera();
+  }
+
+  // ---------------------------------------------------------- editar
+  function ensuciar() {
+    M.sucio = true;
+    M.ediciones += 1;                    // para saber si algo cambió mientras se guardaba
+    $('iaan-estado').textContent = '';
+  }
+
+  function anotar(el) {
+    const d = el.dataset;
+    if (!M || !d.campo || !M.form[d.a]) return;
+    if (d.campo === 'habilitada') {
+      M.form[d.a].habilitada = !!el.checked;
+      ensuciar();
+      pintarParametros(d.a);
+    } else if (d.campo === 'parametro') {
+      M.form[d.a].parametros[d.p] = el.value;
+      ensuciar();
+    }
+  }
+
+  $('iaan-cuerpo').addEventListener('input', ev => anotar(ev.target));
+  $('iaan-cuerpo').addEventListener('change', ev => anotar(ev.target));
+  $('iaan-cuerpo').addEventListener('click', ev => {
+    const el = ev.target.closest('[data-accion]');
+    if (!el || !M) return;
+    if (el.dataset.accion === 'guardar') guardar();
+    else if (el.dataset.accion === 'generar-clave') generarClave();
+    else if (el.dataset.accion === 'copiar-clave') copiarClave(el);
+  });
+
+  // ---------------------------------------------------------- guardar
+  function armarCambios() {
+    const cambios = {};
+    M.catalogo.filter(a => a.disponible).forEach(a => {
+      cambios[a.clave] = { habilitada: M.form[a.clave].habilitada, parametros: { ...M.form[a.clave].parametros } };
+    });
+    return { cambios };
+  }
+
+  async function guardar() {
+    const estado = $('iaan-estado'), boton = $('iaan-guardar');
+    const tambo = M.tambo, guardado = M, ediciones = M.ediciones;
+    boton.disabled = true;
+    estado.textContent = 'Guardando…';
+    try {
+      const r = await pedirJSON(`/api/ia/config?tambo=${enc(tambo)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(armarCambios()) });
+      if (M && M.tambo === tambo) {
+        M.config = r.config;
+        M.catalogo = r.catalogo;
+        M.contacto = r.contacto;
+        M.ahora = r.ahora;
+        M.sucio = M === guardado && M.ediciones !== ediciones;
+        if (!M.sucio) M.form = formDe(M.catalogo, M.config);      // se ve lo que quedó guardado («3,0» queda «3»)
+        estado.textContent = M.sucio ? 'Guardado, menos lo que cambiaste mientras se guardaba: tocá Guardar otra vez.' : 'Guardado.';
+        pintarLista();
+        pintarEquipo();
+        leerRenguera();
+      }
+    } catch (e) {
+      estado.textContent = e.message;
+    } finally {
+      boton.disabled = !!(M && M.problema);
+    }
+  }
+
+  async function generarClave() {
+    const tambo = M.tambo;
+    if (M.config.equipo.con_clave && !confirm('Este tambo ya tiene una clave. Si generás otra, la anterior deja de servir y hay que '
+      + 'cargar la nueva en el equipo de visión. ¿Generar una clave nueva?')) return;
+    M.errorClave = '';
+    try {
+      const r = await pedirJSON(`/api/ia/clave?tambo=${enc(tambo)}`, { method: 'POST' });
+      if (!M || M.tambo !== tambo) return;
+      M.clave = r.clave;
+      M.config = r.config;
+      M.contacto = r.contacto;
+      M.ahora = r.ahora;
+    } catch (e) {
+      if (!M || M.tambo !== tambo) return;
+      M.errorClave = e.message;
+    }
+    pintarEquipo();
+  }
+
+  async function copiarClave(boton) {
+    try {
+      await navigator.clipboard.writeText(M.clave);
+      boton.textContent = 'Copiada';
+    } catch (e) {
+      boton.textContent = 'No se pudo copiar: seleccionala y copiala a mano';
+    }
+  }
+
+  window.cargarIaConfig = cargar;
+})();
+</script>
+{% endraw %}

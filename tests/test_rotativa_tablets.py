@@ -107,7 +107,7 @@ class TestLaTabletAbreSoloLoSuyo(Base):
                         frenadas.append((metodo, url, r.status_code, r.headers.get("Location")))
         publicas = {regla.endpoint for regla in app.app.url_map.iter_rules()
                     if regla.rule in app._RUTAS_PUBLICAS
-                    or regla.rule.startswith(("/static/", "/api/iot/ingreso/", "/vigilat/c/"))}
+                    or regla.rule.startswith(("/static/", "/api/iot/ingreso/", "/api/ia/ingreso/", "/vigilat/c/"))}
         return pasaron, frenadas, publicas
 
     def test_abre_su_pantalla_los_datos_en_vivo_la_ficha_de_la_vaca_y_salir_y_nada_mas(self):
