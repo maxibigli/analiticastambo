@@ -61,7 +61,9 @@ import genetica
 import herencia
 import gestacion
 import ia_analiticas
+import ia_equipo
 import ia_eventos
+import ia_identificacion
 import iot_analogicas
 import iot_avisos
 import iot_canales
@@ -5066,6 +5068,261 @@ def api_ia_renguera():
         return jsonify({"habilitada": True, **ia_eventos.renguera(tambo, renguera["parametros"])})
     except sqlite3.OperationalError:
         return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
+
+
+# --- IA: la Jetson del tambo, vista y controlada desde acá (⚙ Configuración › 🧠 IA › Equipo de visión) ----------------------
+# Dónde está la Jetson, sus cámaras y a cuál mira cada análisis: `ia_equipo` + `ia_analiticas.guardar_jetson`. LactIA le habla a la
+# Jetson con pedidos firmados (la llave es el hash de la clave del tambo: no hay una segunda clave que cargar) y solo a la dirección
+# guardada, que tiene que ser de la red del tambo. Las contraseñas de las cámaras se mandan a la Jetson en el momento y NO se guardan
+# acá. Todo es solo para administradores y cada ruta mira el tambo que está elegido.
+_IA_EQUIPO_TIMEOUT_S = 8.0
+_IA_EQUIPO_TIMEOUT_CAMARA_S = 30.0     # conectarse a una cámara y sacar un cuadro puede llevar varios segundos
+
+
+def _ia_equipo_json(cuerpo: dict, codigo: int = 200):
+    """Una respuesta de estas rutas: nunca queda en el caché del navegador (puede llevar el estado del equipo)."""
+    respuesta = jsonify(cuerpo)
+    respuesta.status_code = codigo
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+def _ia_identificacion_para_pantalla(tambo: str) -> dict:
+    """Lo que la pantalla muestra de la identificación con DelPro: por análisis, cuántas pasadas hay de cada tipo en los últimos días y qué
+    salió la última vez. Con la base de eventos ocupada o ilegible esa parte queda vacía (el resto de la pantalla sigue andando)."""
+    desde = (datetime.datetime.now() - datetime.timedelta(days=ia_identificacion.DIAS_POR_DEFECTO)).strftime(ia_eventos.FORMATO)
+    por_analitica = {}
+    for a in ia_analiticas.ANALITICAS:
+        if not a["disponible"]:
+            continue
+        try:
+            por_analitica[a["clave"]] = {"pasadas": ia_eventos.contar_pasadas(tambo, a["clave"], desde),
+                                         "resumen": ia_eventos.resumen_identificacion(tambo, a["clave"])}
+        except sqlite3.Error:
+            por_analitica[a["clave"]] = {"pasadas": None, "resumen": None}
+    return {"analiticas": por_analitica, "motivos": ia_identificacion.MOTIVOS, "desde": desde.replace(" ", "T"),
+            "dias": {"por_defecto": ia_identificacion.DIAS_POR_DEFECTO, "max": ia_identificacion.DIAS_MAX},
+            "automatica": {"dias": ia_identificacion.DIAS_AUTOMATICO, "cada_min": ia_identificacion.CADA_AUTOMATICO_S // 60}}
+
+
+def _ia_equipo_para_pantalla(tambo: str) -> dict:
+    """Lo guardado de la Jetson de este tambo y lo que la pantalla necesita para dibujar sus campos (sin ninguna contraseña)."""
+    jetson, problema = ia_analiticas.jetson_de(tambo)
+    return {"tambo": tambo, "jetson": jetson, "problema": problema, "identificacion": _ia_identificacion_para_pantalla(tambo),
+            "con_clave": ia_analiticas.clave_de_control(tambo) is not None,
+            "catalogo": {"roles": [{"clave": c, "nombre": n} for c, n in ia_equipo.ROLES], "protocolos": list(ia_equipo.PROTOCOLOS),
+                         "identificaciones": [{"clave": c, "nombre": n} for c, n in ia_equipo.IDENTIFICACIONES],
+                         "puerto_de_fabrica": ia_equipo.PUERTO_DE_FABRICA, "puerto_de_protocolo": ia_equipo.PUERTO_DE_PROTOCOLO,
+                         "max_camaras": ia_equipo.MAX_CAMARAS, "fps_max": ia_equipo.FPS_MAX, "puertas_max": ia_equipo.PUERTAS_MAX,
+                         "desfase_max_s": ia_equipo.DESFASE_MAX_S, "max_clave_camara": ia_equipo.MAX_CLAVE_CAMARA,
+                         "analiticas": [{"clave": a["clave"], "nombre": a["nombre"], "icono": a["icono"]}
+                                        for a in ia_analiticas.ANALITICAS if a["disponible"]]},
+            "ahora": datetime.datetime.now().isoformat(timespec="seconds")}
+
+
+def _ia_equipo_listo(tambo: str):
+    """`(jetson, llave, None)` si ya se puede hablarle a la Jetson de este tambo; si no, `(None, None, respuesta con el motivo)`."""
+    jetson, problema = ia_analiticas.jetson_de(tambo)
+    if problema:
+        return None, None, _ia_equipo_json({"error": problema}, 409)
+    if not jetson["host"]:
+        return None, None, _ia_equipo_json({"error": "Todavía no está cargada la dirección de la Jetson: escribila y guardá."}, 400)
+    llave = ia_analiticas.clave_de_control(tambo)
+    if not llave:
+        return None, None, _ia_equipo_json({"error": "Este tambo todavía no tiene la clave del equipo: generala primero. Con ella "
+                                                      "se firman los pedidos a la Jetson."}, 400)
+    return jetson, llave, None
+
+
+def _ia_equipo_llamar(tambo: str, metodo: str, ruta: str, cuerpo=None, timeout: float = _IA_EQUIPO_TIMEOUT_S,
+                      max_bytes: int = ia_equipo.MAX_JSON_BYTES):
+    """Un pedido firmado a la Jetson de este tambo: `(respuesta, None)` o `(None, respuesta de error lista para devolver)`."""
+    jetson, llave, rechazo = _ia_equipo_listo(tambo)
+    if rechazo:
+        return None, rechazo
+    try:
+        return ia_equipo.llamar(jetson, llave, metodo, ruta, cuerpo, timeout=timeout, max_bytes=max_bytes), None
+    except ia_equipo.ErrorDeEquipo as exc:
+        return None, _ia_equipo_json({"error": str(exc)}, 502)
+
+
+def _ia_camara_o_404(tambo: str, id_camara: str):
+    """El id de una cámara que está en la lista guardada de este tambo, o la respuesta de error."""
+    try:
+        id_camara = ia_equipo.validar_id_de_camara(id_camara)
+    except ia_equipo.ConfigEquipoError as exc:
+        return None, _ia_equipo_json({"error": str(exc)}, 400)
+    if id_camara not in {c["id"] for c in ia_analiticas.jetson_de(tambo)[0]["camaras"]}:
+        return None, _ia_equipo_json({"error": "Esa cámara no está en la lista guardada de este tambo."}, 404)
+    return id_camara, None
+
+
+@app.get("/api/ia/equipo")
+@auth.requiere_rol("admin")
+def api_ia_equipo():
+    return _ia_equipo_json(_ia_equipo_para_pantalla(_tambo_del_request()))
+
+
+@app.post("/api/ia/equipo")
+@auth.requiere_rol("admin")
+def api_ia_equipo_guardar():
+    """Guarda lo de la Jetson: `{"cambios": {"host": "…", "puerto": 8780, "camaras": [...], "procesos": {...}}}`. No lleva
+    contraseñas (la de cada cámara va por `…/camaras/<id>/clave`). No le manda nada a la Jetson: para eso, «aplicar»."""
+    cuerpo = _cuerpo_json_o_400()
+    if cuerpo is None:
+        return _ia_equipo_json({"error": "Se espera un cuerpo JSON."}, 400)
+    tambo = _tambo_del_request()
+    try:
+        ia_analiticas.guardar_jetson(tambo, cuerpo.get("cambios"))
+    except ia_analiticas.ArchivoDanado as exc:
+        return _ia_equipo_json({"error": str(exc)}, 409)
+    except ia_analiticas.ConfigError as exc:
+        return _ia_equipo_json({"error": str(exc)}, 400)
+    return _ia_equipo_json(_ia_equipo_para_pantalla(tambo))
+
+
+@app.post("/api/ia/equipo/probar")
+@auth.requiere_rol("admin")
+def api_ia_equipo_probar():
+    """Le pregunta a la Jetson cómo está (`GET /api/v1/estado`). Que no conteste NO es un error de este pedido: es el resultado
+    (`conectado: false` con el motivo). Sin dirección guardada o sin clave contesta 400."""
+    tambo = _tambo_del_request()
+    jetson, llave, rechazo = _ia_equipo_listo(tambo)
+    if rechazo:
+        return rechazo
+    inicio = time.monotonic()
+    try:
+        r = ia_equipo.llamar(jetson, llave, "GET", "/api/v1/estado", timeout=_IA_EQUIPO_TIMEOUT_S)
+    except ia_equipo.ErrorDeEquipo as exc:
+        return _ia_equipo_json({"conectado": False, "alcanzable": False, "error": str(exc)})
+    ms = round((time.monotonic() - inicio) * 1000)
+    if r.codigo != 200 or r.datos is None:
+        texto = ia_equipo.explicar_error(r) if r.codigo != 200 else "La Jetson contestó algo que no se entiende: ¿es la dirección correcta?"
+        return _ia_equipo_json({"conectado": False, "alcanzable": True, "error": texto, "ms": ms})
+    estado = ia_equipo.limpiar_estado(r.datos)
+    aplicada = estado["config"]["version"]
+    return _ia_equipo_json({"conectado": True, "alcanzable": True, "ms": ms, "estado": estado,
+                            "pendiente": aplicada is None or aplicada != jetson["version"], "version_guardada": jetson["version"]})
+
+
+@app.post("/api/ia/equipo/aplicar")
+@auth.requiere_rol("admin")
+def api_ia_equipo_aplicar():
+    """Le manda a la Jetson las cámaras y lo que mira cada análisis (`PUT /api/v1/config`), tal como están guardados."""
+    tambo = _tambo_del_request()
+    jetson, llave, rechazo = _ia_equipo_listo(tambo)
+    if rechazo:
+        return rechazo
+    r, error = _ia_equipo_llamar(tambo, "PUT", "/api/v1/config", ia_equipo.documento(jetson))
+    if error:
+        return error
+    if r.codigo != 200 or not (r.datos and r.datos.get("ok") is True):
+        return _ia_equipo_json({"error": "La Jetson no aplicó la configuración: " + ia_equipo.explicar_error(r)}, 502)
+    return _ia_equipo_json({"ok": True, "version": jetson["version"]})
+
+
+@app.post("/api/ia/equipo/camaras/<id_camara>/probar")
+@auth.requiere_rol("admin")
+def api_ia_equipo_camara_probar(id_camara):
+    """La Jetson se conecta a esa cámara con lo que tiene cargado y dice si anda (`ok`, cuánto tardó, el tamaño de la imagen o por qué
+    no). Tiene que estar aplicada la configuración: la Jetson prueba con lo suyo."""
+    tambo = _tambo_del_request()
+    id_camara, rechazo = _ia_camara_o_404(tambo, id_camara)
+    if rechazo:
+        return rechazo
+    r, error = _ia_equipo_llamar(tambo, "POST", f"/api/v1/camaras/{id_camara}/probar", {}, timeout=_IA_EQUIPO_TIMEOUT_CAMARA_S)
+    if error:
+        return error
+    if r.codigo != 200 or r.datos is None:
+        return _ia_equipo_json({"error": "No se pudo probar la cámara: " + ia_equipo.explicar_error(r)}, 502)
+    return _ia_equipo_json(ia_equipo.limpiar_prueba_de_camara(r.datos))
+
+
+@app.get("/api/ia/equipo/camaras/<id_camara>/foto")
+@auth.requiere_rol("admin")
+def api_ia_equipo_camara_foto(id_camara):
+    """Un cuadro de esa cámara, tal como lo ve la Jetson. Es un JPEG de verdad o un error: nada más pasa al navegador. No se guarda."""
+    tambo = _tambo_del_request()
+    id_camara, rechazo = _ia_camara_o_404(tambo, id_camara)
+    if rechazo:
+        return rechazo
+    r, error = _ia_equipo_llamar(tambo, "GET", f"/api/v1/camaras/{id_camara}/foto", timeout=_IA_EQUIPO_TIMEOUT_CAMARA_S,
+                                 max_bytes=ia_equipo.MAX_FOTO_BYTES)
+    if error:
+        return error
+    if r.codigo != 200:
+        return _ia_equipo_json({"error": "No se pudo sacar la foto: " + ia_equipo.explicar_error(r)}, 502)
+    if not ia_equipo.foto_valida(r.cuerpo, r.tipo):
+        return _ia_equipo_json({"error": "La Jetson no mandó una imagen válida."}, 502)
+    respuesta = Response(r.cuerpo, mimetype="image/jpeg")
+    respuesta.headers["Cache-Control"] = "no-store"
+    respuesta.headers["X-Content-Type-Options"] = "nosniff"
+    respuesta.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return respuesta
+
+
+@app.post("/api/ia/equipo/camaras/<id_camara>/clave")
+@auth.requiere_rol("admin")
+def api_ia_equipo_camara_clave(id_camara):
+    """Le manda a la Jetson la contraseña de esa cámara (`{"clave": "…"}`). **LactIA no la guarda, no la registra y no la devuelve**:
+    queda solo en la Jetson."""
+    cuerpo = _cuerpo_json_o_400()
+    if cuerpo is None:
+        return _ia_equipo_json({"error": "Se espera un cuerpo JSON."}, 400)
+    tambo = _tambo_del_request()
+    id_camara, rechazo = _ia_camara_o_404(tambo, id_camara)
+    if rechazo:
+        return rechazo
+    try:
+        clave = ia_equipo.validar_clave_de_camara(cuerpo.get("clave"))
+    except ia_equipo.ConfigEquipoError as exc:
+        return _ia_equipo_json({"error": str(exc)}, 400)
+    r, error = _ia_equipo_llamar(tambo, "PUT", f"/api/v1/camaras/{id_camara}/clave", {"clave": clave})
+    if error:
+        return error
+    if r.codigo != 200 or not (r.datos and r.datos.get("ok") is True):
+        return _ia_equipo_json({"error": "La Jetson no guardó la contraseña: " + ia_equipo.explicar_error(r)}, 502)
+    return _ia_equipo_json({"ok": True})
+
+
+# --- IA: el número de la vaca, de DelPro (⚙ Configuración › 🧠 IA › Jetson y cámaras) ------------------------------------------
+# Las pasadas que mide la cámara llegan sin saber de qué vaca son; DelPro guardó cada pasada por la puerta de selección con su vaca y su hora,
+# y `ia_identificacion` cruza las dos listas. **Solo lee la base de DelPro** (como el resto de LactIA): no se escucha ni se toca ningún equipo de
+# DeLaval. Además de este botón, un hilo lo hace solo cada media hora (`iniciar_identificacion_ia`). Solo para administradores.
+@app.post("/api/ia/identificacion")
+@auth.requiere_rol("admin")
+def api_ia_identificacion():
+    """Le pone el número de la vaca a las pasadas sin identificar de los últimos días: `{"analitica": "renguera", "dias": 7, "rehacer": false,
+    "simular": false}` (todo es opcional). Con `simular` hace todo menos guardar; con `rehacer` vuelve a calcular también lo que DelPro ya había
+    puesto (sirve si se cambió la diferencia de hora o las puertas). Lee la base de DelPro: por cada día pedido pueden ser unos segundos."""
+    cuerpo = _cuerpo_json_o_400()
+    if cuerpo is None:
+        return _ia_equipo_json({"error": "Se espera un cuerpo JSON."}, 400)
+    tambo = _tambo_del_request()
+    rehacer, simular = cuerpo.get("rehacer", False), cuerpo.get("simular", False)
+    if not isinstance(rehacer, bool) or not isinstance(simular, bool):
+        return _ia_equipo_json({"error": "«rehacer» y «simular» tienen que ser verdadero o falso."}, 400)
+    try:
+        resumen = ia_identificacion.identificar(tambo, cuerpo.get("analitica", "renguera"), cuerpo.get("dias", ia_identificacion.DIAS_POR_DEFECTO),
+                                                rehacer=rehacer, simular=simular)
+    except ia_identificacion.EnMarchaError as exc:
+        return _ia_equipo_json({"error": str(exc)}, 409)
+    except ia_identificacion.DelProError as exc:
+        return _ia_equipo_json({"error": str(exc)}, 502)
+    except ia_identificacion.IdentificacionError as exc:
+        return _ia_equipo_json({"error": str(exc)}, 400)
+    except sqlite3.OperationalError:
+        return _ia_equipo_json({"error": "La base de datos está ocupada. Reintentá en unos segundos."}, 503)
+    return _ia_equipo_json({"resumen": resumen, "identificacion": _ia_identificacion_para_pantalla(tambo)})
+
+
+def iniciar_identificacion_ia():
+    """Arranca el hilo que les pone el número de vaca, con lo que DelPro guardó de la puerta de selección, a las pasadas de la cámara que
+    llegaron sin número (ver `ia_identificacion.iniciar_hilo`: mira cada media hora y solo trabaja si DelPro tiene algo nuevo).
+
+    NO se arranca al importar `app`: lo llama `servidor.py` DESPUÉS de tomar el candado de instancia única, igual que la copia de alertas, para
+    que `precalentar.py`, los diagnósticos y las pruebas no tengan cada uno el suyo ni lean la base por su cuenta."""
+    return ia_identificacion.iniciar_hilo()
 
 
 def _contexto_de_origenes() -> dict:

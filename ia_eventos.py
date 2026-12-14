@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS eventos (
     clip TEXT,
     datos TEXT,
     recibido TEXT NOT NULL,
+    animal_por TEXT,
+    animal_ref INTEGER,
+    animal_prob REAL,
+    animal_desfase REAL,
     UNIQUE (tambo, id_origen)
 );
 CREATE INDEX IF NOT EXISTS ix_ia_eventos_analitica ON eventos (tambo, analitica, momento);
@@ -71,7 +75,19 @@ CREATE TABLE IF NOT EXISTS contacto (
     ultimo_error TEXT,
     ultimo_error_en TEXT
 );
+CREATE TABLE IF NOT EXISTS identificaciones (
+    tambo TEXT NOT NULL,
+    analitica TEXT NOT NULL,
+    cuando TEXT NOT NULL,
+    resumen TEXT NOT NULL,
+    PRIMARY KEY (tambo, analitica)
+);
 """
+
+# Lo que se sumó después de la primera versión del archivo: una base que ya existe lo recibe al abrirla (`_migrar`).
+# `animal_por`: quién le puso el número a la pasada (vacío = lo mandó el equipo; «delpro» = el cruce de `ia_identificacion`, con la lectura de
+# DelPro, la probabilidad y la diferencia de hora que se usaron).
+_COLUMNAS_DE_EVENTOS = (("animal_por", "TEXT"), ("animal_ref", "INTEGER"), ("animal_prob", "REAL"), ("animal_desfase", "REAL"))
 
 
 class IngresoError(ValueError):
@@ -82,11 +98,24 @@ class EventoInvalido(ValueError):
     """Un evento está mal: se rechaza él solo y el resto entra."""
 
 
+def _migrar(con: sqlite3.Connection) -> None:
+    """Suma a `eventos` las columnas que una base creada antes no tiene (la tabla ya existe, así que `CREATE TABLE IF NOT EXISTS` no las agrega)."""
+    existentes = {fila[1] for fila in con.execute("PRAGMA table_info(eventos)")}
+    for nombre, tipo in _COLUMNAS_DE_EVENTOS:
+        if nombre not in existentes:
+            try:
+                con.execute(f"ALTER TABLE eventos ADD COLUMN {nombre} {tipo}")
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc).lower():          # otro hilo la agregó justo antes
+                    raise
+
+
 def _conectar(ruta: str | None = None) -> sqlite3.Connection:
     con = sqlite3.connect(ruta or RUTA, timeout=10, check_same_thread=False)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(_ESQUEMA)
+    _migrar(con)
     return con
 
 
@@ -269,6 +298,94 @@ def contacto(tambo: str, ruta: str | None = None) -> dict | None:
     return dict(fila) if fila else None
 
 
+# --------------------------------------------------------------------------- ponerle número a las pasadas (ver `ia_identificacion`)
+def pasadas_sin_animal(tambo: str, analitica: str, desde: str, hasta: str, ruta: str | None = None, incluir_delpro: bool = False) -> list:
+    """`(n, momento)` de las pasadas de ese análisis sin vaca identificada entre dos horas (texto `FORMATO`), por hora. Con `incluir_delpro` también
+    las que ya tienen un número puesto por el cruce con DelPro (para volver a calcularlas); las que trajo el equipo con su propio número, nunca."""
+    with contextlib.closing(_conectar(ruta)) as con:
+        filas = con.execute("""SELECT n, momento FROM eventos WHERE tambo = ? AND analitica = ? AND (animal IS NULL OR (? AND animal_por = 'delpro'))
+                               AND momento >= ? AND momento <= ? ORDER BY momento, n""",
+                            (tambo, analitica, 1 if incluir_delpro else 0, desde, hasta)).fetchall()
+    return [(f[0], f[1]) for f in filas]
+
+
+def contar_pasadas(tambo: str, analitica: str, desde: str, ruta: str | None = None) -> dict:
+    """Las pasadas de ese análisis desde una hora (texto `FORMATO`), según cómo tienen el número de la vaca: `{"total", "del_equipo", "por_delpro",
+    "sin_numero"}` (el número que mandó el equipo, el que puso el cruce con DelPro y las que no lo tienen)."""
+    with contextlib.closing(_conectar(ruta)) as con:
+        filas = con.execute("""SELECT CASE WHEN animal IS NULL THEN 'sin_numero' WHEN animal_por = 'delpro' THEN 'por_delpro' ELSE 'del_equipo' END,
+                                      COUNT(*) FROM eventos WHERE tambo = ? AND analitica = ? AND momento >= ? GROUP BY 1""",
+                            (tambo, analitica, desde)).fetchall()
+    cuentas = {"del_equipo": 0, "por_delpro": 0, "sin_numero": 0, **{f[0]: f[1] for f in filas}}
+    return {"total": sum(cuentas.values()), **cuentas}
+
+
+def contar_identificaciones(tambo: str, analitica: str, desde: str, hasta: str, ruta: str | None = None) -> int:
+    """Cuántas pasadas tienen entre dos horas un número puesto por el cruce con DelPro."""
+    with contextlib.closing(_conectar(ruta)) as con:
+        return con.execute("""SELECT COUNT(*) FROM eventos WHERE tambo = ? AND analitica = ? AND animal_por = 'delpro'
+                              AND momento >= ? AND momento <= ?""", (tambo, analitica, desde, hasta)).fetchone()[0]
+
+
+def _poner(con, tambo: str, filas: list) -> int:
+    cambiadas = 0
+    for n, animal, lectura, probabilidad, diferencia in filas:
+        cambiadas += con.execute(
+            """UPDATE eventos SET animal = ?, animal_por = 'delpro', animal_ref = ?, animal_prob = ?, animal_desfase = ?
+               WHERE tambo = ? AND n = ? AND animal IS NULL""",
+            (int(animal), int(lectura), float(probabilidad), float(diferencia), tambo, int(n))).rowcount
+    return cambiadas
+
+
+def _sacar(con, tambo: str, analitica: str, desde: str, hasta: str) -> int:
+    return con.execute(
+        """UPDATE eventos SET animal = NULL, animal_por = NULL, animal_ref = NULL, animal_prob = NULL, animal_desfase = NULL
+           WHERE tambo = ? AND analitica = ? AND animal_por = 'delpro' AND momento >= ? AND momento <= ?""",
+        (tambo, analitica, desde, hasta)).rowcount
+
+
+def poner_animales(tambo: str, filas: list, ruta: str | None = None) -> int:
+    """Le pone el número de la vaca a pasadas que no lo tenían. `filas`: `(n, animal, lectura de DelPro, probabilidad, diferencia de hora)`.
+    Una pasada que ya tiene vaca NO se toca (lo que mandó el equipo con su propio número manda). Devuelve cuántas cambió."""
+    with contextlib.closing(_conectar(ruta)) as con, con:
+        return _poner(con, tambo, filas)
+
+
+def sacar_identificaciones(tambo: str, analitica: str, desde: str, hasta: str, ruta: str | None = None) -> int:
+    """Deshace los números puestos por el cruce con DelPro entre dos horas (vuelven a quedar sin identificar). Lo que mandó el equipo no se toca."""
+    with contextlib.closing(_conectar(ruta)) as con, con:
+        return _sacar(con, tambo, analitica, desde, hasta)
+
+
+def reemplazar_identificaciones(tambo: str, analitica: str, desde: str, hasta: str, filas: list, deshacer: bool = False,
+                                ruta: str | None = None) -> tuple:
+    """`(deshechas, puestas)`: con `deshacer` saca los números que había puesto el cruce con DelPro entre dos horas y pone los nuevos, todo en una
+    sola transacción: si algo falla no queda a medio hacer (sin números, o con la mitad de los nuevos)."""
+    with contextlib.closing(_conectar(ruta)) as con, con:
+        deshechas = _sacar(con, tambo, analitica, desde, hasta) if deshacer else 0
+        return deshechas, _poner(con, tambo, filas)
+
+
+def guardar_resumen_identificacion(tambo: str, analitica: str, resumen: dict, ahora: datetime.datetime, ruta: str | None = None) -> None:
+    """Lo que salió de la última vez que se identificó (para la pantalla)."""
+    with contextlib.closing(_conectar(ruta)) as con, con:
+        con.execute("""INSERT INTO identificaciones (tambo, analitica, cuando, resumen) VALUES (?, ?, ?, ?)
+                       ON CONFLICT(tambo, analitica) DO UPDATE SET cuando = excluded.cuando, resumen = excluded.resumen""",
+                    (tambo, analitica, ahora.isoformat(timespec="seconds"), json.dumps(resumen, ensure_ascii=False, separators=(",", ":"))))
+
+
+def resumen_identificacion(tambo: str, analitica: str, ruta: str | None = None) -> dict | None:
+    """La última identificación de ese análisis, o None si nunca se hizo."""
+    with contextlib.closing(_conectar(ruta)) as con:
+        fila = con.execute("SELECT resumen FROM identificaciones WHERE tambo = ? AND analitica = ?", (tambo, analitica)).fetchone()
+    if not fila:
+        return None
+    try:
+        return json.loads(fila[0])
+    except ValueError:
+        return None
+
+
 # --------------------------------------------------------------------------- renguera
 def renguera(tambo: str, parametros: dict, ahora: datetime.datetime | None = None, ruta: str | None = None) -> dict:
     """Las pasadas de los últimos `dias` y las vacas que tienen al menos `pasadas_minimas` con puntaje desde `score_alerta`.
@@ -277,12 +394,12 @@ def renguera(tambo: str, parametros: dict, ahora: datetime.datetime | None = Non
     desde = (ahora - datetime.timedelta(days=parametros["dias"])).strftime(FORMATO)
     minima = parametros["confianza_minima"] / 100
     with contextlib.closing(_conectar(ruta)) as con:
-        filas = con.execute("""SELECT animal, momento, valor, confianza FROM eventos
+        filas = con.execute("""SELECT animal, momento, valor, confianza, animal_por FROM eventos
                                WHERE tambo = ? AND analitica = 'renguera' AND momento >= ? ORDER BY momento, n""",
                             (tambo, desde)).fetchall()
-    contadas = descartadas = sin_identificar = 0
+    contadas = descartadas = sin_identificar = por_delpro = 0
     vacas: dict = {}
-    for animal, momento, valor, confianza in filas:
+    for animal, momento, valor, confianza, animal_por in filas:
         if confianza is not None and confianza < minima:
             descartadas += 1
             continue
@@ -290,6 +407,7 @@ def renguera(tambo: str, parametros: dict, ahora: datetime.datetime | None = Non
         if animal is None:
             sin_identificar += 1
             continue
+        por_delpro += animal_por == "delpro"
         v = vacas.setdefault(animal, {"vaca": animal, "pasadas": 0, "marcadas": 0, "maximo": valor})
         v["pasadas"] += 1
         v["marcadas"] += valor >= parametros["score_alerta"]
@@ -300,5 +418,5 @@ def renguera(tambo: str, parametros: dict, ahora: datetime.datetime | None = Non
     for v in a_revisar:
         v["maximo"], v["ultimo"] = round(v["maximo"], 1), round(v["ultimo"], 1)
     return {"dias": parametros["dias"], "desde": desde[:10], "pasadas": contadas, "descartadas": descartadas,
-            "sin_identificar": sin_identificar, "vacas_medidas": len(vacas), "a_revisar_total": len(a_revisar),
-            "a_revisar": a_revisar[:MAX_LISTA]}
+            "sin_identificar": sin_identificar, "identificadas_delpro": int(por_delpro), "vacas_medidas": len(vacas),
+            "a_revisar_total": len(a_revisar), "a_revisar": a_revisar[:MAX_LISTA]}

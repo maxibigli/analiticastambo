@@ -62,7 +62,7 @@ if __name__ == "__main__":
 
     from waitress import serve
 
-    from app import app, iniciar_alertas_programadas, iniciar_avisos_iot, iniciar_copia_alertas, iniciar_envios_informes, iniciar_precalentado, iniciar_vigilante
+    from app import app, iniciar_alertas_programadas, iniciar_avisos_iot, iniciar_copia_alertas, iniciar_envios_informes, iniciar_identificacion_ia, iniciar_precalentado, iniciar_vigilante
 
     # Los hilos de fondo se arrancan ACA y no al importar `app`: las pruebas, precalentar.py y los diagnósticos también la
     # importan, y no tienen que ir a la base por su cuenta ni mandar avisos.
@@ -77,6 +77,8 @@ if __name__ == "__main__":
     iniciar_avisos_iot()
     # Idem el envío programado de informes (ver informes_envios.py): lee informes.db cada minuto y recién cuando un horario vence calcula el informe.
     iniciar_envios_informes()
+    # Idem el número de vaca de lo que mide la cámara de la Jetson, cruzando la hora con la puerta de selección de DelPro (ver ia_identificacion.py).
+    iniciar_identificacion_ia()
 
     print(f"Analitica DelPro escuchando en http://{HOST}:{PORT}  (Ctrl+C para salir)")
     # threads=8 alcanza para varios usuarios a la vez; el acceso a SQL Server ya

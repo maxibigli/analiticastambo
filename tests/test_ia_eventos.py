@@ -382,5 +382,237 @@ class LaRenguera(Base):
         self.assertEqual((v["maximo"], v["ultimo"]), (4.4, 4.4))
 
 
+def texto(**kw) -> str:
+    """Una hora anterior a AHORA, escrita como la guarda la base."""
+    return (AHORA - datetime.timedelta(**kw)).strftime(ia_eventos.FORMATO)
+
+
+class ElNumeroPuestoDespues(Base):
+    """Las pasadas que el equipo mandó sin vaca y a las que el cruce con la puerta de DelPro (`ia_identificacion`) les pone el número:
+    cómo se listan, cómo queda anotado de dónde salió, y que nunca se pisa lo que mandó el equipo."""
+
+    def cargar(self, *eventos, tambo=TAMBO):
+        self.recibir(self.pedido(*eventos), tambo=tambo)
+
+    def sin_vaca(self, **kw):
+        return self.evento(animal=None, **kw)
+
+    def numeros(self, tambo=TAMBO) -> dict:
+        """`{id de origen: n}` de lo que hay guardado, para poder nombrar cada pasada."""
+        con = sqlite3.connect(self.ruta)
+        self.addCleanup(con.close)
+        return dict(con.execute("SELECT id_origen, n FROM eventos WHERE tambo = ?", (tambo,)).fetchall())
+
+    def anotado(self, id_origen, tambo=TAMBO):
+        con = sqlite3.connect(self.ruta)
+        self.addCleanup(con.close)
+        return con.execute("SELECT animal, animal_por, animal_ref, animal_prob, animal_desfase FROM eventos "
+                           "WHERE tambo = ? AND id_origen = ?", (tambo, id_origen)).fetchone()
+
+    def sin_numero(self, tambo=TAMBO, analitica="renguera", dias=3):
+        return ia_eventos.pasadas_sin_animal(tambo, analitica, texto(days=dias), AHORA.strftime(ia_eventos.FORMATO), ruta=self.ruta)
+
+    # ---- qué pasadas se ofrecen
+    def test_se_listan_las_que_no_tienen_vaca_de_la_mas_vieja_a_la_mas_nueva(self):
+        self.cargar(self.sin_vaca(id="tarde", momento=hace(hours=1)), self.sin_vaca(id="temprano", momento=hace(hours=5)),
+                    self.evento(id="con-vaca", animal=10, momento=hace(hours=3)))
+        n = self.numeros()
+        self.assertEqual(self.sin_numero(), [(n["temprano"], texto(hours=5)), (n["tarde"], texto(hours=1))])
+
+    def test_una_vaca_cero_cuenta_como_sin_identificar_y_se_ofrece(self):
+        self.cargar(self.evento(id="cero", animal=0, momento=hace(hours=2)))
+        self.assertEqual([m for _, m in self.sin_numero()], [texto(hours=2)])
+
+    def test_solo_las_del_tambo_y_el_analisis_pedidos_y_dentro_de_las_horas(self):
+        self.cargar(self.sin_vaca(id="si", momento=hace(hours=2)), self.sin_vaca(id="vieja", momento=hace(days=9)))
+        self.cargar(self.sin_vaca(id="otro-tambo", momento=hace(hours=2)), tambo=OTRO)
+        con = sqlite3.connect(self.ruta)
+        self.addCleanup(con.close)
+        with con:
+            con.execute("INSERT INTO eventos (tambo, id_origen, analitica, momento, valor, recibido) VALUES (?, 'celo-1', 'celo', ?, 1, ?)",
+                        (TAMBO, texto(hours=2), texto(hours=2)))
+        n = self.numeros()
+        self.assertEqual([x for x, _ in self.sin_numero()], [n["si"]])
+        self.assertEqual([x for x, _ in self.sin_numero(OTRO)], [self.numeros(OTRO)["otro-tambo"]])
+        self.assertEqual([m for _, m in self.sin_numero(dias=10)], [texto(days=9), texto(hours=2)])
+
+    # ---- ponerles el número
+    def test_el_numero_puesto_queda_anotado_con_de_donde_salio(self):
+        self.cargar(self.sin_vaca(id="a"))
+        n = self.numeros()["a"]
+        self.assertEqual(ia_eventos.poner_animales(TAMBO, [(n, 1234, 987654, 0.97316, 12.5)], ruta=self.ruta), 1)
+        self.assertEqual(self.anotado("a"), (1234, "delpro", 987654, 0.97316, 12.5))
+        self.assertEqual(self.sin_numero(), [])
+
+    def test_lo_que_mando_el_equipo_con_su_numero_no_se_pisa(self):
+        self.cargar(self.evento(id="b", animal=10))
+        self.assertEqual(ia_eventos.poner_animales(TAMBO, [(self.numeros()["b"], 99, 1, 0.99, 3.0)], ruta=self.ruta), 0)
+        self.assertEqual(self.anotado("b"), (10, None, None, None, None))
+
+    def test_una_pasada_identificada_por_el_cruce_tampoco_se_pisa_en_una_segunda_vuelta(self):
+        self.cargar(self.sin_vaca(id="c"))
+        n = self.numeros()["c"]
+        ia_eventos.poner_animales(TAMBO, [(n, 5, 1, 0.95, 2.0)], ruta=self.ruta)
+        self.assertEqual(ia_eventos.poner_animales(TAMBO, [(n, 6, 2, 0.99, 2.0)], ruta=self.ruta), 0)
+        self.assertEqual(self.anotado("c")[:3], (5, "delpro", 1))
+
+    def test_el_numero_de_una_pasada_de_otro_tambo_no_se_toca(self):
+        self.cargar(self.sin_vaca(id="d"), tambo=OTRO)
+        n = self.numeros(OTRO)["d"]
+        self.assertEqual(ia_eventos.poner_animales(TAMBO, [(n, 5, 1, 0.95, 2.0)], ruta=self.ruta), 0)
+        self.assertIsNone(self.anotado("d", OTRO)[0])
+
+    def test_varias_a_la_vez_y_se_cuentan_las_que_cambiaron(self):
+        self.cargar(self.sin_vaca(id="e1"), self.sin_vaca(id="e2"), self.evento(id="e3", animal=10))
+        n = self.numeros()
+        filas = [(n["e1"], 1, 11, 0.9, 1.0), (n["e2"], 2, 12, 0.9, 1.0), (n["e3"], 3, 13, 0.9, 1.0), (999999, 4, 14, 0.9, 1.0)]
+        self.assertEqual(ia_eventos.poner_animales(TAMBO, filas, ruta=self.ruta), 2)
+
+    # ---- deshacerlo
+    def test_se_deshace_solo_lo_que_puso_el_cruce_dentro_de_las_horas(self):
+        self.cargar(self.sin_vaca(id="f1", momento=hace(hours=2)), self.sin_vaca(id="f2", momento=hace(days=2)),
+                    self.evento(id="f3", animal=10, momento=hace(hours=2)))
+        n = self.numeros()
+        ia_eventos.poner_animales(TAMBO, [(n["f1"], 1, 11, 0.9, 1.0), (n["f2"], 2, 12, 0.9, 1.0)], ruta=self.ruta)
+        deshechas = ia_eventos.sacar_identificaciones(TAMBO, "renguera", texto(days=1), AHORA.strftime(ia_eventos.FORMATO), ruta=self.ruta)
+        self.assertEqual(deshechas, 1)
+        self.assertEqual(self.anotado("f1"), (None, None, None, None, None))        # la de las últimas 24 h volvió a quedar sin vaca
+        self.assertEqual(self.anotado("f2")[:2], (2, "delpro"))                      # la de hace dos días sigue
+        self.assertEqual(self.anotado("f3"), (10, None, None, None, None))           # la del equipo, intacta
+
+    def test_deshacer_en_otro_tambo_o_analisis_no_toca_nada(self):
+        self.cargar(self.sin_vaca(id="g"))
+        ia_eventos.poner_animales(TAMBO, [(self.numeros()["g"], 1, 11, 0.9, 1.0)], ruta=self.ruta)
+        desde, hasta = texto(days=1), AHORA.strftime(ia_eventos.FORMATO)
+        self.assertEqual(ia_eventos.sacar_identificaciones(OTRO, "renguera", desde, hasta, ruta=self.ruta), 0)
+        self.assertEqual(ia_eventos.sacar_identificaciones(TAMBO, "celo", desde, hasta, ruta=self.ruta), 0)
+        self.assertEqual(self.anotado("g")[:2], (1, "delpro"))
+
+    # ---- cuántas puso el cruce
+    def test_se_cuentan_las_puestas_por_el_cruce_solo_entre_las_dos_horas_y_del_tambo_y_el_analisis_pedidos(self):
+        self.cargar(self.sin_vaca(id="c1", momento=hace(hours=5)), self.sin_vaca(id="c2", momento=hace(hours=3)),
+                    self.sin_vaca(id="c3", momento=hace(hours=1)), self.sin_vaca(id="c4", momento=hace(days=3)),
+                    self.evento(id="c5", animal=10, momento=hace(hours=3)))
+        n = self.numeros()
+        ia_eventos.poner_animales(TAMBO, [(n["c1"], 1, 11, 0.9, 1.0), (n["c2"], 2, 12, 0.9, 1.0), (n["c3"], 3, 13, 0.9, 1.0),
+                                          (n["c4"], 4, 14, 0.9, 1.0)], ruta=self.ruta)
+        ahora = AHORA.strftime(ia_eventos.FORMATO)
+
+        def cuantas(desde, hasta, tambo=TAMBO, analitica="renguera"):
+            return ia_eventos.contar_identificaciones(tambo, analitica, desde, hasta, ruta=self.ruta)
+
+        self.assertEqual(cuantas(texto(days=1), ahora), 3, "c1, c2 y c3: ni la de hace tres días ni la que mandó el equipo")
+        self.assertEqual(cuantas(texto(hours=4), texto(hours=2)), 1, "solo c2: la de antes de «desde» y la de después de «hasta» no entran")
+        self.assertEqual(cuantas(texto(days=1), texto(hours=2)), 2, "c1 y c2: la de después de «hasta» no entra")
+        self.assertEqual(cuantas(texto(hours=4), ahora), 2, "c2 y c3: la de antes de «desde» no entra")
+        self.assertEqual(cuantas(texto(hours=3), texto(hours=3)), 1, "las dos horas cuentan")
+        self.assertEqual(cuantas(texto(days=1), ahora, OTRO), 0)
+        self.assertEqual(cuantas(texto(days=1), ahora, analitica="celo"), 0)
+
+    # ---- la lista de renguera
+    def test_una_pasada_identificada_por_el_cruce_entra_a_la_lista_de_vacas_y_se_cuenta_aparte(self):
+        self.cargar(self.sin_vaca(id="h1", valor=4.0, momento=hace(hours=3)), self.sin_vaca(id="h2", valor=4.0, momento=hace(hours=2)),
+                    self.sin_vaca(id="h3", valor=2.0, momento=hace(hours=1)))
+        antes = self.renguera()
+        self.assertEqual((antes["sin_identificar"], antes["vacas_medidas"], antes["identificadas_delpro"]), (3, 0, 0))
+        n = self.numeros()
+        ia_eventos.poner_animales(TAMBO, [(n["h1"], 77, 1, 0.95, 1.0), (n["h2"], 77, 2, 0.95, 1.0)], ruta=self.ruta)
+        despues = self.renguera()
+        self.assertEqual((despues["sin_identificar"], despues["vacas_medidas"], despues["identificadas_delpro"]), (1, 1, 2))
+        self.assertEqual([(v["vaca"], v["pasadas"], v["marcadas"]) for v in despues["a_revisar"]], [(77, 2, 2)])
+
+    def test_lo_que_mando_el_equipo_no_cuenta_como_identificado_por_delpro(self):
+        self.cargar(self.evento(id="i", animal=10))
+        self.assertEqual(self.renguera()["identificadas_delpro"], 0)
+
+    # ---- cuántas pasadas hay y de dónde sale el número de cada una
+    def contar(self, tambo=TAMBO, analitica="renguera", dias=1):
+        return ia_eventos.contar_pasadas(tambo, analitica, texto(days=dias), ruta=self.ruta)
+
+    def test_sin_nada_guardado_todo_da_cero(self):
+        self.assertEqual(self.contar(), {"total": 0, "del_equipo": 0, "por_delpro": 0, "sin_numero": 0})
+
+    def test_se_cuentan_las_pasadas_segun_de_donde_sale_su_numero(self):
+        self.cargar(self.sin_vaca(id="k1"), self.sin_vaca(id="k2"), self.sin_vaca(id="k3"),
+                    self.evento(id="k4", animal=10), self.evento(id="k5", animal=11))
+        ia_eventos.poner_animales(TAMBO, [(self.numeros()["k1"], 77, 1, 0.95, 1.0)], ruta=self.ruta)
+        r = self.contar()
+        self.assertEqual(r, {"total": 5, "del_equipo": 2, "por_delpro": 1, "sin_numero": 2})
+        self.assertEqual(r["total"], r["del_equipo"] + r["por_delpro"] + r["sin_numero"])
+
+    def test_lo_que_se_deshace_vuelve_a_contar_como_sin_numero(self):
+        self.cargar(self.sin_vaca(id="l1"))
+        ia_eventos.poner_animales(TAMBO, [(self.numeros()["l1"], 5, 1, 0.9, 1.0)], ruta=self.ruta)
+        self.assertEqual(self.contar()["por_delpro"], 1)
+        ia_eventos.sacar_identificaciones(TAMBO, "renguera", texto(days=1), AHORA.strftime(ia_eventos.FORMATO), ruta=self.ruta)
+        self.assertEqual(self.contar(), {"total": 1, "del_equipo": 0, "por_delpro": 0, "sin_numero": 1})
+
+    def test_solo_cuenta_desde_la_hora_pedida_y_del_tambo_y_el_analisis_pedidos(self):
+        self.cargar(self.sin_vaca(id="m1", momento=hace(hours=2)), self.sin_vaca(id="m2", momento=hace(days=3)))
+        self.cargar(self.sin_vaca(id="m3", momento=hace(hours=2)), tambo=OTRO)
+        con = sqlite3.connect(self.ruta)
+        self.addCleanup(con.close)
+        with con:
+            con.execute("INSERT INTO eventos (tambo, id_origen, analitica, momento, valor, recibido) VALUES (?, 'celo-1', 'celo', ?, 1, ?)",
+                        (TAMBO, texto(hours=2), texto(hours=2)))
+        self.assertEqual(self.contar()["total"], 1, "la de hace tres días, la de otro tambo y la de otro análisis no entran")
+        self.assertEqual(self.contar(dias=5)["total"], 2)
+        self.assertEqual(self.contar(OTRO)["total"], 1)
+        self.assertEqual(self.contar(analitica="celo")["total"], 1)
+
+    # ---- la base de antes
+    def test_una_base_creada_antes_de_estas_columnas_las_recibe_sin_perder_nada(self):
+        con = sqlite3.connect(self.ruta)
+        con.executescript("""
+            CREATE TABLE eventos (n INTEGER PRIMARY KEY AUTOINCREMENT, tambo TEXT NOT NULL, id_origen TEXT NOT NULL,
+                analitica TEXT NOT NULL, momento TEXT NOT NULL, animal INTEGER, valor REAL NOT NULL, confianza REAL,
+                camara TEXT, clip TEXT, datos TEXT, recibido TEXT NOT NULL, UNIQUE (tambo, id_origen));
+            INSERT INTO eventos (tambo, id_origen, analitica, momento, animal, valor, recibido)
+                VALUES ('ponderosa', 'vieja', 'renguera', '2026-12-12 10:00:00', NULL, 3.5, '2026-12-12 10:00:05');
+        """)
+        con.commit()
+        con.close()
+        self.assertEqual([m for _, m in self.sin_numero()], ["2026-12-12 10:00:00"])           # abrirla la migra
+        con = sqlite3.connect(self.ruta)
+        self.addCleanup(con.close)
+        columnas = {fila[1] for fila in con.execute("PRAGMA table_info(eventos)")}
+        self.assertLessEqual({"animal_por", "animal_ref", "animal_prob", "animal_desfase"}, columnas)
+        self.assertEqual(self.anotado("vieja"), (None, None, None, None, None))
+        self.cargar(self.sin_vaca(id="nueva"))                                                # y sigue recibiendo
+        self.assertEqual(self.recibir(self.pedido(self.evento(id="otra")))["recibidos"], 1)
+        ia_eventos.poner_animales(TAMBO, [(self.numeros()["vieja"], 8, 1, 0.9, 0.0)], ruta=self.ruta)
+        self.assertEqual(self.anotado("vieja")[:2], (8, "delpro"))
+
+    def test_abrir_la_base_dos_veces_no_falla(self):
+        self.cargar(self.sin_vaca(id="j"))
+        self.sin_numero()
+        self.sin_numero()
+        con = sqlite3.connect(self.ruta)
+        self.addCleanup(con.close)
+        nombres = [fila[1] for fila in con.execute("PRAGMA table_info(eventos)")]
+        self.assertEqual(len(nombres), len(set(nombres)))
+
+    # ---- lo que salió la última vez
+    def test_el_resumen_se_guarda_y_se_lee_y_el_nuevo_reemplaza_al_viejo(self):
+        self.assertIsNone(ia_eventos.resumen_identificacion(TAMBO, "renguera", ruta=self.ruta))
+        ia_eventos.guardar_resumen_identificacion(TAMBO, "renguera", {"identificadas": 5, "texto": "ñandú"}, AHORA, ruta=self.ruta)
+        self.assertEqual(ia_eventos.resumen_identificacion(TAMBO, "renguera", ruta=self.ruta), {"identificadas": 5, "texto": "ñandú"})
+        ia_eventos.guardar_resumen_identificacion(TAMBO, "renguera", {"identificadas": 9}, AHORA, ruta=self.ruta)
+        self.assertEqual(ia_eventos.resumen_identificacion(TAMBO, "renguera", ruta=self.ruta), {"identificadas": 9})
+
+    def test_el_resumen_es_de_cada_tambo_y_de_cada_analisis(self):
+        ia_eventos.guardar_resumen_identificacion(TAMBO, "renguera", {"identificadas": 5}, AHORA, ruta=self.ruta)
+        self.assertIsNone(ia_eventos.resumen_identificacion(OTRO, "renguera", ruta=self.ruta))
+        self.assertIsNone(ia_eventos.resumen_identificacion(TAMBO, "celo", ruta=self.ruta))
+
+    def test_un_resumen_ilegible_se_toma_como_que_no_hay(self):
+        ia_eventos.guardar_resumen_identificacion(TAMBO, "renguera", {"a": 1}, AHORA, ruta=self.ruta)
+        con = sqlite3.connect(self.ruta)
+        self.addCleanup(con.close)
+        with con:
+            con.execute("UPDATE identificaciones SET resumen = '{no es json'")
+        self.assertIsNone(ia_eventos.resumen_identificacion(TAMBO, "renguera", ruta=self.ruta))
+
+
 if __name__ == "__main__":
     unittest.main()

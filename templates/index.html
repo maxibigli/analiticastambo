@@ -4801,7 +4801,7 @@
 
   {% if 'devolucion' in paginas_visibles %}{% include '_devolucion_config.html' %}{% endif %}
 
-  {% if 'configuracion' in paginas_visibles %}{% include '_ia_config.html' %}{% endif %}
+  {% if 'configuracion' in paginas_visibles %}{% include '_ia_config.html' %}{% include '_ia_equipo.html' %}{% endif %}
 
   <section class="card" id="config-iot-canales-card" hidden>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -16934,6 +16934,7 @@ async function cargarConfiguracion() {
     cargarWhatsappIa();
     window.cargarDevolucionConfig?.();
     window.cargarIaConfig?.();
+    window.cargarIaEquipo?.();
     cargarConfigCamaras();
     if (VE_INSTALACION) {      // lo de la instalación: el servidor no se lo contesta a quien no ve todos los tambos
       cargarConfigChecklistResumen();
@@ -17269,6 +17270,11 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
   if (ia) {
     ia.hidden = tab !== 'ia_analiticas';
     if (tab === 'ia_analiticas') window.cargarIaConfig?.();
+  }
+  const iaEquipo = document.getElementById('config-ia-equipo-card');       // solo existe para administradores
+  if (iaEquipo) {
+    iaEquipo.hidden = tab !== 'ia_analiticas';
+    if (tab === 'ia_analiticas') window.cargarIaEquipo?.();
   }
 });
 

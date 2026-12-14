@@ -46,11 +46,19 @@ class TestQuienLosArranca(unittest.TestCase):
         self.assertEqual(pedidos, [(app._warmup, (tambos.DEFAULT_TAMBO,), True), (app._bucle_alertas_whatsapp, (), True)])
         self.assertEqual(hilo.return_value.start.call_count, 2)
 
+    def test_la_identificacion_de_las_pasadas_de_la_camara_arranca_su_hilo_y_solo_ese(self):
+        import app
+        with mock.patch.object(app.threading, "Thread") as hilo:
+            app.iniciar_identificacion_ia()
+        (llamada,) = hilo.call_args_list
+        self.assertEqual((llamada.kwargs["name"], llamada.kwargs["daemon"]), ("identificacion-ia", True))
+        hilo.return_value.start.assert_called_once_with()
+
     def test_servidor_los_arranca_una_vez_y_despues_del_candado(self):
         with open(os.path.join(RAIZ, "servidor.py"), encoding="utf-8") as f:
             fuente = f.read()
         importados = fuente.split("from app import")[1].split("\n")[0]
-        for nombre in ("iniciar_precalentado", "iniciar_alertas_programadas"):
+        for nombre in ("iniciar_precalentado", "iniciar_alertas_programadas", "iniciar_identificacion_ia"):
             self.assertIn(nombre, importados)
             llamadas = [m.start() for m in re.finditer(rf"^\s*{nombre}\(\)", fuente, re.M)]
             self.assertEqual(len(llamadas), 1, nombre)

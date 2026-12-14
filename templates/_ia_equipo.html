@@ -1,0 +1,947 @@
+{# ⚙ Configuración › 🧠 IA › 🎥 Jetson y cámaras. Va incluida en index.html solo para administradores, junto a _ia_config.html, y usa `pedirJSON`,
+   `escHtml`, `tamboActual` y `tambosInfo` del script principal recién al abrirse. Qué se guarda y qué se le manda a la Jetson está en
+   ia_equipo.py; las rutas, en app.py (`/api/ia/equipo…`). La contraseña de una cámara NO se guarda en LactIA: se manda a la Jetson en el
+   momento y acá solo vive tipeada, en la memoria de la página, hasta que se envía. #}
+{% raw %}
+<section class="card" id="config-ia-equipo-card" hidden>
+  <style>
+    #config-ia-equipo-card h3 { margin: 20px 0 4px; font-size: 14px; color: var(--accent); }
+    #config-ia-equipo-card code { font-size: 12px; word-break: break-all; }
+    #config-ia-equipo-card input[type=text], #config-ia-equipo-card input[type=password], #config-ia-equipo-card select {
+      background: var(--page); color: var(--text-primary); border: 1px solid var(--baseline); border-radius: 8px;
+      padding: 7px 9px; font: inherit; max-width: 100%; box-sizing: border-box; }
+    #config-ia-equipo-card .iaeq-fila { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-top: 8px; }
+    /* `max-width`/`min-width` del campo: sin ellos un desplegable con una opción larga lo hace más ancho que la pantalla y en el celular toda la página se corre a un costado */
+    #config-ia-equipo-card .iaeq-campo { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--text-secondary);
+      max-width: 100%; min-width: 0; }
+    #config-ia-equipo-card .iaeq-campo input[type=text], #config-ia-equipo-card .iaeq-campo input[type=password] { width: 190px; }
+    #config-ia-equipo-card .iaeq-campo input.iaeq-corto { width: 84px; }
+    #config-ia-equipo-card .iaeq-campo input.iaeq-ancho { width: 280px; }
+    #config-ia-equipo-card .iaeq-tilde { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
+    #config-ia-equipo-card .iaeq-bloque { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--grid); border-radius: 10px; }
+    #config-ia-equipo-card .iaeq-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+    #config-ia-equipo-card .iaeq-cab button { margin-left: auto; padding: 5px 10px; font-size: 13px; }
+    #config-ia-equipo-card .iaeq-datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 18px;
+      margin-top: 10px; font-size: 13px; }
+    #config-ia-equipo-card .iaeq-datos .k { display: block; color: var(--text-secondary); font-size: 12px; }
+    #config-ia-equipo-card .iaeq-datos .mal { color: var(--critical); }
+    #config-ia-equipo-card .iaeq-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+    #config-ia-equipo-card .iaeq-problema { margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+      background: color-mix(in srgb, var(--critical) 16%, transparent); }
+    #config-ia-equipo-card .iaeq-pendiente { margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+      background: color-mix(in srgb, var(--accent) 12%, transparent); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    #config-ia-equipo-card .iaeq-foto { display: block; max-width: 100%; max-height: 360px; margin-top: 8px; border-radius: 8px;
+      border: 1px solid var(--grid); }
+    #config-ia-equipo-card .iaeq-proceso { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--grid); border-radius: 10px; }
+    #config-ia-equipo-card .iaeq-puertas { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 10px; font-size: 13px; }
+    #config-ia-equipo-card button.iaeq-chico { padding: 5px 10px; font-size: 13px; }
+    #config-ia-equipo-card .iaeq-ident { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--grid); }
+    #config-ia-equipo-card .iaeq-ident h4 { margin: 0 0 4px; font-size: 13px; color: var(--accent); }
+    #config-ia-equipo-card .iaeq-ult { margin-top: 10px; font-size: 13px; }
+    #config-ia-equipo-card .iaeq-tabla-caja { overflow-x: auto; margin-top: 8px; }
+    #config-ia-equipo-card table.iaeq-tabla { border-collapse: collapse; width: 100%; font-size: 13px; }
+    #config-ia-equipo-card table.iaeq-tabla th, #config-ia-equipo-card table.iaeq-tabla td {
+      text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+    #config-ia-equipo-card table.iaeq-tabla th { color: var(--text-secondary); font-weight: 600; }
+    #config-ia-equipo-card table.iaeq-tabla td.num { text-align: right; white-space: nowrap; }
+  </style>
+  <h2>🎥 Jetson y cámaras</h2>
+  <span class="aviso">El equipo de visión de <b id="iaeq-tambo"></b>: la Jetson con las cámaras del tambo. Desde acá se carga su dirección, se ve
+    cómo anda y se le configuran las cámaras y lo que mira cada análisis.</span>
+  <div id="iaeq-aviso" class="aviso" role="status" style="margin-top:8px"></div>
+  <div id="iaeq-cuerpo"></div>
+</section>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const enc = encodeURIComponent;
+  const ACTUALIZAR_MS = 30000;      // con la solapa abierta, se le vuelve a preguntar a la Jetson cómo anda
+  const RELOJ_AVISO_S = 120;        // más de 2 minutos de diferencia con LactIA: lo que manda la Jetson puede rechazarse por la hora
+  const SIN_DATO = '—';
+  const JSON_POST = { 'Content-Type': 'application/json' };
+
+  let E = null;                     // lo que está en pantalla
+  let pedido = 0, pedidoConexion = 0, siguienteK = 1;
+  const din = {};                   // por cámara (su `k`): lo que NO se guarda: la última prueba, la foto y la contraseña tipeada
+
+  const conComa = v => v == null ? '' : String(v).replace('.', ',');
+  const miles = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const nombreDe = c => c.nombre.trim() || c.id;
+  // «3,5» es 3.5; lo que no es un número se manda tal cual para que el servidor diga qué pasa con él.
+  const numero = t => {
+    const s = String(t).trim().replace(',', '.');
+    return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : String(t);
+  };
+  function duracion(s) {            // 5400 -> '1 h 30 min'
+    if (s == null) return SIN_DATO;
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    if (d) return d + ' d ' + h + ' h';
+    if (h) return h + ' h ' + m + ' min';
+    return m ? m + ' min' : 'menos de 1 min';
+  }
+  // '2026-12-14T01:30:00+00:00' -> 'dom 13/12 22:30' (hora de quien mira, siempre con el día de la semana). La Jetson puede estar en UTC:
+  // el día de la semana y la hora salen de la misma conversión, no de los dígitos que trae el texto.
+  const DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  function fecha(iso) {
+    const d = typeof iso === 'string' ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return SIN_DATO;
+    const dos = n => String(n).padStart(2, '0');
+    return `${DIAS_SEM[d.getDay()]} ${dos(d.getDate())}/${dos(d.getMonth() + 1)} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+  }
+
+  function cargar() {
+    const card = $('config-ia-equipo-card');
+    if (!card || card.hidden || !tamboActual) return;
+    // No pisar lo que se está escribiendo (ni una contraseña que todavía no se mandó) ni lo que está en marcha.
+    if (E && E.tambo === tamboActual && (E.ocupado || hayCambios() || hayClaveTipeada() || hayIdentificando())) return;
+    leer(tamboActual);
+  }
+
+  // ---------------------------------------------------------- el formulario
+  const numeroNuevo = () => siguienteK++;
+  function camaraDe(c, k) {
+    return { k, nueva: false, id: c.id, nombre: c.nombre, rol: c.rol, protocolo: c.protocolo, host: c.host,
+             puerto: String(c.puerto), ruta: c.ruta || '', usuario: c.usuario || '', fps: String(c.fps), activa: c.activa };
+  }
+
+  // Lo guardado, tal como se muestra en los campos. Cada análisis apunta a una cámara por su `k` (no por su nombre): así sigue
+  // apuntando a la misma aunque se le cambie el identificador a una cámara que todavía no se guardó.
+  function formDe(g, catalogo, numerar = numeroNuevo) {
+    const camaras = g.camaras.map(c => camaraDe(c, numerar()));
+    const procesos = {};
+    catalogo.analiticas.forEach(a => {
+      const p = g.procesos[a.clave] || { camara: null, identificacion: catalogo.identificaciones[0].clave, puertas: [], desfase_s: null };
+      const cam = camaras.find(c => c.id === p.camara);
+      procesos[a.clave] = { camara: cam ? String(cam.k) : '', identificacion: p.identificacion, puertas: [...p.puertas],
+                            desfase_s: conComa(p.desfase_s) };
+    });
+    return { host: g.host, puerto: String(g.puerto), camaras, procesos };
+  }
+
+  function nuevaCamara() {
+    const usados = new Set(E.form.camaras.map(c => c.id));
+    let n = 1;
+    while (usados.has('camara' + n)) n += 1;
+    return { k: siguienteK++, nueva: true, id: 'camara' + n, nombre: '', rol: E.catalogo.roles[0].clave, protocolo: E.catalogo.protocolos[0],
+             host: '', puerto: '', ruta: '', usuario: '', fps: '10', activa: true };
+  }
+
+  const estaGuardada = c => !c.nueva && E.guardado.camaras.some(g => g.id === c.id);
+  const puedeHablar = () => !!(E && !E.problema && E.conClave && E.guardado.host);
+
+  // Lo que se le manda al servidor para un formulario. Las contraseñas no van: tienen su propia ruta.
+  function cambiosDe(f, catalogo) {
+    const idDe = {};
+    f.camaras.forEach(c => { idDe[String(c.k)] = c.id.trim(); });
+    return {
+      host: f.host.trim(), puerto: f.puerto.trim(),
+      camaras: f.camaras.map(c => {
+        const o = { id: c.id.trim(), nombre: c.nombre.trim(), rol: c.rol, protocolo: c.protocolo, host: c.host.trim(), puerto: c.puerto.trim(),
+                    ruta: c.ruta.trim(), usuario: c.usuario.trim(), activa: c.activa };
+        if (c.fps.trim() !== '') o.fps = numero(c.fps);
+        return o;
+      }),
+      procesos: Object.fromEntries(catalogo.analiticas.map(a => {
+        const p = f.procesos[a.clave];
+        return [a.clave, { camara: p.camara ? idDe[p.camara] : null, identificacion: p.identificacion,
+                           puertas: [...p.puertas].sort((x, y) => x - y), desfase_s: p.desfase_s.trim() === '' ? null : numero(p.desfase_s) }];
+      })),
+    };
+  }
+  const armarCambios = () => cambiosDe(E.form, E.catalogo);
+  // «Hay cambios sin guardar» se compara contra lo que el servidor tiene guardado, no contra una bandera: así es verdad también
+  // después de guardar solo la conexión o de volver a escribir lo que ya estaba.
+  function hayCambios() {
+    let n = 0;                                                      // números de cámara de prueba: negativos, no gastan ni chocan con los de verdad
+    const guardado = formDe(E.guardado, E.catalogo, () => --n);
+    return JSON.stringify(armarCambios()) !== JSON.stringify(cambiosDe(guardado, E.catalogo));
+  }
+  const hayClaveTipeada = () => Object.values(din).some(d => d && d.clave);
+
+  // Lo que el servidor dejó guardado pasa a los campos (con los números y los textos como los normalizó), sin cambiar el `k` de nadie.
+  function adoptar(g) {
+    const f = E.form;
+    f.host = g.host;
+    f.puerto = String(g.puerto);
+    if (g.camaras.length !== f.camaras.length) {
+      E.form = formDe(g, E.catalogo);
+      return;
+    }
+    g.camaras.forEach((c, i) => {
+      Object.assign(f.camaras[i], { nueva: false, id: c.id, nombre: c.nombre, rol: c.rol, protocolo: c.protocolo, host: c.host,
+                                    puerto: String(c.puerto), ruta: c.ruta || '', usuario: c.usuario || '', fps: String(c.fps), activa: c.activa });
+    });
+    E.catalogo.analiticas.forEach(a => {
+      const p = g.procesos[a.clave];
+      if (!p) return;
+      const cam = f.camaras.find(c => c.id === p.camara);
+      f.procesos[a.clave] = { camara: cam ? String(cam.k) : '', identificacion: p.identificacion, puertas: [...p.puertas],
+                              desfase_s: conComa(p.desfase_s) };
+    });
+  }
+
+  // ---------------------------------------------------------- leer
+  async function leer(tambo) {
+    const mio = ++pedido;
+    const previa = E && E.tambo === tambo ? E.conexion : null;     // lo último que se supo de la Jetson de este tambo: se sigue mostrando mientras se vuelve a preguntar
+    const elegido = {};                                             // los días y la casilla de «rehacer» de «Identificar con DelPro» sobreviven a volver a leer
+    if (E && E.tambo === tambo) Object.keys(E.ident).forEach(c => { elegido[c] = { dias: E.ident[c].dias, rehacer: E.ident[c].rehacer }; });
+    if (!E || E.tambo !== tambo) {
+      E = null;
+      $('iaeq-cuerpo').innerHTML = '';
+    }
+    $('iaeq-tambo').textContent = (tambosInfo[tambo] || {}).nombre || tambo;
+    $('iaeq-aviso').textContent = 'Leyendo…';
+    let r;
+    try {
+      r = await pedirJSON(`/api/ia/equipo?tambo=${enc(tambo)}`);
+    } catch (e) {
+      if (mio === pedido) $('iaeq-aviso').textContent = e.message;
+      return;
+    }
+    if (mio !== pedido) return;
+    Object.keys(din).forEach(k => { if (din[k].foto && din[k].foto.url) URL.revokeObjectURL(din[k].foto.url); delete din[k]; });
+    E = { tambo, guardado: r.jetson, problema: r.problema, conClave: r.con_clave, catalogo: r.catalogo, ahora: r.ahora,
+          ediciones: 0, ocupado: false, conexion: previa, form: null, sucioVisto: false,
+          identificacion: r.identificacion || null, ident: elegido, identSucio: false };
+    E.form = formDe(E.guardado, E.catalogo);
+    recalcularPendiente();
+    $('iaeq-aviso').innerHTML = r.problema ? `<div class="iaeq-problema">⚠ ${escHtml(r.problema)}</div>` : '';
+    pintar();
+    if (puedeHablar()) probarConexion({ silencioso: !!previa });
+  }
+
+  // ---------------------------------------------------------- pintar
+  function pintar() {
+    $('iaeq-cuerpo').innerHTML = `
+      <h3>Conexión</h3>
+      <div class="iaeq-fila">
+        <label class="iaeq-campo">Dirección de la Jetson
+          <input type="text" id="iaeq-host" data-campo="host" value="${escHtml(E.form.host)}" placeholder="192.168.1.50" autocomplete="off" spellcheck="false"></label>
+        <label class="iaeq-campo">Puerto
+          <input type="text" class="iaeq-corto" id="iaeq-puerto" data-campo="puerto" inputmode="numeric" value="${escHtml(E.form.puerto)}"
+            placeholder="${escHtml(E.catalogo.puerto_de_fabrica)}" autocomplete="off"></label>
+        <button type="button" id="iaeq-probar" data-accion="probar-conexion">Probar conexión</button>
+      </div>
+      <div id="iaeq-resultado"></div>
+      <h3>Cámaras</h3>
+      <span class="aviso">Las que ve la Jetson, hasta ${escHtml(E.catalogo.max_camaras)}. La dirección tiene que ser de la red del tambo. La contraseña de cada
+        una se manda directo a la Jetson y LactIA no la guarda.</span>
+      <div id="iaeq-camaras"></div>
+      <div class="iaeq-linea">
+        <button type="button" class="secundario" id="iaeq-agregar" data-accion="agregar-camara">+ Agregar una cámara</button>
+        <span class="aviso" id="iaeq-camaras-aviso" role="status"></span>
+      </div>
+      <h3>Qué mira cada análisis</h3>
+      <span class="aviso">A qué cámara mira cada uno y cómo se le pone el número a cada vaca.</span>
+      <div id="iaeq-procesos"></div>
+      <div class="iaeq-linea" style="margin-top:14px">
+        <button type="button" id="iaeq-guardar" data-accion="guardar"${E.problema ? ' disabled' : ''}>Guardar</button>
+        <button type="button" class="secundario" id="iaeq-aplicar" data-accion="aplicar"${E.problema ? ' disabled' : ''}>Guardar y aplicar en la Jetson</button>
+        <span class="aviso" id="iaeq-estado" role="status"></span>
+      </div>`;
+    pintarResultado();
+    pintarCamaras();
+    pintarProcesos();
+  }
+
+  // ----- la conexión y cómo anda la Jetson
+  function datosDe(e) {
+    const s = e.sistema, m = e.motor, l = e.lactia;
+    const captura = s.captura === 'opencv' ? 'OpenCV' : s.captura === 'ffmpeg' ? 'ffmpeg' : null;
+    const reloj = l.reloj_desfase_s;
+    const cola = l.cola || {};
+    const datos = [
+      ['Equipo', [m.equipo, m.version ? 'motor ' + m.version : null].filter(Boolean).join(' · ') || SIN_DATO, false],
+      ['Tambo que atiende', m.tambo || SIN_DATO, !!(m.tambo && m.tambo !== E.tambo)],
+      ['Sistema', [s.so, s.jetpack].filter(Boolean).join(' · ') || SIN_DATO, false],
+      ['Modo de energía', s.modo_energia || SIN_DATO, false],
+      ['Encendida hace', duracion(s.encendido_hace_s), false],
+      ['Temperatura', s.temperatura_c == null ? SIN_DATO : conComa(s.temperatura_c) + ' °C', false],
+      ['Memoria', s.memoria_total_mb == null ? SIN_DATO : miles(s.memoria_libre_mb == null ? '?' : s.memoria_libre_mb) + ' MB libres de ' + miles(s.memoria_total_mb), false],
+      ['Disco', s.disco_total_gb == null ? SIN_DATO : miles(s.disco_libre_gb == null ? '?' : s.disco_libre_gb) + ' GB libres de ' + miles(s.disco_total_gb), false],
+      ['Video de las cámaras', captura || (s.ffmpeg ? 'sin motor: el ffmpeg instalado no abre cámaras de red' : 'sin motor: falta ffmpeg u OpenCV'), !captura],
+      ['Reloj', reloj == null ? 'todavía no habló con LactIA' : conComa(reloj) + ' s respecto de LactIA', reloj != null && Math.abs(reloj) > RELOJ_AVISO_S],
+      ['Hacia LactIA', ['pendientes', 'enviados', 'rechazados', 'en cuarentena'].map((t, i) => {
+        const n = cola[['pendiente', 'enviado', 'rechazado', 'cuarentena'][i]];
+        return (n == null ? SIN_DATO : miles(n)) + ' ' + t;
+      }).join(' · '), (cola.rechazado || 0) > 0 || (cola.cuarentena || 0) > 0],
+      ['Último envío a LactIA', fecha(l.ultimo_envio_ok), false],
+    ];
+    return datos;
+  }
+
+  function pintarResultado() {
+    const caja = $('iaeq-resultado');
+    if (!caja) return;
+    if (E.problema) { caja.innerHTML = ''; return; }
+    if (!E.conClave) {
+      caja.innerHTML = `<div class="iaeq-problema">Este tambo todavía no tiene la clave del equipo. Generala en «Equipo de visión» (en la tarjeta de
+        arriba) y pegala en el archivo <code>.env</code> de la Jetson: con ella LactIA firma lo que le manda.
+        <button type="button" class="secundario iaeq-chico" data-accion="ir-a-la-clave">Ir a la clave</button></div>`;
+      return;
+    }
+    if (!E.guardado.host) {
+      caja.innerHTML = '<div class="iaeq-linea"><span class="aviso">Escribí la dirección de la Jetson (la IP que tiene en la red del tambo) y tocá «Probar conexión».</span></div>';
+      return;
+    }
+    const c = E.conexion;
+    if (!c) { caja.innerHTML = '<div class="iaeq-linea"><span class="aviso">Todavía no se probó la conexión.</span></div>'; return; }
+    if (c.leyendo) { caja.innerHTML = '<div class="iaeq-linea"><span class="aviso">Conectando con la Jetson…</span></div>'; return; }
+    if (!c.conectado) {
+      caja.innerHTML = `<div class="iaeq-linea"><span class="lac-badge ${c.alcanzable ? 'lac-badge--warn' : 'lac-badge--danger'}">${c.alcanzable ? 'No aceptó el pedido' : 'Sin conexión'}</span>
+        <span class="aviso">${escHtml(E.guardado.host)}:${escHtml(E.guardado.puerto)}</span></div>
+        <div class="iaeq-problema">${escHtml(c.error)}</div>`;
+      return;
+    }
+    const e = c.estado;
+    const datos = e ? datosDe(e).map(([k, v, mal]) => `<div><span class="k">${escHtml(k)}</span><span${mal ? ' class="mal"' : ''}>${escHtml(v)}</span></div>`).join('') : '';
+    const problemas = e ? e.lactia.problemas.map(p => `<div class="iaeq-problema">${escHtml(fecha(p.desde))}: ${escHtml(p.mensaje)}</div>`).join('') : '';
+    const aplicada = e ? e.config.version : null;
+    const sucio = hayCambios();
+    E.sucioVisto = sucio;
+    const queTiene = aplicada == null ? 'La Jetson no tiene ninguna configuración aplicada' : `La Jetson tiene la configuración n.º ${escHtml(aplicada)}`;
+    const desde = e && e.config.aplicada ? `, aplicada ${escHtml(fecha(e.config.aplicada))}` : '';
+    const pendiente = c.pendiente
+      ? `<div class="iaeq-pendiente"><span>${queTiene}; acá está guardada la n.º ${escHtml(c.version_guardada)}.</span>
+          <button type="button" class="iaeq-chico" data-accion="aplicar"${sucio ? ' disabled' : ''}>Aplicar en la Jetson</button>
+          ${sucio ? '<span class="aviso">Hay cambios sin guardar: usá «Guardar y aplicar».</span>' : ''}</div>`
+      : `<div class="iaeq-linea"><span class="aviso">La Jetson tiene la configuración al día (n.º ${escHtml(c.version_guardada)}${desde}).</span></div>`;
+    caja.innerHTML = `<div class="iaeq-linea"><span class="lac-badge lac-badge--ok">Conectada</span>
+        <span class="aviso">${escHtml(E.guardado.host)}:${escHtml(E.guardado.puerto)} · contestó en ${escHtml(c.ms)} ms</span></div>
+      <div class="iaeq-datos">${datos}</div>${problemas}${pendiente}`;
+  }
+
+  // ----- las cámaras
+  function opciones(lista, elegida) {
+    return lista.map(o => `<option value="${escHtml(o.clave)}"${o.clave === elegida ? ' selected' : ''}>${escHtml(o.nombre)}</option>`).join('');
+  }
+
+  function camposDe(c) {
+    const protocolos = E.catalogo.protocolos.map(p => ({ clave: p, nombre: p.toUpperCase() }));
+    const puertoPorDefecto = E.catalogo.puerto_de_protocolo[c.protocolo];
+    const nuevoId = c.nueva
+      ? `<label class="iaeq-campo">Identificador
+          <input type="text" class="iaeq-corto" data-k="${c.k}" data-c="id" value="${escHtml(c.id)}" autocomplete="off" spellcheck="false"></label>`
+      : '';
+    return `${nuevoId}
+      <label class="iaeq-campo">Nombre
+        <input type="text" data-k="${c.k}" data-c="nombre" value="${escHtml(c.nombre)}" placeholder="Manga de salida" autocomplete="off"></label>
+      <label class="iaeq-campo">Dónde está
+        <select data-k="${c.k}" data-c="rol">${opciones(E.catalogo.roles, c.rol)}</select></label>
+      <label class="iaeq-campo">Protocolo
+        <select id="iaeq-cam-protocolo-${c.k}" data-k="${c.k}" data-c="protocolo">${opciones(protocolos, c.protocolo)}</select></label>
+      <label class="iaeq-campo">Dirección (IP)
+        <input type="text" data-k="${c.k}" data-c="host" value="${escHtml(c.host)}" placeholder="192.168.1.60" autocomplete="off" spellcheck="false"></label>
+      <label class="iaeq-campo">Puerto
+        <input type="text" class="iaeq-corto" data-k="${c.k}" data-c="puerto" inputmode="numeric" value="${escHtml(c.puerto)}"
+          placeholder="${escHtml(puertoPorDefecto)}" autocomplete="off"></label>
+      <label class="iaeq-campo">Ruta del video
+        <input type="text" class="iaeq-ancho" data-k="${c.k}" data-c="ruta" value="${escHtml(c.ruta)}" placeholder="/Streaming/Channels/101"
+          autocomplete="off" spellcheck="false"></label>
+      <label class="iaeq-campo">Usuario
+        <input type="text" data-k="${c.k}" data-c="usuario" value="${escHtml(c.usuario)}" autocomplete="off" spellcheck="false"></label>
+      <label class="iaeq-campo">Cuadros por segundo
+        <input type="text" class="iaeq-corto" data-k="${c.k}" data-c="fps" inputmode="numeric" value="${escHtml(c.fps)}" placeholder="10"
+          autocomplete="off"></label>
+      <label class="iaeq-tilde"><input type="checkbox" data-k="${c.k}" data-c="activa"${c.activa ? ' checked' : ''}> Activa</label>`;
+  }
+
+  function htmlDeCamara(c) {
+    return `<div class="iaeq-bloque" id="iaeq-cam-${c.k}">
+        <div class="iaeq-cab"><b id="iaeq-cam-titulo-${c.k}">${escHtml(nombreDe(c))}</b><span class="aviso">${escHtml(c.id)}</span>
+          <span id="iaeq-cam-etiqueta-${c.k}"></span>
+          <button type="button" class="secundario" data-accion="quitar-camara" data-k="${c.k}">Quitar</button></div>
+        <div class="iaeq-fila" id="iaeq-cam-campos-${c.k}">${camposDe(c)}</div>
+        <div class="iaeq-fila">
+          <label class="iaeq-campo">Contraseña de la cámara
+            <input type="password" class="iaeq-ancho" id="iaeq-cam-clave-${c.k}" data-k="${c.k}" data-c="clave" autocomplete="new-password"
+              placeholder="se manda a la Jetson, LactIA no la guarda" spellcheck="false"></label>
+          <button type="button" class="secundario" data-accion="enviar-clave" data-k="${c.k}">Enviar a la Jetson</button>
+          <button type="button" class="secundario" data-accion="probar-camara" data-k="${c.k}">Probar la cámara</button>
+          <button type="button" class="secundario" data-accion="foto-camara" data-k="${c.k}">Ver una foto</button>
+        </div>
+        <div id="iaeq-cam-estado-${c.k}"></div>
+      </div>`;
+  }
+
+  function pintarCamaras() {
+    const caja = $('iaeq-camaras');
+    if (!caja) return;
+    caja.innerHTML = E.form.camaras.length
+      ? E.form.camaras.map(htmlDeCamara).join('')
+      : '<div class="iaeq-linea"><span class="aviso">Todavía no hay ninguna cámara cargada.</span></div>';
+    E.form.camaras.forEach(c => {
+      din[c.k] = din[c.k] || {};
+      const clave = $('iaeq-cam-clave-' + c.k);
+      if (clave) clave.value = din[c.k].clave || '';              // lo tipeado y todavía no enviado sobrevive a que se agregue o se quite otra
+      pintarEstadoCamara(c.k);
+    });
+    const aviso = $('iaeq-camaras-aviso');
+    if (aviso) aviso.textContent = E.form.camaras.length >= E.catalogo.max_camaras ? 'Es el máximo de cámaras.' : '';
+  }
+
+  const ROTULO_CAMARA = { ok: ['lac-badge--ok', 'Anda'], falla: ['lac-badge--danger', 'Con falla'], sin_probar: ['lac-badge--idle', 'Sin probar'],
+                          inactiva: ['lac-badge--idle', 'Desactivada'] };
+
+  function pintarEstadoCamara(k) {
+    const c = E.form.camaras.find(x => x.k === k);
+    const etiqueta = $('iaeq-cam-etiqueta-' + k), caja = $('iaeq-cam-estado-' + k);
+    if (!c || !etiqueta || !caja) return;
+    const d = din[k] || {};
+    const remota = E.conexion && E.conexion.conectado && E.conexion.estado ? E.conexion.estado.camaras.find(x => x.id === c.id) : null;
+    const piezas = [];
+    if (c.nueva) piezas.push('<span class="lac-badge lac-badge--info">Sin guardar</span>');
+    else if (remota) {
+      const [clase, texto] = ROTULO_CAMARA[remota.estado] || ['lac-badge--idle', remota.estado || SIN_DATO];
+      piezas.push(`<span class="lac-badge ${clase}">${escHtml(texto)}</span>`);
+      piezas.push(remota.tiene_clave ? '<span class="lac-badge lac-badge--ok">Con contraseña en la Jetson</span>'
+                                     : '<span class="lac-badge lac-badge--warn">Sin contraseña en la Jetson</span>');
+    }
+    etiqueta.innerHTML = piezas.join(' ');
+    const partes = [];
+    if (d.aviso) partes.push(`<div class="iaeq-linea"><span class="aviso">${escHtml(d.aviso)}</span></div>`);
+    if (d.error) partes.push(`<div class="iaeq-problema">${escHtml(d.error)}</div>`);
+    if (d.probando) partes.push('<div class="iaeq-linea"><span class="aviso">Probando la cámara (puede tardar unos segundos)…</span></div>');
+    else if (d.prueba) {
+      partes.push(d.prueba.ok
+        ? `<div class="iaeq-linea"><span class="lac-badge lac-badge--ok">Anduvo</span><span class="aviso">imagen de ${escHtml(d.prueba.ancho)}×${escHtml(d.prueba.alto)} en ${escHtml(d.prueba.ms)} ms</span></div>`
+        : `<div class="iaeq-problema">${escHtml(d.prueba.motivo || 'La cámara no anduvo.')}</div>`);
+    }
+    if (d.fotoCargando) partes.push('<div class="iaeq-linea"><span class="aviso">Sacando la foto…</span></div>');
+    else if (d.foto) partes.push(`<img class="iaeq-foto" src="${escHtml(d.foto.url)}" alt="Foto de la cámara ${escHtml(nombreDe(c))}">`);
+    caja.innerHTML = partes.join('');
+  }
+
+  const pintarEstadosDeCamaras = () => E.form.camaras.forEach(c => pintarEstadoCamara(c.k));
+
+  // ----- lo que mira cada análisis
+  const ROTULO_PROCESO = { ok: ['lac-badge--ok', 'Andando'], apagado: ['lac-badge--idle', 'Apagado'], esperando_modelo: ['lac-badge--info', 'Esperando el modelo'],
+                           sin_camara: ['lac-badge--warn', 'Sin cámara'], camara_con_falla: ['lac-badge--danger', 'Cámara con falla'] };
+
+  function pintarProcesos() {
+    const caja = $('iaeq-procesos');
+    if (!caja) return;
+    const puertas = Array.from({ length: E.catalogo.puertas_max }, (_, i) => i + 1);
+    caja.innerHTML = E.catalogo.analiticas.map(a => {
+      const p = E.form.procesos[a.clave];
+      const camarasDe = ['<option value="">— ninguna —</option>'].concat(E.form.camaras.map(c =>
+        `<option value="${c.k}"${String(c.k) === p.camara ? ' selected' : ''}>${escHtml(nombreDe(c))} (${escHtml(c.id)})</option>`)).join('');
+      const marcas = puertas.map(n => `<label class="iaeq-tilde"><input type="checkbox" data-a="${escHtml(a.clave)}" data-puerta="${n}"${p.puertas.includes(n) ? ' checked' : ''}> ${n}</label>`).join('');
+      return `<div class="iaeq-proceso">
+        <div class="iaeq-cab"><span aria-hidden="true">${escHtml(a.icono)}</span><b>${escHtml(a.nombre)}</b><span id="iaeq-proc-estado-${escHtml(a.clave)}"></span></div>
+        <div class="iaeq-fila">
+          <label class="iaeq-campo">Cámara que mira
+            <select data-a="${escHtml(a.clave)}" data-c="camara">${camarasDe}</select></label>
+          <label class="iaeq-campo">Cómo se le pone el número a la vaca
+            <select data-a="${escHtml(a.clave)}" data-c="identificacion">${opciones(E.catalogo.identificaciones, p.identificacion)}</select></label>
+          <label class="iaeq-campo">Diferencia de hora con la puerta (segundos)
+            <input type="text" class="iaeq-corto" data-a="${escHtml(a.clave)}" data-c="desfase_s" inputmode="decimal" value="${escHtml(p.desfase_s)}"
+              placeholder="sola" autocomplete="off"></label>
+        </div>
+        <div class="iaeq-puertas"><span>Puertas de selección de DelPro:</span>${marcas}<span class="aviso">sin tildar ninguna = todas</span></div>
+        <span class="aviso">La diferencia de hora es cuánto se adelanta el reloj de la cámara al de la puerta (negativa si se atrasa); vacía, LactIA la calcula sola.</span>
+        <div id="iaeq-proc-detalle-${escHtml(a.clave)}"></div>
+        <div class="iaeq-ident" id="iaeq-ident-${escHtml(a.clave)}"></div>
+      </div>`;
+    }).join('') || '<span class="aviso">Todavía no hay ningún análisis disponible.</span>';
+    pintarEstadosDeProcesos();
+    pintarIdentificaciones();
+  }
+
+  function pintarEstadosDeProcesos() {
+    E.catalogo.analiticas.forEach(a => {
+      const rotulo = $('iaeq-proc-estado-' + a.clave), detalle = $('iaeq-proc-detalle-' + a.clave);
+      if (!rotulo || !detalle) return;
+      const r = E.conexion && E.conexion.conectado && E.conexion.estado ? E.conexion.estado.procesos[a.clave] : null;
+      if (!r) { rotulo.innerHTML = ''; detalle.innerHTML = ''; return; }
+      const [clase, texto] = ROTULO_PROCESO[r.estado] || ['lac-badge--idle', r.estado || SIN_DATO];
+      rotulo.innerHTML = `<span class="lac-badge ${clase}">${escHtml(texto)}</span>`;
+      detalle.innerHTML = r.detalle ? `<div class="iaeq-linea"><span class="aviso">En la Jetson: ${escHtml(r.detalle)}</span></div>` : '';
+    });
+  }
+
+  // ----- ponerle el número de la vaca con DelPro
+  // Las pasadas que mide la cámara llegan sin saber de qué vaca son. DelPro guardó cada pasada por la puerta de selección con su vaca y su
+  // hora, y el servidor cruza las dos listas (ia_identificacion.py). Acá solo se pide y se muestra qué salió. Usa lo que está GUARDADO, no lo
+  // que se está tipeando: por eso con cambios sin guardar los botones esperan. Solo lee la base de DelPro: no se conecta a ningún equipo.
+  const ORIGEN_IDENT = { a_pedido: 'a pedido', automatica: 'sola' };
+  const DIAS_A_ELEGIR = [1, 2, 3, 7, 14];
+  const plural = (n, uno, varios) => n === 1 ? uno : varios;
+  const horaDe = iso => { const t = fecha(iso); return t === SIN_DATO ? t : t.slice(-5); };       // 'dom 13/12 22:30' -> '22:30'
+  const identificacionGuardada = clave => (E.guardado.procesos[clave] || {}).identificacion || E.catalogo.identificaciones[0].clave;
+  const hayIdentificando = () => !!E && Object.values(E.ident).some(i => i.corriendo);
+
+  function estadoIdent(clave) {
+    const i = E.ident[clave] = E.ident[clave] || {};
+    if (i.dias === undefined) i.dias = String(E.identificacion.dias.por_defecto);
+    if (i.rehacer === undefined) i.rehacer = false;
+    return i;                                           // corriendo, error y simulacion: sin valor, nada
+  }
+
+  function diasParaElegir() {
+    const { max, por_defecto: porDefecto } = E.identificacion.dias;
+    return [...new Set([...DIAS_A_ELEGIR, porDefecto])].filter(n => n <= max).sort((a, b) => a - b);
+  }
+
+  function htmlDeCifras(r, simulada) {
+    const pct = n => r.pasadas ? ' (' + Math.round(100 * n / r.pasadas) + ' %)' : '';
+    const cifras = [
+      ['Pasadas revisadas', miles(r.pasadas)],
+      ['Con número de vaca', miles(r.identificadas) + pct(r.identificadas)],
+      ['Dudosas: no se puso ninguno', miles(r.ambiguas)],
+      ['Sin lectura de la puerta', miles(r.sin_lectura)],
+      ['Con lectura sin número de vaca', miles(r.sin_numero)],
+      ['En ordeños que no se pudieron cruzar', miles(r.sin_cruce)],
+      ['Esperando que DelPro tenga más lecturas', miles(r.pendientes)],
+    ];
+    if (r.rehecho) cifras.push([simulada ? 'Números que se desharían' : 'Números deshechos para volver a calcular', miles(r.deshechas)]);
+    const celdas = cifras.map(([k, v]) => `<div><span class="k">${escHtml(k)}</span><span>${escHtml(v)}</span></div>`).join('');
+    return `<div class="iaeq-datos">${celdas}</div>`;
+  }
+
+  function htmlDeOrdenos(r) {
+    if (!r.ordenos.length) return '';
+    const motivos = E.identificacion.motivos;
+    const filas = r.ordenos.slice().reverse().map(o => {                   // el más nuevo arriba
+      const como = o.motivo
+        ? escHtml(motivos[o.motivo] || o.motivo)
+        : escHtml('Diferencia de hora ' + conComa(o.desfase_s) + ' s, desvío ' + conComa(o.sigma_s) + ' s; encajan el ' + Math.round(100 * o.encajan) + ' % de las pasadas.');
+      return `<tr><td>${escHtml(fecha(o.desde) + ' a ' + horaDe(o.hasta))}</td><td class="num">${escHtml(miles(o.pasadas))}</td>
+        <td class="num">${escHtml(miles(o.identificadas))}</td><td>${como}</td></tr>`;
+    }).join('');
+    return `<div class="iaeq-tabla-caja"><table class="iaeq-tabla"><thead><tr><th>Ordeño</th><th>Pasadas</th><th>Con número</th><th>Cómo salió</th></tr></thead>
+      <tbody>${filas}</tbody></table></div>`;
+  }
+
+  // Lo de la última vez (o lo de la prueba que se acaba de hacer, que no se guardó).
+  function htmlDeUltima(r, simulada) {
+    const cab = [simulada ? 'Así saldría (no se guardó nada)' : 'La última vez', fecha(r.cuando), ORIGEN_IDENT[r.origen] || null,
+                 r.dias + ' ' + plural(r.dias, 'día', 'días'),
+                 r.puertas.length ? 'puertas ' + r.puertas.join(', ') : null,
+                 r.desfase_a_mano != null ? 'diferencia de hora cargada: ' + conComa(r.desfase_a_mano) + ' s' : null].filter(Boolean).join(' · ');
+    if (!r.pasadas) return `<div class="iaeq-ult"><b>${escHtml(cab)}</b><div class="iaeq-linea"><span class="aviso">No había pasadas sin número en esos días.</span></div></div>`;
+    const alcance = r.ultima_lectura ? 'La base de DelPro llega hasta ' + fecha(r.ultima_lectura) + '.' : 'DelPro no tiene lecturas de la puerta de selección.';
+    return `<div class="iaeq-ult"><b>${escHtml(cab)}</b>${htmlDeCifras(r, simulada)}<span class="aviso">${escHtml(alcance)}</span>${htmlDeOrdenos(r)}</div>`;
+  }
+
+  function pintarIdentificacion(clave) {
+    const caja = $('iaeq-ident-' + clave);
+    if (!caja) return;
+    if (!E.identificacion) { caja.innerHTML = ''; return; }
+    if (identificacionGuardada(clave) !== 'delpro') {
+      caja.innerHTML = '<span class="aviso">Para ponerle el número de vaca con DelPro, elegí esa opción en «Cómo se le pone el número a la vaca» y guardá.</span>';
+      return;
+    }
+    const id = E.identificacion, datos = id.analiticas[clave] || { pasadas: null, resumen: null }, i = estadoIdent(clave);
+    const c = datos.pasadas;
+    const cuenta = !c ? 'No se pudieron contar las pasadas: la base de eventos está ocupada. Volvé a abrir la solapa en unos segundos.'
+      : !c.total ? 'Todavía no llegó ninguna pasada de la cámara en los últimos ' + id.dias.por_defecto + ' días.'
+      : 'Últimos ' + id.dias.por_defecto + ' días (desde ' + fecha(id.desde) + '): ' + miles(c.total) + ' pasadas. Con el número que mandó el equipo: ' +
+        miles(c.del_equipo) + '. Con el número que puso DelPro: ' + miles(c.por_delpro) + '. Sin número: ' + miles(c.sin_numero) + '.';
+    const nota = 'Las pasadas llegan de la cámara sin saber de qué vaca son. DelPro guardó cada pasada por la puerta de selección con su vaca y su hora: ' +
+      'LactIA cruza las dos listas y, si no está segura, no pone ningún número. Solo lee la base de DelPro, no se conecta a ningún equipo. ' +
+      'Con el análisis encendido, además lo repite sola cada ' + id.automatica.cada_min + ' minutos con las pasadas de los últimos ' + id.automatica.dias + ' días.';
+    const r = i.simulacion || datos.resumen;
+    const ultimo = r ? htmlDeUltima(r, !!i.simulacion) : '<div class="iaeq-ult"><span class="aviso">Todavía no se identificó nada.</span></div>';
+    const diasElegibles = diasParaElegir().map(n =>
+      `<option value="${escHtml(n)}"${String(n) === i.dias ? ' selected' : ''}>${escHtml(n + ' ' + plural(n, 'día', 'días'))}</option>`).join('');
+    const sinGuardar = hayCambios(), quieto = !!i.corriendo || !!E.problema || sinGuardar;
+    const haciendo = i.corriendo === 'simulando' ? 'Probando sin guardar' : 'Identificando';
+    const partes = [];
+    if (i.corriendo) partes.push(`<span class="aviso">${escHtml(haciendo)}… puede tardar un rato: lee la base de DelPro.</span>`);
+    if (i.error) partes.push(`<div class="iaeq-problema">${escHtml(i.error)}</div>`);
+    if (sinGuardar) partes.push('<span class="aviso">Hay cambios sin guardar: guardalos primero, porque se identifica con lo que está guardado.</span>');
+    const avisos = partes.join(' ');
+    caja.innerHTML = `
+      <h4>Ponerle el número de vaca con DelPro</h4>
+      <span class="aviso">${escHtml(nota)}</span>
+      <div class="iaeq-linea"><span class="aviso">${escHtml(cuenta)}</span></div>
+      ${ultimo}
+      <div class="iaeq-fila">
+        <label class="iaeq-campo">Mirar los últimos
+          <select data-ident="${escHtml(clave)}" data-que="dias">${diasElegibles}</select></label>
+        <label class="iaeq-tilde"><input type="checkbox" data-ident="${escHtml(clave)}" data-que="rehacer"${i.rehacer ? ' checked' : ''}> Rehacer también lo que ya puso DelPro</label>
+        <button type="button" class="secundario" data-accion="probar-identificacion" data-ident="${escHtml(clave)}"${quieto ? ' disabled' : ''}>Probar sin guardar</button>
+        <button type="button" data-accion="identificar" data-ident="${escHtml(clave)}"${quieto ? ' disabled' : ''}>Identificar ahora</button>
+      </div>
+      <div class="iaeq-linea" role="status">${avisos}</div>
+      <span class="aviso">«Rehacer» vuelve a calcular también los números que ya había puesto DelPro (sirve si cambiaste la diferencia de hora o las puertas); los que mandó el equipo nunca se tocan.</span>`;
+  }
+
+  function pintarIdentificaciones() {
+    E.identSucio = hayCambios();                         // con qué estado de «hay cambios sin guardar» quedaron pintados: `ensuciar` repinta cuando cambia
+    E.catalogo.analiticas.forEach(a => pintarIdentificacion(a.clave));
+  }
+
+  async function identificar(clave, simular) {
+    if (!E || !E.identificacion || !E.catalogo.analiticas.some(a => a.clave === clave)) return;
+    const quien = E, tambo = E.tambo, i = estadoIdent(clave);
+    if (i.corriendo || E.problema || hayCambios()) return;
+    i.corriendo = simular ? 'simulando' : 'identificando';
+    i.error = '';
+    pintarIdentificacion(clave);
+    try {
+      const r = await pedirJSON(`/api/ia/identificacion?tambo=${enc(tambo)}`, { method: 'POST', headers: JSON_POST,
+        body: JSON.stringify({ analitica: clave, dias: Number(i.dias), rehacer: !!i.rehacer, simular: !!simular }) });
+      if (E !== quien) return;                          // mientras tanto se cambió de tambo o se volvió a leer todo: esta respuesta ya no corresponde
+      E.identificacion = r.identificacion || E.identificacion;
+      i.simulacion = simular ? r.resumen : null;        // lo real ya quedó guardado y viene en `identificacion`; una prueba solo se muestra
+    } catch (e) {
+      if (E === quien) i.error = e.message;
+    } finally {
+      i.corriendo = false;
+    }
+    if (E === quien) pintarIdentificacion(clave);
+  }
+
+  // ---------------------------------------------------------- editar
+  function ensuciar() {
+    E.ediciones += 1;                    // para saber si algo cambió mientras se guardaba
+    const estado = $('iaeq-estado');
+    if (estado) estado.textContent = '';
+    const sucio = hayCambios();
+    if (E.conexion && E.conexion.conectado && sucio !== E.sucioVisto) pintarResultado();     // el cartel «Pendiente de aplicar» lo nota
+    if (sucio !== E.identSucio) pintarIdentificaciones();                                     // y los botones de «Identificar con DelPro» esperan al guardado
+  }
+
+  function anotar(el) {
+    const d = el.dataset;
+    if (!E) return;
+    if (d.ident !== undefined) {                         // lo que se elige para «Identificar con DelPro»: no es parte de lo que se guarda
+      if (!E.identificacion || !E.catalogo.analiticas.some(a => a.clave === d.ident)) return;
+      const i = estadoIdent(d.ident);
+      if (d.que === 'dias') i.dias = el.value;
+      else if (d.que === 'rehacer') i.rehacer = !!el.checked;
+      return;
+    }
+    if (d.campo === 'host' || d.campo === 'puerto') {
+      E.form[d.campo] = el.value;
+      ensuciar();
+      return;
+    }
+    if (d.k !== undefined) {
+      const k = Number(d.k), c = E.form.camaras.find(x => x.k === k);
+      if (!c) return;
+      if (d.c === 'clave') {                                 // la contraseña no cuenta como cambio: no se guarda, se envía aparte
+        din[k] = din[k] || {};
+        din[k].clave = el.value;
+        return;
+      }
+      if (d.c === 'activa') c.activa = !!el.checked;
+      else if (['id', 'nombre', 'rol', 'protocolo', 'host', 'puerto', 'ruta', 'usuario', 'fps'].includes(d.c)) c[d.c] = el.value;
+      else return;
+      ensuciar();
+      if (d.c === 'protocolo') {                             // cambia el puerto que se sugiere: se vuelven a escribir los campos y el foco queda donde estaba
+        const campos = $('iaeq-cam-campos-' + k);
+        if (campos) {
+          const foco = document.activeElement && document.activeElement.id;
+          campos.innerHTML = camposDe(c);
+          const otro = foco ? $(foco) : null;
+          if (otro && otro.focus) otro.focus();
+        }
+      }
+      if (d.c === 'nombre' || d.c === 'id') {
+        const titulo = $('iaeq-cam-titulo-' + k);
+        if (titulo) titulo.textContent = nombreDe(c);
+        pintarProcesos();
+      }
+      return;
+    }
+    if (d.a !== undefined && E.form.procesos[d.a]) {
+      const p = E.form.procesos[d.a];
+      if (d.puerta !== undefined) {
+        const n = Number(d.puerta);
+        p.puertas = el.checked ? [...new Set([...p.puertas, n])] : p.puertas.filter(x => x !== n);
+      } else if (d.c === 'camara' || d.c === 'identificacion' || d.c === 'desfase_s') {
+        p[d.c] = el.value;
+      } else return;
+      ensuciar();
+    }
+  }
+
+  $('iaeq-cuerpo').addEventListener('input', ev => anotar(ev.target));
+  $('iaeq-cuerpo').addEventListener('change', ev => anotar(ev.target));
+  $('iaeq-cuerpo').addEventListener('click', ev => {
+    const el = ev.target.closest('[data-accion]');
+    if (!el || !E) return;
+    const k = el.dataset.k === undefined ? null : Number(el.dataset.k);
+    switch (el.dataset.accion) {
+      case 'probar-conexion': probarDesdeElBoton(); break;
+      case 'guardar': guardar(); break;
+      case 'aplicar': aplicar(); break;
+      case 'agregar-camara': agregarCamara(); break;
+      case 'quitar-camara': quitarCamara(k); break;
+      case 'enviar-clave': enviarClave(k); break;
+      case 'probar-camara': probarCamara(k); break;
+      case 'foto-camara': verFoto(k); break;
+      case 'ir-a-la-clave': irALaClave(); break;
+      case 'identificar': identificar(el.dataset.ident, false); break;
+      case 'probar-identificacion': identificar(el.dataset.ident, true); break;
+    }
+  });
+
+  function irALaClave() {
+    const donde = $('iaan-equipo');          // la tarjeta de IA de arriba: ahí se genera la clave
+    if (donde && donde.scrollIntoView) donde.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function agregarCamara() {
+    if (E.form.camaras.length >= E.catalogo.max_camaras) {
+      $('iaeq-camaras-aviso').textContent = 'Es el máximo de cámaras.';
+      return;
+    }
+    E.form.camaras.push(nuevaCamara());
+    ensuciar();
+    pintarCamaras();
+    pintarProcesos();
+  }
+
+  function quitarCamara(k) {
+    const c = E.form.camaras.find(x => x.k === k);
+    if (!c) return;
+    E.form.camaras = E.form.camaras.filter(x => x.k !== k);
+    Object.values(E.form.procesos).forEach(p => { if (p.camara === String(k)) p.camara = ''; });      // el análisis que la miraba queda sin cámara
+    if (din[k] && din[k].foto && din[k].foto.url) URL.revokeObjectURL(din[k].foto.url);
+    delete din[k];
+    ensuciar();
+    pintarCamaras();
+    pintarProcesos();
+  }
+
+  // ---------------------------------------------------------- hablar con LactIA
+  function mensaje(texto) {
+    const estado = $('iaeq-estado');
+    if (estado) estado.textContent = texto;
+  }
+
+  function adoptarRespuesta(r) {
+    E.guardado = r.jetson;
+    E.problema = r.problema;
+    E.conClave = r.con_clave;
+    E.ahora = r.ahora;
+    if (r.identificacion) E.identificacion = r.identificacion;
+    recalcularPendiente();
+  }
+
+  // Lo guardado cambió: «pendiente de aplicar» se vuelve a calcular contra lo que la Jetson dijo que tiene, igual que lo hace el servidor,
+  // para que el cartel no mienta hasta la próxima vez que se le pregunta.
+  function recalcularPendiente() {
+    const c = E && E.conexion;
+    if (!c || !c.conectado || !c.estado) return;
+    const aplicada = c.estado.config.version;
+    c.version_guardada = E.guardado.version;
+    c.pendiente = aplicada == null || aplicada !== E.guardado.version;
+  }
+
+  // Lo único que hace falta guardar para poder hablar con la Jetson: dónde está.
+  async function guardarConexion() {
+    const tambo = E.tambo, host = E.form.host.trim(), puerto = E.form.puerto.trim();
+    if (!host) throw new Error('Escribí la dirección de la Jetson.');
+    if (host === E.guardado.host && (puerto === '' ? E.catalogo.puerto_de_fabrica : Number(puerto)) === E.guardado.puerto) return;
+    const r = await pedirJSON(`/api/ia/equipo?tambo=${enc(tambo)}`, { method: 'POST', headers: JSON_POST, body: JSON.stringify({ cambios: { host, puerto } }) });
+    if (!E || E.tambo !== tambo) return;                       // mientras tanto se cambió de tambo: esta respuesta no es de ese
+    adoptarRespuesta(r);
+    // Lo que el servidor dejó guardado (sin espacios, con el puerto de fábrica si se dejó vacío) pasa a los campos, salvo que se
+    // haya seguido escribiendo en ellos mientras se guardaba.
+    const campoHost = $('iaeq-host'), campoPuerto = $('iaeq-puerto');
+    if (!campoHost || campoHost.value.trim() === host) {
+      E.form.host = r.jetson.host;
+      if (campoHost) campoHost.value = E.form.host;
+    }
+    if (!campoPuerto || campoPuerto.value.trim() === puerto) {
+      E.form.puerto = String(r.jetson.puerto);
+      if (campoPuerto) campoPuerto.value = E.form.puerto;
+    }
+  }
+
+  async function probarDesdeElBoton() {
+    const tambo = E.tambo, boton = $('iaeq-probar');
+    boton.disabled = true;
+    mensaje('');
+    try {
+      if (!E.problema) await guardarConexion();
+      if (!E || E.tambo !== tambo) return;
+      pintarResultado();
+      if (puedeHablar()) await probarConexion();
+    } catch (e) {
+      if (E && E.tambo === tambo) mensaje(e.message);
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
+  async function probarConexion(op) {
+    const tambo = E.tambo, mio = ++pedidoConexion;
+    if (!(op && op.silencioso)) { E.conexion = { leyendo: true }; pintarResultado(); }
+    try {
+      const r = await pedirJSON(`/api/ia/equipo/probar?tambo=${enc(tambo)}`, { method: 'POST' });
+      if (!E || E.tambo !== tambo || mio !== pedidoConexion) return;
+      E.conexion = r;
+    } catch (e) {
+      if (!E || E.tambo !== tambo || mio !== pedidoConexion) return;
+      E.conexion = { conectado: false, alcanzable: false, error: e.message };
+    }
+    pintarResultado();
+    pintarEstadosDeCamaras();
+    pintarEstadosDeProcesos();
+  }
+
+  // Con la solapa abierta, cada tanto se le vuelve a preguntar a la Jetson cómo anda. Lo que se está escribiendo no se toca.
+  async function refrescar() {
+    const card = $('config-ia-equipo-card');
+    if (!card || card.hidden || !E || E.tambo !== tamboActual || E.ocupado || !puedeHablar()) return;
+    await probarConexion({ silencioso: true });
+  }
+  setInterval(refrescar, ACTUALIZAR_MS);
+
+  // ----- guardar y aplicar
+  async function guardar() {
+    const tambo = E.tambo, guardado = E, ediciones = E.ediciones;
+    if (E.problema) return false;
+    E.ocupado = true;
+    $('iaeq-guardar').disabled = $('iaeq-aplicar').disabled = true;
+    mensaje('Guardando…');
+    try {
+      const r = await pedirJSON(`/api/ia/equipo?tambo=${enc(tambo)}`, { method: 'POST', headers: JSON_POST, body: JSON.stringify({ cambios: armarCambios() }) });
+      if (!E || E.tambo !== tambo) return false;
+      adoptarRespuesta(r);
+      const cambioMientras = E === guardado && E.ediciones !== ediciones;      // se escribió algo más mientras se guardaba
+      if (!cambioMientras) adoptar(r.jetson);
+      pintar();                                                                // reconstruye todo: el mensaje va después
+      mensaje(cambioMientras ? 'Guardado, menos lo que cambiaste mientras se guardaba: tocá Guardar otra vez.' : 'Guardado.');
+      return !cambioMientras;
+    } catch (e) {
+      if (E && E.tambo === tambo) mensaje(e.message);
+      return false;
+    } finally {
+      if (E && E.tambo === tambo) {
+        E.ocupado = false;
+        $('iaeq-guardar').disabled = $('iaeq-aplicar').disabled = !!E.problema;
+      }
+    }
+  }
+
+  async function aplicar() {
+    const tambo = E.tambo;
+    if (E.problema) return;
+    if (hayCambios() && !(await guardar())) return;
+    if (!E || E.tambo !== tambo) return;
+    if (!puedeHablar()) {
+      mensaje(!E.conClave ? 'Falta la clave del equipo: generala primero.' : 'Escribí la dirección de la Jetson y guardá.');
+      return;
+    }
+    E.ocupado = true;
+    mensaje('Aplicando en la Jetson…');
+    try {
+      const r = await pedirJSON(`/api/ia/equipo/aplicar?tambo=${enc(tambo)}`, { method: 'POST' });
+      if (!E || E.tambo !== tambo) return;
+      mensaje('Aplicado en la Jetson: tiene la configuración n.º ' + r.version + '.');
+    } catch (e) {
+      if (E && E.tambo === tambo) mensaje(e.message);
+    } finally {
+      if (E && E.tambo === tambo) E.ocupado = false;
+    }
+    if (E && E.tambo === tambo) await probarConexion({ silencioso: true });
+  }
+
+  // ----- una cámara, una por una
+  // La cámara con la que se puede hablar con la Jetson: guardada en LactIA y, si se sabe cómo está la Jetson, ya aplicada en ella
+  // (la Jetson prueba, saca fotos y guarda contraseñas solo de las cámaras que tiene en la configuración aplicada).
+  function camaraGuardada(k) {
+    const c = E.form.camaras.find(x => x.k === k);
+    if (!c) return null;
+    din[k] = din[k] || {};
+    const conectada = !!(E.conexion && E.conexion.conectado && E.conexion.estado);
+    if (!estaGuardada(c)) {
+      din[k].aviso = 'Guardá la cámara primero y aplicá la configuración: la Jetson solo conoce las que están guardadas y aplicadas.';
+    } else if (conectada && !E.conexion.estado.camaras.some(x => x.id === c.id)) {
+      din[k].aviso = 'La Jetson todavía no conoce esta cámara: tocá «Guardar y aplicar en la Jetson».';
+    } else {
+      din[k].aviso = '';
+      return c;
+    }
+    pintarEstadoCamara(k);
+    return null;
+  }
+
+  async function probarCamara(k) {
+    const c = camaraGuardada(k);
+    if (!c) return;
+    const tambo = E.tambo, d = din[k];
+    if (d.probando) return;
+    d.probando = true; d.prueba = null; d.error = '';
+    pintarEstadoCamara(k);
+    try {
+      const r = await pedirJSON(`/api/ia/equipo/camaras/${enc(c.id)}/probar?tambo=${enc(tambo)}`, { method: 'POST' });
+      if (E && E.tambo === tambo) d.prueba = r;
+    } catch (e) {
+      if (E && E.tambo === tambo) d.error = e.message;
+    } finally {
+      d.probando = false;
+    }
+    if (E && E.tambo === tambo) { pintarEstadoCamara(k); probarConexion({ silencioso: true }); }
+  }
+
+  // La foto viene como una imagen, no como JSON: se pide aparte para poder mostrar el motivo si no se pudo sacar.
+  async function pedirFoto(c) {
+    const r = await fetch(`/api/ia/equipo/camaras/${enc(c.id)}/foto?tambo=${enc(E.tambo)}&_=${Date.now()}`);
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(j.error || `No se pudo sacar la foto (código ${r.status}).`);
+    }
+    const blob = await r.blob();
+    if (blob.type !== 'image/jpeg') throw new Error('La Jetson no mandó una imagen.');
+    return URL.createObjectURL(blob);
+  }
+
+  async function verFoto(k) {
+    const c = camaraGuardada(k);
+    if (!c) return;
+    const tambo = E.tambo, d = din[k];
+    if (d.fotoCargando) return;
+    if (d.foto && d.foto.url) { URL.revokeObjectURL(d.foto.url); d.foto = null; }
+    d.fotoCargando = true; d.error = '';
+    pintarEstadoCamara(k);
+    try {
+      const url = await pedirFoto(c);
+      if (E && E.tambo === tambo && din[k] === d) d.foto = { url };
+      else URL.revokeObjectURL(url);
+    } catch (e) {
+      if (E && E.tambo === tambo) d.error = e.message;
+    } finally {
+      d.fotoCargando = false;
+    }
+    if (E && E.tambo === tambo && din[k] === d) pintarEstadoCamara(k);
+  }
+
+  async function enviarClave(k) {
+    const c = camaraGuardada(k);
+    if (!c) return;
+    const tambo = E.tambo, d = din[k];
+    if (d.enviando) return;
+    if (!d.clave) { d.aviso = 'Escribí la contraseña de la cámara.'; pintarEstadoCamara(k); return; }
+    d.enviando = true; d.error = '';
+    d.aviso = 'Mandando la contraseña a la Jetson…';
+    pintarEstadoCamara(k);
+    try {
+      await pedirJSON(`/api/ia/equipo/camaras/${enc(c.id)}/clave?tambo=${enc(tambo)}`, { method: 'POST', headers: JSON_POST, body: JSON.stringify({ clave: d.clave }) });
+      if (E && E.tambo === tambo) {
+        d.clave = '';
+        const campo = $('iaeq-cam-clave-' + k);
+        if (campo) campo.value = '';
+        d.aviso = 'La Jetson guardó la contraseña. Probá la cámara para ver si anda.';
+      }
+    } catch (e) {
+      if (E && E.tambo === tambo) { d.aviso = ''; d.error = e.message; }
+    } finally {
+      d.enviando = false;
+    }
+    if (E && E.tambo === tambo) { pintarEstadoCamara(k); probarConexion({ silencioso: true }); }
+  }
+
+  window.cargarIaEquipo = cargar;
+})();
+</script>
+{% endraw %}

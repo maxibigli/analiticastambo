@@ -27,6 +27,8 @@ import secrets
 import threading
 from datetime import datetime
 
+import ia_equipo
+
 _AQUI = os.path.dirname(os.path.abspath(__file__))
 RUTA = os.path.join(_AQUI, "ia_config.json")
 _lock = threading.RLock()
@@ -165,6 +167,11 @@ def _del_tambo(valor) -> dict:
             res.setdefault("analiticas", {})[clave] = _analitica(clave, v, estricto=False)
     if "equipo" in valor:
         res["equipo"] = _equipo_guardado(valor["equipo"])
+    if "jetson" in valor:                    # dónde está la Jetson y sus cámaras (ver `ia_equipo`): se conserva al guardar lo demás
+        try:
+            res["jetson"] = ia_equipo.validar_guardado(valor["jetson"], CLAVES)
+        except ia_equipo.ConfigEquipoError as exc:
+            raise ConfigError(str(exc)) from None
     return res
 
 
@@ -286,3 +293,40 @@ def clave_valida(tambo: str, candidato, ruta: str | None = None) -> bool:
     esperado = equipo["token_hash"] if equipo else _HASH_DE_RELLENO
     coincide = hmac.compare_digest(_hash(candidato), esperado)
     return bool(coincide and equipo is not None and isinstance(candidato, str) and candidato != "")
+
+
+# --------------------------------------------------------------------------- la Jetson: dónde está, sus cámaras y qué mira cada análisis
+def clave_de_control(tambo: str, ruta: str | None = None) -> str | None:
+    """Con qué se firman los pedidos a la Jetson de ese tambo: el hash SHA-256 de su clave (el mismo que se guarda para reconocerla).
+    La Jetson calcula el mismo hash de su `LACTIA_CLAVE`. `None` si el tambo todavía no generó la clave, o si el archivo está roto."""
+    try:
+        equipo = _guardado_de(tambo, _archivo(ruta or RUTA), ruta or RUTA).get("equipo")
+    except ArchivoDanado:
+        return None
+    return equipo["token_hash"] if equipo else None
+
+
+def jetson_de(tambo: str, ruta: str | None = None) -> tuple[dict, str | None]:
+    """`(lo guardado de la Jetson, problema)`. Con el archivo roto se devuelve lo vacío y el motivo, para mostrarlo."""
+    ruta = ruta or RUTA
+    try:
+        return _guardado_de(tambo, _archivo(ruta), ruta).get("jetson") or ia_equipo.vacio(), None
+    except ArchivoDanado as exc:
+        return ia_equipo.vacio(), f"{exc} Se muestra todo vacío y no se guarda nada encima hasta que se arregle."
+
+
+def guardar_jetson(tambo: str, cambios, ruta: str | None = None) -> dict:
+    """Cambia lo que venga en `cambios` (`host`, `puerto`, `camaras`, `procesos`) y deja el resto. Si cambia lo que se le manda a la
+    Jetson (cámaras o a qué cámara mira cada análisis) sube la versión. Devuelve lo que quedó. Las contraseñas de las cámaras no pasan
+    por acá: no se guardan."""
+    ruta = ruta or RUTA
+    with _lock:
+        todo = _archivo(ruta)
+        guardado = _guardado_de(tambo, todo, ruta)
+        try:
+            nuevo = ia_equipo.combinar(guardado.get("jetson") or ia_equipo.vacio(), cambios, CLAVES)
+        except ia_equipo.ConfigEquipoError as exc:
+            raise ConfigError(str(exc)) from None
+        guardado["jetson"] = nuevo
+        _escribir(ruta, {**todo, tambo: guardado})
+    return nuevo

@@ -699,6 +699,57 @@ queda inerte: nada de lo demás de LactIA depende de ella.
   * **Despliegue**: cambian `.py` (`actualizar.bat` como Administrador en SERVER-DELPRO). No hay variables de entorno ni dependencias
     nuevas. Después, en la pantalla, generar la clave del tambo y cargarla en el equipo (en un archivo de configuración suyo, fuera de git).
 
+### 🎥 Jetson y cámaras (LactIA como panel de control del equipo) y el número de la vaca con DelPro (14/12/2026)
+
+Pedido del tambo (dom 13/12/2026): poner la dirección de la Jetson en ⚙ Configuración y desde ahí configurarla a distancia (la Jetson, las
+cámaras y los procesos a controlar, el primero la renguera), y resolver cómo saber de qué vaca es cada pasada contra DelPro. El protocolo y
+el algoritmo están en `docs/ia-equipo-de-vision.md` (secciones «Control desde LactIA» y «Ponerle el número de la vaca»).
+
+  * **La tarjeta «🎥 Jetson y cámaras»** (`templates/_ia_equipo.html`, incluida junto a `_ia_config.html`, solo administradores): dirección y
+    puerto de la Jetson, «Probar conexión» (estado de la Jetson, reloj, cola, versión aplicada y si hay algo guardado sin aplicar), las
+    cámaras (rol, protocolo, dirección, usuario, cuadros por segundo; probar, ver un cuadro, contraseña), y por análisis qué cámara mira,
+    cómo se le pone el número a la vaca, las puertas de selección y la diferencia de hora. **Guardar** y **Aplicar** son dos pasos (lo
+    guardado en LactIA no llega a la Jetson hasta aplicar, y «Aplicar» guarda primero si hay cambios; la pantalla dice cuándo hay algo pendiente). Piezas: `ia_equipo.py` (qué se
+    guarda de la Jetson en `ia_config.json`, validaciones, firma, cliente HTTP y `limpiar_estado`) y las rutas `/api/ia/equipo…` de `app.py`.
+  * **La contraseña de una cámara NO se guarda en LactIA**: se escribe en la pantalla, va una vez a la Jetson (`PUT …/clave`) y se borra del
+    campo. **La firma de cada pedido a la Jetson** es HMAC-SHA256 con el hash de la clave del tambo (no hay otra clave); el vector de prueba
+    es literal en `tests/test_ia_equipo.py` y en el motor: cambiar cómo se firma exige tocar los dos lados. **LactIA solo le habla a
+    direcciones de la red del tambo** (10/8, 172.16/12, 192.168/16, 127/8), no sigue redirecciones ni usa proxies, y todo lo que cuenta la
+    Jetson se vuelve a armar campo por campo (`limpiar_estado`) antes de mostrarse. Va en HTTP sin cifrar (integridad sí, secreto no).
+  * **El número de la vaca** (`ia_identificacion.py`, ver su docstring): la cámara no sabe qué vaca es; DelPro guardó cada pasada por la
+    puerta de selección (`CMSSortResultEvent`, solo La Ponderosa tiene esos datos) con su vaca y su hora, y el cruce de las dos listas por la
+    hora le pone el número a cada pasada. **Solo lee la base de DelPro (SELECT por `db.run_query`, filtrando por rebaño): no se conecta a
+    ningún equipo de DeLaval.** Un ordeño por vez (más de 20 min sin pasadas = otro); la diferencia de hora cámara−puerta se carga a mano
+    o se calcula sola buscando el pico de coincidencias (**exige 60 pasadas por ordeño sola, 30 a mano, y que el pico destaque sobre el
+    ruido**: con pocas, lo falso se parece a lo cierto); solo se pone el número si una lectura explica la pasada con **90 % de probabilidad
+    o más**, y una lectura sirve a una sola pasada; si no está segura **no pone ninguno** (mejor sin identificar que a la vaca
+    equivocada). **Nunca pisa un número que mandó el equipo.** Medido con lecturas reales y pasadas simuladas (`evaluar_identificacion.py`,
+    no escribe nada): con 1,2 s de ruido, la gran mayoría de lo identificado es de la vaca correcta y cerca de la mitad de las pasadas
+    queda con número; con una cámara real hay que volver a medir.
+  * **Es «después de pasar», no en el momento**: la base de SERVER-DELPRO es un backup restaurado, no una base en vivo; las pasadas más
+    nuevas que la copia esperan sin número y se identifican cuando la base se actualiza. **El tambo eligió este camino (lun 14/12/2026).**
+    Para identificar en el momento hay dos caminos que no están hechos ni planeados: un lector RFID propio en la Jetson, o leer en vivo la
+    puerta DSG5 de DeLaval, que **necesita permiso de DeLaval** (no hay documentación pública de cómo conectar a un tercero; no
+    conectarse a ningún controlador sin preguntarles).
+  * **Cómo se pide**: `POST /api/ia/identificacion` (admin; cuerpo `{analitica, dias (1 a 14, por defecto 7), rehacer, simular}`; 400/409/
+    502/503) desde el bloque «Ponerle el número de vaca con DelPro» de cada análisis (botones «Probar sin guardar» e «Identificar
+    ahora»; con cambios sin guardar esperan, porque se identifica con lo guardado), y **sola**: `app.iniciar_identificacion_ia()`
+    (arranca `servidor.py`, nunca al importar `app`) repite cada 30 minutos con los últimos 2 días y solo trabaja si hay pasadas sin
+    número o lecturas nuevas de DelPro; una identificación por vez por tambo y análisis (`EnMarchaError` → 409). Lo puesto queda marcado
+    en `ia_eventos.db` (`animal_por='delpro'`, lectura, probabilidad y diferencia de hora) y se puede deshacer con «Rehacer».
+  * **Pruebas**: `tests/test_ia_equipo.py`, `test_ia_equipo_api.py`, `test_ia_equipo_js.py` (el JavaScript real de la tarjeta con Node, contra las
+    respuestas reales de las rutas y una Jetson de mentira; incluye una pasada de punta a punta con un servidor de LactIA de verdad),
+    `test_ia_identificacion.py`, `test_ia_identificacion_api.py` y `test_ia_eventos.py`. **Un `${…}` nuevo de la tarjeta tiene que pasar por
+    `escHtml` o sumarse a `SIN_ESCAPAR` de `tests/test_ia_equipo_js.py` con su motivo.** Los dos lados (LactIA y el motor) se prueban
+    entre sí: el motor, que es otro proyecto y es privado, trae pruebas que importan `ia_equipo.py` y `ia_eventos.py` de este repositorio.
+  * **Sin probar con la Jetson y las cámaras reales desde esta pantalla** (sí contra una Jetson de mentira y contra el motor real en
+    esta PC). **No está hecho**: el lector propio, la lectura en vivo de la puerta, aplicar la identificación a los otros análisis, y mostrar
+    «vacas para revisar» en la ficha de la vaca.
+  * **Despliegue**: cambian `.py` e `index.html` (`actualizar.bat` como Administrador en SERVER-DELPRO). Después: en 🧠 IA generar la clave
+    del tambo y pegarla en el `.env` de la Jetson (`LACTIA_CLAVE`); cargar la dirección de la Jetson, las cámaras (la contraseña de cada
+    una la escribe el tambo en la pantalla) y a qué cámara mira la renguera. **Las direcciones de la Jetson y del servidor no se escriben en
+    ningún archivo del repositorio** (son del tambo, no del código).
+
 ## Dónde quedamos (05/08/2026)
 
 **Restaurar DDM en SERVER-DELPRO DEJA A LA APP SIN LEER LA BASE.** El backup
