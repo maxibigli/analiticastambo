@@ -697,5 +697,69 @@ class ElNumeroPuestoDespues(Base):
         self.assertIsNone(ia_eventos.resumen_identificacion(TAMBO, "renguera", ruta=self.ruta))
 
 
+class LaEvolucionDeRenguera(Base):
+    """Pasadas y vacas por clase en cada día, semana o mes (el gráfico de evolución de Problemas podales)."""
+
+    def evolucion(self, desde, hasta, agrupar="dia", tambo=TAMBO):
+        return ia_eventos.evolucion_renguera(tambo, desde, hasta, agrupar, ahora=AHORA, ruta=self.ruta)
+
+    def cargar(self, *eventos, tambo=TAMBO):
+        self.recibir(self.pedido(*eventos), tambo=tambo)
+
+    def momento(self, dia, hora="10:00:00"):
+        return f"{dia.isoformat()}T{hora}"
+
+    def test_los_dias_sin_pasadas_salen_en_cero_y_el_rango_incluye_los_dos_extremos(self):
+        d = AHORA.date()
+        r = self.evolucion(d - datetime.timedelta(days=2), d)
+        self.assertEqual([p["inicio"] for p in r["periodos"]], [(d - datetime.timedelta(days=i)).isoformat() for i in (2, 1, 0)])
+        self.assertEqual([p["pasadas"] for p in r["periodos"]], [0, 0, 0])
+        self.assertEqual((r["total"]["pasadas"], r["total"]["puntaje_promedio"]), (0, None))
+
+    def test_las_pasadas_se_cuentan_por_clase_y_las_vacas_por_su_peor_pasada(self):
+        d = AHORA.date() - datetime.timedelta(days=1)
+        self.cargar(self.evento(animal=1, valor=1.2, momento=self.momento(d, "08:00:00")),
+                    self.evento(animal=1, valor=3.6, momento=self.momento(d, "09:00:00")),      # la vaca 1 queda en la clase 4
+                    self.evento(animal=2, valor=2.0, momento=self.momento(d, "10:00:00")),
+                    self.evento(animal=None, valor=5.0, momento=self.momento(d, "11:00:00")))    # sin vaca: pasada sí, vaca no
+        p = self.evolucion(d, d)["periodos"][0]
+        self.assertEqual((p["pasadas"], p["vacas"], p["puntaje_promedio"]), (4, 2, 2.95))
+        self.assertEqual(p["pasadas_por_clase"], [1, 1, 0, 1, 1])
+        self.assertEqual(p["vacas_por_clase"], [0, 1, 0, 1, 0])
+
+    def test_por_semana_empieza_el_lunes_y_por_mes_el_dia_uno(self):
+        lunes = datetime.date(2026, 11, 30)                       # un lunes
+        self.cargar(self.evento(animal=1, valor=2, momento=self.momento(lunes - datetime.timedelta(days=1))),   # domingo 29/11: semana anterior
+                    self.evento(animal=1, valor=2, momento=self.momento(lunes)),
+                    self.evento(animal=1, valor=4, momento=self.momento(lunes + datetime.timedelta(days=6))))
+        semanas = self.evolucion(lunes - datetime.timedelta(days=1), lunes + datetime.timedelta(days=6), "semana")["periodos"]
+        self.assertEqual([(p["inicio"], p["pasadas"]) for p in semanas], [("2026-11-23", 1), ("2026-11-30", 2)])
+        meses = self.evolucion(lunes - datetime.timedelta(days=1), lunes + datetime.timedelta(days=6), "mes")["periodos"]
+        self.assertEqual([(p["inicio"], p["pasadas"]) for p in meses], [("2026-11-01", 2), ("2026-12-01", 1)])
+
+    def test_el_total_cuenta_cada_vaca_una_vez_en_su_peor_clase(self):
+        d = AHORA.date() - datetime.timedelta(days=3)
+        self.cargar(self.evento(animal=1, valor=2, momento=self.momento(d)),
+                    self.evento(animal=1, valor=5, momento=self.momento(d + datetime.timedelta(days=1))))
+        r = self.evolucion(d, d + datetime.timedelta(days=1))
+        self.assertEqual([p["vacas_por_clase"] for p in r["periodos"]], [[0, 1, 0, 0, 0], [0, 0, 0, 0, 1]])
+        self.assertEqual((r["total"]["vacas"], r["total"]["vacas_por_clase"]), (1, [0, 0, 0, 0, 1]))
+
+    def test_cada_tambo_y_solo_renguera(self):
+        d = AHORA.date()
+        self.cargar(self.evento(animal=1, valor=3, momento=self.momento(d)), tambo=OTRO)
+        self.assertEqual(self.evolucion(d, d)["total"]["pasadas"], 0)
+
+    def test_rangos_y_agrupaciones_que_no_valen(self):
+        d = AHORA.date()
+        with self.assertRaises(ValueError):
+            self.evolucion(d, d, "año")
+        with self.assertRaises(ValueError):
+            self.evolucion(d, d - datetime.timedelta(days=1))
+        with self.assertRaises(ValueError):
+            self.evolucion(d - datetime.timedelta(days=ia_eventos.EVOLUCION_DIAS_MAX), d)
+        self.assertEqual(len(self.evolucion(d - datetime.timedelta(days=ia_eventos.EVOLUCION_DIAS_MAX - 1), d)["periodos"]), ia_eventos.EVOLUCION_DIAS_MAX)
+
+
 if __name__ == "__main__":
     unittest.main()

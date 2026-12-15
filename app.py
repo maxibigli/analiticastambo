@@ -5123,6 +5123,64 @@ def api_ia_renguera_lecturas_csv():
                      download_name=f"renguera_{_tambo_del_request()}_{datetime.date.today().isoformat()}.csv", mimetype="text/csv")
 
 
+def _ia_evolucion_renguera():
+    """La evolución de la renguera por día, semana o mes: `(datos, None)` o `(None, respuesta de error)`. Parámetros: `agrupar`
+    (dia, semana, mes) y el rango, o `desde` y `hasta` (AAAA-MM-DD, los dos incluidos) o `dias` (por defecto 30, hasta hoy)."""
+    tambo = _tambo_del_request()
+    agrupar = request.args.get("agrupar", "dia")
+    hoy = datetime.date.today()
+    try:
+        if request.args.get("desde") or request.args.get("hasta"):
+            desde = datetime.date.fromisoformat(request.args.get("desde") or "")
+            hasta = datetime.date.fromisoformat(request.args.get("hasta") or hoy.isoformat())
+        else:
+            dias = request.args.get("dias", default=30, type=int)
+            if not 1 <= dias <= ia_eventos.EVOLUCION_DIAS_MAX:
+                raise ValueError(f"Los días van de 1 a {ia_eventos.EVOLUCION_DIAS_MAX}.")
+            desde, hasta = hoy - datetime.timedelta(days=dias - 1), hoy
+        return ia_eventos.evolucion_renguera(tambo, desde, hasta, agrupar), None
+    except ValueError as e:
+        mensaje = str(e) if not str(e).startswith(("Invalid isoformat", "invalid literal")) else "Las fechas tienen que ser AAAA-MM-DD."
+        return None, (jsonify({"error": mensaje}), 400)
+    except sqlite3.OperationalError:
+        return None, (jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503)
+
+
+@app.get("/api/ia/renguera/evolucion")
+@auth.requiere_rol("admin")
+def api_ia_renguera_evolucion():
+    """Pasadas y vacas por clase de renguera (puntaje 1 a 5) en cada día, semana o mes: para el gráfico de evolución."""
+    datos, error = _ia_evolucion_renguera()
+    if error:
+        return error
+    respuesta = jsonify(datos)
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+@app.get("/api/ia/renguera/evolucion.csv")
+@auth.requiere_rol("admin")
+def api_ia_renguera_evolucion_csv():
+    """La misma evolución como planilla (separada por «;», coma decimal)."""
+    datos, error = _ia_evolucion_renguera()
+    if error:
+        return error
+
+    def num(v):
+        return "" if v is None else str(v).replace(".", ",")
+
+    salida = io.StringIO()
+    w = csv.writer(salida, delimiter=";", lineterminator="\r\n")
+    w.writerow(["Período (" + {"dia": "día", "semana": "semana desde el lunes", "mes": "mes"}[datos["agrupar"]] + ")", "Pasadas", "Vacas",
+                "Puntaje promedio"] + [f"Pasadas score {i}" for i in range(1, 6)] + [f"Vacas score {i}" for i in range(1, 6)])
+    for p in datos["periodos"]:
+        w.writerow([p["inicio"], p["pasadas"], p["vacas"], num(p["puntaje_promedio"]), *p["pasadas_por_clase"], *p["vacas_por_clase"]])
+    t = datos["total"]
+    w.writerow(["Todo el rango", t["pasadas"], t["vacas"], num(t["puntaje_promedio"]), *t["pasadas_por_clase"], *t["vacas_por_clase"]])
+    return send_file(io.BytesIO(salida.getvalue().encode("utf-8-sig")), as_attachment=True,
+                     download_name=f"renguera_evolucion_{_tambo_del_request()}_{datetime.date.today().isoformat()}.csv", mimetype="text/csv")
+
+
 # --- IA: la Jetson del tambo, vista y controlada desde acá (⚙ Configuración › 🧠 IA › Equipo de visión) ----------------------
 # Dónde está la Jetson, sus cámaras y a cuál mira cada análisis: `ia_equipo` + `ia_analiticas.guardar_jetson`. LactIA le habla a la
 # Jetson con pedidos firmados (la llave es el hash de la clave del tambo: no hay una segunda clave que cargar) y solo a la dirección

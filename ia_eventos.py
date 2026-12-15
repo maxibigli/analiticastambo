@@ -446,6 +446,75 @@ def lecturas_renguera(tambo: str, dias: int = 7, limite: int = 100, vaca: int | 
             "lecturas": lecturas}
 
 
+EVOLUCION_DIAS_MAX = 366            # el largo más grande que se grafica (un año)
+_EVOLUCION_FILAS_MAX = 200000
+AGRUPACIONES = ("dia", "semana", "mes")
+
+
+def _inicio_de_periodo(dia: datetime.date, agrupar: str) -> datetime.date:
+    if agrupar == "semana":
+        return dia - datetime.timedelta(days=dia.weekday())          # la semana empieza el lunes
+    if agrupar == "mes":
+        return dia.replace(day=1)
+    return dia
+
+
+def _siguiente_periodo(inicio: datetime.date, agrupar: str) -> datetime.date:
+    if agrupar == "semana":
+        return inicio + datetime.timedelta(days=7)
+    if agrupar == "mes":
+        return (inicio.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+    return inicio + datetime.timedelta(days=1)
+
+
+def evolucion_renguera(tambo: str, desde: datetime.date, hasta: datetime.date, agrupar: str = "dia",
+                       ahora: datetime.datetime | None = None, ruta: str | None = None) -> dict:
+    """Cómo evolucionan en el tiempo las pasadas de renguera: un renglón por día, semana (desde el lunes) o mes entre `desde` y `hasta`
+    (los dos días incluidos), también los que no tuvieron ninguna pasada. De cada período: pasadas y vacas distintas, puntaje promedio, las
+    pasadas por clase (el puntaje redondeado a 1..5) y las VACAS por clase (cada vaca cuenta una sola vez, en la clase de su peor pasada del
+    período; las pasadas sin vaca identificada no cuentan como vacas). `total` es lo mismo para todo el rango, con cada vaca en su peor clase."""
+    if agrupar not in AGRUPACIONES:
+        raise ValueError("Agrupá por día, semana o mes.")
+    if hasta < desde:
+        raise ValueError("La fecha «hasta» es anterior a «desde».")
+    if (hasta - desde).days + 1 > EVOLUCION_DIAS_MAX:
+        raise ValueError(f"El rango puede tener hasta {EVOLUCION_DIAS_MAX} días.")
+    ahora = ahora or datetime.datetime.now()
+    with contextlib.closing(_conectar(ruta)) as con:
+        filas = con.execute("""SELECT momento, animal, valor FROM eventos WHERE tambo = ? AND analitica = 'renguera'
+                               AND momento >= ? AND momento < ? ORDER BY momento LIMIT ?""",
+                            (tambo, desde.strftime("%Y-%m-%d 00:00:00"),
+                             (hasta + datetime.timedelta(days=1)).strftime("%Y-%m-%d 00:00:00"), _EVOLUCION_FILAS_MAX)).fetchall()
+    periodos: dict = {}
+    inicio = _inicio_de_periodo(desde, agrupar)
+    while inicio <= hasta:
+        periodos[inicio] = {"inicio": inicio.isoformat(), "pasadas": 0, "suma": 0.0, "por_clase": [0] * 5, "peor": {}}
+        inicio = _siguiente_periodo(inicio, agrupar)
+    total = {"pasadas": 0, "suma": 0.0, "por_clase": [0] * 5, "peor": {}}
+    for momento, animal, valor in filas:
+        clase = min(max(round(valor), 1), 5) - 1
+        p = periodos[_inicio_de_periodo(datetime.date.fromisoformat(momento[:10]), agrupar)]
+        for acumulado in (p, total):
+            acumulado["pasadas"] += 1
+            acumulado["suma"] += valor
+            acumulado["por_clase"][clase] += 1
+            if animal is not None:
+                acumulado["peor"][animal] = max(acumulado["peor"].get(animal, 0), clase)
+
+    def cerrar(a: dict) -> dict:
+        vacas_por_clase = [0] * 5
+        for c in a["peor"].values():
+            vacas_por_clase[c] += 1
+        out = {"pasadas": a["pasadas"], "vacas": len(a["peor"]), "puntaje_promedio": round(a["suma"] / a["pasadas"], 2) if a["pasadas"] else None,
+               "pasadas_por_clase": a["por_clase"], "vacas_por_clase": vacas_por_clase}
+        if "inicio" in a:
+            out["inicio"] = a["inicio"]
+        return out
+
+    return {"desde": desde.isoformat(), "hasta": hasta.isoformat(), "agrupar": agrupar, "periodos": [cerrar(p) for p in periodos.values()],
+            "total": cerrar(total), "truncado": len(filas) >= _EVOLUCION_FILAS_MAX}
+
+
 def renguera(tambo: str, parametros: dict, ahora: datetime.datetime | None = None, ruta: str | None = None) -> dict:
     """Las pasadas de los últimos `dias` y las vacas que tienen al menos `pasadas_minimas` con puntaje desde `score_alerta`.
     Solo cuentan las pasadas con confianza de `confianza_minima` % o más (una pasada sin confianza informada cuenta)."""

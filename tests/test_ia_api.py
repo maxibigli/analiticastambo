@@ -433,10 +433,46 @@ class LasLecturasDeRenguera(Base):
         self.assertNotIn(";+cmd", texto)
 
 
+class LaEvolucionDeRenguera(Base):
+    """`/api/ia/renguera/evolucion` y su planilla."""
+
+    def test_el_grafico_y_los_parametros(self):
+        clave = self.clave()
+        self.encender()
+        self.mandar(self.evento(animal=10, valor=3.5), self.evento(animal=11, valor=1.0), clave=clave)
+        r = self.admin.get(f"/api/ia/renguera/evolucion?tambo={TAMBO}&dias=7&agrupar=semana")
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        d = r.get_json()
+        self.assertEqual((d["agrupar"], d["total"]["pasadas"], d["total"]["vacas"], d["total"]["pasadas_por_clase"]), ("semana", 2, 2, [1, 0, 0, 1, 0]))
+        for malo in ("agrupar=año", "dias=0", "dias=9999", "desde=hoy", "desde=2026-12-10&hasta=2026-12-01", "desde=2020-01-01&hasta=2026-12-01"):
+            self.assertEqual(self.admin.get(f"/api/ia/renguera/evolucion?tambo={TAMBO}&{malo}").status_code, 400, malo)
+        self.assertEqual(self.admin.get(f"/api/ia/renguera/evolucion?tambo={TAMBO}&desde=2026-12-01&hasta=2026-12-03").status_code, 200)
+
+    def test_cada_tambo_ve_solo_lo_suyo(self):
+        clave = self.clave()
+        self.encender()
+        self.mandar(self.evento(animal=10, valor=3.5), clave=clave)
+        self.assertEqual(self.admin.get(f"/api/ia/renguera/evolucion?tambo={OTRO}").get_json()["total"]["pasadas"], 0)
+
+    def test_la_planilla(self):
+        clave = self.clave()
+        self.encender()
+        self.mandar(self.evento(animal=10, valor=3.5), clave=clave)
+        r = self.admin.get(f"/api/ia/renguera/evolucion.csv?tambo={TAMBO}&dias=3")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("attachment", r.headers["Content-Disposition"])
+        lineas = r.data.decode("utf-8-sig").strip().split("\r\n")
+        self.assertEqual(len(lineas), 1 + 3 + 1)                     # encabezado, tres días y el total
+        self.assertEqual(lineas[0].split(";")[:4], ["Período (día)", "Pasadas", "Vacas", "Puntaje promedio"])
+        self.assertEqual(lineas[-1].split(";")[:4], ["Todo el rango", "1", "1", "3,5"])
+
+
 class QuienPuedeVerYCambiar(Base):
     PEDIDOS = (("get", "/api/ia/config", None), ("post", "/api/ia/config", {"cambios": {}}), ("post", "/api/ia/clave", None),
                ("get", "/api/ia/renguera", None), ("get", "/api/ia/renguera/lecturas", None),
-               ("get", "/api/ia/renguera/lecturas.csv", None))
+               ("get", "/api/ia/renguera/lecturas.csv", None),
+               ("get", "/api/ia/renguera/evolucion", None), ("get", "/api/ia/renguera/evolucion.csv", None))
 
     def pedir(self, cliente, metodo, ruta, cuerpo):
         return getattr(cliente, metodo)(f"{ruta}?tambo={TAMBO}", **({"json": cuerpo} if cuerpo is not None else {}))

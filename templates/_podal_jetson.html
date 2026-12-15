@@ -27,6 +27,40 @@
     <div>
       <div class="aviso" style="margin-bottom:6px" id="pj-resumen-titulo">Resumen</div>
       <div id="pj-resumen"></div>
+
+      <div class="card" style="margin-top:14px;padding:12px" id="pj-evo">
+        <h3 style="margin:0 0 4px">Evolución de la renguera</h3>
+        <div class="aviso" style="margin-bottom:8px">Cómo cambia, en el tiempo, la cantidad de vacas (o de pasadas) de cada score. Cada vaca cuenta una vez por
+          período, en el score de su peor pasada.</div>
+        <div class="controls" style="gap:8px;align-items:flex-end">
+          <label class="aviso" style="display:flex;flex-direction:column;gap:2px">Período
+            <select id="pje-periodo">
+              <option value="7">Últimos 7 días</option>
+              <option value="14">Últimos 14 días</option>
+              <option value="30" selected>Últimos 30 días</option>
+              <option value="60">Últimos 60 días</option>
+              <option value="90">Últimos 90 días</option>
+              <option value="184">Últimos 6 meses</option>
+              <option value="366">Último año</option>
+              <option value="fechas">Entre dos fechas…</option>
+            </select></label>
+          <label class="aviso" id="pje-campo-desde" hidden style="flex-direction:column;gap:2px">Desde <input type="date" id="pje-desde"></label>
+          <label class="aviso" id="pje-campo-hasta" hidden style="flex-direction:column;gap:2px">Hasta <input type="date" id="pje-hasta"></label>
+          <label class="aviso" style="display:flex;flex-direction:column;gap:2px">Agrupar por
+            <select id="pje-agrupar"><option value="dia">Día</option><option value="semana">Semana</option><option value="mes">Mes</option></select></label>
+          <label class="aviso" style="display:flex;flex-direction:column;gap:2px">Contar
+            <select id="pje-contar"><option value="vacas">Vacas</option><option value="pasadas">Pasadas</option><option value="pct">% de las pasadas</option></select></label>
+          <label class="aviso" style="display:flex;flex-direction:column;gap:2px">Ver como
+            <select id="pje-vista"><option value="barras">Barras apiladas</option><option value="lineas">Líneas</option><option value="tabla">Tabla</option></select></label>
+        </div>
+        <div class="controls" style="gap:8px;margin-top:8px">
+          <button class="secundario" id="pje-csv">⬇ Exportar planilla</button>
+          <button class="secundario" id="pje-imprimir">🖨 Imprimir / guardar PDF</button>
+        </div>
+        <div class="aviso" id="pje-estado" style="margin-top:6px"></div>
+        <div class="chart-box" id="pje-chart-box" style="height:260px;margin-top:6px" hidden><canvas id="pje-chart"></canvas></div>
+        <div id="pje-tabla" style="margin-top:6px"></div>
+      </div>
     </div>
   </div>
 
@@ -236,6 +270,162 @@
     }
   }
 
+  // --- evolución de la renguera por día, semana o mes ----------------------------------------------------------------------------
+  const CLASES = ['Score 1 · normal', 'Score 2', 'Score 3', 'Score 4', 'Score 5 · severa'];
+  const COLORES_CLASE = ['#3fb950', '#a3c93a', '#e3b341', '#f0883e', '#f85149'];
+  const AGRUPAR_TXT = { dia: 'por día', semana: 'por semana (desde el lunes)', mes: 'por mes' };
+  const CONTAR_TXT = { vacas: 'vacas (cada una en el score de su peor pasada)', pasadas: 'pasadas', pct: '% de las pasadas' };
+  let chartEvo = null, datosEvo = null;
+  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+  function etiquetaPeriodo(inicio, agrupar) {
+    const [a, m, d] = inicio.split('-');
+    if (agrupar === 'mes') return `${MESES[+m - 1]} ${a}`;
+    return agrupar === 'semana' ? `sem. ${d}/${m}` : `${d}/${m}`;
+  }
+
+  function valoresEvo(d, contar) {
+    // Una lista de 5 series (una por score), con un valor por período, según lo que se cuenta.
+    const clave = contar === 'vacas' ? 'vacas_por_clase' : 'pasadas_por_clase';
+    return CLASES.map((_, c) => d.periodos.map(p => {
+      if (contar !== 'pct') return p[clave][c];
+      return p.pasadas ? Math.round(1000 * p.pasadas_por_clase[c] / p.pasadas) / 10 : null;
+    }));
+  }
+
+  function parametrosEvo() {
+    const p = new URLSearchParams({ tambo: tamboActual, agrupar: $('pje-agrupar').value });
+    if ($('pje-periodo').value === 'fechas') {
+      if ($('pje-desde').value) p.set('desde', $('pje-desde').value);
+      if ($('pje-hasta').value) p.set('hasta', $('pje-hasta').value);
+    } else {
+      p.set('dias', $('pje-periodo').value);
+    }
+    return p;
+  }
+
+  function configEvo(d, contar, vista, claro) {
+    const etiquetas = d.periodos.map(p => etiquetaPeriodo(p.inicio, d.agrupar));
+    const series = valoresEvo(d, contar);
+    const lineas = vista === 'lineas';
+    const o = baseOpts(true);
+    const texto = claro ? '#222' : null;
+    o.interaction = { mode: 'index', intersect: false };
+    o.animation = false;                                  // se vuelve a dibujar cada 10 s: sin animación no parpadea
+    o.scales.x = { ...o.scales.x, stacked: !lineas };
+    o.scales.y = { ...o.scales.y, stacked: !lineas, beginAtZero: true,
+                   title: { display: true, text: contar === 'vacas' ? 'Vacas' : (contar === 'pasadas' ? 'Pasadas' : '% de las pasadas') } };
+    if (contar === 'pct' && !lineas) o.scales.y.max = 100;
+    if (claro) {
+      o.animation = false; o.responsive = false;
+      for (const e of ['x', 'y']) { o.scales[e].ticks = { color: texto }; o.scales[e].grid = { color: e === 'y' ? '#ddd' : 'transparent' };
+        if (o.scales[e].title) o.scales[e].title.color = texto; }
+      o.plugins.legend.labels.color = texto;
+    }
+    o.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${num(it.parsed.y, contar === 'pct' ? 1 : 0)}${contar === 'pct' ? ' %' : ''}` } };
+    return {
+      type: lineas ? 'line' : 'bar',
+      data: { labels: etiquetas, datasets: series.map((v, c) => ({ label: CLASES[c], data: v, borderColor: COLORES_CLASE[c],
+        backgroundColor: COLORES_CLASE[c], pointRadius: d.periodos.length > 40 ? 0 : 3, borderWidth: 2, spanGaps: false })) },
+      options: o,
+    };
+  }
+
+  function tablaEvo(d, contar) {
+    const series = valoresEvo(d, contar);
+    const dec = contar === 'pct' ? 1 : 0;
+    const total = valoresEvoTotal(d, contar);
+    const fila = (nombre, p, vals) => `<tr><td>${escHtml(nombre)}</td><td>${escHtml(fmt(p.pasadas))}</td><td>${escHtml(fmt(p.vacas))}</td>
+      <td>${escHtml(num(p.puntaje_promedio, 2))}</td>` + vals.map(v => `<td>${v == null ? '—' : escHtml(num(v, dec)) + (contar === 'pct' ? ' %' : '')}</td>`).join('') + '</tr>';
+    return `<div class="tabla-scroll" style="max-height:300px"><table><thead><tr><th>Período</th><th>Pasadas</th><th>Vacas</th><th>Puntaje prom.</th>`
+      + CLASES.map(c => `<th>${escHtml(c)}</th>`).join('') + '</tr></thead><tbody>'
+      + d.periodos.map((p, i) => fila(etiquetaPeriodo(p.inicio, d.agrupar), p, series.map(s => s[i]))).join('')
+      + fila('Todo el rango', d.total, total) + '</tbody></table></div>';
+  }
+
+  function valoresEvoTotal(d, contar) {
+    const t = d.total;
+    if (contar === 'vacas') return t.vacas_por_clase;
+    if (contar === 'pasadas') return t.pasadas_por_clase;
+    return t.pasadas_por_clase.map(n => t.pasadas ? Math.round(1000 * n / t.pasadas) / 10 : null);
+  }
+
+  function pintarEvolucion() {
+    const d = datosEvo;
+    if (!d) return;
+    const contar = $('pje-contar').value, vista = $('pje-vista').value;
+    $('pje-estado').textContent = d.total.pasadas
+      ? `${d.total.pasadas} pasadas de ${d.total.vacas} vacas, del ${d.desde.slice(8, 10)}/${d.desde.slice(5, 7)} al ${d.hasta.slice(8, 10)}/${d.hasta.slice(5, 7)}, ${AGRUPAR_TXT[d.agrupar]}.`
+        + (d.truncado ? ' Había más pasadas: se muestran las primeras.' : '')
+      : 'Todavía no hay pasadas medidas en este período.';
+    $('pje-chart-box').hidden = vista === 'tabla' || !d.total.pasadas;
+    $('pje-tabla').innerHTML = vista === 'tabla' && d.total.pasadas ? tablaEvo(d, contar) : '';
+    if (vista === 'tabla' || !d.total.pasadas) { if (chartEvo) { chartEvo.destroy(); chartEvo = null; } return; }
+    chartEvo = dibujar('pje-chart', chartEvo, configEvo(d, contar, vista, false));
+  }
+
+  async function cargarEvolucion() {
+    if ($('pje-periodo').value === 'fechas' && !$('pje-desde').value) { $('pje-estado').textContent = 'Elegí desde qué día.'; return; }
+    try {
+      datosEvo = await pedirJSON('/api/ia/renguera/evolucion?' + parametrosEvo().toString());
+      pintarEvolucion();
+    } catch (e) {
+      datosEvo = null;
+      $('pje-chart-box').hidden = true;
+      $('pje-tabla').innerHTML = '';
+      $('pje-estado').textContent = e.message || 'No se pudo leer la evolución.';
+    }
+  }
+
+  function imprimirEvolucion() {
+    const d = datosEvo;
+    if (!d || !d.total.pasadas) { $('pje-estado').textContent = 'No hay nada para imprimir en este período.'; return; }
+    const contar = $('pje-contar').value, vista = $('pje-vista').value === 'tabla' ? 'barras' : $('pje-vista').value;
+    const cv = document.createElement('canvas');
+    cv.width = 900; cv.height = 380;
+    const tmp = document.createElement('div');
+    tmp.style.cssText = 'position:fixed;left:-9999px;top:0;width:900px;height:380px';
+    tmp.appendChild(cv); document.body.appendChild(tmp);
+    const cfg = configEvo(d, contar, vista, true);
+    cfg.options.maintainAspectRatio = false;
+    const ch = new Chart(cv, cfg);
+    const imagen = ch.toBase64Image('image/png', 1);
+    ch.destroy(); tmp.remove();
+    const w = window.open('', '_blank');
+    if (!w) { $('pje-estado').textContent = 'El navegador bloqueó la ventana. Permitila para este sitio e intentá de nuevo.'; return; }
+    const sel = document.getElementById('sel-tambo');
+    const nombreTambo = sel && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : tamboActual;
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Evolución de la renguera</title><style>
+      body { font: 13px/1.5 Arial, Helvetica, sans-serif; color: #111; max-width: 900px; margin: 24px auto; padding: 0 16px; }
+      .cab { border-bottom: 2px solid #0072CE; padding-bottom: 6px; margin-bottom: 14px; display: flex; justify-content: space-between; }
+      .cab b { color: #0072CE; font-size: 18px; } .cab span { color: #555; }
+      img { max-width: 100%; } table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 11px; }
+      th, td { border: 1px solid #ccc; padding: 3px 6px; text-align: right; } th:first-child, td:first-child { text-align: left; } th { background: #eaf3fb; }
+      .nota { color: #555; font-size: 11px; } @media print { body { margin: 0; max-width: none; } }
+    </style></head><body><div class="cab"><b>LactIA · Evolución de la renguera</b><span>${escHtml(new Date().toLocaleDateString('es-AR'))}</span></div>
+      <p><b>${escHtml(nombreTambo)}</b> — del ${escHtml(d.desde.slice(8, 10) + '/' + d.desde.slice(5, 7) + '/' + d.desde.slice(0, 4))}
+      al ${escHtml(d.hasta.slice(8, 10) + '/' + d.hasta.slice(5, 7) + '/' + d.hasta.slice(0, 4))}, ${escHtml(AGRUPAR_TXT[d.agrupar])}. Se cuentan ${escHtml(CONTAR_TXT[contar])}.</p>
+      <img src="${imagen}" alt="Gráfico de la evolución de la renguera">${tablaEvo(d, contar).replace('class="tabla-scroll" style="max-height:300px"', '')}
+      <p class="nota">Puntaje de 1 (normal) a 5 (renguera severa) medido por la cámara: es una estimación del modelo, no reemplaza el diagnóstico del veterinario.</p>
+      </body></html>`);
+    w.document.close(); w.focus();
+    setTimeout(() => w.print(), 400);
+  }
+
+  $('pje-periodo').addEventListener('change', () => {
+    const f = $('pje-periodo').value === 'fechas';
+    $('pje-campo-desde').hidden = $('pje-campo-hasta').hidden = !f;
+    $('pje-campo-desde').style.display = $('pje-campo-hasta').style.display = f ? 'flex' : '';
+    if (f && !$('pje-hasta').value) $('pje-hasta').value = new Date().toISOString().slice(0, 10);
+    if (!f) cargarEvolucion();
+  });
+  for (const id of ['pje-desde', 'pje-hasta']) $(id).addEventListener('change', cargarEvolucion);
+  $('pje-agrupar').addEventListener('change', cargarEvolucion);
+  $('pje-contar').addEventListener('change', pintarEvolucion);
+  $('pje-vista').addEventListener('change', pintarEvolucion);
+  $('pje-csv').addEventListener('click', () => { location.href = '/api/ia/renguera/evolucion.csv?' + parametrosEvo().toString(); });
+  $('pje-imprimir').addEventListener('click', imprimirEvolucion);
+
   // --- la cámara asignada a la renguera --------------------------------------------------------------------------------------
   async function cargarCamara() {
     try {
@@ -262,7 +452,7 @@
 
   async function cargarTodo() {
     await cargarCamara();
-    await Promise.all([cargarLecturas(), cargarRevisar()]);
+    await Promise.all([cargarLecturas(), cargarRevisar(), cargarEvolucion()]);
   }
 
   $('pj-buscar').addEventListener('click', cargarLecturas);
