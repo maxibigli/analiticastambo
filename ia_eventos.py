@@ -87,7 +87,11 @@ CREATE TABLE IF NOT EXISTS identificaciones (
 # Lo que se sumó después de la primera versión del archivo: una base que ya existe lo recibe al abrirla (`_migrar`).
 # `animal_por`: quién le puso el número a la pasada (vacío = lo mandó el equipo; «delpro» = el cruce de `ia_identificacion`, con la lectura de
 # DelPro, la probabilidad y la diferencia de hora que se usaron).
-_COLUMNAS_DE_EVENTOS = (("animal_por", "TEXT"), ("animal_ref", "INTEGER"), ("animal_prob", "REAL"), ("animal_desfase", "REAL"))
+#
+# `modelo`: la versión del modelo del equipo que midió la pasada (viene en el encabezado del pedido, no en cada evento): sirve para comparar
+# lo que medía un modelo contra lo que mide el siguiente. Las pasadas guardadas antes de este cambio quedan sin modelo.
+_COLUMNAS_DE_EVENTOS = (("animal_por", "TEXT"), ("animal_ref", "INTEGER"), ("animal_prob", "REAL"), ("animal_desfase", "REAL"),
+                        ("modelo", "TEXT"))
 
 
 class IngresoError(ValueError):
@@ -279,8 +283,8 @@ def recibir(tambo: str, cuerpo, habilitadas: set, ahora: datetime.datetime | Non
         for fila in filas:
             nuevos += con.execute(
                 """INSERT OR IGNORE INTO eventos (tambo, id_origen, analitica, momento, animal, valor, confianza, camara, clip, datos,
-                   recibido) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (tambo, *fila, ahora.strftime(FORMATO))).rowcount
+                   recibido, modelo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (tambo, *fila, ahora.strftime(FORMATO), modelo)).rowcount
         motivo = None
         if rechazados:
             primero = rechazados[0]
@@ -387,6 +391,61 @@ def resumen_identificacion(tambo: str, analitica: str, ruta: str | None = None) 
 
 
 # --------------------------------------------------------------------------- renguera
+LECTURAS_DIAS_MAX = 90
+LECTURAS_LIMITE_MAX = 5000
+_LECTURAS_FILAS_MAX = 50000          # tope de lo que se lee para el resumen (una ventana de 90 días con muchas pasadas no se carga entera)
+
+
+def lecturas_renguera(tambo: str, dias: int = 7, limite: int = 100, vaca: int | None = None,
+                      ahora: datetime.datetime | None = None, ruta: str | None = None) -> dict:
+    """Cada pasada de renguera guardada (la más nueva primero), para la tabla y las estadísticas: vaca, puntaje, confianza, cámara, modelo y
+    cómo se identificó la vaca. `resumen` cuenta TODAS las de la ventana (de `dias` días, y de una sola vaca si se pide `vaca`), aunque
+    `lecturas` traiga solo las últimas `limite`. Una pasada sin confianza informada tiene `confianza` en None."""
+    dias = min(max(int(dias), 1), LECTURAS_DIAS_MAX)
+    limite = min(max(int(limite), 1), LECTURAS_LIMITE_MAX)
+    ahora = ahora or datetime.datetime.now()
+    desde = (ahora - datetime.timedelta(days=dias)).strftime(FORMATO)
+    consulta = """SELECT momento, animal, valor, confianza, camara, modelo, animal_por, animal_prob, clip, datos FROM eventos
+                  WHERE tambo = ? AND analitica = 'renguera' AND momento >= ?"""
+    parametros = [tambo, desde]
+    if vaca is not None:
+        consulta += " AND animal = ?"
+        parametros.append(int(vaca))
+    with contextlib.closing(_conectar(ruta)) as con:
+        filas = con.execute(consulta + " ORDER BY momento DESC, n DESC LIMIT ?", (*parametros, _LECTURAS_FILAS_MAX)).fetchall()
+    distribucion = [0] * 5               # pasadas con puntaje que redondea a 1, 2, 3, 4 y 5
+    vacas, suma, suma_conf, con_conf, sin_identificar, por_delpro = set(), 0.0, 0.0, 0, 0, 0
+    lecturas = []
+    for f in filas:
+        distribucion[min(max(round(f["valor"]), 1), 5) - 1] += 1
+        suma += f["valor"]
+        if f["confianza"] is not None:
+            suma_conf += f["confianza"]
+            con_conf += 1
+        if f["animal"] is None:
+            sin_identificar += 1
+        else:
+            vacas.add(f["animal"])
+            por_delpro += f["animal_por"] == "delpro"
+        if len(lecturas) < limite:
+            try:
+                datos = json.loads(f["datos"]) if f["datos"] else None
+            except ValueError:
+                datos = None
+            lecturas.append({"momento": f["momento"].replace(" ", "T"), "vaca": f["animal"], "puntaje": round(f["valor"], 2),
+                             "confianza": None if f["confianza"] is None else round(f["confianza"], 3), "camara": f["camara"],
+                             "modelo": f["modelo"], "identificada_por": (f["animal_por"] or "equipo") if f["animal"] is not None else None,
+                             "probabilidad": None if f["animal_prob"] is None else round(f["animal_prob"], 3),
+                             "clip": f["clip"], "datos": datos})
+    n = len(filas)
+    return {"dias": dias, "desde": desde[:10], "vaca": vaca,
+            "resumen": {"pasadas": n, "vacas": len(vacas), "sin_identificar": sin_identificar, "identificadas_delpro": int(por_delpro),
+                        "puntaje_promedio": round(suma / n, 2) if n else None,
+                        "confianza_promedio": round(suma_conf / con_conf, 3) if con_conf else None,
+                        "distribucion": distribucion, "truncado": n >= _LECTURAS_FILAS_MAX},
+            "lecturas": lecturas}
+
+
 def renguera(tambo: str, parametros: dict, ahora: datetime.datetime | None = None, ruta: str | None = None) -> dict:
     """Las pasadas de los últimos `dias` y las vacas que tienen al menos `pasadas_minimas` con puntaje desde `score_alerta`.
     Solo cuentan las pasadas con confianza de `confianza_minima` % o más (una pasada sin confianza informada cuenta)."""

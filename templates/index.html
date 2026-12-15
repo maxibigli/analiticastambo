@@ -3466,10 +3466,16 @@
     <section class="card" id="salud-podal-card">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <h2 style="margin:0">🦶 Problemas podales <span class="chip ambar">EXPERIMENTAL</span></h2>
-        <span class="aviso">Cámaras en la salida de la rotativa: una confirma el instante de paso, la otra mide
-          cómo camina la vaca. Score 1 (normal) a 5 (renguera severa) — heurístico sin calibrar todavía con
-          video real de este tambo, no reemplaza el diagnóstico del veterinario.</span>
       </div>
+
+      {# Lo que mide la Jetson (solo administradores): ver templates/_podal_jetson.html #}
+      {% if 'configuracion' in paginas_visibles %}{% include '_podal_jetson.html' %}{% endif %}
+
+      {# El módulo anterior (cámaras conectadas directo a LactIA, `config_podal.py`): se muestra solo si este tambo lo tiene configurado. #}
+      <div id="podal-legado" hidden>
+      <span class="aviso">Cámaras en la salida de la rotativa: una confirma el instante de paso, la otra mide
+        cómo camina la vaca. Score 1 (normal) a 5 (renguera severa) — heurístico sin calibrar todavía con
+        video real de este tambo, no reemplaza el diagnóstico del veterinario.</span>
       <div id="podal-camaras" class="aviso" style="margin-top:8px"></div>
 
       <div class="grid2" style="margin-top:12px">
@@ -3502,6 +3508,7 @@
       <div class="chart-box" id="podal-chart-box" style="height:220px;margin-top:10px" hidden>
         <canvas id="chart-podal"></canvas>
       </div>
+      </div>{# /podal-legado #}
     </section>
 
     {# Pestaña "Análisis de RCS": el RCS de los controles lecheros en el tiempo,
@@ -12191,6 +12198,8 @@ document.getElementById('salud-resumen-card')?.addEventListener('click', ev => {
 
 function pintarPodalCamaras(estado) {
   const cont = document.getElementById('podal-camaras');
+  // El módulo anterior solo se ve si el tambo lo tiene configurado; si no, queda lo que mide la Jetson (templates/_podal_jetson.html).
+  document.getElementById('podal-legado').hidden = !(estado && estado.habilitado);
   if (!estado || !estado.habilitado) {
     cont.innerHTML = 'Sin cámaras configuradas para este tambo (ver <code>config_podal.py</code>).';
     return;
@@ -12313,10 +12322,12 @@ async function cargarPodalVivo() {
 function iniciarPodalVivo() {
   clearInterval(podalTimer);
   refrescoSinSolape(cargarPodalVivo, PODAL_REFRESCO_MS, id => { podalTimer = id; }, true);
+  if (window.podalJetsonIniciar) window.podalJetsonIniciar();      // lo que mide la Jetson (templates/_podal_jetson.html)
 }
 
 function detenerPodalVivo() {
   clearInterval(podalTimer);
+  if (window.podalJetsonDetener) window.podalJetsonDetener();
 }
 
 // Composición del rodeo (anillo vacas/novillas). Vivía en el Dashboard; se

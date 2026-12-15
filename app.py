@@ -5070,6 +5070,59 @@ def api_ia_renguera():
         return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
 
 
+def _ia_lecturas_renguera(limite_maximo: int):
+    """Las pasadas de renguera guardadas para esta pantalla y para la planilla: `(datos, None)` o `(None, respuesta de error)`.
+    Se miran aunque el análisis esté apagado (lo ya medido no se pierde al apagarlo). Parámetros: `dias`, `limite`, `vaca`."""
+    tambo = _tambo_del_request()
+    dias = request.args.get("dias", default=7, type=int)
+    limite = min(request.args.get("limite", default=100, type=int), limite_maximo)
+    vaca = request.args.get("vaca", default=None, type=int)
+    if vaca is not None and not 0 <= vaca <= 999_999_999:
+        return None, (jsonify({"error": "El número de vaca no es válido."}), 400)
+    try:
+        return ia_eventos.lecturas_renguera(tambo, dias=dias, limite=limite, vaca=vaca), None
+    except sqlite3.OperationalError:
+        return None, (jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503)
+
+
+@app.get("/api/ia/renguera/lecturas")
+@auth.requiere_rol("admin")
+def api_ia_renguera_lecturas():
+    """Cada pasada de renguera (vaca, puntaje, confianza, cámara, modelo, cómo se identificó) y las cuentas de la ventana pedida."""
+    datos, error = _ia_lecturas_renguera(ia_eventos.LECTURAS_LIMITE_MAX)
+    if error:
+        return error
+    respuesta = jsonify(datos)
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+@app.get("/api/ia/renguera/lecturas.csv")
+@auth.requiere_rol("admin")
+def api_ia_renguera_lecturas_csv():
+    """Las mismas pasadas como planilla (separada por «;», con coma decimal: así la abre Excel en español) para hacer estadísticas."""
+    datos, error = _ia_lecturas_renguera(ia_eventos.LECTURAS_LIMITE_MAX)
+    if error:
+        return error
+
+    def celda(v):
+        v = "" if v is None else str(v)
+        return "'" + v if v[:1] in ("=", "+", "-", "@") else v          # que Excel no lo tome por una fórmula
+
+    def num(v):
+        return "" if v is None else str(v).replace(".", ",")
+
+    salida = io.StringIO()
+    w = csv.writer(salida, delimiter=";", lineterminator="\r\n")
+    w.writerow(["Fecha y hora", "Vaca", "Puntaje (1 a 5)", "Confianza (0 a 1)", "Cámara", "Modelo", "Número de vaca puesto por",
+                "Probabilidad de la identificación", "Clip"])
+    for l in datos["lecturas"]:
+        w.writerow([celda(x) for x in (l["momento"].replace("T", " "), l["vaca"], num(l["puntaje"]), num(l["confianza"]), l["camara"],
+                                       l["modelo"], l["identificada_por"], num(l["probabilidad"]), l["clip"])])
+    return send_file(io.BytesIO(salida.getvalue().encode("utf-8-sig")), as_attachment=True,
+                     download_name=f"renguera_{_tambo_del_request()}_{datetime.date.today().isoformat()}.csv", mimetype="text/csv")
+
+
 # --- IA: la Jetson del tambo, vista y controlada desde acá (⚙ Configuración › 🧠 IA › Equipo de visión) ----------------------
 # Dónde está la Jetson, sus cámaras y a cuál mira cada análisis: `ia_equipo` + `ia_analiticas.guardar_jetson`. LactIA le habla a la
 # Jetson con pedidos firmados (la llave es el hash de la clave del tambo: no hay una segunda clave que cargar) y solo a la dirección

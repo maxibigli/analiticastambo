@@ -1,0 +1,295 @@
+{# Problemas podales › lo que mide la Jetson (renguera por cámaras). Se incluye DENTRO de la tarjeta «salud-podal-card» de index.html y usa sus
+   globales (`tamboActual`, `pedirJSON`, `escHtml`, `enlaceRP`, `dibujar`, `baseOpts`, `css`). Solo lo ven los administradores: las rutas
+   `/api/ia/*` son de admin y, si contestan 401/403, el bloque se queda escondido.
+   Muestra: un cuadro de la cámara que mira la renguera (una foto que se renueva, NO es video), las cuentas de la ventana elegida, la tabla
+   de cada pasada (vaca, puntaje, confianza, cámara, modelo, cómo se identificó la vaca) y la planilla para hacer estadísticas.
+   Todo lo que llega del servidor entra escapado (`escHtml`) a cada innerHTML. #}
+<div id="podal-jetson" hidden>
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <span class="aviso">Pasadas de renguera medidas por la Jetson del tambo: puntaje de 1 (normal) a 5 (renguera severa) de cada vaca que pasa
+      por la cámara. Es una estimación del modelo, no reemplaza el diagnóstico del veterinario.</span>
+  </div>
+
+  <div class="grid2" style="margin-top:12px">
+    <div>
+      <div class="aviso" style="margin-bottom:6px" id="pj-cam-titulo">Cámara de renguera</div>
+      <div class="podal-cam-box">
+        <img id="pj-img" alt="Cuadro de la cámara de renguera" hidden>
+        <div id="pj-img-vacio" class="aviso">Sin imagen</div>
+      </div>
+      <div class="controls" style="margin-top:8px;align-items:center;gap:8px">
+        <button class="secundario" id="pj-vivo">▶ Ver en vivo</button>
+        <button class="secundario" id="pj-una">📷 Un cuadro</button>
+        <span class="aviso" id="pj-img-estado"></span>
+      </div>
+      <div class="aviso" style="margin-top:4px">«En vivo» pide un cuadro nuevo apenas llega el anterior (una foto cada 2 a 5 segundos): no es video.</div>
+    </div>
+    <div>
+      <div class="aviso" style="margin-bottom:6px" id="pj-resumen-titulo">Resumen</div>
+      <div id="pj-resumen"></div>
+    </div>
+  </div>
+
+  <div class="controls" style="margin-top:16px;align-items:center;gap:8px;flex-wrap:wrap">
+    <label class="aviso" for="pj-dias">Últimos</label>
+    <select id="pj-dias">
+      <option value="1">1 día</option>
+      <option value="7" selected>7 días</option>
+      <option value="30">30 días</option>
+      <option value="90">90 días</option>
+    </select>
+    <input type="text" id="pj-vaca" inputmode="numeric" placeholder="Solo una vaca (RP)…" style="width:170px">
+    <button class="secundario" id="pj-buscar">Ver</button>
+    <button class="secundario" id="pj-csv" title="Todas las pasadas de esa ventana (hasta 5.000), para Excel">⬇ Descargar planilla</button>
+  </div>
+  <div id="pj-lista" style="margin-top:8px"></div>
+  <div class="chart-box" id="pj-chart-box" style="height:220px;margin-top:10px" hidden>
+    <canvas id="pj-chart"></canvas>
+  </div>
+
+  <h3 style="margin:18px 0 6px">Vacas para revisar</h3>
+  <div id="pj-revisar"></div>
+</div>
+
+<script>
+(() => {
+  const REFRESCO_TABLA_MS = 10000;      // la tabla y las cuentas
+  const ESPERA_ENTRE_CUADROS_MS = 1500; // en vivo: después de recibir un cuadro, un respiro antes de pedir el siguiente
+  const FILAS = 100;
+  let timerTabla = null, timerFoto = null, enVivo = false, camaraId = null, hayBloque = null;
+  let pidiendoFoto = false, urlFoto = null, chartPj = null;
+  const $ = id => document.getElementById(id);
+  const tambo = () => encodeURIComponent(tamboActual);
+
+  const num = (v, dec = 1) => v == null ? '—' : Number(v).toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const cuando = m => m ? `${m.slice(8, 10)}/${m.slice(5, 7)} ${m.slice(11, 16)}` : '—';
+  const colorPuntaje = s => s >= 4 ? 'var(--critical)' : (s >= 3 ? 'var(--warning)' : 'var(--good)');
+
+  // --- el cuadro de la cámara ---------------------------------------------------------------------------------------------
+  function sinFoto(texto) {
+    $('pj-img').hidden = true;
+    $('pj-img-vacio').hidden = false;
+    $('pj-img-vacio').textContent = texto;
+  }
+
+  async function pedirCuadro() {
+    if (!camaraId || pidiendoFoto) return;
+    pidiendoFoto = true;
+    $('pj-img-estado').textContent = 'pidiendo un cuadro…';
+    try {
+      const r = await fetch(`/api/ia/equipo/camaras/${encodeURIComponent(camaraId)}/foto?tambo=${tambo()}&_=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        throw new Error(j.error || `No se pudo sacar la foto (código ${r.status}).`);
+      }
+      const url = URL.createObjectURL(await r.blob());
+      $('pj-img').src = url;
+      $('pj-img').hidden = false;
+      $('pj-img-vacio').hidden = true;
+      if (urlFoto) URL.revokeObjectURL(urlFoto);
+      urlFoto = url;
+      $('pj-img-estado').textContent = 'cuadro de las ' + new Date().toLocaleTimeString('es-AR');
+    } catch (e) {
+      sinFoto('Sin imagen');
+      $('pj-img-estado').textContent = e.message || 'No se pudo sacar la foto.';
+      enVivo = false;                                  // un error corta el «en vivo»: que no pida sin parar
+      actualizarBotonVivo();
+    } finally {
+      pidiendoFoto = false;
+    }
+    if (enVivo) { clearTimeout(timerFoto); timerFoto = setTimeout(pedirCuadro, ESPERA_ENTRE_CUADROS_MS); }
+  }
+
+  function actualizarBotonVivo() {
+    $('pj-vivo').textContent = enVivo ? '⏸ Parar' : '▶ Ver en vivo';
+  }
+
+  function cortarVivo() {
+    enVivo = false;
+    clearTimeout(timerFoto);
+    actualizarBotonVivo();
+  }
+
+  $('pj-vivo').addEventListener('click', () => {
+    if (enVivo) { cortarVivo(); return; }
+    enVivo = true;
+    actualizarBotonVivo();
+    pedirCuadro();
+  });
+  $('pj-una').addEventListener('click', () => { cortarVivo(); pedirCuadro(); });
+
+  // --- las cuentas y la tabla -----------------------------------------------------------------------------------------------
+  function pintarResumen(d) {
+    const r = d.resumen;
+    $('pj-resumen-titulo').textContent = d.vaca != null
+      ? `Vaca ${d.vaca}: últimos ${d.dias} días (desde ${d.desde.slice(8, 10)}/${d.desde.slice(5, 7)})`
+      : `Todas las vacas: últimos ${d.dias} días (desde ${d.desde.slice(8, 10)}/${d.desde.slice(5, 7)})`;
+    if (!r.pasadas) {
+      $('pj-resumen').innerHTML = '<div class="aviso">Todavía no hay pasadas medidas en esta ventana.</div>';
+      return;
+    }
+    const tile = (titulo, valor, extra = '') => `<div style="padding:6px 10px;border:1px solid var(--border,#2a3a4a);border-radius:8px;min-width:110px">
+      <div class="aviso">${escHtml(titulo)}</div><div style="font-size:1.3em;font-weight:700">${escHtml(valor)}</div>${extra}</div>`;
+    const maximo = Math.max(...r.distribucion, 1);
+    const barras = r.distribucion.map((n, i) => `<div style="display:flex;align-items:center;gap:6px;margin-top:3px">
+      <span style="width:42px">Score ${i + 1}</span>
+      <span style="flex:1;background:var(--border,#2a3a4a);border-radius:4px;height:12px;overflow:hidden">
+        <span style="display:block;height:100%;width:${Math.round(100 * n / maximo)}%;background:${colorPuntaje(i + 1)}"></span></span>
+      <span style="width:46px;text-align:right">${escHtml(fmt(n))}</span></div>`).join('');
+    $('pj-resumen').innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${tile('Pasadas', fmt(r.pasadas))}
+      ${tile('Vacas medidas', fmt(r.vacas))}
+      ${tile('Puntaje promedio', num(r.puntaje_promedio, 2))}
+      ${tile('Confianza promedio', r.confianza_promedio == null ? '—' : Math.round(r.confianza_promedio * 100) + ' %')}
+      ${tile('Sin identificar', fmt(r.sin_identificar))}
+      ${tile('Número puesto con DelPro', fmt(r.identificadas_delpro))}</div>
+      <div style="margin-top:8px">${barras}</div>
+      ${r.truncado ? '<div class="aviso" style="margin-top:4px">Había más pasadas: las cuentas son de las más recientes.</div>' : ''}`;
+  }
+
+  function identificacion(l) {
+    if (l.vaca == null) return '<span class="aviso">sin identificar</span>';
+    if (l.identificada_por === 'delpro') return 'DelPro' + (l.probabilidad == null ? '' : ` (${Math.round(l.probabilidad * 100)} %)`);
+    return 'la Jetson';
+  }
+
+  function datosExtra(d) {
+    if (!d || typeof d !== 'object') return '—';
+    const t = Object.entries(d).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+    return t.length > 80 ? t.slice(0, 79) + '…' : (t || '—');
+  }
+
+  function pintarLista(d) {
+    if (!d.lecturas.length) {
+      $('pj-lista').innerHTML = `<div class="aviso">Todavía no se registró ninguna pasada${d.vaca != null ? ' de esa vaca' : ''} en estos ${escHtml(d.dias)} días.</div>`;
+      return;
+    }
+    $('pj-lista').innerHTML = `<div class="tabla-scroll" style="max-height:340px"><table>
+      <thead><tr><th>Fecha y hora</th><th>Vaca</th><th>Puntaje</th><th>Confianza</th><th>Cámara</th><th>Modelo</th>
+        <th>Número puesto por</th><th>Datos de la Jetson</th></tr></thead><tbody>` + d.lecturas.map(l => `<tr>
+        <td>${escHtml(cuando(l.momento))}</td>
+        <td>${l.vaca == null ? '<span class="aviso">—</span>' : (enlaceRP(l.vaca) || escHtml(l.vaca))}</td>
+        <td style="font-weight:700;color:${colorPuntaje(l.puntaje)}">${escHtml(num(l.puntaje, 1))}</td>
+        <td>${l.confianza == null ? '—' : escHtml(Math.round(l.confianza * 100) + ' %')}</td>
+        <td>${escHtml(l.camara || '—')}</td>
+        <td>${escHtml(l.modelo || '—')}</td>
+        <td>${identificacion(l) /* ya sale escapado: solo texto fijo y números */}</td>
+        <td>${escHtml(datosExtra(l.datos))}</td></tr>`).join('') + `</tbody></table></div>
+      ${d.lecturas.length >= FILAS ? `<div class="aviso">Se ven las últimas ${FILAS}; la planilla trae todas las de la ventana.</div>` : ''}`;
+  }
+
+  function pintarGrafico(d) {
+    const box = $('pj-chart-box');
+    if (d.vaca == null || !d.lecturas.length) { box.hidden = true; return; }
+    const orden = d.lecturas.slice().reverse();
+    box.hidden = false;
+    chartPj = dibujar('pj-chart', chartPj, {
+      type: 'line',
+      data: { labels: orden.map(l => cuando(l.momento)),
+              datasets: [{ label: `Puntaje de renguera — vaca ${d.vaca}`, data: orden.map(l => l.puntaje),
+                           borderColor: css('--accent'), pointRadius: 3 }] },
+      options: (() => {                                  // el puntaje va de 1 a 5: el eje no tiene que arrancar en 0
+        const o = baseOpts(true);
+        o.scales.y = { ...o.scales.y, beginAtZero: false, min: 1, max: 5, ticks: { stepSize: 1 } };
+        return o;
+      })(),
+    });
+  }
+
+  function parametros() {
+    const vaca = $('pj-vaca').value.trim();
+    const p = new URLSearchParams({ tambo: tamboActual, dias: $('pj-dias').value });
+    if (/^\d{1,9}$/.test(vaca)) p.set('vaca', vaca);
+    return p;
+  }
+
+  async function cargarLecturas() {
+    const p = parametros();
+    p.set('limite', FILAS);
+    try {
+      const d = await pedirJSON('/api/ia/renguera/lecturas?' + p.toString());
+      pintarResumen(d); pintarLista(d); pintarGrafico(d);
+    } catch (e) {
+      $('pj-lista').innerHTML = `<div class="aviso" style="color:var(--critical)">${escHtml(e.message || 'No se pudieron leer las pasadas.')}</div>`;
+    }
+  }
+
+  async function cargarRevisar() {
+    try {
+      const d = await pedirJSON('/api/ia/renguera?tambo=' + tambo());
+      if (!d.habilitada) {
+        $('pj-revisar').innerHTML = '<div class="aviso">El análisis de renguera está apagado (⚙ Configuración › 🧠 IA): lo ya medido se ve arriba, pero no se arma la lista.</div>';
+        return;
+      }
+      if (!d.a_revisar.length) {
+        $('pj-revisar').innerHTML = `<div class="aviso">Ninguna vaca con ${escHtml(fmt(d.pasadas))} pasada(s) medida(s) llega a la marca de revisión. ✔</div>`;
+        return;
+      }
+      $('pj-revisar').innerHTML = `<div class="tabla-scroll" style="max-height:300px"><table>
+        <thead><tr><th>Vaca</th><th>Pasadas marcadas</th><th>Puntaje máximo</th><th>Último</th><th>Última vez</th></tr></thead><tbody>`
+        + d.a_revisar.map(v => `<tr><td>${enlaceRP(v.vaca) || escHtml(v.vaca)}</td>
+          <td>${escHtml(v.marcadas)} de ${escHtml(v.pasadas)}</td><td>${escHtml(num(v.maximo, 1))}</td>
+          <td style="font-weight:700;color:${colorPuntaje(v.ultimo)}">${escHtml(num(v.ultimo, 1))}</td>
+          <td>${escHtml(cuando(v.ultima_vez))}</td></tr>`).join('') + '</tbody></table></div>';
+    } catch (e) {
+      $('pj-revisar').innerHTML = `<div class="aviso" style="color:var(--critical)">${escHtml(e.message || 'No se pudo leer la lista.')}</div>`;
+    }
+  }
+
+  // --- la cámara asignada a la renguera --------------------------------------------------------------------------------------
+  async function cargarCamara() {
+    try {
+      const d = await pedirJSON('/api/ia/equipo?tambo=' + tambo());
+      const id = d.jetson && d.jetson.procesos && d.jetson.procesos.renguera ? d.jetson.procesos.renguera.camara : null;
+      const cam = id ? (d.jetson.camaras || []).find(c => c.id === id) : null;
+      camaraId = cam ? cam.id : null;
+      $('pj-cam-titulo').textContent = cam ? `Cámara de renguera: ${cam.nombre || cam.id}` : 'Cámara de renguera';
+      const hay = !!camaraId && d.con_clave && !!(d.jetson && d.jetson.host);
+      $('pj-vivo').disabled = $('pj-una').disabled = !hay;
+      if (!hay) {
+        cortarVivo();
+        sinFoto('Sin cámara asignada a la renguera');
+        $('pj-img-estado').textContent = 'Cargá la Jetson y asigná la cámara en ⚙ Configuración › 🧠 IA › 🎥 Jetson y cámaras.';
+      } else if ($('pj-img').hidden) {
+        sinFoto('Sin imagen');
+        $('pj-img-estado').textContent = '';
+      }
+    } catch (e) {
+      camaraId = null;
+      $('pj-vivo').disabled = $('pj-una').disabled = true;
+    }
+  }
+
+  async function cargarTodo() {
+    await cargarCamara();
+    await Promise.all([cargarLecturas(), cargarRevisar()]);
+  }
+
+  $('pj-buscar').addEventListener('click', cargarLecturas);
+  $('pj-vaca').addEventListener('keydown', e => { if (e.key === 'Enter') cargarLecturas(); });
+  $('pj-dias').addEventListener('change', cargarLecturas);
+  $('pj-csv').addEventListener('click', () => { location.href = '/api/ia/renguera/lecturas.csv?' + parametros().toString() + '&limite=5000'; });
+
+  // --- lo que usa la página de Salud -------------------------------------------------------------------------------------------
+  window.podalJetsonIniciar = async function () {
+    if (hayBloque === false) return;                    // ya se sabe que este usuario no puede ver esto
+    if (hayBloque === null) {
+      try {
+        await pedirJSON('/api/ia/equipo?tambo=' + tambo());   // solo para saber si tiene permiso
+        hayBloque = true;
+      } catch (e) {
+        hayBloque = false;
+        return;
+      }
+    }
+    $('podal-jetson').hidden = false;
+    clearTimeout(timerTabla);
+    refrescoSinSolape(cargarTodo, REFRESCO_TABLA_MS, id => { timerTabla = id; }, true);
+  };
+
+  window.podalJetsonDetener = function () {
+    clearTimeout(timerTabla);
+    cortarVivo();
+  };
+})();
+</script>

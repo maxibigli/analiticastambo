@@ -294,6 +294,89 @@ class ElContacto(Base):
         self.assertIsNone(ia_eventos.contacto(OTRO, self.ruta))
 
 
+class LasLecturasDeRenguera(Base):
+    """La tabla de pasadas y sus cuentas (Problemas podales › lo que mide la Jetson)."""
+
+    def lecturas(self, tambo=TAMBO, **kw):
+        return ia_eventos.lecturas_renguera(tambo, ahora=AHORA, ruta=self.ruta, **kw)
+
+    def cargar(self, *eventos, tambo=TAMBO, **resto):
+        self.recibir(self.pedido(*eventos, **resto), tambo=tambo)
+
+    def test_sin_nada_es_una_lista_vacia_y_las_cuentas_en_cero(self):
+        r = self.lecturas()
+        self.assertEqual(r["lecturas"], [])
+        self.assertEqual((r["resumen"]["pasadas"], r["resumen"]["puntaje_promedio"], r["resumen"]["distribucion"]),
+                         (0, None, [0, 0, 0, 0, 0]))
+
+    def test_cada_pasada_trae_vaca_puntaje_confianza_camara_y_modelo_la_mas_nueva_primero(self):
+        self.cargar(self.evento(animal=10, valor=2.5, confianza=0.8, camara="manga", momento=hace(hours=2)),
+                    self.evento(animal=11, valor=4.0, momento=hace(minutes=5), datos={"duracion_s": 3.1}), modelo="renguera-0.3")
+        a, b = self.lecturas()["lecturas"]
+        self.assertEqual((a["vaca"], a["puntaje"], a["confianza"], a["modelo"], a["datos"]), (11, 4.0, None, "renguera-0.3", {"duracion_s": 3.1}))
+        self.assertEqual((b["vaca"], b["confianza"], b["camara"], b["momento"]), (10, 0.8, "manga", hace(hours=2)))
+
+    def test_las_pasadas_de_antes_del_modelo_quedan_sin_modelo_y_una_base_vieja_se_migra(self):
+        con = sqlite3.connect(self.ruta)
+        con.executescript("""CREATE TABLE eventos (n INTEGER PRIMARY KEY AUTOINCREMENT, tambo TEXT NOT NULL, id_origen TEXT NOT NULL,
+            analitica TEXT NOT NULL, momento TEXT NOT NULL, animal INTEGER, valor REAL NOT NULL, confianza REAL, camara TEXT, clip TEXT,
+            datos TEXT, recibido TEXT NOT NULL, UNIQUE (tambo, id_origen));""")
+        con.execute("INSERT INTO eventos (tambo, id_origen, analitica, momento, animal, valor, recibido) VALUES (?, 'viejo', 'renguera', ?, 7, 3, ?)",
+                    (TAMBO, hace(hours=1).replace("T", " "), hace(hours=1).replace("T", " ")))
+        con.commit()
+        con.close()
+        r = self.lecturas()["lecturas"]
+        self.assertEqual((r[0]["vaca"], r[0]["modelo"], r[0]["identificada_por"]), (7, None, "equipo"))
+        self.cargar(self.evento(animal=8, valor=2.0), modelo="renguera-0.4")
+        self.assertEqual([l["modelo"] for l in self.lecturas()["lecturas"]], ["renguera-0.4", None])
+
+    def test_las_cuentas_son_de_toda_la_ventana_aunque_la_lista_se_corte(self):
+        self.cargar(*(self.evento(animal=10 + i % 3, valor=v, momento=hace(minutes=i + 1))
+                      for i, v in enumerate((1.0, 2.0, 3.0, 4.0, 5.0, 3.0))))
+        r = self.lecturas(limite=2)
+        self.assertEqual(len(r["lecturas"]), 2)
+        self.assertEqual((r["resumen"]["pasadas"], r["resumen"]["vacas"], r["resumen"]["puntaje_promedio"]), (6, 3, 3.0))
+        self.assertEqual(r["resumen"]["distribucion"], [1, 1, 2, 1, 1])
+
+    def test_el_puntaje_va_al_casillero_del_numero_mas_cercano(self):
+        self.cargar(self.evento(valor=1.0), self.evento(valor=1.4), self.evento(valor=1.6), self.evento(valor=4.6), self.evento(valor=5.0))
+        self.assertEqual(self.lecturas()["resumen"]["distribucion"], [2, 1, 0, 0, 2])
+
+    def test_sin_identificar_y_numero_puesto_por_delpro_se_cuentan_aparte(self):
+        self.cargar(self.evento(animal=None, valor=3), self.evento(animal=5, valor=3), self.evento(animal=6, valor=3))
+        con = sqlite3.connect(self.ruta)
+        con.execute("UPDATE eventos SET animal_por = 'delpro', animal_prob = 0.97 WHERE animal = 6")
+        con.commit()
+        con.close()
+        r = self.lecturas()
+        self.assertEqual((r["resumen"]["sin_identificar"], r["resumen"]["identificadas_delpro"], r["resumen"]["vacas"]), (1, 1, 2))
+        por_vaca = {l["vaca"]: l for l in r["lecturas"]}
+        self.assertEqual((por_vaca[None]["identificada_por"], por_vaca[5]["identificada_por"], por_vaca[6]["identificada_por"]),
+                         (None, "equipo", "delpro"))
+        self.assertEqual(por_vaca[6]["probabilidad"], 0.97)
+
+    def test_se_puede_pedir_una_sola_vaca_y_un_numero_de_ventana(self):
+        self.cargar(self.evento(animal=10, valor=2), self.evento(animal=11, valor=4), self.evento(animal=10, valor=3, momento=hace(days=3)))
+        self.assertEqual({l["vaca"] for l in self.lecturas(vaca=10)["lecturas"]}, {10})
+        self.assertEqual(self.lecturas(vaca=10)["resumen"]["pasadas"], 2)
+        self.assertEqual(self.lecturas(vaca=10, dias=1)["resumen"]["pasadas"], 1)
+
+    def test_cada_tambo_ve_lo_suyo_y_solo_la_renguera(self):
+        self.cargar(self.evento(animal=10, valor=2), tambo=TAMBO)
+        self.cargar(self.evento(animal=99, valor=5), tambo=OTRO)
+        self.assertEqual([l["vaca"] for l in self.lecturas(TAMBO)["lecturas"]], [10])
+        con = sqlite3.connect(self.ruta)
+        con.execute("INSERT INTO eventos (tambo, id_origen, analitica, momento, animal, valor, recibido) VALUES (?, 'c1', 'celo', ?, 12, 1, ?)",
+                    (TAMBO, hace(hours=1).replace("T", " "), hace(hours=1).replace("T", " ")))
+        con.commit()
+        con.close()
+        self.assertEqual(self.lecturas(TAMBO)["resumen"]["pasadas"], 1)
+
+    def test_la_ventana_y_el_limite_tienen_tope(self):
+        self.assertEqual(self.lecturas(dias=10_000)["dias"], ia_eventos.LECTURAS_DIAS_MAX)
+        self.assertEqual(self.lecturas(dias=0)["dias"], 1)
+
+
 class LaRenguera(Base):
     def pasada(self, vaca, valor, **kw):
         return self.evento(animal=vaca, valor=valor, **kw)

@@ -379,9 +379,64 @@ class LaConfiguracionQueLeeElEquipo(Base):
         self.assertNotIn("analiticas", r.get_json())
 
 
+class LasLecturasDeRenguera(Base):
+    """`/api/ia/renguera/lecturas` y su planilla: lo que mide la Jetson, pasada por pasada."""
+
+    def cargar(self):
+        clave = self.clave()
+        self.encender()
+        self.mandar(self.evento(animal=10, valor=3.5, confianza=0.9, camara="manga"),
+                    self.evento(animal=None, valor=2.0, camara="manga"), clave=clave, modelo="renguera-0.3")
+
+    def test_la_tabla_y_las_cuentas(self):
+        self.cargar()
+        r = self.admin.get(f"/api/ia/renguera/lecturas?tambo={TAMBO}")
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        d = r.get_json()
+        self.assertEqual((d["resumen"]["pasadas"], d["resumen"]["vacas"], d["resumen"]["sin_identificar"]), (2, 1, 1))
+        self.assertEqual({(l["vaca"], l["puntaje"], l["modelo"]) for l in d["lecturas"]}, {(10, 3.5, "renguera-0.3"), (None, 2.0, "renguera-0.3")})
+
+    def test_una_sola_vaca_y_parametros_malos(self):
+        self.cargar()
+        d = self.admin.get(f"/api/ia/renguera/lecturas?tambo={TAMBO}&vaca=10&dias=30&limite=1").get_json()
+        self.assertEqual((d["vaca"], d["dias"], len(d["lecturas"])), (10, 30, 1))
+        self.assertEqual(self.admin.get(f"/api/ia/renguera/lecturas?tambo={TAMBO}&vaca=-3").status_code, 400)
+        self.assertEqual(self.admin.get(f"/api/ia/renguera/lecturas?tambo={TAMBO}&vaca=1234567890123").status_code, 400)
+        self.assertEqual(self.admin.get(f"/api/ia/renguera/lecturas?tambo={TAMBO}&dias=abc").status_code, 200)     # lo ilegible cae al valor de siempre
+
+    def test_se_ve_lo_medido_aunque_el_analisis_este_apagado(self):
+        self.cargar()
+        self.admin.post(f"/api/ia/config?tambo={TAMBO}", json={"cambios": {"renguera": {"habilitada": False}}})
+        self.assertEqual(self.admin.get(f"/api/ia/renguera/lecturas?tambo={TAMBO}").get_json()["resumen"]["pasadas"], 2)
+
+    def test_cada_tambo_ve_solo_lo_suyo(self):
+        self.cargar()
+        self.assertEqual(self.admin.get(f"/api/ia/renguera/lecturas?tambo={OTRO}").get_json()["resumen"]["pasadas"], 0)
+
+    def test_la_planilla_va_con_punto_y_coma_coma_decimal_y_sin_formulas(self):
+        self.cargar()
+        clave = self.clave()
+        self.mandar(self.evento(animal=12, valor=4.25, camara="=HYPERLINK(\"x\")"), clave=clave, modelo="+cmd")
+        r = self.admin.get(f"/api/ia/renguera/lecturas.csv?tambo={TAMBO}")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("text/csv", r.headers["Content-Type"])
+        self.assertIn("attachment", r.headers["Content-Disposition"])
+        texto = r.data.decode("utf-8-sig")
+        lineas = texto.strip().split("\r\n")
+        self.assertEqual(lineas[0].split(";")[:3], ["Fecha y hora", "Vaca", "Puntaje (1 a 5)"])
+        self.assertEqual(len(lineas), 4)
+        celdas = [l.split(";") for l in lineas[1:]]
+        self.assertIn(["12", "4,25"], [c[1:3] for c in celdas])
+        self.assertIn("0,9", [c[3] for c in celdas])
+        self.assertNotIn(";=HYPERLINK", texto)
+        self.assertNotIn(";+cmd", texto)
+
+
 class QuienPuedeVerYCambiar(Base):
     PEDIDOS = (("get", "/api/ia/config", None), ("post", "/api/ia/config", {"cambios": {}}), ("post", "/api/ia/clave", None),
-               ("get", "/api/ia/renguera", None))
+               ("get", "/api/ia/renguera", None), ("get", "/api/ia/renguera/lecturas", None),
+               ("get", "/api/ia/renguera/lecturas.csv", None))
 
     def pedir(self, cliente, metodo, ruta, cuerpo):
         return getattr(cliente, metodo)(f"{ruta}?tambo={TAMBO}", **({"json": cuerpo} if cuerpo is not None else {}))
