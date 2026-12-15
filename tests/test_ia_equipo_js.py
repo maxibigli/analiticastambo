@@ -1518,7 +1518,7 @@ class LasFechas(Base):
 SIN_ESCAPAR = {
     "c.k", "n",                                                  # números: el número interno de cada cámara y el de cada puerta (1 a 9)
     "queTiene", "desde", "datos", "problemas", "pendiente",       # piezas armadas más arriba con estas mismas reglas (cada dato viene con escHtml)
-    "nuevoId", "camposDe(c)", "camarasDe", "marcas",              # el HTML de los campos de una cámara y de las opciones, armado con escHtml adentro
+    "nuevoId", "camposDe(c)", "camarasDe", "marcas", "campoCamara",              # el HTML de los campos de una cámara y de las opciones, armado con escHtml adentro
     "clase",                                                      # sale de una tabla fija de la propia pantalla (o de un texto fijo)
     "celdas", "como", "diasElegibles", "avisos", "ultimo",        # «Ponerle el número de vaca con DelPro»: piezas armadas más arriba con estas mismas reglas
     "htmlDeCifras(r, simulada)", "htmlDeOrdenos(r)",              # (cada dato adentro pasa por escHtml)

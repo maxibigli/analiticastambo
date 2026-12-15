@@ -42,8 +42,8 @@ class ElCatalogo(unittest.TestCase):
         self.assertEqual([a["nombre"] for a in ia_analiticas.ANALITICAS],
                          ["Renguera", "Detección de celo", "Detección de mastitis", "Score corporal", "Pesaje"])
 
-    def test_solo_la_renguera_y_el_score_corporal_estan_disponibles_por_ahora(self):
-        self.assertEqual([a["clave"] for a in ia_analiticas.ANALITICAS if a["disponible"]], ["renguera", "score_corporal"])
+    def test_celo_y_mastitis_todavia_no_estan_disponibles(self):
+        self.assertEqual([a["clave"] for a in ia_analiticas.ANALITICAS if a["disponible"]], ["renguera", "score_corporal", "peso"])
 
     def test_el_catalogo_para_la_pantalla_trae_los_parametros_de_cada_uno(self):
         catalogo = ia_analiticas.catalogo()
@@ -99,7 +99,7 @@ class AlGuardar(Base):
         self.assertEqual(set(self.archivo()), {TAMBO, OTRO})
 
     def test_los_que_todavia_no_estan_disponibles_no_se_pueden_encender(self):
-        for clave in ("celo", "mastitis", "peso"):
+        for clave in ("celo", "mastitis"):
             with self.subTest(clave=clave):
                 with self.assertRaisesRegex(ConfigError, "todavía no está disponible"):
                     self.guardar({clave: {"habilitada": True}})

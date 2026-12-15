@@ -45,8 +45,9 @@ ANALITICAS = (
     {"clave": "score_corporal", "nombre": "Score corporal", "icono": "📏", "disponible": True,
      "descripcion": "Puntúa la condición corporal de cada vaca. Por ahora la cámara solo saca una foto de cada pasada, sin puntaje: "
                     "es el material con el que se le enseña al modelo."},
-    {"clave": "peso", "nombre": "Pesaje", "icono": "⚖️", "disponible": False,
-     "descripcion": "Estima el peso de cada vaca sin balanza."},
+    {"clave": "peso", "nombre": "Pesaje", "icono": "⚖️", "disponible": True,
+     "descripcion": "Pesa cada vaca con la balanza de la puerta de selección (el kilaje lo lee la Jetson del indicador). Esos pesajes sirven también "
+                    "para calibrar el peso estimado por cámara."},
 )
 CLAVES = tuple(a["clave"] for a in ANALITICAS)
 _NOMBRES = {a["clave"]: a["nombre"] for a in ANALITICAS}

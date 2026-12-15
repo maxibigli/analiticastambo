@@ -750,6 +750,13 @@ el algoritmo están en `docs/ia-equipo-de-vision.md` (secciones «Control desde 
     una la escribe el tambo en la pantalla) y a qué cámara mira la renguera. **Las direcciones de la Jetson y del servidor no se escriben en
     ningún archivo del repositorio** (son del tambo, no del código).
 
+### Pesaje con balanza (15/12/2026, etapa 3)
+
+El análisis `peso` ahora está disponible: la Jetson lee el indicador de una balanza en la puerta (por red; la marca todavía no está elegida), manda UN evento por vaca con
+`valor` en kg (`ia_eventos._valor_peso`, 20 a 1500) y LactIA le pone el número con DelPro como a los demás. **Los pesos de la balanza con vaca identificada se suman solos
+a los pesajes de la calibración por cámara** (`ia_peso.pesajes_de_balanza`; lo cargado a mano de la misma vaca y día manda; dos pesadas del mismo día se promedian). En 🎥 Jetson
+el análisis `peso` no pide cámara (la dirección de la balanza va en el `.env` de la Jetson). Sin probar con balanza real.
+
 ### Score corporal y peso por cámara (15/12/2026, etapas 1 y 2)
 
 La Ponderosa, puerta DSG5, cámara IP común. **Etapa 1** (`ia_bcs.py`, tarjeta `_bcs_capturas.html`): la Jetson saca una foto por pasada (sin puntaje,

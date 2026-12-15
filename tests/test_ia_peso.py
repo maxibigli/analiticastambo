@@ -233,5 +233,49 @@ class LaCalibracion(Base):
         self.assertTrue(self.resumen(modo="calibrado")["calibracion"]["valida"])
 
 
+class LaBalanzaDeLaPuerta(Base):
+    """Los pesos que mide la balanza (análisis `peso`) con el número de la vaca puesto alimentan la calibración sin cargar nada a mano."""
+
+    def peso(self, kg, animal, dias=1):
+        self.n += 1
+        return {"id": f"b{self.n}", "analitica": "peso", "momento": hace(days=dias, hours=1), "animal": animal, "valor": kg, "datos": {}}
+
+    def cargar_peso(self, *eventos):
+        r = ia_eventos.recibir(TAMBO, {"version": 1, "eventos": list(eventos)}, {"peso"}, ahora=AHORA, ruta=self.ev)
+        self.assertEqual(r["rechazados"], [])
+
+    def test_el_peso_de_la_balanza_acepta_kilos_y_rechaza_lo_imposible(self):
+        for kg, bien in ((600, True), (20, True), (1500, True), (19.9, False), (1500.1, False), ("600", False), (None, False), (float("nan"), False)):
+            with self.subTest(kg=kg):
+                r = ia_eventos.recibir(TAMBO, {"version": 1, "eventos": [dict(self.peso(kg, 5), id=f"x{kg}")]}, {"peso"}, ahora=AHORA, ruta=self.ev)
+                self.assertEqual(bool(r["recibidos"]), bien, r)
+
+    def test_solo_cuentan_los_pesos_con_vaca_y_el_mismo_dia_se_promedia(self):
+        self.cargar_peso(self.peso(600, 7), self.peso(610, 7), self.peso(550, None), self.peso(580, 8))
+        lista = ia_peso.pesajes_de_balanza(TAMBO, "2026-12-01 00:00:00", self.ev)
+        self.assertEqual(sorted((v, kg) for v, _, kg in lista), [(7, 605.0), (8, 580.0)])
+
+    def test_calibra_solo_con_la_balanza(self):
+        r = random.Random(3)
+        fotos, pesos = [], []
+        for vaca in range(1, 41):
+            area = 0.05 + 0.1 * r.random()
+            fotos.append(self.foto(area, animal=vaca, dias=1))
+            pesos.append(self.peso(round(100 + 4000 * area, 1), vaca))
+        fotos += [self.foto(0.10, animal=900 + i) for i in range(ia_peso.MIN_PASADAS_DIA)]
+        self.cargar(*fotos)
+        self.cargar_peso(*pesos)
+        c = self.resumen(modo="calibrado")["calibracion"]
+        self.assertTrue(c["valida"], c)
+        self.assertEqual((c["de_balanza"], c["n_pesajes"]), (40, 40))
+
+    def test_lo_cargado_a_mano_manda_sobre_la_balanza_del_mismo_dia(self):
+        self.cargar_peso(self.peso(600, 7))
+        ia_peso.cargar_pesajes(TAMBO, [{"vaca": 7, "kg": 650, "fecha": (HOY - datetime.timedelta(days=1)).isoformat()}], HOY, self.pe)
+        self.cargar(self.foto(0.1, animal=7, dias=1))
+        c = self.resumen(modo="calibrado")["calibracion"]
+        self.assertEqual(c["n_pesajes"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

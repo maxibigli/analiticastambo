@@ -208,7 +208,18 @@ def _valor_score_corporal(valor) -> float:
 
 
 # El valor de cada análisis tiene su regla. Un análisis disponible sin regla acá no se recibe (lo cubre la prueba).
-VALIDADORES = {"renguera": _valor_renguera, "score_corporal": _valor_score_corporal}
+KG_MIN, KG_MAX = 20.0, 1500.0
+
+
+def _valor_peso(valor) -> float:
+    """El peso de una vaca en kilos, medido por la balanza de la puerta."""
+    numero = _numero(valor, "valor")
+    if not KG_MIN <= numero <= KG_MAX:
+        raise EventoInvalido(f"«valor» del peso va de {KG_MIN:g} a {KG_MAX:g} kg.")
+    return numero
+
+
+VALIDADORES = {"renguera": _valor_renguera, "score_corporal": _valor_score_corporal, "peso": _valor_peso}
 
 
 def _datos(valor):

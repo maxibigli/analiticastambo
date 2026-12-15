@@ -8,7 +8,7 @@ La Jetson, junto con cada foto del score corporal, anota el tamaño de la siluet
   * **Solo tendencia** (no hace falta ninguna balanza): un índice relativo por día y por lote (100 = el primer período con datos) para ver si el
     tamaño del rodeo sube o baja con el tiempo. **No son kilos.**
   * **Calibrado con pesajes**: el tambo carga pesajes reales (número de vaca, kilos y fecha); se busca la recta que une el área de la silueta con
-    esos kilos y, SI ajusta lo bastante bien (`MIN_PESAJES` pesajes y `R2_MIN`), se muestran kilos estimados. Se puede recalibrar cuando se quiera
+    esos kilos (cargados a mano o **pesados por la balanza de la puerta**, análisis `peso`, con el número de la vaca ya puesto) y, SI ajusta lo bastante bien (`MIN_PESAJES` pesajes y `R2_MIN`), se muestran kilos estimados. Se puede recalibrar cuando se quiera
     cargando más pesajes. Si no alcanza, se sigue mostrando la tendencia y se dice por qué.
 
 **Honestidad del número**: una silueta plana de costado no ve el ancho ni el vientre, y el área también depende de que la vaca pase pegada o separada,
@@ -135,6 +135,17 @@ def cargar_pesajes(tambo: str, filas: list, hoy: datetime.date | None = None, ru
             con.executemany("INSERT OR REPLACE INTO pesajes (tambo, animal, fecha, kg, cargado) VALUES (?, ?, ?, ?, ?)",
                             [(tambo, a, d, k, cuando) for a, k, d in buenos])
     return {"guardados": len(buenos), "rechazados": rechazados}
+
+
+def pesajes_de_balanza(tambo: str, desde: str, ruta: str | None = None) -> list:
+    """`[(vaca, fecha, kg)]` de lo que pesó la balanza de la puerta (análisis `peso`) y ya tiene el número de la vaca puesto. Una vaca pesada
+    dos veces el mismo día queda con el promedio."""
+    pasadas, _ = ia_eventos.pasadas_de(tambo, "peso", desde, ruta=ruta)
+    por_dia: dict = {}
+    for p in pasadas:
+        if p["animal"] is not None and p["valor"] and KG_MIN <= p["valor"] <= KG_MAX:
+            por_dia.setdefault((p["animal"], datetime.date.fromisoformat(p["momento"][:10])), []).append(p["valor"])
+    return [(vaca, dia, round(statistics.fmean(v), 1)) for (vaca, dia), v in sorted(por_dia.items(), key=lambda x: x[0][1], reverse=True)]
 
 
 def pesajes_de(tambo: str, desde: str | None = None, ruta: str | None = None) -> list:
@@ -279,12 +290,16 @@ def resumen(tambo: str, dias: int = DIAS_DE_FABRICA, modo: str = "tendencia", to
     dias_ok = [(d, statistics.median(v), len(v)) for d, v in sorted(por_dia.items()) if len(v) >= MIN_PASADAS_DIA]
     base_dia = dias_ok[0][1] if dias_ok else None
 
-    calibracion = {"pedida": modo == "calibrado", "n_pesajes": 0, "n": 0, "valida": False, "motivo": None, "a": None, "b": None, "r2": None,
+    calibracion = {"pedida": modo == "calibrado", "n_pesajes": 0, "de_balanza": 0, "n": 0, "valida": False, "motivo": None, "a": None, "b": None, "r2": None,
                    "error_pct": None}
     ajuste = None
     if modo == "calibrado":
-        pesajes = pesajes_de(tambo, (ahora.date() - datetime.timedelta(days=dias + tolerancia)).isoformat(), ruta_pesajes)
+        desde_pesajes = (ahora.date() - datetime.timedelta(days=dias + tolerancia)).isoformat()
+        manuales = pesajes_de(tambo, desde_pesajes, ruta_pesajes)
+        de_balanza = pesajes_de_balanza(tambo, desde_pesajes + " 00:00:00", ruta_eventos)
+        pesajes = manuales + [p for p in de_balanza if not any(m[0] == p[0] and m[1] == p[1] for m in manuales)]   # el cargado a mano manda
         calibracion["n_pesajes"] = len(pesajes)
+        calibracion["de_balanza"] = len(de_balanza)
         ajuste = ajustar(_pares(siluetas, pesajes, tolerancia))
         calibracion.update({k: ajuste[k] for k in ("n", "valida", "motivo", "a", "b", "r2", "error_pct")})
         if not ajuste["valida"]:

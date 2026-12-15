@@ -61,7 +61,7 @@
     if (cal.pedida) {
       tarjetaCal = cal.valida
         ? tile('Calibración', 'Lista', `<div class="aviso">${escHtml(fmt(cal.n))} pesajes · error medio ${escHtml(dec(cal.error_pct))} %</div>`)
-        : tile('Calibración', 'No alcanza', `<div class="aviso">${escHtml(fmt(cal.n_pesajes))} pesajes cargados</div>`);
+        : tile('Calibración', 'No alcanza', `<div class="aviso">${escHtml(fmt(cal.n_pesajes))} pesajes (${escHtml(fmt(cal.de_balanza || 0))} de la balanza)</div>`);
     }
     const valorDe = x => conKg ? (x.kg === null ? null : x.kg) : x.indice;
     const maximo = Math.max(...d.por_dia.map(x => valorDe(x) || 0), 1);

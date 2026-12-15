@@ -418,7 +418,8 @@
 
   // ----- lo que mira cada análisis
   const ROTULO_PROCESO = { ok: ['lac-badge--ok', 'Andando'], apagado: ['lac-badge--idle', 'Apagado'], esperando_modelo: ['lac-badge--info', 'Esperando el modelo'], capturando: ['lac-badge--info', 'Sacando fotos'],
-                           sin_camara: ['lac-badge--warn', 'Sin cámara'], camara_con_falla: ['lac-badge--danger', 'Cámara con falla'] };
+                           sin_camara: ['lac-badge--warn', 'Sin cámara'], camara_con_falla: ['lac-badge--danger', 'Cámara con falla'],
+                           sin_balanza: ['lac-badge--warn', 'Sin balanza'], balanza_con_falla: ['lac-badge--danger', 'Balanza con falla'] };
 
   function pintarProcesos() {
     const caja = $('iaeq-procesos');
@@ -428,12 +429,16 @@
       const p = E.form.procesos[a.clave];
       const camarasDe = ['<option value="">— ninguna —</option>'].concat(E.form.camaras.map(c =>
         `<option value="${c.k}"${String(c.k) === p.camara ? ' selected' : ''}>${escHtml(nombreDe(c))} (${escHtml(c.id)})</option>`)).join('');
+      // El peso se mide con la balanza de la puerta, no con una cámara: su dirección va en el .env de la Jetson (LACTIA_BALANZA).
+      const campoCamara = a.clave === 'peso'
+        ? '<span class="aviso">Se mide con la balanza de la puerta, no con una cámara: su dirección se carga en el .env de la Jetson (LACTIA_BALANZA).</span>'
+        : `<label class="iaeq-campo">Cámara que mira
+            <select data-a="${escHtml(a.clave)}" data-c="camara">${camarasDe}</select></label>`;
       const marcas = puertas.map(n => `<label class="iaeq-tilde"><input type="checkbox" data-a="${escHtml(a.clave)}" data-puerta="${n}"${p.puertas.includes(n) ? ' checked' : ''}> ${n}</label>`).join('');
       return `<div class="iaeq-proceso">
         <div class="iaeq-cab"><span aria-hidden="true">${escHtml(a.icono)}</span><b>${escHtml(a.nombre)}</b><span id="iaeq-proc-estado-${escHtml(a.clave)}"></span></div>
         <div class="iaeq-fila">
-          <label class="iaeq-campo">Cámara que mira
-            <select data-a="${escHtml(a.clave)}" data-c="camara">${camarasDe}</select></label>
+          ${campoCamara}
           <label class="iaeq-campo">Cómo se le pone el número a la vaca
             <select data-a="${escHtml(a.clave)}" data-c="identificacion">${opciones(E.catalogo.identificaciones, p.identificacion)}</select></label>
           <label class="iaeq-campo">Diferencia de hora con la puerta (segundos)

@@ -639,7 +639,7 @@ class ElPanel(Base):
         self.assertIsNone(v["problema"])
         self.assertIsNone(v["contacto"])
         self.assertEqual([a["clave"] for a in v["catalogo"]], ["renguera", "celo", "mastitis", "score_corporal", "peso"])
-        self.assertEqual([a["disponible"] for a in v["catalogo"]], [True, False, False, True, False])
+        self.assertEqual([a["disponible"] for a in v["catalogo"]], [True, False, False, True, True])
         self.assertFalse(any(a["habilitada"] for a in v["config"]["analiticas"].values()))
         self.assertEqual(v["config"]["analiticas"]["renguera"]["parametros"],
                          {"score_alerta": 3, "pasadas_minimas": 2, "dias": 7, "confianza_minima": 60})
@@ -657,7 +657,7 @@ class ElPanel(Base):
         self.assertEqual(self.ver()["config"]["analiticas"]["renguera"]["parametros"]["score_alerta"], 3.5)
 
     def test_los_que_todavia_no_estan_disponibles_no_se_encienden(self):
-        for clave in ("celo", "mastitis", "peso"):
+        for clave in ("celo", "mastitis"):
             with self.subTest(clave=clave):
                 r = self.admin.post(f"/api/ia/config?tambo={TAMBO}", json={"cambios": {clave: {"habilitada": True}}})
                 self.assertEqual(r.status_code, 400)
