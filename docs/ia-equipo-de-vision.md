@@ -16,7 +16,7 @@ Lo que se enciende se maneja en LactIA, en ⚙ Configuración › 🧠 IA (uno p
 | `renguera` | Renguera: puntaje de 1 a 5 de cada pasada por la manga de salida | disponible |
 | `celo` | Detección de celo | próximamente |
 | `mastitis` | Detección de mastitis | próximamente |
-| `score_corporal` | Score corporal | próximamente |
+| `score_corporal` | Score corporal: puntaje de 1 a 5 de la condición corporal. **Etapa 1 (hoy):** solo la foto de cada pasada, sin puntaje (ver `valor`) | disponible |
 | `peso` | Pesaje | próximamente |
 
 Un análisis que no está encendido en ese tambo se rechaza: el equipo tiene que preguntar antes (ver más abajo).
@@ -65,7 +65,7 @@ Un análisis que no está encendido en ese tambo se rechaza: el equipo tiene que
 | `analitica` | sí | Una de las claves de arriba, encendida en ese tambo. |
 | `momento` | sí | Hora local del tambo, `AAAA-MM-DDTHH:MM:SS`. Con zona horaria se pasa a la hora local de LactIA. No puede estar más de 10 minutos en el futuro ni tener más de 90 días. |
 | `animal` | no | Número de la vaca en DelPro (entero mayor que 0). Sin él, o con `0`, la pasada queda **sin identificar**. |
-| `valor` | sí | La medida. Renguera: de 1 (camina bien) a 5 (renguea mucho), con decimales. |
+| `valor` | sí (salvo en el score corporal) | La medida. Renguera: de 1 (camina bien) a 5 (renguea mucho), con decimales. Score corporal: de 1 a 5, o **sin `valor`** si es solo la foto de la pasada, todavía sin puntaje (LactIA la guarda y le pone el número de la vaca; sirve para armar el material con que se entrena el modelo). |
 | `confianza` | no | De 0 a 1. LactIA solo cuenta las pasadas con la confianza mínima que tenga cargada el tambo (de fábrica, 60 %); las demás se guardan pero no se cuentan. |
 | `camara`, `clip` | no | De dónde salió y cómo se llama el recorte **en el equipo** (hasta 40 y 200 letras). Es solo el nombre: el video no viaja. |
 | `datos` | no | Un objeto con lo que el equipo quiera guardar de más (hasta 2 KB). |

@@ -417,7 +417,7 @@
   const pintarEstadosDeCamaras = () => E.form.camaras.forEach(c => pintarEstadoCamara(c.k));
 
   // ----- lo que mira cada análisis
-  const ROTULO_PROCESO = { ok: ['lac-badge--ok', 'Andando'], apagado: ['lac-badge--idle', 'Apagado'], esperando_modelo: ['lac-badge--info', 'Esperando el modelo'],
+  const ROTULO_PROCESO = { ok: ['lac-badge--ok', 'Andando'], apagado: ['lac-badge--idle', 'Apagado'], esperando_modelo: ['lac-badge--info', 'Esperando el modelo'], capturando: ['lac-badge--info', 'Sacando fotos'],
                            sin_camara: ['lac-badge--warn', 'Sin cámara'], camara_con_falla: ['lac-badge--danger', 'Cámara con falla'] };
 
   function pintarProcesos() {

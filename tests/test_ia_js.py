@@ -211,10 +211,10 @@ class LaLista(Base):
         nombres = re.findall(r"<b>([^<]+)</b>", p["lista"])
         self.assertEqual(nombres, ["Renguera", "Detección de celo", "Detección de mastitis", "Score corporal", "Pesaje"])
         casillas = {a: resto for a, resto in re.findall(r'<input type="checkbox" data-campo="habilitada" data-a="(\w+)"([^>]*)>', p["lista"])}
-        self.assertEqual({a for a, resto in casillas.items() if "disabled" not in resto}, {"renguera"})
+        self.assertEqual({a for a, resto in casillas.items() if "disabled" not in resto}, {"renguera", "score_corporal"})
         self.assertFalse(any("checked" in resto for resto in casillas.values()))
-        self.assertEqual(p["lista"].count("Disponible"), 1)
-        self.assertEqual(p["lista"].count("Próximamente"), 4)
+        self.assertEqual(p["lista"].count("Disponible"), 2)
+        self.assertEqual(p["lista"].count("Próximamente"), 3)
 
     def test_apagado_no_pide_la_renguera_ni_muestra_parametros(self):
         p = self.abrir(config=self.ver())
@@ -411,7 +411,8 @@ class AlGuardar(Base):
         inicial = self.ver()
         esperado = {"cambios": {"renguera": {"habilitada": True, "parametros": {**self.PARAMETROS_VACIOS, "score_alerta": "3,5",
                                                                                   "dias": "10"}}}}
-        guardado = self.guardar(esperado["cambios"])          # lo que el servidor de verdad contesta a ESE cuerpo
+        guardado = self.guardar(esperado["cambios"])
+        esperado["cambios"]["score_corporal"] = {"habilitada": False, "parametros": {}}      # también se manda el otro análisis disponible, tal como está          # lo que el servidor de verdad contesta a ESE cuerpo
         r = self.correr("""
             await cargar();
             tildar('renguera', true);
@@ -503,7 +504,7 @@ class AlGuardar(Base):
         self.assertEqual(r["sin"], "")
         self.assertEqual(r["vacas"], "")
         self.assertEqual(r["cuerpo"]["cambios"]["renguera"]["habilitada"], False)
-        self.assertEqual(list(r["cuerpo"]["cambios"]), ["renguera"])
+        self.assertEqual(list(r["cuerpo"]["cambios"]), ["renguera", "score_corporal"])
 
 
 @unittest.skipUnless(NODE, "no hay node")

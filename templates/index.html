@@ -3434,6 +3434,9 @@
       <div id="bcs-fuera-cuerpo" style="margin-top:12px"></div>
     </section>
 
+    {# Las fotos que saca la Jetson para enseñarle al modelo del score corporal (solo administradores): ver templates/_bcs_capturas.html #}
+    {% if 'configuracion' in paginas_visibles %}{% include '_bcs_capturas.html' %}{% endif %}
+
     <section class="card" id="salud-rcs-grupo-card">
       <h2 style="margin:0">Mayores RCS por rodeo</h2>
       <span class="aviso">Células somáticas del último control lechero vs. el anterior · umbral 300.000.</span>
@@ -12386,7 +12389,7 @@ const SALUD_TABS = {
   // Todo lo de células somáticas junto: el último control por rodeo, las vacas
   // con RCS alto, y el análisis en el tiempo.
   rcs: ['salud-rcs-grupo-card', 'salud-rcs-vacas-card', 'salud-rcs-analisis-card', 'salud-rcs-dinamica-card', 'salud-rcs-prod-card'],
-  bcs: ['salud-bcs-card'],
+  bcs: ['salud-bcs-card', 'salud-bcs-capturas-card'],
   cond: ['salud-cond-card'],
   prod: ['salud-prod-card'],
   podal: ['salud-podal-card'],
@@ -12406,6 +12409,8 @@ function activarTabSalud(tab) {
   // Las cámaras de "Problemas podales" refrescan cada pocos segundos: solo
   // mientras esa pestaña se está mirando.
   if (tab === 'podal' && paginaActual === 'salud') iniciarPodalVivo(); else detenerPodalVivo();
+  // Las fotos de la Jetson para el score corporal se cuentan cada 30 s, solo mientras se mira esa pestaña.
+  if (tab === 'bcs' && paginaActual === 'salud') { if (window.bcsCapturasIniciar) window.bcsCapturasIniciar(); } else if (window.bcsCapturasDetener) window.bcsCapturasDetener();
   // Un gráfico que se dibujó con su tarjeta oculta quedó con tamaño 0:
   // al mostrarla hay que pedirle que se mida de nuevo.
   requestAnimationFrame(() => Object.values(Chart.instances).forEach(c => c.resize()));

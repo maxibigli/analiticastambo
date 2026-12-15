@@ -61,6 +61,7 @@ import genetica
 import herencia
 import gestacion
 import ia_analiticas
+import ia_bcs
 import ia_equipo
 import ia_eventos
 import ia_identificacion
@@ -5121,6 +5122,68 @@ def api_ia_renguera_lecturas_csv():
                                        l["modelo"], l["identificada_por"], num(l["probabilidad"]), l["clip"])])
     return send_file(io.BytesIO(salida.getvalue().encode("utf-8-sig")), as_attachment=True,
                      download_name=f"renguera_{_tambo_del_request()}_{datetime.date.today().isoformat()}.csv", mimetype="text/csv")
+
+
+def _ia_bcs_parametros():
+    """`(dias, tolerancia, None)` o `(None, None, respuesta de error)` de las rutas del score corporal."""
+    try:
+        dias = int(request.args.get("dias", ia_bcs.DIAS_DE_FABRICA))
+        tolerancia = int(request.args.get("tolerancia", ia_bcs.TOLERANCIA_DE_FABRICA))
+    except ValueError:
+        return None, None, (jsonify({"error": "Los días y la tolerancia tienen que ser números enteros."}), 400)
+    if not 1 <= dias <= ia_bcs.DIAS_MAX:
+        return None, None, (jsonify({"error": f"Los días van de 1 a {ia_bcs.DIAS_MAX}."}), 400)
+    if not 0 <= tolerancia <= ia_bcs.TOLERANCIA_MAX:
+        return None, None, (jsonify({"error": f"La tolerancia va de 0 a {ia_bcs.TOLERANCIA_MAX} días."}), 400)
+    return dias, tolerancia, None
+
+
+@app.get("/api/ia/score_corporal/resumen")
+@auth.requiere_rol("admin")
+def api_ia_score_corporal_resumen():
+    """Las fotos que sacó la Jetson en los últimos días y cuántas sirven para enseñarle al modelo (ver `ia_bcs`). Se mira aunque el análisis
+    esté apagado: lo ya guardado no se pierde al apagarlo."""
+    dias, tolerancia, error = _ia_bcs_parametros()
+    if error:
+        return error
+    try:
+        datos = ia_bcs.resumen(_tambo_del_request(), dias, tolerancia)
+    except sqlite3.OperationalError:
+        return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
+    respuesta = jsonify(datos)
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+@app.get("/api/ia/score_corporal/planilla.csv")
+@auth.requiere_rol("admin")
+def api_ia_score_corporal_planilla():
+    """Una fila por foto con la vaca y el puntaje de DelPro más cercano: la planilla para entrenar (separada por «;», con coma decimal)."""
+    dias, tolerancia, error = _ia_bcs_parametros()
+    if error:
+        return error
+    try:
+        columnas, filas, problema = ia_bcs.planilla(_tambo_del_request(), dias, tolerancia)
+    except sqlite3.OperationalError:
+        return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
+
+    def celda(v):
+        v = "" if v is None else str(v)
+        return "'" + v if v[:1] in ("=", "+", "-", "@") else v          # que Excel no lo tome por una fórmula
+
+    def num(v):
+        return str(v).replace(".", ",") if isinstance(v, float) else v
+
+    salida = io.StringIO()
+    w = csv.writer(salida, delimiter=";", lineterminator="\r\n")
+    w.writerow(columnas)
+    for f in filas:
+        w.writerow([celda(num(f[c])) for c in columnas])
+    respuesta = send_file(io.BytesIO(salida.getvalue().encode("utf-8-sig")), as_attachment=True,
+                          download_name=f"score_corporal_{_tambo_del_request()}_{datetime.date.today().isoformat()}.csv", mimetype="text/csv")
+    if problema:
+        respuesta.headers["X-Aviso"] = "sin-puntajes-de-delpro"
+    return respuesta
 
 
 def _ia_evolucion_renguera():

@@ -42,8 +42,9 @@ ANALITICAS = (
      "descripcion": "Detecta las vacas en celo a partir de las imágenes."},
     {"clave": "mastitis", "nombre": "Detección de mastitis", "icono": "🩺", "disponible": False,
      "descripcion": "Avisa de las vacas con señales de mastitis."},
-    {"clave": "score_corporal", "nombre": "Score corporal", "icono": "📏", "disponible": False,
-     "descripcion": "Puntúa la condición corporal de cada vaca."},
+    {"clave": "score_corporal", "nombre": "Score corporal", "icono": "📏", "disponible": True,
+     "descripcion": "Puntúa la condición corporal de cada vaca. Por ahora la cámara solo saca una foto de cada pasada, sin puntaje: "
+                    "es el material con el que se le enseña al modelo."},
     {"clave": "peso", "nombre": "Pesaje", "icono": "⚖️", "disponible": False,
      "descripcion": "Estima el peso de cada vaca sin balanza."},
 )

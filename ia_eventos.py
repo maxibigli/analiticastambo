@@ -14,7 +14,8 @@ FORMATO (versión 1): un objeto JSON, con la clave del equipo en la cabecera `X-
   * `momento`: la hora local del tambo (AAAA-MM-DDTHH:MM:SS); con zona horaria se pasa a la hora local de esta PC. No puede estar
     más de 10 minutos en el futuro (reloj del equipo mal puesto) ni tener más de 90 días;
   * `animal`: el número de la vaca en DelPro (entero mayor que 0). Sin él, o con 0, es una pasada sin identificar;
-  * `valor`: la medida (renguera: puntaje de 1 a 5, con decimales) y `confianza` de 0 a 1 (opcional);
+  * `valor`: la medida (renguera y score corporal: puntaje de 1 a 5, con decimales) y `confianza` de 0 a 1 (opcional). **En el score corporal
+    `valor` puede faltar**: es la foto de la pasada, todavía sin puntaje (se guarda con `SIN_PUNTAJE`, 0);
   * `camara` y `clip`: de dónde salió y cómo se llama el recorte en el equipo (solo el nombre: el video no viaja);
   * `datos`: un objeto con lo que el equipo quiera guardar de más (hasta 2 KB).
 
@@ -192,8 +193,22 @@ def _valor_renguera(valor) -> float:
     return numero
 
 
+SIN_PUNTAJE = 0.0            # lo que se guarda como `valor` de una pasada que es solo la foto: ningún puntaje real es 0 (van de 1 a 5)
+
+
+def _valor_score_corporal(valor) -> float:
+    """El score corporal de 1 a 5. **Puede faltar**: es la foto de una pasada que todavía no se puntuó (la etapa en que se junta el
+    material para enseñarle al modelo) y se guarda con `SIN_PUNTAJE`. Las cuentas con puntajes tienen que dejar afuera esas filas."""
+    if valor is None:
+        return SIN_PUNTAJE
+    numero = _numero(valor, "valor")
+    if not 1 <= numero <= 5:
+        raise EventoInvalido("«valor» del score corporal va de 1 a 5 (o no va, si es solo la foto de la pasada).")
+    return numero
+
+
 # El valor de cada análisis tiene su regla. Un análisis disponible sin regla acá no se recibe (lo cubre la prueba).
-VALIDADORES = {"renguera": _valor_renguera}
+VALIDADORES = {"renguera": _valor_renguera, "score_corporal": _valor_score_corporal}
 
 
 def _datos(valor):
@@ -444,6 +459,23 @@ def lecturas_renguera(tambo: str, dias: int = 7, limite: int = 100, vaca: int | 
                         "confianza_promedio": round(suma_conf / con_conf, 3) if con_conf else None,
                         "distribucion": distribucion, "truncado": n >= _LECTURAS_FILAS_MAX},
             "lecturas": lecturas}
+
+
+PASADAS_FILAS_MAX = 20000            # tope de las pasadas que se leen de un análisis para contarlas y listarlas
+
+
+def pasadas_de(tambo: str, analitica: str, desde: str, hasta: str | None = None, ruta: str | None = None) -> tuple:
+    """`(pasadas, truncado)`: las pasadas de ese análisis entre dos momentos (`AAAA-MM-DD HH:MM:SS`, `hasta` sin incluir), de la más nueva a la
+    más vieja, con lo que hace falta para contarlas y para cruzarlas con DelPro. No mira el puntaje: sirve también para las fotos sin puntaje."""
+    consulta = """SELECT id_origen, momento, animal, animal_por, animal_prob, camara, clip, modelo, valor, confianza, datos FROM eventos
+                  WHERE tambo = ? AND analitica = ? AND momento >= ?"""
+    parametros: list = [tambo, analitica, desde]
+    if hasta:
+        consulta += " AND momento < ?"
+        parametros.append(hasta)
+    with contextlib.closing(_conectar(ruta)) as con:
+        filas = con.execute(consulta + " ORDER BY momento DESC, n DESC LIMIT ?", (*parametros, PASADAS_FILAS_MAX + 1)).fetchall()
+    return [dict(f) for f in filas[:PASADAS_FILAS_MAX]], len(filas) > PASADAS_FILAS_MAX
 
 
 EVOLUCION_DIAS_MAX = 366            # el largo más grande que se grafica (un año)

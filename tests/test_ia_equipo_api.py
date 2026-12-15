@@ -98,7 +98,7 @@ class LoGuardado(BaseEquipo):
         self.assertEqual((v["tambo"], v["con_clave"], v["problema"]), (TAMBO, False, None))
         self.assertEqual(v["jetson"], {"host": "", "puerto": 8780, "camaras": [], "procesos": {}, "version": 0})
         self.assertEqual([x["clave"] for x in v["catalogo"]["roles"]], ["manga", "entrada", "apartadora", "otra"])
-        self.assertEqual([x["clave"] for x in v["catalogo"]["analiticas"]], ["renguera"])        # solo los disponibles
+        self.assertEqual([x["clave"] for x in v["catalogo"]["analiticas"]], ["renguera", "score_corporal"])        # solo los disponibles
         self.assertEqual(v["catalogo"]["puerto_de_fabrica"], 8780)
         self.assertEqual(r.headers["Cache-Control"], "no-store")
 

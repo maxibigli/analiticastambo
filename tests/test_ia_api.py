@@ -468,11 +468,69 @@ class LaEvolucionDeRenguera(Base):
         self.assertEqual(lineas[-1].split(";")[:4], ["Todo el rango", "1", "1", "3,5"])
 
 
+class ElScoreCorporalConFotos(Base):
+    """Etapa 1 del score corporal: las fotos de la Jetson y su cruce con el puntaje de DelPro (`/api/ia/score_corporal/...`)."""
+
+    def enviar_fotos(self, *vacas):
+        clave = self.clave()
+        r = self.admin.post(f"/api/ia/config?tambo={TAMBO}", json={"cambios": {"score_corporal": {"habilitada": True}}})
+        self.assertEqual(r.status_code, 200, r.get_json())
+        fotos = [{"id": f"f{i}", "analitica": "score_corporal", "momento": hace(minutes=30 + i), "animal": v,
+                  "clip": f"2026-12-15/00000{i}-ab12.jpg", "camara": "Puerta"} for i, v in enumerate(vacas)]
+        r = self.mandar(*fotos, clave=clave)
+        self.assertEqual(r.get_json()["recibidos"], len(vacas), r.get_json())
+
+    def delpro(self, tabla):
+        return mock.patch.object(app.ia_bcs, "puntajes_de_delpro", lambda tambo, vacas, d, h: {v: tabla[v] for v in vacas if v in tabla})
+
+    def test_el_resumen(self):
+        self.enviar_fotos(10, 11, None)
+        hoy = datetime.date.today()
+        with self.delpro({10: [(hoy, 3.25)]}):
+            r = self.admin.get(f"/api/ia/score_corporal/resumen?tambo={TAMBO}&dias=7&tolerancia=3")
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        d = r.get_json()
+        self.assertEqual((d["fotos"], d["identificadas"], d["con_puntaje_delpro"], d["vacas"]), (3, 2, 1, 2))
+        self.assertIsNone(d["problema"])
+
+    def test_si_delpro_falla_el_resumen_sale_igual_y_lo_dice(self):
+        self.enviar_fotos(10)
+        with mock.patch.object(app.ia_bcs, "puntajes_de_delpro", side_effect=app.ia_bcs.DelProError("sin cámara")):
+            d = self.admin.get(f"/api/ia/score_corporal/resumen?tambo={TAMBO}").get_json()
+        self.assertEqual((d["fotos"], d["con_puntaje_delpro"], d["problema"]), (1, 0, "sin cámara"))
+
+    def test_parametros_malos_son_400(self):
+        for malo in ("dias=0", "dias=9999", "dias=x", "tolerancia=-1", "tolerancia=999"):
+            for ruta in ("resumen", "planilla.csv"):
+                with self.subTest(malo=malo, ruta=ruta):
+                    self.assertEqual(self.admin.get(f"/api/ia/score_corporal/{ruta}?tambo={TAMBO}&{malo}").status_code, 400)
+
+    def test_la_planilla(self):
+        self.enviar_fotos(10, None)
+        hoy = datetime.date.today()
+        with self.delpro({10: [(hoy, 3.25)]}):
+            r = self.admin.get(f"/api/ia/score_corporal/planilla.csv?tambo={TAMBO}&dias=3")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("attachment", r.headers["Content-Disposition"])
+        lineas = r.data.decode("utf-8-sig").strip().split("\r\n")
+        self.assertEqual(lineas[0].split(";")[:4], ["foto", "momento", "vaca", "identificada_por"])
+        self.assertEqual(len(lineas), 3)
+        filas = [l.split(";") for l in lineas[1:]]
+        con = next(f for f in filas if f[2] == "10")
+        self.assertEqual(con[6], "3,25")                              # coma decimal, como la abre Excel en español
+
+    def test_cada_tambo_ve_solo_lo_suyo(self):
+        self.enviar_fotos(10)
+        self.assertEqual(self.admin.get(f"/api/ia/score_corporal/resumen?tambo={OTRO}").get_json()["fotos"], 0)
+
+
 class QuienPuedeVerYCambiar(Base):
     PEDIDOS = (("get", "/api/ia/config", None), ("post", "/api/ia/config", {"cambios": {}}), ("post", "/api/ia/clave", None),
                ("get", "/api/ia/renguera", None), ("get", "/api/ia/renguera/lecturas", None),
                ("get", "/api/ia/renguera/lecturas.csv", None),
-               ("get", "/api/ia/renguera/evolucion", None), ("get", "/api/ia/renguera/evolucion.csv", None))
+               ("get", "/api/ia/renguera/evolucion", None), ("get", "/api/ia/renguera/evolucion.csv", None),
+               ("get", "/api/ia/score_corporal/resumen", None), ("get", "/api/ia/score_corporal/planilla.csv", None))
 
     def pedir(self, cliente, metodo, ruta, cuerpo):
         return getattr(cliente, metodo)(f"{ruta}?tambo={TAMBO}", **({"json": cuerpo} if cuerpo is not None else {}))
@@ -522,7 +580,7 @@ class ElPanel(Base):
         self.assertIsNone(v["problema"])
         self.assertIsNone(v["contacto"])
         self.assertEqual([a["clave"] for a in v["catalogo"]], ["renguera", "celo", "mastitis", "score_corporal", "peso"])
-        self.assertEqual([a["disponible"] for a in v["catalogo"]], [True, False, False, False, False])
+        self.assertEqual([a["disponible"] for a in v["catalogo"]], [True, False, False, True, False])
         self.assertFalse(any(a["habilitada"] for a in v["config"]["analiticas"].values()))
         self.assertEqual(v["config"]["analiticas"]["renguera"]["parametros"],
                          {"score_alerta": 3, "pasadas_minimas": 2, "dias": 7, "confianza_minima": 60})
@@ -540,7 +598,7 @@ class ElPanel(Base):
         self.assertEqual(self.ver()["config"]["analiticas"]["renguera"]["parametros"]["score_alerta"], 3.5)
 
     def test_los_que_todavia_no_estan_disponibles_no_se_encienden(self):
-        for clave in ("celo", "mastitis", "score_corporal", "peso"):
+        for clave in ("celo", "mastitis", "peso"):
             with self.subTest(clave=clave):
                 r = self.admin.post(f"/api/ia/config?tambo={TAMBO}", json={"cambios": {clave: {"habilitada": True}}})
                 self.assertEqual(r.status_code, 400)

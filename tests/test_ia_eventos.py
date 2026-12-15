@@ -761,5 +761,45 @@ class LaEvolucionDeRenguera(Base):
         self.assertEqual(len(self.evolucion(d - datetime.timedelta(days=ia_eventos.EVOLUCION_DIAS_MAX - 1), d)["periodos"]), ia_eventos.EVOLUCION_DIAS_MAX)
 
 
+class ElScoreCorporalSinPuntaje(Base):
+    """Etapa 1 del score corporal: la Jetson manda solo la foto de la pasada. Se guarda con `SIN_PUNTAJE` y no cuenta como puntaje."""
+
+    def foto(self, **campos):
+        e = self.evento(analitica="score_corporal", clip="2026-12-13/071203-ab12.jpg", datos={"captura": True}, **campos)
+        e.pop("valor", None)
+        return e
+
+    def test_sin_valor_se_guarda_como_sin_puntaje(self):
+        r = self.recibir(self.pedido(self.foto(animal=None)), habilitadas=("score_corporal",))
+        self.assertEqual(r["recibidos"], 1, r)
+        fila = self.filas()[0]
+        self.assertEqual((fila[1], fila[3], fila[4], fila[7]), ("score_corporal", None, ia_eventos.SIN_PUNTAJE, "2026-12-13/071203-ab12.jpg"))
+
+    def test_con_valor_va_de_1_a_5(self):
+        ok = self.recibir(self.pedido(self.evento(analitica="score_corporal", valor=3.25)), habilitadas=("score_corporal",))
+        self.assertEqual(ok["recibidos"], 1)
+        for malo in (0, 5.5, -1, "x", True):
+            with self.subTest(valor=malo):
+                r = self.recibir(self.pedido(self.evento(analitica="score_corporal", valor=malo)), habilitadas=("score_corporal",))
+                self.assertEqual((r["recibidos"], len(r["rechazados"])), (0, 1))
+
+    def test_la_renguera_sigue_exigiendo_el_valor(self):
+        e = self.evento()
+        e.pop("valor")
+        r = self.recibir(self.pedido(e))
+        self.assertEqual((r["recibidos"], len(r["rechazados"])), (0, 1))
+
+    def test_apagado_se_rechaza(self):
+        r = self.recibir(self.pedido(self.foto()), habilitadas=("renguera",))
+        self.assertEqual((r["recibidos"], len(r["rechazados"])), (0, 1))
+
+    def test_pasadas_de_lista_las_de_ese_analisis_y_no_las_de_otro_tambo(self):
+        self.recibir(self.pedido(self.foto(), self.evento()), habilitadas=("score_corporal", "renguera"))
+        self.recibir(self.pedido(self.foto()), tambo=OTRO, habilitadas=("score_corporal",))
+        filas, truncado = ia_eventos.pasadas_de(TAMBO, "score_corporal", hace(days=1), ruta=self.ruta)
+        self.assertEqual((len(filas), truncado), (1, False))
+        self.assertEqual((filas[0]["valor"], filas[0]["clip"]), (0.0, "2026-12-13/071203-ab12.jpg"))
+
+
 if __name__ == "__main__":
     unittest.main()

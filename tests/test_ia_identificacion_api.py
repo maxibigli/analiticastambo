@@ -309,7 +309,7 @@ class DePuntaAPunta(BaseIdentificacion):
 class LaPantalla(BaseIdentificacion):
     def test_trae_lo_que_hace_falta_para_dibujar_el_bloque(self):
         v = self.pantalla()
-        self.assertEqual(list(v["analiticas"]), ["renguera"], "solo los análisis disponibles")
+        self.assertEqual(list(v["analiticas"]), ["renguera", "score_corporal"], "solo los análisis disponibles")
         self.assertEqual(v["analiticas"]["renguera"]["resumen"], None)
         self.assertEqual(v["motivos"], ident.MOTIVOS)
         self.assertEqual(v["dias"], {"por_defecto": ident.DIAS_POR_DEFECTO, "max": ident.DIAS_MAX})
@@ -339,7 +339,7 @@ class LaPantalla(BaseIdentificacion):
         v = r.get_json()
         self.assertEqual(v["identificacion"]["analiticas"]["renguera"], {"pasadas": None, "resumen": None})
         self.assertEqual(v["jetson"]["host"], "")
-        self.assertEqual([x["clave"] for x in v["catalogo"]["analiticas"]], ["renguera"])
+        self.assertEqual([x["clave"] for x in v["catalogo"]["analiticas"]], ["renguera", "score_corporal"])
 
     def test_la_pantalla_no_trae_nada_de_las_pasadas_sueltas(self):
         texto = self.pedir("get", "").get_data(as_text=True)

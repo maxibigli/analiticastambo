@@ -994,7 +994,7 @@ class LosAnalisis(Base):
         self.assertEqual([o["texto"] for o in f.uno(data_a="renguera", data_c="camara")["opciones"]], ["— ninguna —", "Manga de salida (manga1)"])
         self.assertEqual(f.valor(data_a="renguera", data_c="desfase_s"), "")
         self.assertEqual(f.uno(data_a="renguera", data_c="desfase_s")["placeholder"], "sola")
-        puertas = [c for c in f.controles if c.get("data-puerta")]
+        puertas = [c for c in f.controles if c.get("data-puerta") and c.get("data-a") == "renguera"]
         self.assertEqual([c["data-puerta"] for c in puertas], [str(n) for n in range(1, ia_equipo.PUERTAS_MAX + 1)])
         self.assertFalse(any(c["marcado"] for c in puertas))
         self.assertIn("sin tildar ninguna = todas", solo_texto(p["procesos"]))
@@ -1002,7 +1002,7 @@ class LosAnalisis(Base):
         self.assertIn("En la Jetson: La cámara está lista; falta el modelo de visión.", solo_texto(p["procesos"]))
 
     def test_cada_estado_de_un_analisis_tiene_su_rotulo(self):
-        casos = (("ok", "Andando"), ("apagado", "Apagado"), ("esperando_modelo", "Esperando el modelo"), ("sin_camara", "Sin cámara"),
+        casos = (("ok", "Andando"), ("apagado", "Apagado"), ("esperando_modelo", "Esperando el modelo"), ("capturando", "Sacando fotos"), ("sin_camara", "Sin cámara"),
                  ("camara_con_falla", "Cámara con falla"), ("otro", "otro"))
         for codigo, rotulo in casos:
             with self.subTest(codigo=codigo):
@@ -1031,7 +1031,8 @@ class LosAnalisis(Base):
             tocar('guardar'); await respirar();
             salida({ enviado: en('/api/ia/equipo', 'POST')[0].cuerpo.cambios.procesos });
         """, equipo=self.ver(), probar=self.probar(), guardado=self.ver())
-        self.assertEqual(r["enviado"], {"renguera": {"camara": "manga1", "identificacion": "ninguna", "puertas": [1, 3], "desfase_s": 3.5}})
+        self.assertEqual(r["enviado"]["renguera"], {"camara": "manga1", "identificacion": "ninguna", "puertas": [1, 3], "desfase_s": 3.5})
+        self.assertEqual(r["enviado"]["score_corporal"], {"camara": None, "identificacion": "delpro", "puertas": [], "desfase_s": None})     # el otro, como estaba
         guardado = self.reproducir(inicio, {"procesos": r["enviado"]})
         self.assertEqual(guardado["jetson"]["procesos"]["renguera"], r["enviado"]["renguera"])
 
@@ -1709,7 +1710,7 @@ class PonerleElNumeroConDelPro(BaseIdent):
                          [("1", "1 día"), ("2", "2 días"), ("3", "3 días"), ("7", "7 días"), ("14", "14 días")])
         self.assertEqual(f.valor(data_ident="renguera", data_que="dias"), "7")
         self.assertFalse(f.valor(data_ident="renguera", data_que="rehacer"))
-        self.assertEqual([f.uno(data_accion=a)["apagado"] for a in ("probar-identificacion", "identificar")], [False, False])
+        self.assertEqual([f.uno(data_accion=a, data_ident="renguera")["apagado"] for a in ("probar-identificacion", "identificar")], [False, False])
 
     def test_identificar_ahora_manda_lo_elegido_y_muestra_lo_que_salio(self):
         equipo = self.ver()
@@ -1717,7 +1718,7 @@ class PonerleElNumeroConDelPro(BaseIdent):
         r = self.correr(r"""
             await cargar();
             elegir({ ident: 'renguera', que: 'dias' }, '3');
-            const clic = tocar({ accion: 'identificar' }); await respirar();
+            const clic = tocar({ accion: 'identificar', ident: 'renguera' }); await respirar();
             salida({ clic, pedidos: en('/api/ia/identificacion', 'POST').map(p => ({ url: p.url, cuerpo: p.cuerpo })), bloque: texto('iaeq-ident-renguera') });
         """, equipo=equipo, probar=None, rutas={"POST /api/ia/identificacion": real})
         self.assertTrue(r["clic"])
@@ -1752,10 +1753,10 @@ class PonerleElNumeroConDelPro(BaseIdent):
         r = self.correr(r"""
             responder('POST /api/ia/identificacion', datos.prueba);
             await cargar();
-            tocar({ accion: 'probar-identificacion' }); await respirar();
+            tocar({ accion: 'probar-identificacion', ident: 'renguera' }); await respirar();
             const probado = texto('iaeq-ident-renguera');
             responder('POST /api/ia/identificacion', datos.real);
-            tocar({ accion: 'identificar' }); await respirar();
+            tocar({ accion: 'identificar', ident: 'renguera' }); await respirar();
             salida({ probado, hecho: texto('iaeq-ident-renguera'), cuerpos: en('/api/ia/identificacion', 'POST').map(p => p.cuerpo) });
         """, equipo=equipo, probar=None, prueba=prueba, real=real)
         base = {"analitica": "renguera", "dias": 7, "rehacer": False}
@@ -1779,10 +1780,10 @@ class PonerleElNumeroConDelPro(BaseIdent):
             await cargar();
             tildar({ ident: 'renguera', que: 'rehacer' }, true);
             responder('POST /api/ia/identificacion', datos.prueba);
-            tocar({ accion: 'probar-identificacion' }); await respirar();
+            tocar({ accion: 'probar-identificacion', ident: 'renguera' }); await respirar();
             const probado = texto('iaeq-ident-renguera');
             responder('POST /api/ia/identificacion', datos.real);
-            tocar({ accion: 'identificar' }); await respirar();
+            tocar({ accion: 'identificar', ident: 'renguera' }); await respirar();
             salida({ probado, hecho: texto('iaeq-ident-renguera'), cuerpos: en('/api/ia/identificacion', 'POST').map(p => p.cuerpo) });
         """, equipo=equipo, probar=None, prueba=prueba, real=real)
         self.assertEqual([c["rehacer"] for c in r["cuerpos"]], [True, True])
@@ -1827,7 +1828,7 @@ class PonerleElNumeroConDelPro(BaseIdent):
         r = self.correr(r"""
             await cargar();
             const antes = texto('iaeq-ident-renguera');
-            tocar({ accion: 'identificar' }); await respirar();
+            tocar({ accion: 'identificar', ident: 'renguera' }); await respirar();
             salida({ antes, despues: texto('iaeq-ident-renguera') });
         """, tambo=OTRO, equipo=equipo, probar=None, rutas={"POST /api/ia/identificacion": real})
         self.assertIn("Todavía no llegó ninguna pasada de la cámara en los últimos 7 días.", solo_texto(r["antes"]))
@@ -1854,11 +1855,11 @@ class CuandoSePuedeIdentificar(BaseIdent):
         equipo = self.ver()
         r = self.correr(r"""
             await cargar();
-            const botones = () => [buscar({ accion: 'probar-identificacion' }).disabled, buscar({ accion: 'identificar' }).disabled];
+            const botones = () => [buscar({ accion: 'probar-identificacion', ident: 'renguera' }).disabled, buscar({ accion: 'identificar', ident: 'renguera' }).disabled];
             const antes = botones();
             escribir({ campo: 'host' }, '192.168.1.99');
             const conOtraDireccion = { botones: botones(), aviso: plano('iaeq-ident-renguera'),
-                                       clics: [tocar({ accion: 'identificar' }), tocar({ accion: 'probar-identificacion' })] };
+                                       clics: [tocar({ accion: 'identificar', ident: 'renguera' }), tocar({ accion: 'probar-identificacion', ident: 'renguera' })] };
             escribir({ campo: 'host' }, datos.host);                       // vuelve a lo que estaba guardado: ya no hay cambios
             const vuelto = botones();
             elegir({ a: 'renguera', c: 'identificacion' }, 'ninguna');     // y un cambio en otra parte de la tarjeta también cuenta
@@ -1880,8 +1881,8 @@ class CuandoSePuedeIdentificar(BaseIdent):
             f.write("{esto no es json")
         r = self.correr(r"""
             await cargar();
-            salida({ botones: [buscar({ accion: 'probar-identificacion' }).disabled, buscar({ accion: 'identificar' }).disabled],
-                     clics: [tocar({ accion: 'identificar' }), tocar({ accion: 'probar-identificacion' })], pedidos: resumen() });
+            salida({ botones: [buscar({ accion: 'probar-identificacion', ident: 'renguera' }).disabled, buscar({ accion: 'identificar', ident: 'renguera' }).disabled],
+                     clics: [tocar({ accion: 'identificar', ident: 'renguera' }), tocar({ accion: 'probar-identificacion', ident: 'renguera' })], pedidos: resumen() });
         """, equipo=self.ver(), probar=None)
         self.assertEqual(r["botones"], [True, True])
         self.assertEqual(r["clics"], [False, False])
@@ -1918,11 +1919,11 @@ class CuandoSePuedeIdentificar(BaseIdent):
         r = self.correr(r"""
             await cargar();
             fallar('POST /api/ia/identificacion', datos.error);
-            tocar({ accion: 'identificar' }); await respirar();
+            tocar({ accion: 'identificar', ident: 'renguera' }); await respirar();
             const fallo = { bloque: texto('iaeq-ident-renguera'),
-                            botones: [buscar({ accion: 'probar-identificacion' }).disabled, buscar({ accion: 'identificar' }).disabled] };
+                            botones: [buscar({ accion: 'probar-identificacion', ident: 'renguera' }).disabled, buscar({ accion: 'identificar', ident: 'renguera' }).disabled] };
             responder('POST /api/ia/identificacion', datos.real);
-            tocar({ accion: 'identificar' }); await respirar();
+            tocar({ accion: 'identificar', ident: 'renguera' }); await respirar();
             salida({ fallo, despues: texto('iaeq-ident-renguera') });
         """, equipo=self.ver(), probar=None, error=malo.get_json()["error"], real=real)
         fallo = r["fallo"]
@@ -1937,15 +1938,15 @@ class CuandoSePuedeIdentificar(BaseIdent):
         r = self.correr(r"""
             await cargar();
             retener.add('POST /api/ia/identificacion');
-            tocar({ accion: 'identificar' }); await respirar();
+            tocar({ accion: 'identificar', ident: 'renguera' }); await respirar();
             const durante = { bloque: texto('iaeq-ident-renguera'),
-                              botones: [buscar({ accion: 'probar-identificacion' }).disabled, buscar({ accion: 'identificar' }).disabled] };
-            const otroToque = [tocar({ accion: 'identificar' }), tocar({ accion: 'probar-identificacion' })];
+                              botones: [buscar({ accion: 'probar-identificacion', ident: 'renguera' }).disabled, buscar({ accion: 'identificar', ident: 'renguera' }).disabled] };
+            const otroToque = [tocar({ accion: 'identificar', ident: 'renguera' }), tocar({ accion: 'probar-identificacion', ident: 'renguera' })];
             await cargar();                                                 // la solapa se vuelve a abrir mientras tanto: no se lee de nuevo
             const lecturas = en('/api/ia/equipo').length;
             colgados[0].soltar(); await respirar();
             salida({ durante, otroToque, lecturas, pedidos: en('/api/ia/identificacion', 'POST').length,
-                     despues: texto('iaeq-ident-renguera'), botones: [buscar({ accion: 'identificar' }).disabled] });
+                     despues: texto('iaeq-ident-renguera'), botones: [buscar({ accion: 'identificar', ident: 'renguera' }).disabled] });
         """, equipo=self.ver(), probar=None, rutas={"POST /api/ia/identificacion": real})
         self.assertEqual(r["durante"]["botones"], [True, True])
         self.assertIn("Identificando… puede tardar un rato: lee la base de DelPro.", solo_texto(r["durante"]["bloque"]))
@@ -1958,7 +1959,7 @@ class CuandoSePuedeIdentificar(BaseIdent):
         r = self.correr(r"""
             await cargar();
             retener.add('POST /api/ia/identificacion');
-            tocar({ accion: 'probar-identificacion' }); await respirar();
+            tocar({ accion: 'probar-identificacion', ident: 'renguera' }); await respirar();
             const durante = texto('iaeq-ident-renguera');
             colgados[0].soltar(datos.real); await respirar();
             salida({ durante });
@@ -1970,7 +1971,7 @@ class CuandoSePuedeIdentificar(BaseIdent):
         r = self.correr(r"""
             await cargar();
             retener.add('POST /api/ia/identificacion');
-            tocar({ accion: 'identificar' }); await respirar();
+            tocar({ accion: 'identificar', ident: 'renguera' }); await respirar();
             tamboActual = 'san_jose';
             responder('GET /api/ia/equipo', datos.otro);
             window.cargarIaEquipo(); await respirar();                       // el otro tambo termina de leerse
@@ -1978,7 +1979,7 @@ class CuandoSePuedeIdentificar(BaseIdent):
             const enseguida = texto('iaeq-ident-renguera');
             escribir({ campo: 'host' }, '10.0.0.9');                          // algo que obliga a volver a escribir el bloque con lo que tenga guardado en memoria
             salida({ tambo: plano('iaeq-tambo'), enseguida, repintado: texto('iaeq-ident-renguera'),
-                     botones: [buscar({ accion: 'identificar' }).disabled] });
+                     botones: [buscar({ accion: 'identificar', ident: 'renguera' }).disabled] });
         """, equipo=self.ver(), probar=None, otro=self.ver(OTRO), real=real)
         self.assertEqual(r["tambo"], "Tambo Dos")
         for html in (r["enseguida"], r["repintado"]):                         # ni al momento ni cuando se vuelve a escribir: el estado del otro tambo no se contamina
@@ -2027,10 +2028,10 @@ class IdentificarDePuntaAPunta(BaseIdent):
             await cargar();
             await hasta(() => /Ponerle el número/.test(plano('iaeq-ident-renguera') || ''), 'el bloque de identificación');
             const abierta = texto('iaeq-ident-renguera');
-            tocar({ accion: 'probar-identificacion' });
+            tocar({ accion: 'probar-identificacion', ident: 'renguera' });
             await hasta(() => /Así saldría/.test(plano('iaeq-ident-renguera') || ''), 'la prueba');
             const probada = texto('iaeq-ident-renguera');
-            tocar({ accion: 'identificar' });
+            tocar({ accion: 'identificar', ident: 'renguera' });
             await hasta(() => /La última vez/.test(plano('iaeq-ident-renguera') || ''), 'identificar');
             await hasta(() => pedidos.every(p => p.codigo !== undefined), 'que terminen los pedidos');
             salida({ abierta, probada, hecha: texto('iaeq-ident-renguera'),
@@ -2181,11 +2182,11 @@ class LoQueVieneDelServidorNuncaEsHtml(Base):
             await cargar(); foto();
             const clics = [];
             responder('POST /api/ia/identificacion', { resumen: datos.resumen, identificacion: datos.identificacion });
-            clics.push(tocar({ accion: 'probar-identificacion' })); await respirar(); foto();
+            clics.push(tocar({ accion: 'probar-identificacion', ident: datos.clave })); await respirar(); foto();
             fallar('POST /api/ia/identificacion', datos.hostil);
-            clics.push(tocar({ accion: 'identificar' })); await respirar(); foto();
+            clics.push(tocar({ accion: 'identificar', ident: datos.clave })); await respirar(); foto();
             salida({ fotos, escrituras, clics });
-        """, equipo=equipo, probar=probar, resumen=resumen, identificacion=equipo["identificacion"], hostil=HOSTIL)
+        """, equipo=equipo, probar=probar, resumen=resumen, identificacion=equipo["identificacion"], hostil=HOSTIL, clave=clave)
         self.assertEqual(r["clics"], [True, True])
         visible = visto(r, "iaeq-ident-" + clave)
         self.assertGreaterEqual(visible.count(HOSTIL), 12)                       # todo se ve como texto: el aviso, las cifras, cada ordeño y el error

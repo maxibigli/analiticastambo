@@ -1,0 +1,103 @@
+{# Condición corporal › las fotos que saca la Jetson para enseñarle al modelo (etapa 1 del score corporal con cámara). Es una tarjeta propia, hermana de
+   «salud-bcs-card» en index.html, y usa sus globales (`tamboActual`, `pedirJSON`, `escHtml`, `refrescoSinSolape`). Solo la ven los administradores: las
+   rutas `/api/ia/*` son de admin (la tarjeta ni se incluye para los demás). Las fotos NO viajan a LactIA (se quedan en la Jetson): acá
+   se cuentan las pasadas, cuántas tienen número de vaca y cuántas tienen el puntaje que DelPro le puso a esa vaca, y se baja la planilla para entrenar.
+   Todo lo que llega del servidor entra escapado (`escHtml`) a cada innerHTML. #}
+<section class="card" id="salud-bcs-capturas-card">
+  <h2 style="margin:0">📷 Fotos para enseñarle al modelo <span class="chip ambar">EXPERIMENTAL</span></h2>
+  <span class="aviso">La Jetson saca una foto de cada vaca que pasa por la cámara del score corporal. Todavía no hay modelo: cada foto se guarda en la Jetson, acá
+    se le pone el número de la vaca (cruzando la hora con la puerta de selección de DelPro) y el puntaje que la cámara de condición corporal de DelPro le dio a esa
+    vaca ese día. Con eso se arma la planilla para entrenar. <b>Ese puntaje es lo que midió DelPro, no la verdad</b>: conviene que una persona entrenada califique
+    una muestra aparte para saber qué tan bien anda.</span>
+  <div class="controls" style="margin-top:10px;flex-wrap:wrap;align-items:center;gap:8px">
+    <label class="aviso" for="bcsc-dias">Últimos</label>
+    <select id="bcsc-dias">
+      <option value="1">1 día</option>
+      <option value="7" selected>7 días</option>
+      <option value="14">14 días</option>
+      <option value="30">30 días</option>
+      <option value="90">90 días</option>
+    </select>
+    <label class="aviso" for="bcsc-tolerancia" title="El score de una vaca cambia despacio: se acepta el puntaje de DelPro del mismo día o de unos pocos días antes o después.">Puntaje de DelPro a menos de</label>
+    <select id="bcsc-tolerancia">
+      <option value="0">el mismo día</option>
+      <option value="1">1 día</option>
+      <option value="3" selected>3 días</option>
+      <option value="7">7 días</option>
+      <option value="14">14 días</option>
+    </select>
+    <button class="secundario" id="bcsc-ver">Ver</button>
+    <button class="secundario" id="bcsc-csv" title="Una fila por foto, con la vaca y el puntaje de DelPro, para entrenar">⬇ Planilla para entrenar</button>
+  </div>
+  <div class="aviso" id="bcsc-estado" style="margin-top:6px"></div>
+  <div id="bcsc-cuerpo" style="margin-top:8px"></div>
+</section>
+
+<script>
+(() => {
+  const REFRESCO_MS = 30000;
+  const META_FOTOS = 500;               // un punto de partida para juntar: fotos CON puntaje de DelPro, de vacas de scores distintos
+  let timer = null;
+  const $ = id => document.getElementById(id);
+  const tambo = () => encodeURIComponent(tamboActual);
+  const fmt = n => Number(n).toLocaleString('es-AR');
+  const pct = (a, b) => b ? Math.round(100 * a / b) + ' %' : '—';
+  const cuando = m => m ? `${m.slice(8, 10)}/${m.slice(5, 7)} ${m.slice(11, 16)}` : '—';
+  const dia = f => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
+  const parametros = () => `tambo=${tambo()}&dias=${encodeURIComponent($('bcsc-dias').value)}&tolerancia=${encodeURIComponent($('bcsc-tolerancia').value)}`;
+
+  function pintar(d) {
+    if (!d.fotos) {
+      $('bcsc-cuerpo').innerHTML = `<div class="aviso">Todavía no llegó ninguna foto en estos días. Hace falta: encender «Score corporal» en ⚙ Configuración › 🧠 IA y,
+        en 🎥 Jetson y cámaras, asignarle una cámara y aplicar. La Jetson tiene que estar conectada.</div>`;
+      return;
+    }
+    const tile = (titulo, valor, extra = '') => `<div style="padding:6px 10px;border:1px solid var(--border,#2a3a4a);border-radius:8px;min-width:120px">
+      <div class="aviso">${escHtml(titulo)}</div><div style="font-size:1.3em;font-weight:700">${escHtml(valor)}</div>${extra}</div>`;
+    const avance = Math.min(100, Math.round(100 * d.con_puntaje_delpro / META_FOTOS));
+    const barra = `<div style="margin-top:4px;background:var(--border,#2a3a4a);border-radius:4px;height:8px;overflow:hidden">
+      <div style="height:100%;width:${avance}%;background:var(--good)"></div></div>`;
+    const maximo = Math.max(...d.por_dia.map(x => x.fotos), 1);
+    const filas = d.por_dia.slice().reverse().map(x => `<tr>
+      <td>${escHtml(dia(x.fecha))}</td>
+      <td style="width:45%"><span style="display:inline-block;height:10px;border-radius:3px;background:var(--accent);width:${Math.round(100 * x.fotos / maximo)}%"></span></td>
+      <td style="text-align:right">${escHtml(fmt(x.fotos))}</td>
+      <td style="text-align:right">${escHtml(fmt(x.identificadas))}</td>
+      <td style="text-align:right">${escHtml(fmt(x.con_puntaje))}</td></tr>`).join('');
+    $('bcsc-cuerpo').innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${tile('Fotos', fmt(d.fotos))}
+        ${tile('Con número de vaca', fmt(d.identificadas), `<div class="aviso">${escHtml(pct(d.identificadas, d.fotos))} de las fotos</div>`)}
+        ${tile('Con puntaje de DelPro', fmt(d.con_puntaje_delpro), `<div class="aviso">${escHtml(pct(d.con_puntaje_delpro, d.fotos))} · sirven para entrenar</div>`)}
+        ${tile('Vacas distintas', fmt(d.vacas), `<div class="aviso">${escHtml(fmt(d.vacas_con_puntaje_delpro))} con puntaje</div>`)}
+        ${tile('Última foto', cuando(d.ultima))}
+      </div>
+      <div class="aviso" style="margin-top:8px">Para empezar a entrenar conviene juntar unas ${escHtml(fmt(META_FOTOS))} fotos con puntaje de DelPro, de vacas de scores
+        bien distintos: llevás ${escHtml(fmt(d.con_puntaje_delpro))} (${escHtml(String(avance))} %).</div>${barra}
+      <table class="tabla" style="margin-top:10px;width:100%"><thead><tr><th>Día</th><th></th><th style="text-align:right">Fotos</th>
+        <th style="text-align:right">Con vaca</th><th style="text-align:right">Con puntaje</th></tr></thead><tbody>${filas}</tbody></table>
+      ${d.truncado ? '<div class="aviso">Hay más fotos que las que se cuentan acá: elegí menos días.</div>' : ''}`;
+  }
+
+  async function cargar() {
+    try {
+      const d = await pedirJSON('/api/ia/score_corporal/resumen?' + parametros());
+      $('bcsc-estado').textContent = d.problema || '';
+      pintar(d);
+    } catch (e) {
+      $('bcsc-estado').textContent = e.message || 'No se pudieron leer las fotos.';
+    }
+  }
+
+  $('bcsc-ver').addEventListener('click', cargar);
+  $('bcsc-dias').addEventListener('change', cargar);
+  $('bcsc-tolerancia').addEventListener('change', cargar);
+  $('bcsc-csv').addEventListener('click', () => { location.href = '/api/ia/score_corporal/planilla.csv?' + parametros(); });
+
+  // --- lo que usa la página de Salud ---
+  window.bcsCapturasIniciar = function () {
+    clearTimeout(timer);
+    refrescoSinSolape(cargar, REFRESCO_MS, id => { timer = id; }, true);
+  };
+  window.bcsCapturasDetener = function () { clearTimeout(timer); };
+})();
+</script>
