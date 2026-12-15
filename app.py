@@ -48,6 +48,7 @@ import configuracion_tambo
 import correo
 import db
 import cotizaciones_externas
+import dashboard_config
 import despachos_delpro
 import devolucion
 import devolucion_config
@@ -62,6 +63,7 @@ import herencia
 import gestacion
 import ia_analiticas
 import ia_bcs
+import ia_decision
 import ia_peso
 import ia_equipo
 import ia_eventos
@@ -3397,6 +3399,37 @@ def dashboard():
     return jsonify({"kpis": kpis, "produccion": prod, "reproduccion": repro})
 
 
+def _respuesta_dashboard(tambo: str, config: dict):
+    sala = tambos.tipo_sala(tambo)
+    return jsonify({**config, "catalogo": dashboard_config.catalogo(sala), "areas": dashboard_config.AREAS,
+                    "modelos": dashboard_config.MODELOS, "tambo": tambo, "nombre": tambos.nombre_de(tambo)})
+
+
+@app.get("/api/dashboard/config")
+@auth.requiere_rol("admin")
+def api_dashboard_config():
+    """Qué muestra el Dashboard de este tambo y qué se puede poner (ver `dashboard_config.py`)."""
+    tambo = _tambo_del_request()
+    return _respuesta_dashboard(tambo, dashboard_config.config_de(tambo))
+
+
+@app.post("/api/dashboard/config")
+@auth.requiere_rol("admin")
+def api_dashboard_config_guardar():
+    tambo = _tambo_del_request()
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict) or not (datos.get("restablecer") is True or isinstance(datos.get("tarjetas"), list)):
+        return jsonify({"error": "Falta la lista de tarjetas."}), 400
+    try:
+        config = dashboard_config.guardar(
+            tambo, None if datos.get("restablecer") is True else datos["tarjetas"], sala=tambos.tipo_sala(tambo))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except OSError:
+        return jsonify({"error": "No se pudo escribir la configuración del Dashboard."}), 500
+    return _respuesta_dashboard(tambo, config)
+
+
 @app.get("/api/resumen/produccion")
 @auth.requiere_rol("admin")
 def api_resumen_produccion():
@@ -5205,6 +5238,29 @@ def api_ia_peso_resumen():
         return jsonify({"error": f"La tolerancia va de 0 a {ia_peso.TOLERANCIA_MAX} días."}), 400
     try:
         datos = ia_peso.resumen(_tambo_del_request(), dias, modo, tolerancia)
+    except sqlite3.OperationalError:
+        return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
+    respuesta = jsonify(datos)
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+@app.get("/api/ia/peso/decision")
+@auth.requiere_rol("admin")
+def api_ia_peso_decision():
+    """Qué vacas y qué lotes bajan o suben de peso según los pesajes reales (cargados a mano y de la balanza), ver `ia_decision`."""
+    try:
+        dias = int(request.args.get("dias", ia_decision.DIAS_DE_FABRICA))
+        perdida = float(request.args.get("perdida", ia_decision.PERDIDA_VACA_PCT))
+        lote = float(request.args.get("lote", ia_decision.CAMBIO_LOTE_PCT))
+    except ValueError:
+        return jsonify({"error": "Los días y los porcentajes tienen que ser números."}), 400
+    if not ia_decision.DIAS_ENTRE_MIN <= dias <= ia_decision.DIAS_MAX:
+        return jsonify({"error": f"Los días van de {ia_decision.DIAS_ENTRE_MIN} a {ia_decision.DIAS_MAX}."}), 400
+    if not (0.5 <= perdida <= 30 and 0.5 <= lote <= 30):
+        return jsonify({"error": "Los porcentajes van de 0,5 a 30."}), 400
+    try:
+        datos = ia_decision.resumen(_tambo_del_request(), dias, perdida, lote)
     except sqlite3.OperationalError:
         return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
     respuesta = jsonify(datos)

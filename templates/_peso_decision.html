@@ -1,0 +1,76 @@
+{# Condición corporal › decidir con el peso (etapa 4): vacas y lotes que bajan o suben de peso según los pesajes REALES (a mano y de la balanza).
+   Tarjeta propia; usa los globales de index.html (`tamboActual`, `pedirJSON`, `escHtml`, `refrescoSinSolape`). Solo administradores. Todo lo que llega del servidor entra escapado. #}
+<section class="card" id="salud-decision-card">
+  <h2 style="margin:0">🎯 Decidir con el peso <span class="chip ambar">EXPERIMENTAL</span></h2>
+  <span class="aviso">Compara el primer y el último pesaje real de cada vaca (los que cargás a mano y los de la balanza de la puerta). Marca las que bajan de peso y dice cómo viene cada lote.
+    <b>Es una señal para mirar con el nutricionista, no un cambio de dieta</b>: los porcentajes de abajo son un punto de partida y se ajustan acá.</span>
+  <div class="controls" style="margin-top:10px;flex-wrap:wrap;align-items:center;gap:8px">
+    <label class="aviso" for="dec-dias">Últimos</label>
+    <select id="dec-dias"><option value="30">30 días</option><option value="60" selected>60 días</option><option value="90">90 días</option><option value="180">180 días</option></select>
+    <label class="aviso" for="dec-perdida">La vaca baja si pierde</label>
+    <input type="text" id="dec-perdida" value="3" size="3" inputmode="decimal" autocomplete="off"> <span class="aviso">%</span>
+    <label class="aviso" for="dec-lote">El lote baja o sube si cambia</label>
+    <input type="text" id="dec-lote" value="2" size="3" inputmode="decimal" autocomplete="off"> <span class="aviso">%</span>
+    <button class="secundario" id="dec-ver">Ver</button>
+  </div>
+  <div class="aviso" id="dec-estado" style="margin-top:6px"></div>
+  <div id="dec-cuerpo" style="margin-top:8px"></div>
+</section>
+
+<script>
+(() => {
+  const REFRESCO_MS = 120000;
+  let timer = null;
+  const $ = id => document.getElementById(id);
+  const tambo = () => encodeURIComponent(tamboActual);
+  const fmt = n => Number(n).toLocaleString('es-AR');
+  const dec = (n, d = 1) => Number(n).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const signo = (n, d = 1) => (n > 0 ? '+' : '') + dec(n, d);
+  const dia = f => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
+  const ROTULO = { baja: ['chip rojo', 'Baja'], sube: ['chip ambar', 'Sube'], estable: ['chip verde', 'Estable'], pocas: ['chip', 'Pocas vacas'] };
+
+  function pintar(d) {
+    if (!d.vacas_comparadas) {
+      $('dec-cuerpo').innerHTML = `<div class="aviso">Todavía no hay vacas con dos pesajes separados por ${escHtml(fmt(d.parametros.dias_entre_min))} días o más en este período
+        (${escHtml(fmt(d.pesajes))} pesajes en total, ${escHtml(fmt(d.de_balanza))} de la balanza).</div>`;
+      return;
+    }
+    const lotes = d.lotes.map(l => {
+      const [clase, texto] = ROTULO[l.estado] || ['chip', l.estado];
+      return `<tr><td style="border-bottom:0">${escHtml(l.lote)}</td><td style="text-align:right;border-bottom:0">${escHtml(fmt(l.vacas))}</td>
+        <td style="text-align:right;border-bottom:0;white-space:nowrap">${escHtml(signo(l.cambio_medio_pct) + ' %')}</td>
+        <td style="text-align:right;border-bottom:0;white-space:nowrap">${escHtml(fmt(l.bajan))} (${escHtml(dec(l.pct_bajan))} %)</td></tr>
+        <tr><td colspan="4" style="padding-top:0"><span class="${clase}">${escHtml(texto)}</span> <span class="aviso">${escHtml(l.sugerencia)}</span></td></tr>`;
+    }).join('');
+    const vacas = d.bajando.map(v => `<tr><td>${escHtml(v.vaca)}</td><td>${escHtml(v.lote)}</td>
+      <td style="text-align:right">${escHtml(dec(v.kg_inicial) + ' → ' + dec(v.kg_final) + ' kg')}</td>
+      <td style="text-align:right">${escHtml(signo(v.cambio_pct) + ' %')}</td>
+      <td style="text-align:right">${escHtml(signo(v.kg_dia, 2) + ' kg/día')}</td>
+      <td class="aviso">${escHtml(dia(v.desde) + ' a ' + dia(v.hasta))}</td></tr>`).join('');
+    $('dec-cuerpo').innerHTML = `<div class="aviso">${escHtml(fmt(d.vacas_comparadas))} vacas comparadas · ${escHtml(fmt(d.pesajes))} pesajes (${escHtml(fmt(d.de_balanza))} de la balanza).</div>
+      <h3 style="margin:10px 0 4px">Por lote <span class="aviso">(el lote de hoy en DelPro)</span></h3>
+      <table class="tabla" style="width:100%"><thead><tr><th>Lote</th><th style="text-align:right">Vacas</th><th style="text-align:right">Cambio medio</th>
+        <th style="text-align:right">Bajan</th></tr></thead><tbody>${lotes}</tbody></table>
+      <h3 style="margin:14px 0 4px">Vacas que bajan de peso <span class="aviso">(${escHtml(fmt(d.bajando_total))})</span></h3>
+      ${d.bajando.length ? `<table class="tabla" style="width:100%"><thead><tr><th>Vaca</th><th>Lote</th><th style="text-align:right">Peso</th><th style="text-align:right">Cambio</th>
+        <th style="text-align:right">Por día</th><th>Entre</th></tr></thead><tbody>${vacas}</tbody></table>` : '<div class="aviso">Ninguna baja tanto como el límite elegido.</div>'}
+      ${d.bajando_total > d.bajando.length ? `<div class="aviso">Se muestran las ${escHtml(fmt(d.bajando.length))} que más bajan.</div>` : ''}`;
+  }
+
+  async function cargar() {
+    const num = id => encodeURIComponent($(id).value.trim().replace(',', '.'));
+    try {
+      const d = await pedirJSON(`/api/ia/peso/decision?tambo=${tambo()}&dias=${num('dec-dias')}&perdida=${num('dec-perdida')}&lote=${num('dec-lote')}`);
+      $('dec-estado').textContent = d.problema || '';
+      pintar(d);
+    } catch (e) {
+      $('dec-estado').textContent = e.message || 'No se pudo calcular.';
+    }
+  }
+
+  $('dec-ver').addEventListener('click', cargar);
+  $('dec-dias').addEventListener('change', cargar);
+  window.pesoDecisionIniciar = function () { clearTimeout(timer); refrescoSinSolape(cargar, REFRESCO_MS, id => { timer = id; }, true); };
+  window.pesoDecisionDetener = function () { clearTimeout(timer); };
+})();
+</script>

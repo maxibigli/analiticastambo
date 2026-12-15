@@ -416,7 +416,7 @@
     const f = $('pje-periodo').value === 'fechas';
     $('pje-campo-desde').hidden = $('pje-campo-hasta').hidden = !f;
     $('pje-campo-desde').style.display = $('pje-campo-hasta').style.display = f ? 'flex' : '';
-    if (f && !$('pje-hasta').value) $('pje-hasta').value = new Date().toISOString().slice(0, 10);
+    if (f && !$('pje-hasta').value) $('pje-hasta').value = new Date().toLocaleDateString('sv-SE');   // fecha local, no UTC
     if (!f) cargarEvolucion();
   });
   for (const id of ['pje-desde', 'pje-hasta']) $(id).addEventListener('change', cargarEvolucion);

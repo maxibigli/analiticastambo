@@ -757,6 +757,13 @@ El análisis `peso` ahora está disponible: la Jetson lee el indicador de una ba
 a los pesajes de la calibración por cámara** (`ia_peso.pesajes_de_balanza`; lo cargado a mano de la misma vaca y día manda; dos pesadas del mismo día se promedian). En 🎥 Jetson
 el análisis `peso` no pide cámara (la dirección de la balanza va en el `.env` de la Jetson). Sin probar con balanza real.
 
+### Decidir con el peso (15/12/2026, etapa 4)
+
+`ia_decision.py`, tarjeta `_peso_decision.html`, ruta `GET /api/ia/peso/decision` (admin; `dias` 14 a 180, `perdida` y `lote` de 0,5 a 30 %). Compara el primer y el último pesaje REAL de cada vaca
+(a mano + balanza, `ia_peso.pesajes_todos`; con 14 días o más entre los dos) y marca las que bajan, y por lote (el de hoy en DelPro) dice «baja / sube / estable» (con 5 vacas o más).
+**Los umbrales (3 % por vaca, 2 % por lote) son un punto de partida, no una regla nutricional**: se ajustan en la tarjeta y se confirman con el nutricionista. Es una señal para mirar; LactIA no cambia ninguna ración.
+No usa los kilos estimados por cámara. Sin probar con datos reales.
+
 ### Score corporal y peso por cámara (15/12/2026, etapas 1 y 2)
 
 La Ponderosa, puerta DSG5, cámara IP común. **Etapa 1** (`ia_bcs.py`, tarjeta `_bcs_capturas.html`): la Jetson saca una foto por pasada (sin puntaje,
@@ -767,6 +774,22 @@ silueta (`datos.silueta_area`, fracción de la imagen). Dos modos que elige el t
 b > 0 y R² ≥ 0,5; si no alcanza, sigue la tendencia y lo dice). **Nunca es «el peso de la vaca»**: es el promedio de un día o de un lote (error por vaca 5 a 10 %).
 El lote es el de hoy en DelPro (`AbstractGroup`). Los pesajes de DelPro (`AnimalWeightData`) están vacíos en La Ponderosa y `EventWeight` tiene 447 eventos cargados a mano,
 por eso la referencia la carga el tambo. Un pesaje no se borra (el mismo día de la misma vaca lo corrige). Probado con datos inventados; sin cámara real.
+
+## Dashboard personalizable: cada tambo elige qué ve (15/12/2026)
+
+Pedido del tambo: el Dashboard con el formato nuevo, gráficos más modernos y que cada cliente elija qué datos de producción y
+reproducción ve y con qué dibujo. «⚙ Personalizar» (en el Dashboard, que es solo para administradores) deja agregar, quitar y
+ordenar, y elegir el dibujo, el ancho y (en algunos) el período; hay tres puntos de partida (de fábrica, Producción, Reproducción).
+
+  * **Piezas**: `dashboard_config.py` (catálogo y lo elegido por tambo, en `dashboard_config.json`, fuera de git),
+    `GET/POST /api/dashboard/config` y `templates/_dashboard.html` (incluida desde `index.html`; `window.dashboard`).
+  * **No calcula nada nuevo**: cada tarjeta lee el endpoint de la pantalla de origen y se pide solo lo que está a la vista. Los
+    indicadores del Tablero entran como tarjetas `tab:<clave>` sin tocar este código.
+  * **Sumar una tarjeta** = su entrada en `CATALOGO` y su lector en `NUMEROS` o `GRAFICOS` de la plantilla (el dibujo es genérico);
+    `tests/test_dashboard_js.py` falla si falta uno de los dos.
+  * Preñez, concepción, servicio y abortos dejan afuera los dos últimos meses (todavía sin chequeos).
+  * Sin nada guardado se ve lo de fábrica (lo mismo que mostraba antes). Guardar algo igual a lo de fábrica no deja copia.
+  * **Visto solo con datos inventados**; falta con los de un tambo real y `actualizar.bat` en SERVER-DELPRO (cambian `.py`).
 
 ## Dónde quedamos (05/08/2026)
 

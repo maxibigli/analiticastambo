@@ -148,6 +148,14 @@ def pesajes_de_balanza(tambo: str, desde: str, ruta: str | None = None) -> list:
     return [(vaca, dia, round(statistics.fmean(v), 1)) for (vaca, dia), v in sorted(por_dia.items(), key=lambda x: x[0][1], reverse=True)]
 
 
+def pesajes_todos(tambo: str, desde: datetime.date, ruta_eventos: str | None = None, ruta_pesajes: str | None = None) -> tuple:
+    """`(pesajes, cantidad de la balanza)`: lo cargado a mano y lo pesado por la balanza, juntos; el cargado a mano manda sobre la balanza del mismo día."""
+    manuales = pesajes_de(tambo, desde.isoformat(), ruta_pesajes)
+    de_balanza = pesajes_de_balanza(tambo, desde.isoformat() + " 00:00:00", ruta_eventos)
+    claves = {(m[0], m[1]) for m in manuales}
+    return manuales + [p for p in de_balanza if (p[0], p[1]) not in claves], len(de_balanza)
+
+
 def pesajes_de(tambo: str, desde: str | None = None, ruta: str | None = None) -> list:
     """`[(vaca, fecha, kg)]` de ese tambo, de la fecha más nueva a la más vieja."""
     consulta, parametros = "SELECT animal, fecha, kg FROM pesajes WHERE tambo = ?", [tambo]

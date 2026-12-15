@@ -102,17 +102,6 @@
      de nada visual, y el objetivo era que los tokens manden, no que las
      clases se llamen distinto. */
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--lac-space-3); }
-  /* La fila del Dashboard son 8 tarjetas fijas. Con `auto-fit` el reparto
-     depende del ancho exacto y puede dejar una sola colgando en el último
-     renglón (7+1); acá se fija en cantidades que dividen a 8. */
-  @media (min-width: 1000px) { #kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  @media (min-width: 1800px) { #kpis { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
-  /* UN SOLO ritmo vertical en el Dashboard. Las tarjetas de arriba se
-     separaban con --lac-space-3 (12px) y los gráficos con --lac-space-4
-     (16px), y entre los dos bloques no había margen declarado: las tres
-     separaciones se veían distintas. Se acota a #kpis en vez de tocar `.kpis`
-     para no mover las otras pantallas que usan esa clase. */
-  #kpis { gap: var(--lac-space-4); }
   .tile {
     background: var(--surface-1); border: 1px solid var(--border); border-top: 3px solid var(--accent);
     border-radius: var(--lac-radius-card); padding: var(--lac-space-4);
@@ -147,19 +136,6 @@
   }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--lac-space-4); }
   @media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } }
-  /* Grilla de los gráficos del Dashboard: sigue al ancho de la pantalla en vez
-     de apilarlos a todo lo ancho, que en un monitor grande daba gráficos
-     chatísimos y scroll de más. Las tarjetas traen `margin-top` propio (para
-     cuando van apiladas), que acá lo maneja el `gap`. */
-  .dash-graficos { display: grid; gap: var(--lac-space-4); grid-template-columns: 1fr;
-                   /* MISMO valor que el `gap`: así la separación entre la fila
-                      de tarjetas y la primera de gráficos es igual a la que hay
-                      entre las filas de gráficos. Sin esto los dos bloques
-                      quedaban pegados de forma distinta al resto. */
-                   margin-top: var(--lac-space-4); }
-  .dash-graficos > .card { margin-top: 0; }
-  @media (min-width: 1000px) { .dash-graficos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (min-width: 1800px) { .dash-graficos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   /* Ranking por grupo (Dashboard): nombre · barra · valor, en una línea. */
   .rank-fila { display: flex; align-items: center; gap: var(--lac-space-3); margin-bottom: 10px; }
   .rank-fila:last-child { margin-bottom: 0; }
@@ -1148,63 +1124,7 @@
     </header>
     <main>
   <div class="page" id="page-dashboard" hidden>
-  <div class="aviso" id="dashboard-estado"></div>
-
-  {# La fecha se dice UNA vez acá, no repetida entre paréntesis en cada
-     tarjeta como estaba antes. #}
-  <div class="aviso" id="dashboard-fecha" style="margin-bottom:10px"></div>
-  <section class="kpis" id="kpis"></section>
-
-  {# Todos los gráficos del Dashboard en UNA grilla que sigue al ancho de
-     la pantalla: 1 columna en el celular, 2 en una notebook y 3 en el
-     monitor grande del tambo. Antes los dos primeros iban en `grid2` y los
-     otros cuatro apilados a todo el ancho, que en un televisor daba
-     gráficos chatísimos y mucho scroll. #}
-  <section class="dash-graficos">
-    <div class="card">
-      <h2>Producción de leche — últimos 30 días</h2>
-      <div class="chart-box"><canvas id="chart-prod"></canvas></div>
-    </div>
-    <div class="card">
-      <h2>Estado reproductivo del rodeo</h2>
-      <div class="chart-box"><canvas id="chart-repro"></canvas></div>
-    </div>
-
-  <section class="card" id="resumen-produccion-card">
-    <h2 style="margin:0">Resumen diario de producción — últimos 7 días</h2>
-    <div class="aviso" id="resumen-produccion-info" style="margin-top:6px"></div>
-    {# La columna de tarjetas que estaba acá al lado subió a la fila de arriba:
-       repetía los litros y las vacas del día que ya mostraba #kpis. #}
-    <div class="chart-box" style="margin-top:10px"><canvas id="chart-resumen-produccion"></canvas></div>
-  </section>
-
-  {# Acá estaba el anillo de "Composición del rodeo". Lo reemplaza el RANKING
-     por grupo, que se lee de un vistazo. Las tres tarjetas de ese bloque
-     (novillas preñadas, vacas preñadas, DIM) ya habían subido a la fila de
-     arriba, así que de aquella tarjeta sólo se va el gráfico.
-     Es el complemento del otro bloque de grupos, no un duplicado: acá se ve
-     el ORDEN de hoy, allá la TENDENCIA de los 30 días. #}
-  <section class="card" id="resumen-ranking-card">
-    <h2 style="margin:0">Producción media por grupo</h2>
-    <span class="aviso">Últimos 30 días · kg por vaca</span>
-    <div class="aviso" id="resumen-ranking-error" style="color:var(--critical);margin-top:6px"></div>
-    <div id="resumen-ranking" style="margin-top:12px"></div>
-  </section>
-
-  <section class="card" id="resumen-duraciones-card">
-    <h2 style="margin:0">Duraciones de ordeño — últimos 7 días</h2>
-    <span class="aviso">Minutos por sesión (hasta 3 por día).</span>
-    <div class="aviso" id="resumen-duraciones-error" style="color:var(--critical);margin-top:6px"></div>
-    <div class="chart-box" style="margin-top:10px"><canvas id="chart-resumen-duraciones"></canvas></div>
-  </section>
-
-  <section class="card" id="resumen-grupo-card">
-    <h2 style="margin:0">Producción media por grupo — últimos 30 días</h2>
-    <span class="aviso">Kg/vaca/día de los grupos más numerosos, con el promedio general del tambo (línea punteada).</span>
-    <div class="aviso" id="resumen-grupo-error" style="color:var(--critical);margin-top:6px"></div>
-    <div class="chart-box" style="margin-top:10px"><canvas id="chart-resumen-grupo"></canvas></div>
-  </section>
-  </section>{# cierra .dash-graficos #}
+  {% if 'dashboard' in paginas_visibles %}{% include '_dashboard.html' %}{% endif %}
 
   </div>
 
@@ -3438,6 +3358,8 @@
     {% if 'configuracion' in paginas_visibles %}{% include '_bcs_capturas.html' %}{% endif %}
     {# Peso por cámara (etapa 2: tendencia o calibrado con pesajes, solo administradores): ver templates/_peso_camara.html #}
     {% if 'configuracion' in paginas_visibles %}{% include '_peso_camara.html' %}{% endif %}
+    {# Decidir con el peso (etapa 4): ver templates/_peso_decision.html #}
+    {% if 'configuracion' in paginas_visibles %}{% include '_peso_decision.html' %}{% endif %}
 
     <section class="card" id="salud-rcs-grupo-card">
       <h2 style="margin:0">Mayores RCS por rodeo</h2>
@@ -5249,7 +5171,7 @@ Chart.register({
   }
 });
 
-let chartProd, chartRepro, chartRes, ultimoResultado = null;
+let chartRes, ultimoResultado = null;
 let tamboActual = '';
 
 function fmt(n) {
@@ -5472,296 +5394,6 @@ function refrescoSinSolape(fn, ms, setId, inmediato) {
   };
   if (inmediato) fn();
   setId(setTimeout(vuelta, ms));
-}
-
-// ---------------------------------------------------------------------------
-// Fila de tarjetas del Dashboard. UNA sola fila, armada con datos de DOS
-// endpoints (/api/dashboard y /api/resumen/produccion) que llegan por separado:
-// cada uno guarda lo suyo acá y vuelve a pintar con lo que haya. Antes eran dos
-// bloques distintos de tarjetas y REPETÍAN el mismo día contado distinto —
-// "Kg de leche" incluía la leche sin identificar y "Producción diaria" no, y
-// "Vacas en ordeño" contaba además el comodín como una vaca más.
-// ---------------------------------------------------------------------------
-let dashKpis = null, dashResumen = null, dashRepro = null, dashAnimales = null;
-
-function pintarKpisDashboard() {
-  const k = dashKpis || {}, r = dashResumen || {}, an = dashAnimales || {};
-  const a = r.ayer || {}, v = r.variacion || {};
-  const flecha = (n, unidad = '') => n == null ? null
-    : `<span style="color:${n >= 0 ? css('--good') : css('--critical')}">`
-      + `${n > 0 ? '▲ +' : n < 0 ? '▼ ' : '— '}${fmt(Math.abs(n))}${unidad}</span>`;
-
-  // % sin identificar: sobre el TOTAL del día (identificada + desconocida), que
-  // es la pregunta real ("cuánta de la leche de hoy no tiene dueño").
-  const total = (a.kg_total || 0) + (a.kg_desconocida || 0);
-  const pctDesc = total ? Math.round(1000 * a.kg_desconocida / total) / 10 : null;
-
-  // % de vacías: del MISMO dato que dibuja el anillo, para que no puedan diferir.
-  let pctVacias = null;
-  if (dashRepro && dashRepro.rows && dashRepro.columns) {
-    const iE = dashRepro.columns.indexOf('estado'), iV = dashRepro.columns.indexOf('vacas');
-    if (iE >= 0 && iV >= 0) {
-      const tot = dashRepro.rows.reduce((s, f) => s + (f[iV] || 0), 0);
-      const vac = dashRepro.rows.filter(f => /vac/i.test(f[iE]))
-                                .reduce((s, f) => s + (f[iV] || 0), 0);
-      if (tot) pctVacias = Math.round(100 * vac / tot);
-    }
-  }
-
-  // "Vacas ordeñadas" = vacas con leche Y con el total del día cerrado (`vacas_ordenadas`,
-  // IsYieldValid = 1). Es la misma base del promedio por vaca y de los kg del día, así que los
-  // tres números del Dashboard cierran entre sí. (`vacas_con_leche`, que además cuenta las del
-  // día sin cerrar, sigue llegando del servidor para Análisis de Producción, pero acá no se usa.)
-  const vacasLeche = a.vacas_ordenadas;
-  const ordPorVaca = (k.ordenos_ultimo_dia && vacasLeche)
-    ? Math.round(10 * k.ordenos_ultimo_dia / vacasLeche) / 10 : null;
-
-  const tiles = [
-    ['Producción del día', fmt(a.kg_total), 'kg', flecha(v.kg_total, ' kg')],
-    ['Promedio por vaca', fmt(a.promedio_kg), 'kg', flecha(v.promedio_kg, ' kg')],
-    ['Vacas ordeñadas', fmt(vacasLeche), '',
-      k.ordenos_ultimo_dia != null
-        ? `${fmt(k.ordenos_ultimo_dia)} ordeños${ordPorVaca ? ` · ${fmt(ordPorVaca)} por vaca` : ''}` : null],
-    ['Sin identificar', pctDesc != null ? fmt(pctDesc) : '—', '%',
-      a.kg_desconocida != null ? `${fmt(Math.round(a.kg_desconocida))} kg sin dueño` : null, true],
-    ['Rodeo activo', fmt(k.animales_activos), '',
-      k.prenadas != null
-        ? `${fmt(k.prenadas)} preñadas${pctVacias != null ? ` · ${pctVacias}% vacías` : ''}` : null],
-    // Venían de "Composición del rodeo", en un bloque de tarjetas aparte más
-    // abajo. Suben acá para que TODAS las tarjetas estén juntas; el nombre
-    // largo ("Novillas preñadas / novillas") se parte en título y subtítulo,
-    // como el resto de esta fila.
-    ['Novillas preñadas', an.pct_novillas_prenadas ?? null, '%', 'sobre el total de novillas'],
-    ['Vacas preñadas', an.pct_vacas_prenadas ?? null, '%', 'sobre el total de vacas'],
-    ['Días en ordeño', an.dim_promedio ?? null, '', 'DIM promedio del rodeo'],
-  ].map(([l, val, uni, sub, ojo]) => {
-    // Un valor ausente se muestra como guión, y SIN la unidad al lado: "— kg"
-    // se lee como si midiera algo.
-    const vacio = val == null || val === '—';
-    return [l, vacio ? '—' : (typeof val === 'number' ? fmt(val) : val),
-            vacio ? '' : uni, sub, ojo];
-  });
-  document.getElementById('kpis').innerHTML = tiles.map(([l, val, uni, sub, ojo]) => `
-    <div class="tile${ojo ? ' tile-atencion' : ''}">
-      <div class="label">${l}</div>
-      <div class="value">${val ?? '—'}${uni ? `<small style="font-size:.55em;font-weight:500;opacity:.75;margin-left:3px">${uni}</small>` : ''}</div>
-      ${sub ? `<div class="aviso" style="margin-top:4px">${sub}</div>` : ''}
-    </div>`).join('');
-
-  const fecha = a.fecha || k.fecha_dato;
-  document.getElementById('dashboard-fecha').innerHTML = fecha
-    ? `Último día completo: <b>${fecha}</b> · las variaciones comparan contra el día anterior.` : '';
-}
-
-async function cargarDashboard(intento = 0) {
-  try {
-    const d = await pedirJSON('/api/dashboard?tambo=' + encodeURIComponent(tamboActual));
-    dashKpis = d.kpis || {};
-    dashRepro = d.reproduccion || null;
-    pintarKpisDashboard();
-    chartProd = dibujar('chart-prod', chartProd,
-      construirGrafica(d.produccion, { tipo: 'line', eje_x: 'fecha', series: ['kg_leche'] }));
-    chartRepro = dibujar('chart-repro', chartRepro,
-      construirGrafica(d.reproduccion, { tipo: 'pie', eje_x: 'estado', series: ['vacas'] }));
-    document.getElementById('dashboard-estado').textContent = '';
-  } catch (e) {
-    const el = document.getElementById('dashboard-estado');
-    if (e.calentando && intento < 40) {
-      el.textContent = `${e.message} (${e.info?.progreso || ''})`;
-      return setTimeout(() => cargarDashboard(intento + 1), 3000);
-    }
-    el.textContent = 'Error cargando el dashboard: ' + e.message;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Resumen 'estilo home de DelPro': producción diaria (7 días + variación vs.
-// ayer), composición del rodeo (donut + reproducción), duraciones de ordeño
-// (7 días) y producción media por grupo (30 días).
-// ---------------------------------------------------------------------------
-// `chartResumenAnimales` se fue con el anillo de composición del rodeo.
-let chartResumenProduccion = null,
-    chartResumenDuraciones = null, chartResumenGrupo = null;
-
-async function cargarResumenProduccion() {
-  const info = document.getElementById('resumen-produccion-info');
-  try {
-    const d = await pedirJSON('/api/resumen/produccion?tambo=' + encodeURIComponent(tamboActual));
-    const dias = d.dias || [];
-    chartResumenProduccion = dibujar('chart-resumen-produccion', chartResumenProduccion, {
-      type: 'line',
-      data: {
-        labels: dias.map(x => x.fecha),
-        datasets: [
-          { label: 'Producción total (kg)', data: dias.map(x => x.kg_total), yAxisID: 'y',
-            borderColor: SERIES[0], backgroundColor: SERIES[0], pointRadius: 3, tension: .25 },
-          { label: 'Promedio por vaca (kg)', data: dias.map(x => x.promedio_kg), yAxisID: 'y2',
-            borderColor: css('--warning'), backgroundColor: css('--warning'), pointRadius: 3, tension: .25 },
-        ],
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: true, labels: { boxWidth: 12, boxHeight: 12 } } },
-        scales: {
-          x: { grid: { display: false }, border: { color: css('--baseline') } },
-          y: { position: 'left', title: { display: true, text: 'Kg totales' },
-               grid: { color: css('--grid') }, border: { display: false } },
-          y2: { position: 'right', title: { display: true, text: 'Kg/vaca' },
-                grid: { display: false }, border: { display: false } },
-        },
-      },
-    });
-    // Las tarjetas de este bloque subieron a la fila única de arriba (repetían
-    // los litros y las vacas del día). Acá sólo queda el gráfico; los números
-    // se le pasan a `pintarKpisDashboard`, que arma la fila con los dos
-    // endpoints juntos.
-    dashResumen = d;
-    pintarKpisDashboard();
-    info.textContent = (d.ayer || {}).fecha ? '' : 'Sin datos suficientes.';
-  } catch (e) {
-    if (e.calentando) { info.textContent = e.message; setTimeout(cargarResumenProduccion, 3000); }
-    else info.textContent = 'Error: ' + e.message;
-  }
-}
-
-// El anillo de "Composición del rodeo" se sacó del Dashboard (lo reemplazó el
-// ranking por grupo). ESTA CONSULTA SIGUE HACIÉNDOSE: alimenta tres tarjetas
-// de la fila de arriba (novillas preñadas, vacas preñadas, DIM), que ya no
-// tienen otra fuente. Lo único que se dejó de dibujar es el gráfico.
-async function cargarResumenAnimales() {
-  try {
-    const d = await pedirJSON('/api/resumen/animales?tambo=' + encodeURIComponent(tamboActual));
-    dashAnimales = d;
-    pintarKpisDashboard();
-  } catch (e) {
-    if (e.calentando) { setTimeout(cargarResumenAnimales, 3000); }
-    // Si falla, las tres tarjetas que alimenta quedan en guión: no hay dónde
-    // poner el error ahora que este bloque no tiene tarjeta propia, y una fila
-    // de tarjetas no es lugar para un texto de error.
-    else if (window.console) console.error('resumen/animales:', e);
-  }
-}
-
-async function cargarResumenDuraciones() {
-  const errBox = document.getElementById('resumen-duraciones-error');
-  try {
-    const d = await pedirJSON('/api/resumen/duraciones?tambo=' + encodeURIComponent(tamboActual));
-    errBox.textContent = '';
-    const puntos = d.puntos || [];
-    const maxSesiones = Math.max(1, ...puntos.map(p => p.duraciones.length));
-    const colores = [SERIES[2], css('--warning'), SERIES[4], SERIES[5], SERIES[6]];
-    const datasets = [];
-    for (let i = 0; i < maxSesiones; i++) {
-      datasets.push({
-        label: `Sesión ${i + 1}`,
-        data: puntos.map(p => p.duraciones[i] ?? null),
-        backgroundColor: colores[i % colores.length],
-      });
-    }
-    chartResumenDuraciones = dibujar('chart-resumen-duraciones', chartResumenDuraciones, {
-      type: 'bar',
-      data: { labels: puntos.map(p => p.fecha), datasets },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: true, labels: { boxWidth: 12, boxHeight: 12 } } },
-        scales: {
-          x: { grid: { display: false }, border: { color: css('--baseline') } },
-          y: { title: { display: true, text: 'Minutos' }, grid: { color: css('--grid') }, border: { display: false } },
-        },
-      },
-    });
-    if (d.calculando) setTimeout(cargarResumenDuraciones, 4000);
-  } catch (e) {
-    if (e.calentando) { setTimeout(cargarResumenDuraciones, 4000); return; }
-    // Error real (no "todavía calculando"): se limpia el gráfico viejo en vez
-    // de dejarlo — mostrar el dato de otro tambo como si fuera el actual es
-    // peor que no mostrar nada.
-    if (chartResumenDuraciones) { chartResumenDuraciones.destroy(); chartResumenDuraciones = null; }
-    errBox.textContent = 'No disponible para este tambo: ' + e.message;
-  }
-}
-
-// Ranking de producción por grupo. Barras en HTML y no un gráfico de barras:
-// acá lo que importa es leer nombre-barra-número en una línea, y Chart.js no
-// dibuja el valor al final de la barra sin un plugin que no tenemos cargado.
-function pintarRankingGrupos(grupos, porGrupo, fechas, nombres) {
-  const cont = document.getElementById('resumen-ranking');
-  if (!cont) return;
-  const filas = grupos.map(g => {
-    const vals = fechas.map(f => (porGrupo[g] || {})[f]).filter(v => v != null);
-    return {
-      nombre: nombres[g] || `Grupo ${g}`,
-      kg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null,
-    };
-  }).filter(f => f.kg != null).sort((a, b) => b.kg - a.kg);
-
-  if (!filas.length) { cont.innerHTML = '<div class="aviso">Sin datos por grupo.</div>'; return; }
-  const max = Math.max(...filas.map(f => f.kg));
-  cont.innerHTML = filas.map(f => `
-    <div class="rank-fila">
-      <span class="rank-n">${f.nombre}</span>
-      <span class="rank-riel"><span class="rank-barra" style="width:${
-        // Mínimo 3%: con un grupo muy por debajo del mejor, una barra de 1px
-        // no se distingue de "sin dato".
-        Math.max(3, Math.round(100 * f.kg / max))}%"></span></span>
-      <span class="rank-v">${fmt(Math.round(10 * f.kg) / 10)}</span>
-    </div>`).join('');
-}
-
-async function cargarResumenGrupo() {
-  const errBox = document.getElementById('resumen-grupo-error');
-  try {
-    const d = await pedirJSON('/api/resumen/produccion_grupo?tambo=' + encodeURIComponent(tamboActual));
-    errBox.textContent = '';
-    const detalle = d.detalle || { columns: [], rows: [] };
-    const idx = { fecha: detalle.columns.indexOf('fecha'), grupo: detalle.columns.indexOf('grupo'),
-                  promedio_kg: detalle.columns.indexOf('promedio_kg') };
-    const fechas = [...new Set(detalle.rows.map(r => r[idx.fecha]))].sort();
-    const porGrupo = {};
-    (d.grupos || []).forEach(g => { porGrupo[g] = {}; });
-    detalle.rows.forEach(r => {
-      const g = r[idx.grupo];
-      if (!porGrupo[g]) porGrupo[g] = {};
-      porGrupo[g][r[idx.fecha]] = r[idx.promedio_kg];
-    });
-    const nombresG = d.nombres || {};
-    const datasets = (d.grupos || []).map((g, i) => ({
-      label: nombresG[g] || `Grupo ${g}`, data: fechas.map(f => porGrupo[g][f] ?? null),
-      borderColor: SERIES[i % SERIES.length], backgroundColor: SERIES[i % SERIES.length],
-      pointRadius: 0, borderWidth: 1.8, tension: .25, spanGaps: true,
-    }));
-    const general = d.general || { columns: [], rows: [] };
-    const idxG = { fecha: general.columns.indexOf('fecha'), promedio_kg: general.columns.indexOf('promedio_kg') };
-    const porFechaGeneral = {};
-    general.rows.forEach(r => { porFechaGeneral[r[idxG.fecha]] = r[idxG.promedio_kg]; });
-    datasets.push({
-      label: 'Promedio general', data: fechas.map(f => porFechaGeneral[f] ?? null),
-      borderColor: css('--text-primary'), backgroundColor: css('--text-primary'),
-      borderDash: [6, 4], borderWidth: 2.2, pointRadius: 0, tension: .25, spanGaps: true,
-    });
-    // RANKING (reemplaza al anillo de composición del rodeo). Sale de los
-    // MISMOS datos que la serie de abajo — un promedio de las fechas que
-    // tiene cada grupo — así que las dos tarjetas no pueden discrepar.
-    pintarRankingGrupos(d.grupos || [], porGrupo, fechas, nombresG);
-
-    chartResumenGrupo = dibujar('chart-resumen-grupo', chartResumenGrupo, {
-      type: 'line',
-      data: { labels: fechas, datasets },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: true, labels: { boxWidth: 12, boxHeight: 12 } } },
-        scales: {
-          x: { grid: { display: false }, border: { color: css('--baseline') } },
-          y: { title: { display: true, text: 'Kg/vaca/día' }, grid: { color: css('--grid') }, border: { display: false } },
-        },
-      },
-    });
-    if (d.calculando) setTimeout(cargarResumenGrupo, 4000);
-  } catch (e) {
-    if (e.calentando) { setTimeout(cargarResumenGrupo, 4000); return; }
-    if (chartResumenGrupo) { chartResumenGrupo.destroy(); chartResumenGrupo = null; }
-    errBox.textContent = 'No disponible para este tambo: ' + e.message;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -12391,7 +12023,7 @@ const SALUD_TABS = {
   // Todo lo de células somáticas junto: el último control por rodeo, las vacas
   // con RCS alto, y el análisis en el tiempo.
   rcs: ['salud-rcs-grupo-card', 'salud-rcs-vacas-card', 'salud-rcs-analisis-card', 'salud-rcs-dinamica-card', 'salud-rcs-prod-card'],
-  bcs: ['salud-bcs-card', 'salud-bcs-capturas-card', 'salud-peso-card'],
+  bcs: ['salud-bcs-card', 'salud-bcs-capturas-card', 'salud-peso-card', 'salud-decision-card'],
   cond: ['salud-cond-card'],
   prod: ['salud-prod-card'],
   podal: ['salud-podal-card'],
@@ -12413,7 +12045,7 @@ function activarTabSalud(tab) {
   if (tab === 'podal' && paginaActual === 'salud') iniciarPodalVivo(); else detenerPodalVivo();
   // Las fotos de la Jetson para el score corporal se cuentan cada 30 s, solo mientras se mira esa pestaña.
   if (tab === 'bcs' && paginaActual === 'salud') { if (window.bcsCapturasIniciar) window.bcsCapturasIniciar(); } else if (window.bcsCapturasDetener) window.bcsCapturasDetener();
-  if (tab === 'bcs' && paginaActual === 'salud') { if (window.pesoCamaraIniciar) window.pesoCamaraIniciar(); } else if (window.pesoCamaraDetener) window.pesoCamaraDetener();
+  if (tab === 'bcs' && paginaActual === 'salud') { if (window.pesoCamaraIniciar) window.pesoCamaraIniciar(); if (window.pesoDecisionIniciar) window.pesoDecisionIniciar(); } else { if (window.pesoCamaraDetener) window.pesoCamaraDetener(); if (window.pesoDecisionDetener) window.pesoDecisionDetener(); }
   // Un gráfico que se dibujó con su tarjeta oculta quedó con tamaño 0:
   // al mostrarla hay que pedirle que se mida de nuevo.
   requestAnimationFrame(() => Object.values(Chart.instances).forEach(c => c.resize()));
@@ -13525,10 +13157,7 @@ async function cargarTambos() {
       opDatos = null;      // ídem los operarios del mixer
       evDatos = null;      // y la entrega contra producción por rodeo
       const rodCuerpo = document.getElementById('rod-cuerpo'); if (rodCuerpo) rodCuerpo.hidden = true;
-      // La fila de tarjetas del Dashboard se arma con dos endpoints: si no se
-      // limpian los dos, mientras carga el tambo nuevo se ve media fila con
-      // números del anterior (el bug que ya pasó en Salud del rodeo).
-      dashKpis = dashResumen = dashRepro = dashAnimales = null;
+      globalThis.dashboard?.limpiar();     // tarjetas y elección son del tambo anterior
       limpiarSala();      // la sala en vivo es del tambo anterior
       olvidarFicha();     // la ficha en pantalla es de un animal del tambo anterior
       // En un tambo con otro tipo de sala, la pantalla en vivo que estaba a la vista no es la suya: irAPagina la cambia.
@@ -16562,10 +16191,7 @@ hvEnlazar('#sala-grafica [data-p], #sala-lista [data-p], #sala-lista [data-rp], 
 function cargarDatosDePagina(id) {
   if (paginasCargadas.has(id)) return;
   paginasCargadas.add(id);
-  if (id === 'dashboard') {
-    cargarDashboard();
-    cargarResumenProduccion(); cargarResumenAnimales(); cargarResumenDuraciones(); cargarResumenGrupo();
-  }
+  if (id === 'dashboard') globalThis.dashboard?.cargar();
   else if (id === 'ordeno') { cargarOrdeno(); cargarMantenimiento(); cargarIncidentesDia(); }
   else if (id === 'sala_cms') { cargarSalaConfig().then(cargarSala); }
   // Sólo la pestaña "Análisis de Rutina" carga al entrar. Rendimiento Sala y

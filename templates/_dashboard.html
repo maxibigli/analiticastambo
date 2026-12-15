@@ -1,0 +1,658 @@
+{# Dashboard personalizable (15/12/2026): cada tambo elige qué números y gráficos ve, con qué dibujo, ancho y período.
+   El catálogo y lo elegido son de `dashboard_config.py`; los datos, de los mismos endpoints que usan las otras pantallas.
+   Define `window.dashboard = {cargar, limpiar}`; no toca nada de la página al cargarse. #}
+<style>
+  .db-barra { display: flex; align-items: center; gap: var(--lac-space-3); flex-wrap: wrap; margin-bottom: var(--lac-space-4); }
+  .db-barra .aviso { flex: 1 1 260px; margin: 0; }
+  .db-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--lac-space-4); }
+  .db-grilla { display: grid; gap: var(--lac-space-4); grid-template-columns: 1fr; margin-top: var(--lac-space-4); grid-auto-flow: row dense; }
+  @media (min-width: 1000px) { .db-grilla { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .db-grilla .db-ancho-2, .db-grilla .db-ancho-3 { grid-column: 1 / -1; } }
+  @media (min-width: 1800px) { .db-grilla { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .db-grilla .db-ancho-2 { grid-column: span 2; } }
+  @media (max-width: 520px) { .db-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lac-space-3); } }
+  .db-kpis .db-ancho-2, .db-kpis .db-ancho-3 { grid-column: span 2; }
+
+  .db-kpi, .db-panel {
+    position: relative; min-width: 0; border: 1px solid var(--border); border-radius: var(--lac-radius-card);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 7%, var(--surface-1)), var(--surface-1) 55%);
+    box-shadow: var(--lac-shadow-sm); }
+  .db-kpi { padding: var(--lac-space-4); display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+  .db-panel { padding: var(--lac-space-5); display: flex; flex-direction: column; }
+  .db-titulo { color: var(--text-secondary); font-size: var(--lac-size-2xs); font-weight: var(--lac-weight-strong);
+    text-transform: uppercase; letter-spacing: var(--lac-track-eyebrow); }
+  .db-panel h2 { margin: 0; font-size: var(--lac-size-lg); font-family: var(--lac-font-display); color: var(--accent);
+    font-weight: var(--lac-weight-strong); letter-spacing: var(--lac-track-tight); }
+  .db-sub { color: var(--muted); font-size: var(--lac-size-xs); margin-top: 2px; }
+  .db-valor { font-family: var(--lac-font-display); font-size: var(--lac-size-2xl); font-weight: var(--lac-weight-strong);
+    font-variant-numeric: tabular-nums; letter-spacing: var(--lac-track-tight); line-height: 1.1; }
+  .db-valor small { font-size: .5em; font-weight: 500; opacity: .7; margin-left: 4px; }
+  .db-delta { display: inline-block; font-size: var(--lac-size-xs); font-weight: var(--lac-weight-strong); padding: 2px 8px;
+    border-radius: 99px; background: color-mix(in srgb, currentColor 14%, transparent); }
+  .db-sube { color: var(--good); } .db-baja { color: var(--critical); } .db-igual { color: var(--muted); }
+  .db-spark { width: 100%; height: 34px; display: block; margin-top: auto; }
+  .db-anillo-fila { display: flex; align-items: center; gap: var(--lac-space-3); }
+  .db-anillo { width: 74px; height: 74px; flex-shrink: 0; transform: rotate(-90deg); }
+  .db-anillo circle { fill: none; stroke-width: 4; }
+  .db-caja { position: relative; height: 270px; margin-top: var(--lac-space-3); flex: 1 0 auto; }
+  @media (min-width: 1800px) and (min-height: 900px) { .db-caja { height: 340px; } }
+  .db-scroll { max-height: 300px; overflow: auto; margin-top: var(--lac-space-3); }
+  .db-scroll table { width: 100%; border-collapse: collapse; font-size: var(--lac-size-xs); font-variant-numeric: tabular-nums; }
+  .db-scroll th, .db-scroll td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  .db-scroll th:first-child, .db-scroll td:first-child { text-align: left; }
+  .db-scroll th { position: sticky; top: 0; background: var(--surface-1); color: var(--text-secondary); }
+  .db-nada { color: var(--muted); font-size: var(--lac-size-xs); margin: auto 0; padding: var(--lac-space-4) 0; }
+
+  .db-editor { position: fixed; top: 0; right: 0; bottom: 0; width: min(430px, 100vw); z-index: 60; display: flex;
+    flex-direction: column; background: var(--surface-1); border-left: 1px solid var(--border); box-shadow: -14px 0 40px rgba(0,0,0,.35); }
+  .db-editor[hidden] { display: none; }
+  .db-editor header, .db-editor footer { padding: var(--lac-space-4); display: flex; gap: var(--lac-space-2); flex-wrap: wrap; align-items: center; }
+  .db-editor header { border-bottom: 1px solid var(--border); }
+  .db-editor footer { border-top: 1px solid var(--border); }
+  .db-editor h3 { margin: 0; flex: 1; font-size: var(--lac-size-lg); color: var(--accent); }
+  .db-editor h4 { margin: var(--lac-space-4) 0 var(--lac-space-2); font-size: var(--lac-size-2xs); text-transform: uppercase;
+    letter-spacing: var(--lac-track-eyebrow); color: var(--text-secondary); }
+  .db-editor-cuerpo { flex: 1; overflow-y: auto; padding: 0 var(--lac-space-4) var(--lac-space-4); }
+  .db-item { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+  .db-item-fila { display: flex; align-items: center; gap: 6px; }
+  .db-item-fila b { flex: 1; font-size: var(--lac-size-xs); }
+  .db-item-fila button, .db-editor header > button { padding: 2px 9px; background: transparent; color: var(--text-secondary);
+    border: 1px solid var(--border); }
+  .db-item-opc { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .db-item-opc select { font-size: var(--lac-size-xs); }
+  .db-agregar { display: flex; align-items: center; gap: 8px; padding: 5px 2px; font-size: var(--lac-size-xs); cursor: pointer; }
+  body.db-editando #page-dashboard { padding-right: 0; }
+  @media (min-width: 1100px) { body.db-editando main { padding-right: 450px; } }
+</style>
+
+<div class="db-barra">
+  <div class="aviso" id="db-fecha"></div>
+  <button type="button" id="db-personalizar">⚙ Personalizar</button>
+</div>
+<div class="aviso" id="db-estado"></div>
+<section class="db-kpis" id="db-kpis"></section>
+<section class="db-grilla" id="db-grilla"></section>
+
+<aside class="db-editor" id="db-editor" hidden aria-label="Personalizar el Dashboard">
+  <header>
+    <h3 id="db-editor-titulo">Personalizar</h3>
+    <button type="button" id="db-cerrar" aria-label="Cerrar sin guardar">✕</button>
+    <div class="db-sub" style="flex-basis:100%">Lo que guardes es lo que ve este tambo. Los cambios se ven atrás mientras elegís.</div>
+    <div id="db-modelos" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+  </header>
+  <div class="db-editor-cuerpo">
+    <h4>En pantalla</h4>
+    <div id="db-elegidas"></div>
+    <h4>Para agregar</h4>
+    <div id="db-disponibles"></div>
+  </div>
+  <footer>
+    <button type="button" class="primario" id="db-guardar">Guardar</button>
+    <button type="button" id="db-cancelar">Cancelar</button>
+    <span class="aviso" id="db-editor-estado" style="margin:0"></span>
+  </footer>
+</aside>
+
+<script>
+(() => {
+'use strict';
+const id = x => document.getElementById(x);
+const esc = s => escHtml(s);
+
+// ---------------------------------------------------------------- de dónde sale cada cosa
+const FUENTES = {
+  base: '/api/dashboard', prod: '/api/resumen/produccion', animales: '/api/resumen/animales',
+  duraciones: '/api/resumen/duraciones', grupos: '/api/resumen/produccion_grupo', tablero: '/api/tablero',
+  embudo: '/api/reproduccion/tasa_prenez', partos: '/api/reproduccion/partos_secados',
+  analisis: '/api/produccion/analisis?dias=30', rcs: '/api/salud/rcs_historico',
+};
+
+const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+// «2026-12-14» → «lun 14/12»; «2026-12» → «dic 26». Lo que no es una fecha queda igual.
+function fechaCorta(s) {
+  const t = String(s ?? '');
+  if (/^\d{4}-\d{2}$/.test(t)) return `${MESES[+t.slice(5, 7) - 1]} ${t.slice(2, 4)}`;
+  if (!/^\d{4}-\d{2}-\d{2}/.test(t)) return t;
+  const d = new Date(t.slice(0, 10) + 'T12:00:00');
+  return `${DIAS[d.getDay()]} ${t.slice(8, 10)}/${t.slice(5, 7)}`;
+}
+const r1 = n => n == null || !isFinite(n) ? null : Math.round(n * 10) / 10;
+const pct = (a, b) => b ? r1(100 * a / b) : null;
+const suma = (lista, f) => lista.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+const objetos = t => (t && t.rows || []).map(r => Object.fromEntries(t.columns.map((c, i) => [c, r[i]])));
+const serie = (nombre, datos, extra) => ({ nombre, datos, ...extra });
+const modelo = (etiquetas, series, extra) => ({ labels: etiquetas, series, ...extra });
+
+// ---------------------------------------------------------------- números
+// Cada lector recibe lo que devolvió su fuente y da {valor, unidad, detalle, delta, tendencia}.
+const dias = prod => prod.dias || [];
+const ultimo = prod => prod.ayer || dias(prod).at(-1) || {};
+const deProd = (campo, unidad) => ({ fuente: 'prod', leer: p => ({
+  valor: ultimo(p)[campo] ?? null, unidad, delta: (p.variacion || {})[campo] ?? null, tendencia: dias(p).map(d => d[campo]) }) });
+const pctDesconocida = d => pct(d.kg_desconocida || 0, (d.kg_total || 0) + (d.kg_desconocida || 0));
+const vivo = (fuente, f) => ({ fuente, leer: f });
+
+// El embudo reproductivo sin los dos últimos meses: a esos servicios todavía les falta el chequeo y bajarían el número.
+function embudoCerrado(d, hoy) {
+  const corte = new Date((hoy || new Date()).getTime() - 60 * 864e5).toLocaleDateString('sv-SE');    // fecha local, no UTC
+  return ((d.mes || {}).filas || []).filter(f => f.hasta <= corte);
+}
+const tasaEmbudo = (arriba, abajo, campo, detalle) => vivo('embudo', d => {
+  const filas = embudoCerrado(d);
+  const a = suma(filas, f => f[arriba]), b = suma(filas, f => f[abajo]);
+  return { valor: pct(a, b), unidad: '%', detalle: b ? `${fmt(a)} de ${fmt(b)} ${detalle}` : '', tendencia: filas.map(f => f[campo]) };
+});
+const estados = base => objetos(base.reproduccion);
+const mesQueViene = (campo, que) => vivo('partos', d => {
+  const m = (d.proyeccion || [])[1] || {};
+  return { valor: m[campo] ?? null, unidad: '', detalle: m.mes ? `${que} en ${fechaCorta(m.mes)}` : '' };
+});
+
+const NUMEROS = {
+  kg_dia: deProd('kg_total', 'kg'),
+  prom_vaca: deProd('promedio_kg', 'kg'),
+  vacas_ordenadas: deProd('vacas_ordenadas', ''),
+  sin_identificar: vivo('prod', p => {
+    const u = ultimo(p);
+    return { valor: pctDesconocida(u), unidad: '%', tendencia: dias(p).map(pctDesconocida),
+             detalle: u.kg_desconocida != null ? `${fmt(Math.round(u.kg_desconocida))} kg sin dueño` : '' };
+  }),
+  ordenos: vivo('base', b => ({ valor: (b.kpis || {}).ordenos_ultimo_dia ?? null, unidad: '' })),
+  rodeo_activo: vivo('base', b => ({ valor: (b.kpis || {}).animales_activos ?? null, unidad: '',
+    detalle: (b.kpis || {}).prenadas != null ? `${fmt(b.kpis.prenadas)} preñadas` : '' })),
+  vacas_ordeno: vivo('animales', a => ({ valor: a.vacas_ordeno ?? null, unidad: '' })),
+  vacas_secas: vivo('animales', a => ({ valor: a.vacas_secas ?? null, unidad: '' })),
+  dim: vivo('animales', a => ({ valor: a.dim_promedio ?? null, unidad: '', detalle: 'DIM promedio del rodeo' })),
+  prenez_novillas: vivo('animales', a => ({ valor: a.pct_novillas_prenadas ?? null, unidad: '%', detalle: 'sobre el total de novillas' })),
+  prenez_vacas: vivo('animales', a => ({ valor: a.pct_vacas_prenadas ?? null, unidad: '%', detalle: 'sobre el total de vacas' })),
+  prenadas: vivo('base', b => ({ valor: (b.kpis || {}).prenadas ?? null, unidad: '' })),
+  pct_vacias: vivo('base', b => {
+    const filas = estados(b), total = suma(filas, f => f.vacas);
+    const vacias = suma(filas.filter(f => /^vac/i.test(f.estado)), f => f.vacas);
+    return { valor: pct(vacias, total), unidad: '%', detalle: total ? `${fmt(vacias)} de ${fmt(total)}` : '' };
+  }),
+  tasa_prenez: tasaEmbudo('prenadas', 'aptas', 'pct_prenadas', 'aptas'),
+  concepcion: tasaEmbudo('prenadas', 'inseminadas', 'pct_concepcion', 'inseminadas'),
+  servicio: tasaEmbudo('inseminadas', 'aptas', 'pct_insem', 'aptas'),
+  abortos: tasaEmbudo('abortos', 'prenadas', 'pct_aborto', 'preñeces'),
+  partos_prox: mesQueViene('partos_totales', 'previstos'),
+  secados_prox: mesQueViene('secados', 'previstos'),
+};
+
+// ---------------------------------------------------------------- gráficos
+// Cada lector da {labels, series:[{nombre, datos, eje}], unidad, sub}; el dibujo (línea, barras, dona…) es aparte.
+const recortar = (lista, n) => n ? lista.slice(-n) : lista;
+
+function porRodeo(g, periodo) {
+  const det = objetos(g.detalle), general = objetos(g.general), nombres = g.nombres || {};
+  const fechas = recortar([...new Set(det.map(f => f.fecha))].sort(), periodo);
+  const valor = {};
+  det.forEach(f => { (valor[f.grupo] ||= {})[f.fecha] = f.promedio_kg; });
+  return { fechas, series: (g.grupos || []).map(n => serie(nombres[n] || `Grupo ${n}`, fechas.map(f => (valor[n] || {})[f] ?? null))),
+           general: fechas.map(f => (general.find(x => x.fecha === f) || {}).promedio_kg ?? null) };
+}
+
+const porControl = d => {
+  const m = new Map();
+  (d.filas || []).forEach(f => {
+    const c = m.get(f.fecha) || { vacas: 0, scc: 0, altas: 0 };
+    c.vacas += f.vacas; c.scc += f.suma_scc; c.altas += f.altas; m.set(f.fecha, c);
+  });
+  return [...m.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1);
+};
+
+const GRAFICOS = {
+  g_prod_30d: { fuente: 'base', leer: (b, o) => {
+    const f = recortar(objetos(b.produccion), o.periodo);
+    return modelo(f.map(x => fechaCorta(x.fecha)), [serie('Litros', f.map(x => x.kg_leche))], { unidad: 'kg', sub: `Últimos ${f.length} días` });
+  } },
+  g_prod_resumen: { fuente: 'prod', leer: p => modelo(dias(p).map(d => fechaCorta(d.fecha)), [
+    serie('Producción total (kg)', dias(p).map(d => d.kg_total)),
+    serie('Promedio por vaca (kg)', dias(p).map(d => d.promedio_kg), { eje: 'y2' })], { sub: `Últimos ${dias(p).length} días` }) },
+  g_prom_vaca: { fuente: 'prod', leer: p => modelo(dias(p).map(d => fechaCorta(d.fecha)),
+    [serie('kg por vaca', dias(p).map(d => d.promedio_kg))], { unidad: 'kg', sub: `Últimos ${dias(p).length} días` }) },
+  g_sin_identificar: { fuente: 'prod', leer: p => modelo(dias(p).map(d => fechaCorta(d.fecha)),
+    [serie('kg sin dueño', dias(p).map(d => d.kg_desconocida))], { unidad: 'kg', sub: `Últimos ${dias(p).length} días` }) },
+  g_ranking: { fuente: 'grupos', leer: g => {
+    const { series } = porRodeo(g);
+    const filas = series.map(s => {
+      const v = s.datos.filter(x => x != null);
+      return { nombre: s.nombre, kg: v.length ? r1(suma(v, x => x) / v.length) : null };
+    }).filter(f => f.kg != null).sort((a, b) => b.kg - a.kg);
+    return modelo(filas.map(f => f.nombre), [serie('kg por vaca', filas.map(f => f.kg))], { unidad: 'kg', sub: 'Últimos 30 días · kg por vaca' });
+  } },
+  g_grupos_30d: { fuente: 'grupos', leer: (g, o) => {
+    const { fechas, series, general } = porRodeo(g, o.periodo);
+    return modelo(fechas.map(fechaCorta), [...series, serie('Promedio del tambo', general, { guiones: true })],
+                  { sub: `Kg por vaca y día · últimos ${fechas.length} días` });
+  } },
+  g_del: { fuente: 'analisis', leer: a => {
+    const filas = a.del || [];
+    const bandas = a.bandas || [...new Set(filas.map(f => f.banda))];
+    return modelo(bandas, [serie('kg por vaca', bandas.map(b => {
+      const de = filas.filter(f => f.banda === b), v = suma(de, f => f.vacas_v);
+      return v ? r1(suma(de, f => f.kg_v) / v) : null;
+    }))], { unidad: 'kg', sub: 'Días en leche · promedio de los últimos 30 días' });
+  } },
+  g_duraciones: { fuente: 'duraciones', leer: d => {
+    const p = d.puntos || [];
+    const n = Math.max(0, ...p.map(x => x.duraciones.length));
+    return modelo(p.map(x => fechaCorta(x.fecha)),
+      Array.from({ length: n }, (_, i) => serie(`Ordeño ${i + 1}`, p.map(x => x.duraciones[i] ?? null))), { sub: 'Minutos por ordeño' });
+  } },
+  g_vacas_rodeo: { fuente: 'analisis', leer: a => {
+    const filas = a.rodeo || [], f = filas.map(x => x.fecha).sort().at(-1);
+    const del = filas.filter(x => x.fecha === f).sort((x, y) => x.numero - y.numero);
+    return modelo(del.map(x => x.grupo), [serie('Vacas', del.map(x => x.vacas))], { sub: f ? `Al ${fechaCorta(f)}` : '' });
+  } },
+  g_composicion: { fuente: 'animales', leer: a => {
+    const partes = [['Vacas en ordeño', a.vacas_ordeno], ['Vacas secas', a.vacas_secas],
+                    ['Novillas preñadas', a.novillas_prenadas], ['Novillas sin preñar', a.novillas_sin_prenar]].filter(x => x[1]);
+    return modelo(partes.map(x => x[0]), [serie('Animales', partes.map(x => x[1]))], { sub: 'Animales activos' });
+  } },
+  g_repro_estado: { fuente: 'base', leer: b => {
+    const f = estados(b);
+    return modelo(f.map(x => x.estado), [serie('Vacas', f.map(x => x.vacas))], { sub: 'Animales activos' });
+  } },
+  g_tasa_prenez: { fuente: 'embudo', leer: d => {
+    const f = embudoCerrado(d);
+    return modelo(f.map(x => fechaCorta(x.desde.slice(0, 7))), [
+      serie('Preñez %', f.map(x => x.pct_prenadas)), serie('Servicio %', f.map(x => x.pct_insem)),
+      serie('Concepción %', f.map(x => x.pct_concepcion))], { unidad: '%', sub: 'Por mes, sin los dos últimos' });
+  } },
+  g_servicios: { fuente: 'embudo', leer: d => {
+    const f = embudoCerrado(d);
+    return modelo(f.map(x => fechaCorta(x.desde.slice(0, 7))), [
+      serie('Inseminadas', f.map(x => x.inseminadas)), serie('Preñadas', f.map(x => x.prenadas))], { sub: 'Por mes, sin los dos últimos' });
+  } },
+  g_partos: { fuente: 'partos', leer: d => {
+    const p = d.proyeccion || [];
+    return modelo(p.map(x => fechaCorta(x.mes)), [serie('Partos', p.map(x => x.partos_totales)), serie('Secados', p.map(x => x.secados))],
+                  { sub: 'Proyectados por mes' });
+  } },
+  g_vo_proy: { fuente: 'partos', leer: d => {
+    const p = d.proyeccion || [];
+    return modelo(p.map(x => fechaCorta(x.mes)), [serie('Vacas en ordeño', p.map(x => x.vo_total))], { sub: 'Proyección por mes' });
+  } },
+  g_rcs: { fuente: 'rcs', leer: d => {
+    const c = porControl(d).slice(-12);
+    return modelo(c.map(x => fechaCorta(x[0])), [serie('Células/ml', c.map(x => Math.round(x[1].scc / x[1].vacas)))], { sub: 'Últimos 12 controles' });
+  } },
+  g_rcs_altas: { fuente: 'rcs', leer: d => {
+    const c = porControl(d).slice(-12);
+    return modelo(c.map(x => fechaCorta(x[0])), [serie('% de vacas', c.map(x => pct(x[1].altas, x[1].vacas)))],
+                  { unidad: '%', sub: 'Más de 300.000 células/ml · últimos 12 controles' });
+  } },
+};
+
+// ---------------------------------------------------------------- dibujo
+function spark(valores) {
+  const v = (valores || []).filter(x => x != null && isFinite(x));
+  if (v.length < 2) return '';
+  const min = Math.min(...v), alto = (Math.max(...v) - min) || 1;
+  const p = v.map((x, i) => `${(i * 100 / (v.length - 1)).toFixed(1)},${(30 - 26 * (x - min) / alto).toFixed(1)}`).join(' ');
+  return `<svg class="db-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
+    <polygon points="0,32 ${p} 100,32" style="fill:var(--serie-0);opacity:.14"/>
+    <polyline points="${p}" fill="none" style="stroke:var(--serie-0)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function anillo(valor) {
+  const lleno = Math.max(0, Math.min(100, Number(valor) || 0));
+  return `<svg class="db-anillo" viewBox="0 0 36 36" aria-hidden="true">
+    <circle cx="18" cy="18" r="15.915" style="stroke:var(--grid)"/>
+    <circle cx="18" cy="18" r="15.915" style="stroke:var(--serie-0)" stroke-linecap="round" stroke-dasharray="${lleno} 100"/></svg>`;
+}
+
+function htmlNumero(item, nombre, dato) {
+  const vacio = dato.valor == null || dato.valor === '';
+  // Un valor ausente es un guión SIN unidad: «— kg» se lee como si midiera algo.
+  const valor = `<div class="db-valor"${dato.color ? ` style="color:${esc(dato.color)}"` : ''}>${
+    vacio ? '—' : esc(fmt(dato.valor))}${!vacio && dato.unidad ? `<small>${esc(dato.unidad)}</small>` : ''}</div>`;
+  let delta = '';
+  if (dato.delta != null) {
+    const clase = dato.delta > 0 ? 'db-sube' : dato.delta < 0 ? 'db-baja' : 'db-igual';
+    const flecha = dato.delta > 0 ? '▲ +' : dato.delta < 0 ? '▼ ' : '— ';
+    delta = `<div><span class="db-delta ${clase}">${flecha}${esc(fmt(Math.abs(dato.delta)))}${dato.unidad ? ' ' + esc(dato.unidad) : ''}</span></div>`;
+  }
+  const detalle = dato.detalle ? `<div class="db-sub">${esc(dato.detalle)}</div>` : '';
+  const cuerpo = item.tipo === 'anillo' && !vacio
+    ? `<div class="db-anillo-fila">${anillo(dato.valor)}<div>${valor}${delta}${detalle}</div></div>`
+    : valor + delta + detalle + (item.tipo === 'tendencia' ? spark(dato.tendencia) : '');
+  return `<div class="db-titulo">${esc(nombre)}</div>${cuerpo}`;
+}
+
+function htmlTabla(m) {
+  return `<div class="db-scroll"><table><thead><tr><th></th>${m.series.map(s => `<th>${esc(s.nombre)}</th>`).join('')}</tr></thead><tbody>${
+    m.labels.map((l, i) => `<tr><td>${esc(l)}</td>${m.series.map(s => `<td>${s.datos[i] == null ? '—' : esc(fmt(s.datos[i]))}</td>`).join('')}</tr>`).join('')
+  }</tbody></table></div>`;
+}
+
+function htmlRanking(m) {
+  const datos = m.series[0].datos, max = Math.max(...datos);
+  return `<div class="db-scroll">${m.labels.map((l, i) => `<div class="rank-fila"><span class="rank-n">${esc(l)}</span>
+    <span class="rank-riel"><span class="rank-barra" style="width:${Math.max(3, Math.round(100 * datos[i] / max))}%"></span></span>
+    <span class="rank-v">${esc(fmt(datos[i]))}</span></div>`).join('')}</div>`;
+}
+
+// Relleno degradado que se arma al dibujar, así sigue al tema (SERIES cambia con el botón).
+const degradado = i => contexto => {
+  const { chartArea, ctx } = contexto.chart;
+  const color = SERIES[i % SERIES.length];
+  if (!chartArea) return color + '33';
+  const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+  g.addColorStop(0, color + '70');
+  g.addColorStop(1, color + '05');
+  return g;
+};
+
+function configGrafico(tipo, m) {
+  const tooltip = { backgroundColor: css('--surface-1'), titleColor: css('--text-primary'), bodyColor: css('--text-secondary'),
+                    borderColor: css('--grid'), borderWidth: 1, padding: 10, cornerRadius: 8, usePointStyle: true };
+  const leyenda = { display: m.series.length > 1, position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxHeight: 7, padding: 14 } };
+  const comun = { responsive: true, maintainAspectRatio: false, plugins: { legend: leyenda, tooltip } };
+  if (['dona', 'torta', 'polar'].includes(tipo)) {
+    const datos = m.series[0].datos;
+    const colores = datos.map((_, i) => SERIES[i % SERIES.length]);
+    const total = suma(datos, x => x);
+    return { type: { dona: 'doughnut', torta: 'pie', polar: 'polarArea' }[tipo],
+      data: { labels: m.labels, datasets: [{ data: datos, backgroundColor: colores, borderColor: css('--surface-1'), borderWidth: 3,
+                                              ...(tipo === 'polar' ? {} : { borderRadius: 6, hoverOffset: 8 }) }] },
+      options: { ...comun, ...(tipo === 'dona' ? { cutout: '70%' } : {}),
+        ...(tipo === 'polar' ? { scales: { r: { grid: { color: css('--grid') }, ticks: { display: false } } } } : {}),
+        plugins: { tooltip, legend: { ...leyenda, display: true, position: 'right' },
+                   centro: tipo === 'dona' && total ? { valor: fmt(total), etiqueta: 'en total' } : null } } };
+  }
+  if (tipo === 'radar') {
+    return { type: 'radar', data: { labels: m.labels, datasets: m.series.map((s, i) => ({ label: s.nombre, data: s.datos,
+        borderColor: SERIES[i % SERIES.length], backgroundColor: SERIES[i % SERIES.length] + '33', borderWidth: 2, pointRadius: 3 })) },
+      options: { ...comun, scales: { r: { grid: { color: css('--grid') }, angleLines: { color: css('--grid') }, ticks: { backdropColor: 'transparent' } } } } };
+  }
+  const horizontal = tipo === 'barras_h';
+  const lineas = ['linea', 'area'].includes(tipo);
+  const datasets = m.series.map((s, i) => {
+    const color = SERIES[i % SERIES.length];
+    // En el combinado la primera serie va en barras y el resto en línea; la línea punteada es siempre línea.
+    const comoLinea = lineas || s.guiones || (tipo === 'combinado' && i > 0);
+    const d = { label: s.nombre, data: s.datos, yAxisID: horizontal ? undefined : (s.eje || 'y') };
+    if (comoLinea) {
+      return { ...d, type: 'line', borderColor: s.guiones ? css('--text-primary') : color, backgroundColor: tipo === 'area' ? degradado(i) : color,
+               borderWidth: 2.5, tension: .35, spanGaps: true, fill: tipo === 'area' && !s.guiones ? 'origin' : false,
+               pointRadius: m.labels.length > 16 ? 0 : 3, pointHoverRadius: 6, borderDash: s.guiones ? [6, 4] : [], order: 0 };
+    }
+    return { ...d, type: 'bar', backgroundColor: color, borderRadius: 6, borderSkipped: false, maxBarThickness: 34, order: 1 };
+  });
+  const eje = { grid: { color: css('--grid') }, border: { display: false }, beginAtZero: !lineas };
+  const categorias = { grid: { display: false }, border: { color: css('--baseline') }, ticks: { maxRotation: 0, autoSkipPadding: 12 } };
+  const apiladas = tipo === 'apiladas';
+  let scales;
+  if (horizontal) scales = { x: eje, y: { ...categorias, ticks: {} } };
+  else {
+    scales = { x: { ...categorias, stacked: apiladas }, y: { ...eje, stacked: apiladas } };
+    if (m.series.some(s => s.eje === 'y2')) scales.y2 = { position: 'right', grid: { display: false }, border: { display: false }, beginAtZero: false };
+  }
+  // La leyenda va en el orden de las series, no en el de dibujo (las líneas se dibujan arriba de las barras).
+  leyenda.labels.sort = (a, b) => a.datasetIndex - b.datasetIndex;
+  return { type: lineas ? 'line' : 'bar', data: { labels: horizontal ? m.labels.map(partir) : m.labels, datasets },
+           options: { ...comun, ...(horizontal ? { indexAxis: 'y' } : {}), interaction: { mode: 'index', intersect: false }, scales } };
+}
+
+// En barras horizontales un nombre largo se corta por la izquierda: se parte en dos renglones.
+const partir = t => {
+  const s = String(t ?? '');
+  if (s.length <= 16) return s;
+  const corte = s.lastIndexOf(' ', Math.ceil(s.length / 2) + 4);
+  return corte > 0 ? [s.slice(0, corte), s.slice(corte + 1)] : s;
+};
+
+const hayDatos = m => m.labels.length > 0 && m.series.some(s => s.datos.some(v => v != null));
+
+// ---------------------------------------------------------------- estado y carga
+let config = null;            // lo que contestó /api/dashboard/config
+let tarjetas = [];            // lo que está en pantalla (en edición, todavía sin guardar)
+let datos = {};               // fuente → {estado: 'pidiendo'|'ok'|'error', d, mensaje}
+let charts = {};              // clave → Chart
+let vuelta = 0;               // sube al cambiar de tambo: lo que llegue de antes se descarta
+let esperas = [];
+let editando = false, sucio = false;
+
+const info = clave => (config.catalogo || []).find(c => c.clave === clave);
+const definicion = clave => clave.startsWith('tab:') ? { fuente: 'tablero' } : (NUMEROS[clave] || GRAFICOS[clave]);
+const conTambo = ruta => ruta + (ruta.includes('?') ? '&' : '?') + 'tambo=' + encodeURIComponent(tamboActual);
+
+function lectura(item) {
+  const def = definicion(item.clave), f = datos[def.fuente];
+  if (!f || f.estado === 'pidiendo') return { nada: (f && f.mensaje) || 'Cargando…' };
+  if (f.estado === 'error') return { nada: 'No disponible: ' + f.mensaje };
+  if (f.d.no_disponible) return { nada: f.d.mensaje || 'No disponible en este tambo.' };
+  try {
+    if (item.clave.startsWith('tab:')) {
+      const t = (f.d.tarjetas || []).find(x => x.clave === item.clave.slice(4));
+      if (!t) return { nada: 'Está apagado en el Tablero (⚙ Configuración › 🚦 Tablero).' };
+      return { dato: { valor: t.valor == null ? null : Number(Number(t.valor).toFixed(t.decimales || 0)), unidad: t.unidad, color: t.color,
+                       detalle: [t.falta, t.calculando ? 'calculando…' : '', t.detalle, t.viejo && t.hace ? `leído ${t.hace}` : ''].filter(Boolean).join(' · ') } };
+    }
+    return { dato: def.leer(f.d, item) };
+  } catch (e) {
+    console.error('dashboard', item.clave, e);
+    return { nada: 'No se pudo armar con los datos recibidos.' };
+  }
+}
+
+function pintarTarjeta(item) {
+  const caja = id('db-w-' + item.clave), base = info(item.clave);
+  if (!caja || !base) return;
+  if (charts[item.clave]) { charts[item.clave].destroy(); delete charts[item.clave]; }
+  const l = lectura(item);
+  if (base.forma === 'numero') {
+    caja.innerHTML = l.nada ? `<div class="db-titulo">${esc(base.nombre)}</div><div class="db-nada">${esc(l.nada)}</div>`
+      : htmlNumero(item, base.nombre, l.dato);
+    return;
+  }
+  const m = l.dato;
+  const titulo = `<h2>${esc(base.nombre)}</h2>${m && m.sub ? `<div class="db-sub">${esc(m.sub)}</div>` : ''}`;
+  if (l.nada || !hayDatos(m)) caja.innerHTML = `${titulo}<div class="db-nada">${esc(l.nada || 'Sin datos para mostrar.')}</div>`;
+  else if (item.tipo === 'tabla') caja.innerHTML = titulo + htmlTabla(m);
+  else if (item.tipo === 'ranking') caja.innerHTML = titulo + htmlRanking(m);
+  else {
+    caja.innerHTML = `${titulo}<div class="db-caja"><canvas></canvas></div>`;
+    charts[item.clave] = new Chart(caja.querySelector('canvas'), configGrafico(item.tipo, m));
+  }
+}
+
+function pintarFecha() {
+  const k = ((datos.base || {}).d || {}).kpis || {}, u = ((datos.prod || {}).d || {}).ayer || {};
+  const f = u.fecha || k.fecha_dato;
+  id('db-fecha').innerHTML = f ? `Datos al <b>${esc(fechaCorta(f))}</b>, el último día completo. Las flechas comparan con el día con datos anterior.` : '';
+}
+
+function armar() {
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {};
+  const vivas = tarjetas.filter(t => info(t.clave) && definicion(t.clave));
+  const caja = (t, clase) => `<div class="${clase} db-ancho-${Number(t.ancho) || 1}" id="db-w-${esc(t.clave)}"></div>`;
+  id('db-kpis').innerHTML = vivas.filter(t => info(t.clave).forma === 'numero').map(t => caja(t, 'db-kpi')).join('');
+  id('db-grilla').innerHTML = vivas.filter(t => info(t.clave).forma === 'grafico').map(t => caja(t, 'db-panel')).join('');
+  id('db-estado').textContent = vivas.length ? '' : 'No hay nada elegido para mostrar: tocá «⚙ Personalizar».';
+  vivas.forEach(pintarTarjeta);
+  pedirFuentes();
+  pintarFecha();
+}
+
+// Se pide solo lo que hace falta para lo que está en pantalla.
+function pedirFuentes() {
+  const usadas = new Set(tarjetas.filter(t => definicion(t.clave)).map(t => definicion(t.clave).fuente));
+  if (tarjetas.length) usadas.add('base');       // la fecha de arriba
+  usadas.forEach(f => { if (!datos[f]) pedir(f, vuelta, 0); });
+}
+
+async function pedir(fuente, mia, intento) {
+  datos[fuente] ||= { estado: 'pidiendo' };
+  const repetir = ms => esperas.push(setTimeout(() => pedir(fuente, mia, intento + 1), ms));
+  try {
+    const d = await pedirJSON(conTambo(FUENTES[fuente]));
+    if (mia !== vuelta) return;
+    datos[fuente] = { estado: 'ok', d };
+    if (d.calculando === true && intento < 60) repetir(4000);
+  } catch (e) {
+    if (mia !== vuelta) return;
+    if (e.calentando && intento < 80) {
+      datos[fuente] = { estado: 'pidiendo', mensaje: e.message };
+      repetir(3000);
+    } else datos[fuente] = { estado: 'error', mensaje: e.message };
+  }
+  tarjetas.forEach(t => { const def = definicion(t.clave); if (def && def.fuente === fuente) pintarTarjeta(t); });
+  pintarFecha();
+}
+
+function limpiar() {
+  vuelta++;
+  esperas.forEach(clearTimeout);
+  esperas = [];
+  cerrarEditor(false);
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {}; datos = {}; config = null; tarjetas = [];
+  id('db-kpis').innerHTML = id('db-grilla').innerHTML = id('db-fecha').innerHTML = id('db-estado').textContent = '';
+}
+
+async function cargar() {
+  limpiar();
+  const mia = vuelta;
+  id('db-estado').textContent = 'Cargando…';
+  try {
+    const c = await pedirJSON(conTambo('/api/dashboard/config'));
+    if (mia !== vuelta) return;
+    config = c;
+    tarjetas = c.tarjetas.map(t => ({ ...t }));
+    armar();
+  } catch (e) {
+    if (mia === vuelta) id('db-estado').textContent = 'Error cargando el dashboard: ' + e.message;
+  }
+}
+
+// ---------------------------------------------------------------- personalizar
+const NOMBRE_TIPO = { numero: 'Solo el número', tendencia: 'Con tendencia', anillo: 'Anillo', area: 'Área', linea: 'Líneas', barras: 'Barras',
+  barras_h: 'Barras horizontales', dona: 'Dona', torta: 'Torta', polar: 'Polar', radar: 'Radar', ranking: 'Ranking', tabla: 'Tabla',
+  combinado: 'Barras y línea', apiladas: 'Barras apiladas' };
+const NOMBRE_ANCHO = { 1: 'Ancho normal', 2: 'Ancho doble', 3: 'Todo el ancho' };
+
+const opciones = (valores, puesto, nombre) => valores.map(v =>
+  `<option value="${esc(v)}"${v === puesto ? ' selected' : ''}>${esc(nombre(v))}</option>`).join('');
+
+function htmlElegida(t, i, primera, ultima) {
+  const b = info(t.clave);
+  const anchos = b.forma === 'grafico' ? [1, 2, 3] : [1, 2];
+  return `<div class="db-item" data-i="${i}">
+    <div class="db-item-fila"><b>${esc(b.nombre)}</b>
+      <button type="button" data-accion="subir" title="Subir"${primera ? ' disabled' : ''}>▲</button>
+      <button type="button" data-accion="bajar" title="Bajar"${ultima ? ' disabled' : ''}>▼</button>
+      <button type="button" data-accion="quitar" title="Quitar">✕</button></div>
+    <div class="db-item-opc">
+      ${b.tipos.length > 1 ? `<select data-campo="tipo" aria-label="Dibujo">${opciones(b.tipos, t.tipo, v => NOMBRE_TIPO[v] || v)}</select>` : ''}
+      <select data-campo="ancho" aria-label="Ancho">${opciones(anchos, t.ancho, v => NOMBRE_ANCHO[v])}</select>
+      ${b.periodos.length ? `<select data-campo="periodo" aria-label="Período">${opciones(b.periodos, t.periodo, v => v + ' días')}</select>` : ''}
+    </div></div>`;
+}
+
+function pintarEditor() {
+  id('db-editor-titulo').textContent = 'Personalizar · ' + (config.nombre || '');
+  // Números y gráficos van en zonas distintas de la pantalla: se ordenan por separado.
+  const grupos = ['numero', 'grafico'].map(forma => ({ forma, lista: tarjetas.map((t, i) => [t, i]).filter(([t]) => info(t.clave) && info(t.clave).forma === forma) }));
+  id('db-elegidas').innerHTML = grupos.map(g => g.lista.length
+    ? `<div class="db-sub" style="margin:6px 0">${g.forma === 'numero' ? 'Números' : 'Gráficos'}</div>`
+      + g.lista.map(([t, i], n) => htmlElegida(t, i, n === 0, n === g.lista.length - 1)).join('')
+    : '').join('') || '<div class="db-sub">Nada todavía.</div>';
+  const puestas = new Set(tarjetas.map(t => t.clave));
+  id('db-disponibles').innerHTML = (config.areas || []).map(([area, nombre]) => {
+    const libres = config.catalogo.filter(c => c.area === area && !puestas.has(c.clave));
+    return libres.length ? `<details${area === 'tablero' ? '' : ' open'}><summary class="db-sub">${esc(nombre)} (${libres.length})</summary>${libres.map(c =>
+      `<label class="db-agregar"${c.ayuda ? ` title="${esc(c.ayuda)}"` : ''}><input type="checkbox" data-agregar="${esc(c.clave)}">
+        <span>${c.forma === 'grafico' ? '📈' : '🔢'} ${esc(c.nombre)}</span></label>`).join('')}</details>` : '';
+  }).join('');
+  id('db-modelos').innerHTML = (config.modelos || []).map(m => `<button type="button" data-modelo="${esc(m.clave)}">${esc(m.nombre)}</button>`).join('');
+}
+
+function cambio() {
+  sucio = true;
+  id('db-editor-estado').textContent = 'Sin guardar.';
+  pintarEditor();
+  armar();
+}
+
+// Mueve la tarjeta `i` un lugar respecto de la anterior (o siguiente) de su misma forma.
+function mover(lista, i, paso, forma) {
+  for (let j = i + paso; j >= 0 && j < lista.length; j += paso) {
+    if (forma(lista[j]) === forma(lista[i])) { [lista[i], lista[j]] = [lista[j], lista[i]]; return true; }
+  }
+  return false;
+}
+
+function cerrarEditor(volver) {
+  const estaba = editando;
+  editando = false;
+  id('db-editor').hidden = true;
+  document.body.classList.remove('db-editando');
+  if (estaba && volver && sucio && config) { tarjetas = config.tarjetas.map(t => ({ ...t })); armar(); }
+  sucio = false;
+}
+
+id('db-personalizar').addEventListener('click', () => {
+  if (!config) return;
+  editando = true;
+  id('db-editor-estado').textContent = '';
+  id('db-editor').hidden = false;
+  document.body.classList.add('db-editando');
+  pintarEditor();
+});
+id('db-cerrar').addEventListener('click', () => cerrarEditor(true));
+id('db-cancelar').addEventListener('click', () => cerrarEditor(true));
+id('db-modelos').addEventListener('click', e => {
+  const b = e.target.closest('[data-modelo]');
+  const m = b && config.modelos.find(x => x.clave === b.dataset.modelo);
+  if (m) { tarjetas = m.tarjetas.map(t => ({ ...t })); cambio(); }
+});
+id('db-elegidas').addEventListener('click', e => {
+  const b = e.target.closest('[data-accion]');
+  if (!b) return;
+  const i = Number(b.closest('[data-i]').dataset.i);
+  if (b.dataset.accion === 'quitar') tarjetas.splice(i, 1);
+  else mover(tarjetas, i, b.dataset.accion === 'subir' ? -1 : 1, t => info(t.clave).forma);
+  cambio();
+});
+id('db-elegidas').addEventListener('change', e => {
+  const s = e.target.closest('[data-campo]');
+  if (!s) return;
+  const t = tarjetas[Number(s.closest('[data-i]').dataset.i)];
+  t[s.dataset.campo] = s.dataset.campo === 'tipo' ? s.value : Number(s.value);
+  cambio();
+});
+id('db-disponibles').addEventListener('change', e => {
+  const c = e.target.closest('[data-agregar]');
+  const b = c && info(c.dataset.agregar);
+  if (b) { tarjetas.push({ clave: b.clave, tipo: b.tipo, ancho: b.ancho, periodo: b.periodo }); cambio(); }
+});
+id('db-guardar').addEventListener('click', async () => {
+  const mia = vuelta, fabrica = config.modelos.find(m => m.clave === 'fabrica');
+  // Si quedó igual a lo de fábrica no se guarda una copia: así el tambo sigue lo de fábrica cuando cambie.
+  const igual = fabrica && JSON.stringify(fabrica.tarjetas) === JSON.stringify(tarjetas);
+  id('db-guardar').disabled = true;
+  id('db-editor-estado').textContent = 'Guardando…';
+  try {
+    const c = await pedirJSON(conTambo('/api/dashboard/config'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(igual ? { restablecer: true } : { tarjetas }) });
+    if (mia !== vuelta) return;
+    config = c;
+    tarjetas = c.tarjetas.map(t => ({ ...t }));
+    sucio = false;
+    cerrarEditor(false);
+    armar();
+  } catch (e) {
+    if (mia === vuelta) id('db-editor-estado').textContent = 'No se guardó: ' + e.message;
+  } finally {
+    id('db-guardar').disabled = false;
+  }
+});
+
+window.dashboard = { cargar, limpiar, NUMEROS, GRAFICOS, FUENTES, configGrafico, htmlNumero, htmlTabla, htmlRanking, fechaCorta, mover };
+})();
+</script>

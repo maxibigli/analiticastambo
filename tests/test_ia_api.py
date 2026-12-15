@@ -556,6 +556,19 @@ class ElPesoPorCamara(Base):
         self.assertEqual((d["calibracion"]["pedida"], d["calibracion"]["valida"]), (True, False))
         self.assertIn("hacen falta", d["calibracion"]["motivo"])
 
+    def test_la_decision_con_el_peso(self):
+        hoy = datetime.date.today()
+        filas = [{"vaca": v, "kg": kg, "fecha": (hoy - datetime.timedelta(days=d)).isoformat()} for v in range(1, 7) for d, kg in ((40, 600), (2, 570))]
+        self.assertEqual(self.admin.post(f"/api/ia/peso/pesajes?tambo={TAMBO}", json={"filas": filas}).status_code, 200)
+        with self.lotes():
+            r = self.admin.get(f"/api/ia/peso/decision?tambo={TAMBO}")
+        self.assertEqual(r.status_code, 200, r.get_json())
+        d = r.get_json()
+        self.assertEqual((d["vacas_comparadas"], d["bajando_total"], d["lotes"][0]["estado"]), (6, 6, "baja"))
+        for malo in ("dias=3", "dias=999", "dias=x", "perdida=0", "perdida=nan", "lote=99", "lote=x"):
+            with self.subTest(malo=malo):
+                self.assertEqual(self.admin.get(f"/api/ia/peso/decision?tambo={TAMBO}&{malo}").status_code, 400)
+
     def test_parametros_malos_son_400(self):
         for malo in ("dias=0", "dias=9999", "dias=x", "tolerancia=-1", "tolerancia=99", "modo=exacto"):
             with self.subTest(malo=malo):
@@ -589,7 +602,7 @@ class QuienPuedeVerYCambiar(Base):
                ("get", "/api/ia/renguera/lecturas.csv", None),
                ("get", "/api/ia/renguera/evolucion", None), ("get", "/api/ia/renguera/evolucion.csv", None),
                ("get", "/api/ia/score_corporal/resumen", None), ("get", "/api/ia/score_corporal/planilla.csv", None),
-               ("get", "/api/ia/peso/resumen", None), ("post", "/api/ia/peso/pesajes", {"texto": "10 600"}))
+               ("get", "/api/ia/peso/resumen", None), ("get", "/api/ia/peso/decision", None), ("post", "/api/ia/peso/pesajes", {"texto": "10 600"}))
 
     def pedir(self, cliente, metodo, ruta, cuerpo):
         return getattr(cliente, metodo)(f"{ruta}?tambo={TAMBO}", **({"json": cuerpo} if cuerpo is not None else {}))

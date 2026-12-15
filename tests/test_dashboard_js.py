@@ -1,0 +1,153 @@
+"""El JavaScript real del Dashboard (`templates/_dashboard.html`) corrido con Node sobre un DOM de mentira y datos inventados.
+
+    C:/Python314/python.exe -X utf8 -m unittest tests.test_dashboard_js -v
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+import dashboard_config as dc
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NODE = shutil.which("node")
+MALO = '<img src=x onerror="alert(1)">'
+
+DIAS = [f"2026-12-{d:02d}" for d in range(8, 15)]
+FUENTES = {
+    "base": {"kpis": {"fecha_dato": DIAS[-1], "ordenos_ultimo_dia": 30, "animales_activos": 40, "prenadas": 12},
+             "produccion": {"columns": ["fecha", "kg_leche"], "rows": [[d, 100 + i] for i, d in enumerate(DIAS)]},
+             "reproduccion": {"columns": ["estado", "vacas"], "rows": [["Vacías", 10], [MALO, 30]]}},
+    "prod": {"dias": [{"fecha": d, "kg_total": 100 + i, "promedio_kg": 40 + i, "vacas_ordenadas": 3, "kg_desconocida": 1}
+                      for i, d in enumerate(DIAS)],
+             "ayer": {"fecha": DIAS[-1], "kg_total": 106, "promedio_kg": 46, "vacas_ordenadas": 3, "kg_desconocida": 1},
+             "variacion": {"kg_total": -2.5, "promedio_kg": 0, "vacas_ordenadas": 1}},
+    "animales": {"vacas_ordeno": 20, "vacas_secas": 5, "novillas_prenadas": 4, "novillas_sin_prenar": 6, "dim_promedio": 180,
+                 "pct_novillas_prenadas": 40.0, "pct_vacas_prenadas": 50.0},
+    "duraciones": {"puntos": [{"fecha": d, "duraciones": [200, 210]} for d in DIAS], "calculando": False},
+    "grupos": {"grupos": [1, 2], "nombres": {"1": MALO, "2": "Rodeo 2"},
+               "detalle": {"columns": ["fecha", "grupo", "promedio_kg"],
+                           "rows": [[d, g, 30 + g] for d in DIAS for g in (1, 2)]},
+               "general": {"columns": ["fecha", "promedio_kg"], "rows": [[d, 31.5] for d in DIAS]}},
+    "tablero": {"tarjetas": [{"clave": i["clave"], "valor": 3.14159, "unidad": i["unidad"], "decimales": 1, "color": "#123456",
+                              "detalle": MALO, "falta": None, "calculando": False, "viejo": False, "hace": None}
+                             for i in __import__("tablero").INDICADORES]},
+    "embudo": {"mes": {"filas": [
+        {"desde": "2026-01-01", "hasta": "2026-01-31", "aptas": 100, "inseminadas": 50, "prenadas": 20, "abortos": 2,
+         "pct_insem": 50.0, "pct_concepcion": 40.0, "pct_prenadas": 20.0},
+        {"desde": "2099-01-01", "hasta": "2099-01-31", "aptas": 100, "inseminadas": 90, "prenadas": 0, "abortos": 0,
+         "pct_insem": 90.0, "pct_concepcion": 0.0, "pct_prenadas": 0.0}]}},
+    "partos": {"proyeccion": [{"mes": "2026-12", "partos_totales": 3, "secados": 1, "vo_total": 20},
+                              {"mes": "2027-01", "partos_totales": 7, "secados": 2, "vo_total": 25}]},
+    "analisis": {"rodeo": [{"fecha": DIAS[-1], "grupo": MALO, "numero": 1, "vacas": 8, "vacas_v": 8, "kg_v": 300}],
+                 "del": [{"fecha": DIAS[-1], "banda": "0-30", "lact": "1", "vacas_v": 4, "kg_v": 120}], "bandas": ["0-30", "31-60"]},
+    "rcs": {"filas": [{"fecha": "2026-11-01", "vacas": 10, "suma_scc": 2000000, "altas": 2}]},
+}
+
+ARNES = r"""
+const entrada = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const cajas = {};
+const caja = () => ({ innerHTML: '', textContent: '', hidden: false, disabled: false, lienzo: false, addEventListener() {},
+  querySelector() { this.lienzo = true; return {}; } });
+global.document = { getElementById: k => (cajas[k] ||= caja()), body: { classList: { add() {}, remove() {} } } };
+global.window = {};
+global.tamboActual = 'x';
+global.escHtml = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+global.fmt = n => typeof n === 'number' ? n.toLocaleString('es-AR', { maximumFractionDigits: 1 }) : (n ?? '');
+global.css = () => '#000000';
+global.SERIES = ['#111111', '#222222', '#333333'];
+const graficos = [];
+global.Chart = class { constructor(_, cfg) { graficos.push(cfg); } destroy() {} };
+const pedidas = [];
+global.pedirJSON = async url => {
+  pedidas.push(url.split('?')[0]);
+  if (url.startsWith('/api/dashboard/config')) return entrada.config;
+  const [nombre] = Object.entries(window.dashboard.FUENTES).find(([, r]) => url.startsWith(r.split('?')[0] + '?'));
+  return entrada.fuentes[nombre];
+};
+eval(entrada.js);
+(async () => {
+  await window.dashboard.cargar();
+  await new Promise(r => setTimeout(r, 50));
+  const tarjetas = {};
+  for (const t of entrada.config.tarjetas) tarjetas[t.clave] = cajas['db-w-' + t.clave];
+  process.stdout.write(JSON.stringify({ tarjetas, pedidas, graficos: graficos.map(g => ({ type: g.type, n: g.data.datasets.length })),
+    fecha: cajas['db-fecha'].innerHTML, lectores: [...Object.keys(window.dashboard.NUMEROS), ...Object.keys(window.dashboard.GRAFICOS)] }));
+})().catch(e => { console.error(e.stack); process.exit(1); });
+"""
+
+
+@unittest.skipUnless(NODE, "no hay node")
+class ElDashboard(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(RAIZ, "templates", "_dashboard.html"), encoding="utf-8") as f:
+            cls.js = re.search(r"<script>(.*)</script>", f.read(), re.S).group(1)
+
+    def correr(self, tarjetas, fuentes=None):
+        config = {"tarjetas": tarjetas, "catalogo": dc.catalogo(), "areas": dc.AREAS, "modelos": dc.MODELOS, "nombre": "X"}
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = os.path.join(carpeta, "arnes.js")
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.write(ARNES)
+            p = subprocess.run([NODE, ruta], input=json.dumps({"js": self.js, "config": config, "fuentes": fuentes or FUENTES}),
+                               capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("dashboard ", p.stderr, "un lector falló")
+        return json.loads(p.stdout)
+
+    def test_cada_clave_del_catalogo_tiene_su_lector(self):
+        lectores = set(self.correr([])["lectores"])
+        self.assertEqual(lectores, {c["clave"] for c in dc.CATALOGO})
+
+    def test_cada_tarjeta_se_dibuja_en_cada_forma_con_sus_datos(self):
+        for vuelta in range(max(len(c["tipos"]) for c in dc.catalogo())):
+            elegidas = [{"clave": c["clave"], "tipo": c["tipos"][vuelta % len(c["tipos"])], "ancho": 1,
+                         "periodo": c["periodo"]} for c in dc.catalogo()]
+            r = self.correr(elegidas)
+            for t in elegidas:
+                caja = r["tarjetas"][t["clave"]]
+                html = caja["innerHTML"]
+                que = (t["clave"], t["tipo"])
+                for falla in ("No se pudo armar", "No disponible", "Sin datos", "Cargando", "undefined", "NaN", "[object"):
+                    self.assertNotIn(falla, html, que)
+                if t["tipo"] in ("tabla", "ranking") or t["clave"] in {c["clave"] for c in dc.catalogo() if c["forma"] == "numero"}:
+                    self.assertFalse(caja["lienzo"], que)
+                else:
+                    self.assertTrue(caja["lienzo"], que)
+                self.assertNotIn("<img", html, que)
+
+    def test_solo_pide_las_fuentes_de_lo_que_se_ve(self):
+        r = self.correr([{"clave": "g_rcs", "tipo": "linea", "ancho": 1, "periodo": None}])
+        self.assertEqual(r["pedidas"], ["/api/dashboard/config", "/api/salud/rcs_historico", "/api/dashboard"])
+
+    def test_los_numeros(self):
+        claves = ["kg_dia", "sin_identificar", "tasa_prenez", "partos_prox", "tab:rutina_score"]
+        r = self.correr([{"clave": c, "tipo": "numero", "ancho": 1, "periodo": None} for c in claves])
+        html = {c: r["tarjetas"][c]["innerHTML"] for c in claves}
+        self.assertIn("106<small>kg</small>", html["kg_dia"])
+        self.assertIn("▼ 2,5 kg", html["kg_dia"])
+        self.assertIn("0,9<small>%</small>", html["sin_identificar"])
+        # El mes que todavía no tiene chequeos queda afuera: 20 de 100, no 20 de 200.
+        self.assertIn("20<small>%</small>", html["tasa_prenez"])
+        self.assertIn(">7<", html["partos_prox"])
+        self.assertIn("3,1", html["tab:rutina_score"])
+        self.assertIn("lun 14/12", r["fecha"])
+
+    def test_sin_dato_va_un_guion_sin_unidad(self):
+        r = self.correr([{"clave": "kg_dia", "tipo": "numero", "ancho": 1, "periodo": None}],
+                        {**FUENTES, "prod": {"dias": [], "ayer": None, "variacion": None}})
+        self.assertIn('class="db-valor">—</div>', r["tarjetas"]["kg_dia"]["innerHTML"])
+
+    def test_el_periodo_recorta_la_serie(self):
+        base = {**FUENTES["base"], "produccion": {"columns": ["fecha", "kg_leche"],
+                "rows": [[f"2026-11-{d:02d}", d] for d in range(1, 31)]}}
+        r = self.correr([{"clave": "g_prod_30d", "tipo": "tabla", "ancho": 1, "periodo": 7}], {**FUENTES, "base": base})
+        self.assertEqual(r["tarjetas"]["g_prod_30d"]["innerHTML"].count("<tr><td>"), 7)
+
+
+if __name__ == "__main__":
+    unittest.main()

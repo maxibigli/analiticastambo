@@ -188,3 +188,7 @@ comparar.db-shm
 ia_pesajes.db
 ia_pesajes.db-wal
 ia_pesajes.db-shm
+
+# Dashboard: qué muestra cada tambo, propio de cada instalación.
+dashboard_config.json
+dashboard_config.json.tmp

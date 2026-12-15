@@ -17,14 +17,17 @@ def _leer(*partes):
         return f.read()
 
 
-HTML = _leer("templates", "index.html")
+PAGINA = _leer("templates", "index.html")
+# Varias tarjetas vienen de plantillas aparte: se miran adentro de la página, como las arma Flask.
+INCLUIDAS = [_leer("templates", n) for n in re.findall(r"\{% include '([\w.-]+)' %\}", PAGINA)]
+HTML = "\n".join([PAGINA, *INCLUIDAS])
 
 
 def _reglas_css():
     """(selector, cuerpo) de las hojas que carga la página."""
-    cabeza = HTML[:HTML.index("</head>")]
+    cabeza = PAGINA[:PAGINA.index("</head>")]
     css = "".join(_leer("static", "css", n) for n in re.findall(r'href="/static/css/([\w.-]+)\?', cabeza))
-    css += "".join(re.findall(r"<style>(.*?)</style>", cabeza, re.S))
+    css += "".join(re.findall(r"<style>(.*?)</style>", "\n".join([cabeza, *INCLUIDAS]), re.S))
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     return [(s.strip(), cuerpo) for selectores, cuerpo in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
             for s in selectores.split(",")]
