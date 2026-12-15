@@ -750,6 +750,17 @@ el algoritmo están en `docs/ia-equipo-de-vision.md` (secciones «Control desde 
     una la escribe el tambo en la pantalla) y a qué cámara mira la renguera. **Las direcciones de la Jetson y del servidor no se escriben en
     ningún archivo del repositorio** (son del tambo, no del código).
 
+### Score corporal y peso por cámara (15/12/2026, etapas 1 y 2)
+
+La Ponderosa, puerta DSG5, cámara IP común. **Etapa 1** (`ia_bcs.py`, tarjeta `_bcs_capturas.html`): la Jetson saca una foto por pasada (sin puntaje,
+`valor` 0 = «sin puntaje») y LactIA la cruza con el puntaje de la cámara BCS de DelPro (`BcsDailyData`) para armar la planilla de entrenamiento; las fotos no viajan.
+**Etapa 2** (`ia_peso.py`, tarjeta `_peso_camara.html`, rutas `/api/ia/peso/resumen` y `/api/ia/peso/pesajes`, admin): la Jetson anota en cada pasada el área de la
+silueta (`datos.silueta_area`, fracción de la imagen). Dos modos que elige el tambo: **solo tendencia** (índice relativo por día y por lote, 100 = primer día; sin kilos) o
+**calibrado** con pesajes reales que se cargan en la pantalla (`ia_pesajes.db`, en `.gitignore`; recta kg = a + b·área, válida con 30 pesajes que coincidan con fotos,
+b > 0 y R² ≥ 0,5; si no alcanza, sigue la tendencia y lo dice). **Nunca es «el peso de la vaca»**: es el promedio de un día o de un lote (error por vaca 5 a 10 %).
+El lote es el de hoy en DelPro (`AbstractGroup`). Los pesajes de DelPro (`AnimalWeightData`) están vacíos en La Ponderosa y `EventWeight` tiene 447 eventos cargados a mano,
+por eso la referencia la carga el tambo. Un pesaje no se borra (el mismo día de la misma vaca lo corrige). Probado con datos inventados; sin cámara real.
+
 ## Dónde quedamos (05/08/2026)
 
 **Restaurar DDM en SERVER-DELPRO DEJA A LA APP SIN LEER LA BASE.** El backup

@@ -40,6 +40,7 @@ class Base(unittest.TestCase):
         en = lambda nombre: os.path.join(carpeta.name, nombre)
         for parche in (mock.patch.object(ia_analiticas, "RUTA", en("ia_config.json")),
                        mock.patch.object(ia_eventos, "RUTA", en("ia_eventos.db")),
+                       mock.patch.object(app.ia_peso, "RUTA", en("ia_pesajes.db")),
                        mock.patch.object(tambos_registro, "_RUTA", en("tambos_registro.json")),
                        mock.patch.object(app, "_warmup", lambda *a, **k: None)):
             parche.start()
@@ -525,12 +526,70 @@ class ElScoreCorporalConFotos(Base):
         self.assertEqual(self.admin.get(f"/api/ia/score_corporal/resumen?tambo={OTRO}").get_json()["fotos"], 0)
 
 
+class ElPesoPorCamara(Base):
+    """Etapa 2: tendencia del tamaño y calibración con pesajes (`/api/ia/peso/...`)."""
+
+    def enviar_fotos(self, n=6, area=0.1):
+        clave = self.clave()
+        self.admin.post(f"/api/ia/config?tambo={TAMBO}", json={"cambios": {"score_corporal": {"habilitada": True}}})
+        fotos = [{"id": f"p{i}", "analitica": "score_corporal", "momento": hace(minutes=30 + i), "animal": 10 + i,
+                  "clip": f"2026-12-15/00000{i}-ab12.jpg", "datos": {"captura": True, "silueta_area": area}} for i in range(n)]
+        self.assertEqual(self.mandar(*fotos, clave=clave).get_json()["recibidos"], n)
+
+    def lotes(self):
+        return mock.patch.object(app.ia_peso, "lotes_de_delpro", lambda tambo, vacas: {v: "Rodeo 1" for v in vacas})
+
+    def test_la_tendencia(self):
+        self.enviar_fotos()
+        with self.lotes():
+            r = self.admin.get(f"/api/ia/peso/resumen?tambo={TAMBO}")
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertEqual(r.headers["Cache-Control"], "no-store")
+        d = r.get_json()
+        self.assertEqual((d["modo"], d["con_silueta"], len(d["por_dia"]), d["por_dia"][0]["indice"]), ("tendencia", 6, 1, 100.0))
+        self.assertEqual([x["lote"] for x in d["lotes"]], ["Rodeo 1"])
+
+    def test_calibrado_sin_pesajes_dice_que_faltan(self):
+        self.enviar_fotos()
+        with self.lotes():
+            d = self.admin.get(f"/api/ia/peso/resumen?tambo={TAMBO}&modo=calibrado").get_json()
+        self.assertEqual((d["calibracion"]["pedida"], d["calibracion"]["valida"]), (True, False))
+        self.assertIn("hacen falta", d["calibracion"]["motivo"])
+
+    def test_parametros_malos_son_400(self):
+        for malo in ("dias=0", "dias=9999", "dias=x", "tolerancia=-1", "tolerancia=99", "modo=exacto"):
+            with self.subTest(malo=malo):
+                self.assertEqual(self.admin.get(f"/api/ia/peso/resumen?tambo={TAMBO}&{malo}").status_code, 400)
+
+    def test_cargar_pesajes_por_texto_y_por_filas(self):
+        hoy = datetime.date.today().isoformat()
+        r = self.admin.post(f"/api/ia/peso/pesajes?tambo={TAMBO}", json={"texto": f"10 612,5 {hoy}\nabc 600\n11;540"})
+        self.assertEqual(r.status_code, 200, r.get_json())
+        d = r.get_json()
+        self.assertEqual((d["guardados"], [x["fila"] for x in d["rechazados"]]), (2, [2]))
+        r = self.admin.post(f"/api/ia/peso/pesajes?tambo={TAMBO}", json={"filas": [{"vaca": 12, "kg": 580, "fecha": hoy}]})
+        self.assertEqual(r.get_json()["guardados"], 1)
+        self.assertEqual(len(app.ia_peso.pesajes_de(TAMBO)), 3)
+
+    def test_pesajes_mal_pedidos_son_400(self):
+        for cuerpo in (None, [], {"texto": 5}, {"texto": ""}, {"filas": []}, {"texto": "x" * 200001}):
+            with self.subTest(cuerpo=cuerpo if not cuerpo or len(str(cuerpo)) < 50 else "largo"):
+                r = self.admin.post(f"/api/ia/peso/pesajes?tambo={TAMBO}", **({"json": cuerpo} if cuerpo is not None else {}))
+                self.assertEqual(r.status_code, 400)
+        self.assertEqual(app.ia_peso.pesajes_de(TAMBO), [])
+
+    def test_los_pesajes_son_de_cada_tambo(self):
+        self.admin.post(f"/api/ia/peso/pesajes?tambo={TAMBO}", json={"texto": "10 600"})
+        self.assertEqual(app.ia_peso.pesajes_de(OTRO), [])
+
+
 class QuienPuedeVerYCambiar(Base):
     PEDIDOS = (("get", "/api/ia/config", None), ("post", "/api/ia/config", {"cambios": {}}), ("post", "/api/ia/clave", None),
                ("get", "/api/ia/renguera", None), ("get", "/api/ia/renguera/lecturas", None),
                ("get", "/api/ia/renguera/lecturas.csv", None),
                ("get", "/api/ia/renguera/evolucion", None), ("get", "/api/ia/renguera/evolucion.csv", None),
-               ("get", "/api/ia/score_corporal/resumen", None), ("get", "/api/ia/score_corporal/planilla.csv", None))
+               ("get", "/api/ia/score_corporal/resumen", None), ("get", "/api/ia/score_corporal/planilla.csv", None),
+               ("get", "/api/ia/peso/resumen", None), ("post", "/api/ia/peso/pesajes", {"texto": "10 600"}))
 
     def pedir(self, cliente, metodo, ruta, cuerpo):
         return getattr(cliente, metodo)(f"{ruta}?tambo={TAMBO}", **({"json": cuerpo} if cuerpo is not None else {}))

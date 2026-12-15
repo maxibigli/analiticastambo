@@ -62,6 +62,7 @@ import herencia
 import gestacion
 import ia_analiticas
 import ia_bcs
+import ia_peso
 import ia_equipo
 import ia_eventos
 import ia_identificacion
@@ -5184,6 +5185,54 @@ def api_ia_score_corporal_planilla():
     if problema:
         respuesta.headers["X-Aviso"] = "sin-puntajes-de-delpro"
     return respuesta
+
+
+@app.get("/api/ia/peso/resumen")
+@auth.requiere_rol("admin")
+def api_ia_peso_resumen():
+    """El tamaño de las vacas que pasan por la cámara, por día y por lote, solo como tendencia o calibrado con pesajes (ver `ia_peso`)."""
+    modo = request.args.get("modo", "tendencia")
+    try:
+        dias = int(request.args.get("dias", ia_peso.DIAS_DE_FABRICA))
+        tolerancia = int(request.args.get("tolerancia", ia_peso.TOLERANCIA_DE_FABRICA))
+    except ValueError:
+        return jsonify({"error": "Los días y la tolerancia tienen que ser números enteros."}), 400
+    if modo not in ia_peso.MODOS:
+        return jsonify({"error": "El modo es «tendencia» o «calibrado»."}), 400
+    if not 1 <= dias <= ia_peso.DIAS_MAX:
+        return jsonify({"error": f"Los días van de 1 a {ia_peso.DIAS_MAX}."}), 400
+    if not 0 <= tolerancia <= ia_peso.TOLERANCIA_MAX:
+        return jsonify({"error": f"La tolerancia va de 0 a {ia_peso.TOLERANCIA_MAX} días."}), 400
+    try:
+        datos = ia_peso.resumen(_tambo_del_request(), dias, modo, tolerancia)
+    except sqlite3.OperationalError:
+        return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
+    respuesta = jsonify(datos)
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+@app.post("/api/ia/peso/pesajes")
+@auth.requiere_rol("admin")
+def api_ia_peso_pesajes():
+    """Carga pesajes reales para calibrar: `{texto}` (líneas «vaca kilos [fecha]» pegadas de una planilla) o `{filas: [{vaca, kg, fecha}]}`.
+    Un pesaje del mismo día de la misma vaca corrige el anterior. Los que no sirven se devuelven con el motivo y el resto se guarda."""
+    cuerpo = request.get_json(silent=True)
+    if not isinstance(cuerpo, dict):
+        return jsonify({"error": "El pedido tiene que ser un objeto JSON."}), 400
+    filas = cuerpo.get("filas")
+    if filas is None:
+        texto = cuerpo.get("texto")
+        if not isinstance(texto, str) or len(texto) > 200000:
+            return jsonify({"error": "Pegá los pesajes como texto: una línea por vaca, «número kilos fecha»."}), 400
+        filas = ia_peso.parsear_texto(texto)
+    try:
+        resultado = ia_peso.cargar_pesajes(_tambo_del_request(), filas)
+    except ia_peso.PesajeInvalido as exc:
+        return jsonify({"error": str(exc)}), 400
+    except sqlite3.OperationalError:
+        return jsonify({"error": "La base de datos está ocupada. Reintentá en unos segundos."}), 503
+    return jsonify(resultado)
 
 
 def _ia_evolucion_renguera():

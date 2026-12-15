@@ -1,0 +1,134 @@
+{# Condición corporal › peso por cámara (etapa 2): tamaño de las vacas que pasan por la puerta de selección, como TENDENCIA o CALIBRADO con pesajes.
+   Tarjeta propia, hermana de «salud-bcs-capturas-card»; usa los globales de index.html (`tamboActual`, `pedirJSON`, `escHtml`, `refrescoSinSolape`).
+   Solo la ven los administradores (las rutas `/api/ia/*` son de admin). Todo lo que llega del servidor entra escapado (`escHtml`) a cada innerHTML. #}
+<section class="card" id="salud-peso-card">
+  <h2 style="margin:0">⚖️ Peso por cámara <span class="chip ambar">EXPERIMENTAL</span></h2>
+  <span class="aviso">Con la foto de cada pasada, la Jetson anota qué tan grande se ve la vaca. Hay dos formas de usarlo: <b>solo tendencia</b> (un índice relativo, 100 = el primer
+    día con datos: sirve para ver si el tamaño del rodeo o de un lote sube o baja, sin kilos) o <b>calibrado con pesajes</b> (cargás pesajes reales y, si la cámara
+    ajusta lo bastante bien, se muestran kilos estimados). Es el promedio de un día o de un lote: <b>no es el peso exacto de una vaca</b> (el error por vaca suele ser del 5 al 10 %).</span>
+  <div class="controls" style="margin-top:10px;flex-wrap:wrap;align-items:center;gap:8px">
+    <label class="aviso" for="peso-modo">Mostrar</label>
+    <select id="peso-modo">
+      <option value="tendencia" selected>Solo tendencia (sin kilos)</option>
+      <option value="calibrado">Calibrado con pesajes (kilos estimados)</option>
+    </select>
+    <label class="aviso" for="peso-dias">Últimos</label>
+    <select id="peso-dias">
+      <option value="14">14 días</option>
+      <option value="30" selected>30 días</option>
+      <option value="90">90 días</option>
+      <option value="180">180 días</option>
+    </select>
+    <button class="secundario" id="peso-ver">Ver</button>
+  </div>
+  <div class="aviso" id="peso-estado" style="margin-top:6px"></div>
+  <div id="peso-cuerpo" style="margin-top:8px"></div>
+  <details id="peso-carga" style="margin-top:12px">
+    <summary><b>Cargar pesajes reales</b> (para calibrar o recalibrar)</summary>
+    <div class="aviso" style="margin-top:6px">Una línea por vaca: <code>número kilos fecha</code> (la fecha es opcional, sin ella es hoy; separá con espacio, tabulación o «;»; la coma es la
+      decimal). Se pueden pegar desde una planilla. Cargar de nuevo el mismo día de la misma vaca corrige el pesaje. Hacen falta unas 30 vacas de pesos distintos
+      (chicas y grandes) para que la calibración sirva; cuantas más, mejor, y se puede repetir cuando quieras.</div>
+    <textarea id="peso-texto" rows="6" style="width:100%;margin-top:6px" placeholder="1234 612,5 2026-12-10&#10;1301;548&#10;1288 590"></textarea>
+    <div style="margin-top:6px"><button class="secundario" id="peso-guardar">Guardar pesajes</button></div>
+    <div class="aviso" id="peso-guardado" style="margin-top:6px"></div>
+  </details>
+</section>
+
+<script>
+(() => {
+  const REFRESCO_MS = 60000;
+  let timer = null;
+  const $ = id => document.getElementById(id);
+  const tambo = () => encodeURIComponent(tamboActual);
+  const fmt = n => Number(n).toLocaleString('es-AR');
+  const dec = (n, d = 1) => Number(n).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const dia = f => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
+  const signo = n => (n > 0 ? '+' : '') + dec(n);
+
+  function pintar(d) {
+    const cal = d.calibracion;
+    const conKg = d.por_dia.some(x => x.kg !== null);
+    if (!d.con_silueta) {
+      $('peso-cuerpo').innerHTML = `<div class="aviso">Todavía no hay fotos con el tamaño de la silueta en estos días. Las anota la Jetson cuando saca cada foto del score corporal
+        (hace falta la versión nueva del motor); ${d.sin_silueta ? escHtml(fmt(d.sin_silueta)) + ' foto(s) de estos días son de antes y no lo traen.' : ''}</div>`;
+      return;
+    }
+    const tile = (titulo, valor, extra = '') => `<div style="padding:6px 10px;border:1px solid var(--border,#2a3a4a);border-radius:8px;min-width:130px">
+      <div class="aviso">${escHtml(titulo)}</div><div style="font-size:1.3em;font-weight:700">${escHtml(valor)}</div>${extra}</div>`;
+    const primero = d.por_dia[0], ultimo = d.por_dia[d.por_dia.length - 1];
+    const variacion = d.por_dia.length >= 2 && primero.indice ? ultimo.indice - primero.indice : null;
+    let tarjetaCal = '';
+    if (cal.pedida) {
+      tarjetaCal = cal.valida
+        ? tile('Calibración', 'Lista', `<div class="aviso">${escHtml(fmt(cal.n))} pesajes · error medio ${escHtml(dec(cal.error_pct))} %</div>`)
+        : tile('Calibración', 'No alcanza', `<div class="aviso">${escHtml(fmt(cal.n_pesajes))} pesajes cargados</div>`);
+    }
+    const valorDe = x => conKg ? (x.kg === null ? null : x.kg) : x.indice;
+    const maximo = Math.max(...d.por_dia.map(x => valorDe(x) || 0), 1);
+    const filas = d.por_dia.slice().reverse().map(x => `<tr>
+      <td>${escHtml(dia(x.fecha))}</td>
+      <td style="width:45%"><span style="display:inline-block;height:10px;border-radius:3px;background:var(--accent);width:${Math.round(100 * (valorDe(x) || 0) / maximo)}%"></span></td>
+      <td style="text-align:right">${escHtml(conKg ? dec(x.kg) + ' kg' : dec(x.indice))}</td>
+      <td style="text-align:right">${escHtml(fmt(x.pasadas))}</td></tr>`).join('');
+    const filasLotes = d.lotes.map(l => `<tr><td>${escHtml(l.lote)}</td><td style="text-align:right">${escHtml(fmt(l.vacas))}</td>
+      <td style="text-align:right">${escHtml(fmt(l.pasadas))}</td>
+      <td style="text-align:right">${l.cambio_pct === null ? '—' : escHtml(signo(l.cambio_pct) + ' %')}</td>
+      ${conKg ? `<td style="text-align:right">${escHtml(dec(l.kg) + ' kg')}</td>` : ''}</tr>`).join('');
+    $('peso-cuerpo').innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${tile('Pasadas con tamaño', fmt(d.con_silueta), d.sin_silueta ? `<div class="aviso">${escHtml(fmt(d.sin_silueta))} sin tamaño</div>` : '')}
+        ${tile('Días con datos', fmt(d.por_dia.length))}
+        ${variacion === null ? '' : tile('Cambio del índice', signo(variacion), `<div class="aviso">de ${escHtml(dia(primero.fecha))} a ${escHtml(dia(ultimo.fecha))}</div>`)}
+        ${tarjetaCal}
+      </div>
+      ${cal.pedida && !cal.valida ? `<div class="aviso" style="margin-top:8px">⚠ Sin kilos todavía: ${escHtml(cal.motivo || '')} Mientras tanto se muestra la tendencia.</div>` : ''}
+      ${d.muestra_chica ? '<div class="aviso" style="margin-top:8px">Hay menos de 2 días con pasadas suficientes: todavía no se ve una tendencia.</div>' : ''}
+      <table class="tabla" style="margin-top:10px;width:100%"><thead><tr><th>Día</th><th></th>
+        <th style="text-align:right">${conKg ? 'Peso medio estimado' : 'Índice (100 = primer día)'}</th><th style="text-align:right">Pasadas</th></tr></thead><tbody>${filas}</tbody></table>
+      ${d.lotes.length ? `<h3 style="margin:14px 0 4px">Por lote <span class="aviso">(el lote de hoy en DelPro; solo vacas identificadas)</span></h3>
+        <table class="tabla" style="width:100%"><thead><tr><th>Lote</th><th style="text-align:right">Vacas</th><th style="text-align:right">Pasadas</th>
+          <th style="text-align:right" title="La segunda mitad del período contra la primera">Cambio</th>${conKg ? '<th style="text-align:right">Peso medio estimado</th>' : ''}</tr></thead>
+          <tbody>${filasLotes}</tbody></table>` : ''}
+      ${d.truncado ? '<div class="aviso">Hay más pasadas que las que se cuentan acá: elegí menos días.</div>' : ''}`;
+  }
+
+  async function cargar() {
+    try {
+      const d = await pedirJSON(`/api/ia/peso/resumen?tambo=${tambo()}&dias=${encodeURIComponent($('peso-dias').value)}&modo=${encodeURIComponent($('peso-modo').value)}`);
+      $('peso-estado').textContent = d.problema || '';
+      pintar(d);
+    } catch (e) {
+      $('peso-estado').textContent = e.message || 'No se pudo leer el peso por cámara.';
+    }
+  }
+
+  async function guardar() {
+    const texto = $('peso-texto').value;
+    if (!texto.trim()) { $('peso-guardado').textContent = 'Pegá al menos una línea.'; return; }
+    $('peso-guardar').disabled = true;
+    try {
+      const r = await pedirJSON(`/api/ia/peso/pesajes?tambo=${tambo()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto }) });
+      const malos = r.rechazados || [];
+      $('peso-guardado').innerHTML = `Se guardaron ${escHtml(fmt(r.guardados))} pesajes.` + (malos.length
+        ? ` No se pudieron guardar ${escHtml(fmt(malos.length))}: ` + malos.slice(0, 8).map(m => `línea ${escHtml(fmt(m.fila))} (${escHtml(m.motivo)})`).join('; ') + (malos.length > 8 ? '…' : '') : '');
+      if (!malos.length) $('peso-texto').value = '';
+      cargar();
+    } catch (e) {
+      $('peso-guardado').textContent = e.message || 'No se pudieron guardar los pesajes.';
+    } finally {
+      $('peso-guardar').disabled = false;
+    }
+  }
+
+  $('peso-ver').addEventListener('click', cargar);
+  $('peso-modo').addEventListener('change', cargar);
+  $('peso-dias').addEventListener('change', cargar);
+  $('peso-guardar').addEventListener('click', guardar);
+
+  // --- lo que usa la página de Salud ---
+  window.pesoCamaraIniciar = function () {
+    clearTimeout(timer);
+    refrescoSinSolape(cargar, REFRESCO_MS, id => { timer = id; }, true);
+  };
+  window.pesoCamaraDetener = function () { clearTimeout(timer); };
+})();
+</script>

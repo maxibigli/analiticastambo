@@ -185,3 +185,6 @@ ia_eventos.db-shm
 comparar.db
 comparar.db-wal
 comparar.db-shm
+ia_pesajes.db
+ia_pesajes.db-wal
+ia_pesajes.db-shm
