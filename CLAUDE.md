@@ -791,6 +791,12 @@ ordenar, y elegir el dibujo, el ancho y (en algunos) el período; hay tres punto
   * Sin nada guardado se ve lo de fábrica (lo mismo que mostraba antes). Guardar algo igual a lo de fábrica no deja copia.
   * **Visto solo con datos inventados**; falta con los de un tambo real y `actualizar.bat` en SERVER-DELPRO (cambian `.py`).
 
+## Tablero de Diagnóstico con el estilo del Dashboard (15/12/2026)
+
+Pedido del tambo: misma gráfica y letras que el Dashboard, en azules del sistema. **El verde, el ámbar y el rojo quedan solo para
+el estado** (filo de arriba de la tarjeta, etiqueta y escala): no teñir la tarjeta entera ni el número. Solo cambió
+`templates/index.html` (CSS `.tb-*` y la página `page-tablero`); los datos y los límites no cambian. Visto con datos inventados.
+
 ## Dónde quedamos (05/08/2026)
 
 **Restaurar DDM en SERVER-DELPRO DEJA A LA APP SIN LEER LA BASE.** El backup
