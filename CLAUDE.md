@@ -806,6 +806,19 @@ conductividad que sube va en rojo** (es señal de mastitis), al revés que la le
 mismos días que la tabla: sin los que están a medio cargar). Visto con datos inventados. Cambia `salud.py`: en SERVER-DELPRO
 hace falta `actualizar.bat` como Administrador.
 
+## Salud del rodeo › «Caídas de producción» (16/12/2026)
+
+Pedido del tambo: en la pestaña de producción no interesa la producción general sino QUÉ VACAS CAYERON y qué tienen en
+común. `caidas.py` (consulta y cuenta) + `templates/_caidas.html` + `GET /api/salud/caidas` (`dias` 1/3/7, `umbral` 5-60).
+Cada vaca contra sí misma (últimos días completos contra los 7 anteriores), cruces por rodeo, DEL, lactancia, estado,
+ordeños perdidos, conductividad, RCS, condición corporal, raza y padre. Los gráficos generales quedaron plegados abajo.
+
+  * **SIN VERIFICAR contra SQL Server como consulta entera**, y por eso NO se calcula sola: botón «Calcular caídas». En la
+    PC de desarrollo (sin memoria libre) sus partes `ordenos`, `ficha` y `tests` corrieron en menos de 1 s.
+  * **PENDIENTE: diagnóstico y celo/inseminación.** Cruzar `DiagnosisTreatmentEvent` adentro de la consulta no terminó en
+    9 minutos en SQL Express; hay que traer los eventos en una consulta aparte (filtrando primero por fecha).
+  * No leer `AnimalDaily` para muchos días acá: 16 días tardaron 171 s. Los kg salen de sumar `SessionMilkYield`.
+
 ## Dónde quedamos (05/08/2026)
 
 **Restaurar DDM en SERVER-DELPRO DEJA A LA APP SIN LEER LA BASE.** El backup

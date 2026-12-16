@@ -3384,10 +3384,16 @@
       <div class="chart-box" style="height:320px;margin-top:10px"><canvas id="chart-salud-cond"></canvas></div>
     </section>
 
+    {# Qué vacas cayeron y qué tienen en común: ver templates/_caidas.html #}
+    {% include '_caidas.html' %}
+
     <section class="card" id="salud-prod-card">
-      <h2 style="margin:0">Estadística de producción de leche</h2>
-      <span class="aviso">Kg por ordeño y conductividad de cada rodeo, con la variación contra el período anterior.</span>
-      <div id="salud-prod-cuerpo"></div>
+      {# Plegada: la pestaña mira las caídas; lo general queda a un toque. #}
+      <details id="salud-prod-detalle">
+        <summary style="cursor:pointer"><h2 style="margin:0;display:inline">Producción general por rodeo</h2></summary>
+        <span class="aviso">Kg por ordeño y conductividad de cada rodeo, con la variación contra el período anterior.</span>
+        <div id="salud-prod-cuerpo"></div>
+      </details>
     </section>
     {# Los gráficos de esta tarjeta: ver templates/_prod_rodeo.html #}
     {% include '_prod_rodeo.html' %}
@@ -12020,7 +12026,7 @@ const SALUD_TABS = {
   rcs: ['salud-rcs-grupo-card', 'salud-rcs-vacas-card', 'salud-rcs-analisis-card', 'salud-rcs-dinamica-card', 'salud-rcs-prod-card'],
   bcs: ['salud-bcs-card', 'salud-bcs-capturas-card', 'salud-peso-card', 'salud-decision-card'],
   cond: ['salud-cond-card'],
-  prod: ['salud-prod-card'],
+  prod: ['salud-caidas-card', 'salud-prod-card'],
   podal: ['salud-podal-card'],
 };
 let saludTabActual = 'resumen';
@@ -12035,6 +12041,7 @@ function activarTabSalud(tab) {
     if (el) el.hidden = clave !== tab;
   }));
   if (tab === 'rcs') cargarSaludRcsHist();
+  if (tab === 'prod' && paginaActual === 'salud') window.caidas?.preparar();
   // Las cámaras de "Problemas podales" refrescan cada pocos segundos: solo
   // mientras esa pestaña se está mirando.
   if (tab === 'podal' && paginaActual === 'salud') iniciarPodalVivo(); else detenerPodalVivo();
@@ -12046,6 +12053,8 @@ function activarTabSalud(tab) {
   requestAnimationFrame(() => Object.values(Chart.instances).forEach(c => c.resize()));
 }
 
+// Un gráfico dibujado con el desplegable cerrado queda de 0x0: al abrirlo se vuelve a medir.
+document.getElementById('salud-prod-detalle')?.addEventListener('toggle', () => Object.values(Chart.instances).forEach(c => c.resize()));
 document.getElementById('salud-tabs')?.addEventListener('click', ev => {
   const btn = ev.target.closest('[data-tab]');
   if (btn) activarTabSalud(btn.dataset.tab);
@@ -12667,6 +12676,8 @@ async function cargarSalud(limpiar = true) {
     saludRcsDin = null;
     rcshOcultos.clear();
     if (saludTabActual === 'rcs') cargarSaludRcsHist();
+    window.caidas?.olvidar();
+    if (saludTabActual === 'prod') window.caidas?.preparar();
   }
   const estado = document.getElementById('salud-estado');
   estado.textContent = 'Cargando…';

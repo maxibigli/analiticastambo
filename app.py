@@ -35,6 +35,7 @@ import alimentacion_dia
 import auth
 import balance_leche
 import bitacora
+import caidas
 import calificacion
 import checklist
 import cicla
@@ -3799,6 +3800,25 @@ def api_salud_produccion_rodeo():
     if espera:
         return espera
     return jsonify({"rodeos": salud.resumen_por_rodeo(data["columns"], data["rows"])})
+
+
+@app.get("/api/salud/caidas")
+@auth.requiere_rol("admin")
+def api_salud_caidas():
+    """Vacas cuya producción cayó y qué tienen en común (ver caidas.py). La lectura de la base se guarda entera y
+    `dias` y `umbral` se aplican al contestar: cambiarlos no vuelve a la base."""
+    tambo = _tambo_del_request()
+    try:
+        dias, umbral = int(request.args.get("dias") or 3), int(request.args.get("umbral") or 15)
+    except ValueError:
+        dias = umbral = 0
+    if dias not in (1, 3, 7) or not 5 <= umbral <= 60:
+        return jsonify({"error": "Los días son 1, 3 o 7 y la caída va de 5 a 60 %."}), 400
+    data, espera = _servir_cacheado(tambo, "salud_caidas", "Calculando caídas de producción…",
+                                    _sql_salud(tambo, caidas.sql, _tiene_bcs_de(tambo)))
+    if espera:
+        return espera
+    return jsonify(caidas.analizar(data["columns"], data["rows"], dias, umbral))
 
 
 TOP_ATENCION_MIN, TOP_ATENCION_MAX = 5, 300  # sanidad: rango razonable para el techo de pantalla
