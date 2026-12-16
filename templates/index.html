@@ -580,21 +580,21 @@
   .tb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
     gap: var(--lac-space-4); }
   /* Mismo lenguaje visual que el Dashboard (15/12/2026): superficie con un toque
-     de azul, títulos en azul y la misma tipografía. El verde, el ámbar y el rojo
-     quedan SOLO para el estado: filo de arriba, etiqueta con texto (no depende
-     de distinguir colores) y escala. `--e` es el color del estado. */
-  .tb-card, .tb-res { border: 1px solid var(--border); border-radius: var(--lac-radius-card);
-    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 7%, var(--surface-1)), var(--surface-1) 55%);
-    box-shadow: var(--lac-shadow-sm); }
+     de azul, títulos en azul y la misma tipografía, con marco azul degradado. El
+     verde, el ámbar y el rojo quedan SOLO para el estado: etiqueta con texto (no
+     depende de distinguir colores) y barra. `--e` es el color del estado. */
+  .tb-card, .tb-res { border: 2px solid transparent; border-radius: 16px; box-shadow: var(--lac-shadow-sm);
+    background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box,
+      linear-gradient(135deg, color-mix(in srgb, var(--accent), var(--lac-blue-300) 70%), var(--accent) 45%,
+        color-mix(in srgb, var(--accent) 25%, transparent)) border-box; }
   .tb-card { --e: var(--border); --e-fg: var(--text-secondary); position: relative; display: flex;
     flex-direction: column; align-items: stretch; text-align: left; width: 100%; min-width: 0; cursor: pointer;
-    font: inherit; color: var(--text-primary); padding: var(--lac-space-4); border-top: 3px solid var(--e);
-    transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
+    font: inherit; color: var(--text-primary); padding: var(--lac-space-4);
+    transition: transform .12s ease, box-shadow .12s ease; }
   .tb-card[data-nivel="bien"]     { --e: var(--good);     --e-fg: var(--lac-ok-fg); }
   .tb-card[data-nivel="atencion"] { --e: var(--warning);  --e-fg: var(--lac-warn-fg); }
   .tb-card[data-nivel="mal"]      { --e: var(--critical); --e-fg: var(--lac-danger-soft-fg); }
-  .tb-card:hover { transform: translateY(-2px); box-shadow: var(--lac-shadow-lg);
-    border-color: var(--accent); border-top-color: var(--e); }
+  .tb-card:hover { transform: translateY(-2px); box-shadow: var(--lac-shadow-lg); }
   .tb-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .tb-card.sin { opacity: .72; }
   .tb-grupo-tag { color: var(--text-secondary); font-size: var(--lac-size-2xs); font-weight: var(--lac-weight-strong);
@@ -617,6 +617,14 @@
       var(--critical) 67.5% 100%); border-radius: 99px; }
   .tb-escala i { position: absolute; top: -4px; width: 4px; height: 14px; border-radius: 2px;
     background: var(--text-primary); box-shadow: 0 0 0 2px var(--surface-1); }
+  /* Barra de avance de cada tarjeta: se llena desde el azul hacia el color del
+     estado según dónde cae el valor (más larga = más cerca del rojo), con dos
+     cortes en los tercios. La `.tb-escala` de arriba queda para Configuración. */
+  .tb-avance { position: relative; height: 10px; margin-top: 12px; border-radius: 99px; overflow: hidden;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-1)); }
+  .tb-avance span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent), var(--e)); }
+  .tb-avance i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--surface-1); }
   .tb-lims { display: flex; justify-content: space-between; font-size: 11px;
     color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
   .tb-ir { font-size: 11px; color: var(--accent); margin-top: 8px; opacity: 0;
@@ -638,11 +646,9 @@
   .tb-leido { font-size: 11px; color: var(--muted); margin-top: auto; padding-top: 8px; }
   .tb-leido::before { content: ''; display: block; border-top: 1px solid var(--border); margin-bottom: 7px; }
   .tb-leido.viejo { color: var(--lac-warn-fg); }
-  /* La tarjeta con dato viejo se distingue sin perder su color de estado: el
-     borde punteado dice "esto no es de ahora". */
-  .tb-card.viejo { border-style: dashed; border-top-style: solid; }
   /* Los cuatro totales de arriba. */
-  .tb-res { --e: var(--muted); border-top: 3px solid var(--e); padding: var(--lac-space-3) var(--lac-space-4); }
+  .tb-res { --e: var(--muted); padding: var(--lac-space-3) var(--lac-space-4); }
+  .tb-res::after { content: ''; display: block; height: 6px; margin-top: 8px; border-radius: 99px; background: var(--e); }
   .tb-res .tb-grupo-tag { padding-right: 0; margin: 0; }
   .tb-res b { display: block; font-family: var(--lac-font-display); font-size: var(--lac-size-2xl);
     font-weight: var(--lac-weight-strong); font-variant-numeric: tabular-nums; margin-top: 4px; }
@@ -10626,8 +10632,9 @@ function tarjetaTablero(t) {
   // acá otra vez sería una segunda implementación del semáforo que puede
   // desincronizarse de la primera.
   const marca = t.posicion == null ? '' :
-    `<div class="tb-escala"><i style="left:calc(${(t.posicion * 100).toFixed(1)}% - 1.5px)"></i></div>
-     <div class="tb-lims"><span>${t.verde}</span><span>${t.rojo}</span></div>`;
+    `<div class="tb-avance"><span style="width:${Math.min(100, Math.max(8, t.posicion * 100)).toFixed(1)}%"></span>
+     <i style="left:33.3%"></i><i style="left:66.6%"></i></div>
+     <div class="tb-lims"><span>verde ${escHtml(t.verde)}</span><span>rojo ${escHtml(t.rojo)}</span></div>`;
   // Las tarjetas que cuentan por colores (alarmas IoT) muestran los tres contadores, aunque alguno sea 0.
   const contadores = (hayValor && t.conteo)
     ? `<div class="tb-conteo">${[['rojo', '--critical', 'rojo'], ['amarillo', '--warning', 'amarillo'], ['verde', '--good', 'verde'],

@@ -794,7 +794,7 @@ ordenar, y elegir el dibujo, el ancho y (en algunos) el período; hay tres punto
 ## Tablero de Diagnóstico con el estilo del Dashboard (15/12/2026)
 
 Pedido del tambo: misma gráfica y letras que el Dashboard, en azules del sistema. **El verde, el ámbar y el rojo quedan solo para
-el estado** (filo de arriba de la tarjeta, etiqueta y escala): no teñir la tarjeta entera ni el número. Solo cambió
+el estado** (etiqueta y barra): no teñir la tarjeta entera ni el número. Entre tres ejemplos el tambo eligió el **marco azul degradado con barra de avance** (se llena hacia el rojo). Solo cambió
 `templates/index.html` (CSS `.tb-*` y la página `page-tablero`); los datos y los límites no cambian. Visto con datos inventados.
 
 ## Dónde quedamos (05/08/2026)
