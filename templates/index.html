@@ -3386,9 +3386,11 @@
 
     <section class="card" id="salud-prod-card">
       <h2 style="margin:0">Estadística de producción de leche</h2>
-      <span class="aviso">Kg por ordeño de cada rodeo, con la variación contra el período anterior.</span>
+      <span class="aviso">Kg por ordeño y conductividad de cada rodeo, con la variación contra el período anterior.</span>
       <div id="salud-prod-cuerpo"></div>
     </section>
+    {# Los gráficos de esta tarjeta: ver templates/_prod_rodeo.html #}
+    {% include '_prod_rodeo.html' %}
 
     <section class="card" id="salud-podal-card">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -11661,26 +11663,6 @@ function pintarSaludConductividad(d) {
   chartSaludCond = dibujar('chart-salud-cond', chartSaludCond, {
     type: 'line', data: { labels: fechas, datasets }, options: baseOpts(true),
   });
-}
-
-function pintarSaludProduccion(d) {
-  const cont = document.getElementById('salud-prod-cuerpo');
-  const rodeos = d.rodeos || [];
-  if (!rodeos.length) {
-    cont.innerHTML = `<div class="aviso" style="margin-top:10px">Sin datos de producción en el período.</div>`;
-    return;
-  }
-  const varTxt = v => v == null ? '—'
-    : `<span style="color:${v > 0 ? 'var(--good)' : v < 0 ? 'var(--critical)' : 'var(--muted)'}">${v > 0 ? '+' : ''}${v}%</span>`;
-  cont.innerHTML = `<div class="tabla-scroll" style="max-height:460px;margin-top:12px"><table>
-    <thead><tr><th>Rodeo</th><th>Período</th><th>Kg por ordeño</th>
-      <th>Tendencia (leche)</th><th>Tendencia (cond.)</th></tr></thead>
-    <tbody>` + rodeos.map(r => r.filas.map((f, i) => `<tr>
-      <td>${i === 0 ? `<b>${r.grupo}</b>` : ''}</td>
-      <td>${f.periodo}</td>
-      <td class="num">${f.kg_por_ordeno == null ? '—' : fmt(f.kg_por_ordeno)}</td>
-      <td>${varTxt(f.var_leche)}</td><td>${varTxt(f.var_cond)}</td>
-    </tr>`).join('')).join('') + `</tbody></table></div>`;
 }
 
 // --- Indicadores: número grande, sin gráfico ---------------------------

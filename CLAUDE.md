@@ -797,6 +797,15 @@ Pedido del tambo: misma gráfica y letras que el Dashboard, en azules del sistem
 el estado** (etiqueta y barra): no teñir la tarjeta entera ni el número. Entre tres ejemplos el tambo eligió el **marco azul degradado con barra de avance** (se llena hacia el rojo). Solo cambió
 `templates/index.html` (CSS `.tb-*` y la página `page-tablero`); los datos y los límites no cambian. Visto con datos inventados.
 
+## Salud del rodeo › «Producción de leche» en gráficos (15/12/2026)
+
+Pedido del tambo: la tabla por rodeo pasó a gráficos, con el listado debajo. Está en `templates/_prod_rodeo.html` (define
+`window.pintarSaludProduccion`): una tarjeta por rodeo (tocarla deja solo ese en el gráfico), evolución por día con «Todo el
+tambo» (ponderado por ordeños), semana contra semana y se elige leche o conductividad, 7/14/30 días y líneas o barras. **La
+conductividad que sube va en rojo** (es señal de mastitis), al revés que la leche. `salud.resumen_por_rodeo` suma `serie` (los
+mismos días que la tabla: sin los que están a medio cargar). Visto con datos inventados. Cambia `salud.py`: en SERVER-DELPRO
+hace falta `actualizar.bat` como Administrador.
+
 ## Dónde quedamos (05/08/2026)
 
 **Restaurar DDM en SERVER-DELPRO DEJA A LA APP SIN LEER LA BASE.** El backup

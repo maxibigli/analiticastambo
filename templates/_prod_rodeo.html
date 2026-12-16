@@ -1,0 +1,173 @@
+{# Salud del rodeo › «Producción de leche»: la evolución por rodeo en gráficos, con el listado debajo (15/12/2026).
+   Los datos son los de /api/salud/produccion_rodeo (kg por ordeño y conductividad, día por día). Define
+   `window.pintarSaludProduccion`, que llama cargarSalud(); usa los globales de index.html al dibujar. #}
+<style>
+  .pr-controles { display: flex; flex-wrap: wrap; gap: var(--lac-space-3); margin: var(--lac-space-3) 0; }
+  .pr-grupo { display: inline-flex; border: 1px solid var(--border); border-radius: var(--lac-radius-control); overflow: hidden; }
+  .pr-grupo button { background: transparent; color: var(--text-secondary); border: 0; border-radius: 0; padding: 7px 12px; font-size: var(--lac-size-xs); }
+  .pr-grupo button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .pr-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: var(--lac-space-3); }
+  .pr-card, .pr-panel { min-width: 0; border: 2px solid transparent; border-radius: 16px; box-shadow: var(--lac-shadow-sm);
+    background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box,
+      linear-gradient(135deg, color-mix(in srgb, var(--accent), var(--lac-blue-300) 70%), var(--accent) 45%,
+        color-mix(in srgb, var(--accent) 25%, transparent)) border-box; }
+  .pr-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: left; font: inherit;
+    color: var(--text-primary); padding: var(--lac-space-3) var(--lac-space-4); cursor: pointer; }
+  .pr-card[aria-pressed="false"] { opacity: .5; }
+  .pr-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pr-nombre { display: flex; align-items: center; gap: 7px; font-family: var(--lac-font-display); font-size: var(--lac-size-md);
+    font-weight: var(--lac-weight-strong); color: var(--accent); }
+  .pr-nombre i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .pr-valor { font-family: var(--lac-font-display); font-size: var(--lac-size-2xl); font-weight: var(--lac-weight-strong);
+    font-variant-numeric: tabular-nums; }
+  .pr-valor small { font-size: .5em; font-weight: 500; opacity: .7; margin-left: 4px; }
+  .pr-sub { font-size: var(--lac-size-xs); color: var(--muted); }
+  .pr-spark { display: block; width: 100%; height: 30px; }
+  .pr-bien { color: var(--good); } .pr-mal { color: var(--critical); } .pr-igual { color: var(--muted); }
+  .pr-paneles { display: grid; grid-template-columns: 1fr; gap: var(--lac-space-4); margin-top: var(--lac-space-4); }
+  @media (min-width: 1300px) { .pr-paneles { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+  .pr-panel { padding: var(--lac-space-4); }
+  .pr-panel h3 { margin: 0; font-family: var(--lac-font-display); font-size: var(--lac-size-lg); color: var(--accent); }
+  .pr-caja { position: relative; height: 320px; margin-top: var(--lac-space-3); }
+  .pr-listado { margin-top: var(--lac-space-4); }
+  @media (max-width: 600px) { .pr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pr-card { padding: var(--lac-space-2) var(--lac-space-3); } }
+  .pr-listado td, .pr-listado th { font-variant-numeric: tabular-nums; }
+</style>
+
+<script>
+(() => {
+  let datos = null, chartEvo = null, chartSem = null;
+  const vista = { metrica: 'kg', dias: 14, tipo: 'line', rodeo: null };
+  const METRICAS = { kg: { titulo: 'Kg por ordeño', unidad: 'kg', varia: 'var_leche', dec: 1 },
+                     cond: { titulo: 'Conductividad relativa', unidad: '', varia: 'var_cond', dec: 1 } };
+  const DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const diaTexto = iso => `${DIAS_SEM[new Date(iso + 'T00:00:00').getDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const num = (v, dec = 1) => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: dec });
+  const redondo = v => v == null ? null : Math.round(v * 100) / 100;
+  const prom = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+
+  // El tercero de la paleta es un azul casi negro que en el tema oscuro no se distingue del fondo: acá se saltea.
+  const tono = i => [0, 1, 3, 4, 5, 6, 7][i % 7];
+
+  // Subir la leche es bueno; subir la conductividad es señal de mastitis, así que va al revés.
+  function variacion(v, metrica) {
+    if (v == null) return '<span class="pr-igual">—</span>';
+    const mejor = metrica === 'cond' ? v < 0 : v > 0;
+    const clase = v === 0 ? 'pr-igual' : mejor ? 'pr-bien' : 'pr-mal';
+    return `<span class="${escHtml(clase)}">${v > 0 ? '+' : ''}${escHtml(num(v))}%</span>`;
+  }
+
+  // El tambo entero, día por día: cada rodeo pesa según sus ordeños.
+  function delTambo(rodeos, fechas, k) {
+    return fechas.map(f => {
+      let suma = 0, n = 0;
+      rodeos.forEach(r => {
+        const p = r.serie.find(x => x.fecha === f);
+        if (p && p[k] != null) { suma += p[k] * p.ordenos; n += p.ordenos; }
+      });
+      return n ? redondo(suma / n) : null;
+    });
+  }
+
+  function chispa(valores, color) {
+    const v = valores.filter(x => x != null);
+    if (v.length < 2) return '<div class="pr-spark"></div>';
+    const lo = Math.min(...v), rango = (Math.max(...v) - lo) || 1;
+    const puntos = v.map((x, i) => `${(i * 100 / (v.length - 1)).toFixed(1)},${(27 - (x - lo) / rango * 24).toFixed(1)}`).join(' ');
+    return `<svg class="pr-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${escHtml(puntos)}" fill="none" stroke="${escHtml(color)}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  }
+
+  const boton = (que, valor, texto) =>
+    `<button type="button" data-pr="${escHtml(que)}" data-v="${escHtml(valor)}" aria-pressed="${String(vista[que]) === String(valor)}">${escHtml(texto)}</button>`;
+
+  // Las dos filas de promedio de cada rodeo: la última semana y la de antes (las mismas del listado).
+  const semanas = r => r.filas.filter(f => f.fecha == null);
+
+  function tarjeta(r, i) {
+    const m = METRICAS[vista.metrica], k = vista.metrica, ultima = semanas(r)[0] || {};
+    const valor = k === 'kg' ? ultima.kg_por_ordeno : prom(r.serie.slice(-7).map(p => p.cond));
+    const elegida = vista.rodeo == null || vista.rodeo === r.grupo;
+    return `<button type="button" class="pr-card" data-pr="rodeo" data-v="${escHtml(i)}" aria-pressed="${escHtml(elegida)}" title="Ver solo este rodeo en el gráfico">
+      <span class="pr-nombre"><i style="background:var(--serie-${escHtml(tono(i))})"></i>${escHtml(r.grupo)}</span>
+      <span class="pr-valor">${escHtml(num(valor, m.dec))}<small>${escHtml(m.unidad)}</small></span>
+      <span class="pr-sub">${variacion(ultima[m.varia], k)} · promedio de los últimos 7 días</span>
+      ${chispa(r.serie.slice(-vista.dias).map(p => p[k]), `var(--serie-${tono(i)})`)}
+    </button>`;
+  }
+
+  function listado(rodeos) {
+    return `<div class="tabla-scroll pr-listado" style="max-height:340px"><table>
+      <thead><tr><th>Rodeo</th><th>Período</th><th>Kg por ordeño</th><th>Tendencia (leche)</th><th>Tendencia (cond.)</th></tr></thead>
+      <tbody>` + rodeos.map(r => r.filas.map((f, i) => `<tr>
+        <td>${i === 0 ? `<b>${escHtml(r.grupo)}</b>` : ''}</td><td>${escHtml(f.periodo)}</td>
+        <td class="num">${escHtml(num(f.kg_por_ordeno))}</td>
+        <td>${variacion(f.var_leche, 'kg')}</td><td>${variacion(f.var_cond, 'cond')}</td></tr>`).join('')).join('') + '</tbody></table></div>';
+  }
+
+  function dibujarGraficos(rodeos) {
+    const k = vista.metrica, m = METRICAS[k];
+    const fechas = [...new Set(rodeos.flatMap(r => r.serie.map(p => p.fecha)))].sort().slice(-vista.dias);
+    const barras = vista.tipo === 'bar';
+    const serie = (label, data, color, extra) => Object.assign({ label, data, borderColor: color, backgroundColor: color,
+      borderWidth: barras ? 0 : 2.4, borderRadius: 4, pointRadius: barras ? 0 : 2.5, tension: .3, spanGaps: true }, extra || {});
+    const lineas = rodeos.map((r, i) => ({ r, i })).filter(x => vista.rodeo == null || x.r.grupo === vista.rodeo)
+      .map(x => serie(x.r.grupo, fechas.map(f => (x.r.serie.find(p => p.fecha === f) || {})[k] ?? null), SERIES[tono(x.i)]));
+    lineas.push(serie('Todo el tambo', delTambo(rodeos, fechas, k), css('--text-primary'),
+      { type: 'line', borderWidth: 2.2, borderDash: [6, 4], pointRadius: 0 }));
+    const o = baseOpts(true);
+    o.interaction = { mode: 'index', intersect: false };
+    o.scales.y.beginAtZero = barras;
+    o.scales.y.title = { display: true, text: m.titulo };
+    chartEvo = dibujar('chart-prod-evo', chartEvo, { type: barras ? 'bar' : 'line',
+      data: { labels: fechas.map(diaTexto), datasets: lineas }, options: o });
+
+    const comparables = rodeos.filter(r => semanas(r).length > 1);
+    if (!comparables.length) return;
+    const valor = (r, j) => k === 'kg' ? semanas(r)[j].kg_por_ordeno
+      : redondo(prom(r.serie.slice(j ? -14 : -7, j ? -7 : undefined).map(p => p.cond)));
+    const os = baseOpts(true);
+    os.indexAxis = 'y';
+    os.scales = { x: { beginAtZero: true, grid: { color: css('--grid') }, border: { display: false } },
+                  y: { grid: { display: false }, border: { color: css('--baseline') } } };
+    chartSem = dibujar('chart-prod-sem', chartSem, { type: 'bar', data: { labels: comparables.map(r => r.grupo), datasets: [
+      { label: 'Últimos 7 días', data: comparables.map(r => valor(r, 0)), backgroundColor: css('--accent'), borderRadius: 4 },
+      { label: 'Los 7 de antes', data: comparables.map(r => valor(r, 1)), backgroundColor: css('--muted'), borderRadius: 4 },
+    ] }, options: os });
+  }
+
+  function pintar() {
+    const cont = document.getElementById('salud-prod-cuerpo');
+    const rodeos = (datos && datos.rodeos) || [];
+    if (!rodeos.length) {
+      cont.innerHTML = '<div class="aviso" style="margin-top:10px">Sin datos de producción en el período.</div>';
+      return;
+    }
+    if (!rodeos.some(r => r.grupo === vista.rodeo)) vista.rodeo = null;
+    cont.innerHTML = `<div class="pr-controles">
+        <span class="pr-grupo">${boton('metrica', 'kg', 'Leche')}${boton('metrica', 'cond', 'Conductividad')}</span>
+        <span class="pr-grupo">${boton('dias', 7, '7 días')}${boton('dias', 14, '14 días')}${boton('dias', 30, '30 días')}</span>
+        <span class="pr-grupo">${boton('tipo', 'line', 'Líneas')}${boton('tipo', 'bar', 'Barras')}</span>
+      </div>
+      <div class="pr-kpis">${rodeos.map(tarjeta).join('')}</div>
+      <div class="pr-paneles">
+        <div class="pr-panel"><h3>Evolución por rodeo</h3><div class="pr-caja"><canvas id="chart-prod-evo"></canvas></div></div>
+        <div class="pr-panel"><h3>Semana contra semana</h3><div class="pr-caja"><canvas id="chart-prod-sem"></canvas></div></div>
+      </div>
+      ${listado(rodeos)}`;
+    cont.onclick = e => {
+      const b = e.target.closest('[data-pr]');
+      if (!b) return;
+      const { pr, v } = b.dataset;
+      if (pr === 'rodeo') {
+        const nombre = rodeos[Number(v)].grupo;
+        vista.rodeo = vista.rodeo === nombre ? null : nombre;
+      } else vista[pr] = pr === 'dias' ? Number(v) : v;
+      pintar();
+    };
+    dibujarGraficos(rodeos);
+  }
+
+  globalThis.pintarSaludProduccion = d => { datos = d; pintar(); };
+})();
+</script>

@@ -1097,5 +1097,9 @@ def resumen_por_rodeo(columns, rows) -> list:
                 "var_leche": _variacion_pct(_prom(sem2, "kg"), _prom(sem3, "kg")),
                 "var_cond": _variacion_pct(_prom(sem2, "cond"), _prom(sem3, "cond")),
             })
-        salida.append({"grupo": grupo, "filas": filas})
+        # La serie completa, para los gráficos (los mismos días que la tabla: sin los que están a medio cargar).
+        serie = [{"fecha": f, "kg": None if dias[f]["kg"] is None else round(dias[f]["kg"], 2),
+                  "cond": None if dias[f]["cond"] is None else round(dias[f]["cond"], 1), "ordenos": dias[f]["ordenos"]}
+                 for f in reversed(fechas)]
+        salida.append({"grupo": grupo, "filas": filas, "serie": serie})
     return salida
