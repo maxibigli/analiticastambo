@@ -1,0 +1,195 @@
+{# Salud del rodeo › Resumen › «Mapa de problemas» (16/12/2026): cada vaca es un punto entre los problemas que tiene.
+   Pide /api/salud/problemas (ver problemas.py) y define `window.mapaProblemas`; usa los globales de index.html. #}
+<style>
+  #salud-mapa-card .mp-controles { display: flex; flex-wrap: wrap; gap: var(--lac-space-2); margin: var(--lac-space-3) 0; align-items: center; }
+  .mp-chip { display: inline-flex; gap: 8px; align-items: center; background: transparent; color: var(--text-primary); border: 1px solid var(--border);
+    border-radius: 999px; padding: 6px 12px; font-size: var(--lac-size-xs); }
+  .mp-chip b { font-variant-numeric: tabular-nums; font-size: var(--lac-size-md); }
+  .mp-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .mp-mapa { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto; }
+  .mp-vaca { cursor: pointer; fill: var(--accent); }
+  .mp-vaca.n2 { fill: var(--warning); }
+  .mp-vaca.n3 { fill: var(--critical); }
+  .mp-vaca.apagada { opacity: .12; }
+  .mp-vaca:hover { stroke: var(--text-primary); stroke-width: 2; }
+  .mp-rotulo { cursor: pointer; fill: var(--text-secondary); font-size: 13px; font-weight: 600;
+    paint-order: stroke; stroke: var(--surface-1); stroke-width: 5px; stroke-linejoin: round; }
+  .mp-rotulo.elegido { fill: var(--accent); }
+  .mp-leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 12px; }
+  .mp-panel { margin-top: var(--lac-space-4); }
+  .mp-panel h3 { margin: 0 0 var(--lac-space-2); font-family: var(--lac-font-display); font-size: var(--lac-size-lg); color: var(--accent); }
+  .mp-juntos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--lac-space-3); }
+  .mp-junto { display: flex; flex-direction: column; gap: 4px; text-align: left; background: transparent; color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: var(--lac-radius-control); padding: var(--lac-space-3); }
+  .mp-junto:hover, .mp-junto:focus-visible { border-color: var(--accent); }
+  .mp-junto span { font-size: var(--lac-size-xs); color: var(--muted); }
+</style>
+
+<section class="card" id="salud-mapa-card">
+  <h2 style="margin:0">Mapa de problemas</h2>
+  <span class="aviso">Cada punto es una vaca, puesta entre los problemas que tiene: cuanto más comparte, más al medio.</span>
+  <div id="mapa-cuerpo"></div>
+</section>
+
+<script>
+(() => {
+  const LADO = 760, MEDIO = LADO / 2, RADIO = 250, MAX_ESPERAS = 40;
+  let datos = null, pedido = 0, reintento = null, esperas = 0, elegidos = new Set(), soloVarios = false;
+  const num = (v, dec = 1) => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: dec });
+  const titulo = clave => (datos.problemas.find(p => p.clave === clave) || {}).titulo || clave;
+  const pasa = v => [...elegidos].every(k => v.problemas.includes(k)) && (!soloVarios || v.problemas.length > 1);
+
+  // Dónde va cada vaca: un grupo por combinación de problemas, en el medio de sus problemas; los grupos se empujan
+  // hasta no encimarse y adentro las vacas van en espiral.
+  function ubicar() {
+    const activos = datos.problemas.filter(p => p.disponible && p.n);
+    const angulo = new Map(activos.map((p, i) => [p.clave, -Math.PI / 2 + 2 * Math.PI * i / activos.length]));
+    const paso = Math.min(12, Math.max(4.6, 250 / Math.sqrt(datos.vacas.length || 1))), c = paso * 0.62;
+    const grupos = new Map();
+    datos.vacas.forEach(v => {
+      const k = v.problemas.join('+');
+      if (!grupos.has(k)) grupos.set(k, { claves: v.problemas, vacas: [] });
+      grupos.get(k).vacas.push(v);
+    });
+    const lista = [...grupos.values()];
+    lista.forEach(g => {
+      const media = f => g.claves.reduce((s, k) => s + f(angulo.get(k)), 0) / g.claves.length;
+      g.ox = g.x = MEDIO + RADIO * media(Math.cos);
+      g.oy = g.y = MEDIO + RADIO * media(Math.sin);
+      g.r = c * Math.sqrt(g.vacas.length) + paso / 2;
+    });
+    for (let vuelta = 0; vuelta < 400; vuelta++) {
+      lista.forEach((a, i) => lista.slice(i + 1).forEach((b, j) => {
+        let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        const minimo = a.r + b.r + 3;
+        if (d >= minimo) return;
+        if (d < 0.01) { dx = Math.cos(i + j); dy = Math.sin(i + j); d = 1; }
+        const empuje = (minimo - d) / d, pa = b.r / (a.r + b.r), pb = a.r / (a.r + b.r);
+        a.x -= dx * empuje * pa; a.y -= dy * empuje * pa;
+        b.x += dx * empuje * pb; b.y += dy * empuje * pb;
+      }));
+      lista.forEach(g => {
+        if (vuelta < 300) { g.x += (g.ox - g.x) * 0.02; g.y += (g.oy - g.y) * 0.02; }
+        g.x = Math.max(g.r, Math.min(LADO - g.r, g.x));
+        g.y = Math.max(g.r, Math.min(LADO - g.r, g.y));
+      });
+    }
+    const puntos = [];
+    lista.forEach(g => g.vacas.forEach((v, i) => {
+      const r = c * Math.sqrt(i + 0.5), a = i * 2.39996;
+      puntos.push({ v, x: g.x + r * Math.cos(a), y: g.y + r * Math.sin(a) });
+    }));
+    // Cada rótulo sale de su problema hacia afuera hasta no pisar ningún grupo de vacas.
+    const rotulos = activos.map(p => {
+      const a = angulo.get(p.clave), medio = (p.titulo.length + 6) * 3.7;
+      let lugar;
+      for (let lejos = RADIO; lejos <= RADIO + 200; lejos += 6) {
+        const x = Math.max(medio, Math.min(LADO - medio, MEDIO + lejos * Math.cos(a)));
+        const y = Math.max(16, Math.min(LADO - 8, MEDIO + lejos * Math.sin(a)));
+        lugar = { p, x, y };
+        if (lista.every(g => Math.hypot(Math.max(0, Math.abs(g.x - x) - medio), Math.max(0, Math.abs(g.y - y + 5) - 10)) > g.r)) break;
+      }
+      return lugar;
+    });
+    return { puntos, rotulos, radio: paso * 0.42 };
+  }
+
+  function mapa() {
+    const { puntos, rotulos, radio } = ubicar();
+    const circulos = puntos.map(({ v, x, y }) => `<circle class="${escHtml(`mp-vaca n${Math.min(3, v.problemas.length)}${pasa(v) ? '' : ' apagada'}`)}" data-mp="ficha" data-v="${escHtml(v.rp)}" cx="${escHtml(x.toFixed(1))}" cy="${escHtml(y.toFixed(1))}" r="${escHtml(radio.toFixed(1))}">
+      <title>Vaca ${escHtml(v.rp)}: ${escHtml(v.problemas.map(k => v.detalle[k]).join(' · '))}</title></circle>`).join('');
+    const textos = rotulos.map(({ p, x, y }) => `<text class="${escHtml(elegidos.has(p.clave) ? 'mp-rotulo elegido' : 'mp-rotulo')}" data-mp="problema" data-v="${escHtml(p.clave)}"
+      x="${escHtml(x.toFixed(1))}" y="${escHtml(y.toFixed(1))}" text-anchor="middle">${escHtml(p.titulo)} · ${escHtml(num(p.n))}</text>`).join('');
+    return `<svg class="mp-mapa" viewBox="0 0 ${LADO} ${LADO}" role="img" aria-label="Mapa de vacas con problemas">${circulos}${textos}</svg>
+      <div class="aviso mp-leyenda" style="text-align:center"><i style="background:var(--accent)"></i>1 problema
+        <i style="background:var(--warning)"></i>2 problemas<i style="background:var(--critical)"></i>3 o más. Tocá un punto para ver la vaca.</div>`;
+  }
+
+  function juntos() {
+    if (!datos.juntos.length) return '';
+    return `<div class="mp-panel"><h3>Lo que se junta en las mismas vacas</h3><div class="mp-juntos">${datos.juntos.map((j, i) => `
+      <button type="button" class="mp-junto" data-mp="junto" data-v="${escHtml(i)}">
+        <b>${escHtml(j.problemas.map(titulo).join(' + '))}</b>
+        <span>${escHtml(num(j.n))} vacas: ${escHtml(num(j.veces))} veces lo que daría la casualidad (${escHtml(num(j.esperadas))})</span>
+      </button>`).join('')}</div></div>`;
+  }
+
+  function lista() {
+    const vacas = datos.vacas.filter(pasa);
+    const filas = vacas.slice(0, 200).map(v => `<tr>
+      <td>${enlaceRP(v.rp) ?? escHtml(v.rp)}</td><td>${escHtml(v.rodeo)}</td><td class="num">${escHtml(num(v.del, 0))}</td>
+      <td class="num"><b>${escHtml(v.problemas.length)}</b></td><td>${escHtml(v.problemas.map(k => v.detalle[k]).join(' · '))}</td></tr>`).join('');
+    return `<div class="mp-panel"><h3>Las vacas (${escHtml(num(vacas.length))})</h3>
+      <div class="tabla-scroll" style="max-height:420px"><table><thead><tr><th>Vaca</th><th>Rodeo</th><th>DEL</th><th>Problemas</th><th>Qué tiene</th></tr></thead>
+        <tbody>${filas}</tbody></table></div>
+      ${vacas.length > 200 ? '<div class="aviso">Se muestran las 200 con más problemas.</div>' : ''}</div>`;
+  }
+
+  function render() {
+    const cont = document.getElementById('mapa-cuerpo');
+    if (!datos) return;
+    if (datos.sin_datos) { cont.innerHTML = `<div class="aviso">${escHtml(datos.sin_datos)}</div>`; return; }
+    const r = datos.resumen;
+    const chips = datos.problemas.filter(p => p.disponible).map(p => `<button type="button" class="mp-chip" data-mp="problema" data-v="${escHtml(p.clave)}"
+      aria-pressed="${escHtml(elegidos.has(p.clave))}"><b>${escHtml(num(p.n))}</b>${escHtml(p.titulo)}</button>`).join('');
+    const faltan = datos.problemas.filter(p => !p.disponible).map(p => p.titulo);
+    cont.innerHTML = `<div class="mp-controles"><span><b>${escHtml(num(r.con_problema))}</b> de ${escHtml(num(r.evaluadas))} vacas en ordeñe tienen algún problema.</span>
+        <button type="button" class="mp-chip" data-mp="varios" aria-pressed="${escHtml(soloVarios)}"><b>${escHtml(num(r.con_varios))}</b>con 2 o más</button></div>
+      <div class="mp-controles">${chips}</div>
+      <div class="aviso">Elegí uno o varios problemas para ver qué vacas los tienen a la vez.
+        ${faltan.length ? `Sin datos para mirar: ${escHtml(faltan.join(', '))}.` : ''} Diagnósticos y celo todavía no entran.</div>
+      ${mapa()}${juntos()}${lista()}`;
+    cont.onclick = e => {
+      const b = e.target.closest('[data-mp]');
+      if (!b) return;
+      const { mp, v } = b.dataset;
+      if (mp === 'ficha') return abrirFichaCorta(Number(v));
+      if (mp === 'varios') soloVarios = !soloVarios;
+      else if (mp === 'junto') elegidos = new Set(datos.juntos[Number(v)].problemas);
+      else if (elegidos.has(v)) elegidos.delete(v);
+      else elegidos.add(v);
+      render();
+    };
+  }
+
+  // Otro tambo o «Actualizar»: lo que se estaba mostrando ya no vale.
+  function olvidar() {
+    pedido++;
+    clearTimeout(reintento);
+    datos = null;
+    elegidos = new Set();
+    soloVarios = false;
+    document.getElementById('mapa-cuerpo').innerHTML = '';
+  }
+
+  // No se arma solo: la lectura es pesada (la misma de «Caídas de producción») y se pide cuando alguien la quiere ver.
+  function preparar(aviso) {
+    if (datos) return render();
+    const cont = document.getElementById('mapa-cuerpo');
+    cont.innerHTML = `${aviso ? `<div class="aviso">${escHtml(aviso)}</div>` : ''}
+      <div class="mp-controles"><button type="button" class="mp-chip" data-mp="armar">Armar el mapa</button></div>`;
+    cont.onclick = e => { if (e.target.closest('[data-mp]')) { esperas = 0; cargar(); } };
+  }
+
+  async function cargar() {
+    const este = ++pedido;          // si entretanto se pide otra cosa (otro tambo), esta respuesta no se pinta
+    clearTimeout(reintento);
+    const cont = document.getElementById('mapa-cuerpo');
+    cont.innerHTML = '<div class="aviso">Cargando…</div>';
+    try {
+      const d = await pedirJSON(`/api/salud/problemas?tambo=${encodeURIComponent(tamboActual)}`);
+      if (este !== pedido) return;
+      if (d.no_disponible) { cont.innerHTML = `<div class="aviso">${escHtml(d.mensaje)}</div>`; return; }
+      datos = d;
+      render();
+    } catch (e) {
+      if (este !== pedido) return;
+      cont.innerHTML = `<div class="aviso">${escHtml(e.calentando ? e.message : 'Error: ' + e.message)}</div>`;
+      if (e.calentando && ++esperas < MAX_ESPERAS) reintento = setTimeout(() => cargar(), 8000);
+      else preparar(e.calentando ? 'La base no terminó de calcularlo. Probá más tarde.' : 'Error: ' + e.message);
+    }
+  }
+
+  globalThis.mapaProblemas = { cargar, preparar, olvidar, pintar: d => { datos = d; render(); } };
+})();
+</script>

@@ -36,6 +36,7 @@ import auth
 import balance_leche
 import bitacora
 import caidas
+import problemas
 import calificacion
 import checklist
 import cicla
@@ -3819,6 +3820,42 @@ def api_salud_caidas():
     if espera:
         return espera
     return jsonify(caidas.analizar(data["columns"], data["rows"], dias, umbral))
+
+
+def _rengas_de(tambo: str) -> set | None:
+    """Los números de vaca que marcan las cámaras de renguera (las propias y las de 🧠 IA). None = sin lecturas."""
+    vacas, hay = set(), False
+    try:
+        if podal.historial(tambo, dias=podal.DIAS_REFERENCIA_DEFECTO):
+            hay = True
+            vacas.update(v["rp"] for v in podal.calcular_alertas(tambo, top=100000))
+        ia = ia_analiticas.leer(tambo)[0]["analiticas"]["renguera"]
+        if ia["habilitada"]:
+            pasadas = ia_eventos.renguera(tambo, ia["parametros"])
+            hay = hay or bool(pasadas["pasadas"])
+            vacas.update(v["vaca"] for v in pasadas["a_revisar"])
+    except (sqlite3.Error, OSError):
+        app.logger.warning("No se pudo leer la renguera de %s", tambo, exc_info=True)
+    return vacas if hay else None
+
+
+@app.get("/api/salud/problemas")
+@auth.requiere_rol("admin")
+def api_salud_problemas():
+    """El mapa de problemas (ver problemas.py): la misma lectura de la base que las caídas, más la curva de score."""
+    tambo = _tambo_del_request()
+    mensaje = "Armando el mapa de problemas…"
+    con_bcs = _tiene_bcs_de(tambo)
+    curvas = espera_curvas = None
+    if con_bcs:
+        curvas, espera_curvas = _servir_cacheado(tambo, "salud_bcs_curvas", mensaje, salud.SQL_BCS_CURVAS)
+    data, espera = _servir_cacheado(tambo, "salud_caidas", mensaje, _sql_salud(tambo, caidas.sql, con_bcs))
+    if espera:
+        return espera
+    if espera_curvas and espera_curvas[1] == 202:
+        return espera_curvas
+    filas_curva = [dict(zip(curvas["columns"], r)) for r in curvas["rows"]] if curvas else []
+    return jsonify(problemas.analizar(data["columns"], data["rows"], filas_curva, _rengas_de(tambo)))
 
 
 TOP_ATENCION_MIN, TOP_ATENCION_MAX = 5, 300  # sanidad: rango razonable para el techo de pantalla

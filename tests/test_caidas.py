@@ -21,7 +21,7 @@ from tests.test_salud_produccion_fechas import NODE
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GRUPOS = "SELECT OID AS grupo FROM AbstractGroup"
 ANCLA = datetime.date(2026, 11, 19)
-EXTRAS = ["rp", "rodeo", "raza", "rodeo_min", "rodeo_max", "del", "lactancia", "reproductivo", "scc", "bcs", "padre",
+EXTRAS = ["rp", "rodeo", "raza", "rodeo_min", "rodeo_max", "del", "lactancia", "reproductivo", "scc", "scc_ant", "raza_id", "bcs", "padre",
           "tratamiento", "dias_servicio", "ancla"]
 COLUMNAS = EXTRAS + [f"{letra}{i}" for letra in "knc" for i in range(caidas.DIAS_CONSULTA)]
 
@@ -29,7 +29,7 @@ COLUMNAS = EXTRAS + [f"{letra}{i}" for letra in "knc" for i in range(caidas.DIAS
 def vaca(rp, antes=40.0, ahora=40.0, ordenos_ahora=3, cond=100, **otros):
     """Una fila como la devuelve la consulta: los 3 días recientes en `ahora`, los anteriores en `antes`."""
     f = {"rp": rp, "rodeo": "Rodeo 1", "raza": "Holstein", "rodeo_min": 10, "rodeo_max": 10, "del": 150, "lactancia": 2,
-         "reproductivo": "Vacía", "scc": 100, "bcs": 3.0, "padre": "TORO1", "tratamiento": None, "dias_servicio": None,
+         "reproductivo": "Vacía", "scc": 100, "scc_ant": 100, "raza_id": 3, "bcs": 3.0, "padre": "TORO1", "tratamiento": None, "dias_servicio": None,
          "ancla": ANCLA.isoformat(), **otros}
     for i in range(caidas.DIAS_CONSULTA):
         f[f"k{i}"] = ahora if i < 3 else antes
@@ -177,6 +177,7 @@ class LaConsulta(unittest.TestCase):
         self.assertNotIn(50, [f[f"k{i}"] for i in range(caidas.DIAS_CONSULTA)])       # de antes de la ventana
         self.assertEqual((f["rodeo_min"], f["rodeo_max"]), (10, 11))
         self.assertEqual((f["reproductivo"], f["scc"], f["bcs"]), ("Inseminada", 800, 2.5))
+        self.assertEqual((f["scc_ant"], f["raza_id"]), (100, 3))
         self.assertEqual((f["tratamiento"], f["dias_servicio"]), (None, None))         # pendientes: ver caidas.py
 
     def test_sin_camara_de_score_no_pide_la_tabla(self):

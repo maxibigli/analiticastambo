@@ -819,6 +819,19 @@ ordeños perdidos, conductividad, RCS, condición corporal, raza y padre. Los gr
     9 minutos en SQL Express; hay que traer los eventos en una consulta aparte (filtrando primero por fecha).
   * No leer `AnimalDaily` para muchos días acá: 16 días tardaron 171 s. Los kg salen de sumar `SessionMilkYield`.
 
+## Salud del rodeo › Resumen › «Mapa de problemas» (16/12/2026)
+
+Pedido del tambo: la torta «Composición del rodeo» no servía; en su lugar, algo que cruce los problemas de TODAS las
+pestañas. `problemas.py` (cuenta, sin leer la base) + `templates/_problemas.html` (SVG propio) +
+`GET /api/salud/problemas`. Usa las MISMAS filas que «Caídas de producción» (`caidas.sql`), las curvas de score y las
+dos fuentes de renguera. Cada vaca es un punto entre sus problemas (caída, ordeños perdidos, conductividad, RCS, score
+fuera de curva, renguera, vacía con más de 150 DEL); «lo que se junta» compara cada par o trío con lo que daría la
+casualidad. **El corte de 150 DEL es propio, no sale de DelPro.** Un problema sin datos se nombra, no se cuenta en cero.
+
+  * No se arma solo (botón «Armar el mapa»), por lo mismo que las caídas: **la consulta entera sigue SIN VERIFICAR
+    contra SQL Server**, y diagnóstico y celo no entran.
+  * Visto en el navegador con vacas inventadas.
+
 ## Dónde quedamos (05/08/2026)
 
 **Restaurar DDM en SERVER-DELPRO DEJA A LA APP SIN LEER LA BASE.** El backup

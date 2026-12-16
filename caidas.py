@@ -90,7 +90,7 @@ def sql(grupos_sql: str, con_bcs: bool, ancla: str | None = None) -> str:
                CASE WHEN r.IsDryingOff = 1 THEN 'En secado' WHEN r.IsPregnant = 1 THEN 'Preñada'
                     WHEN r.IsInseminated = 1 THEN 'Inseminada' WHEN r.Animal IS NULL THEN 'Sin dato'
                     ELSE 'Vacía' END AS reproductivo,
-               t.SCC AS scc, {col_bcs}, pd.FatherId AS padre, CAST(NULL AS nvarchar(80)) AS tratamiento, CAST(NULL AS int) AS dias_servicio,
+               t.SCC AS scc, ta.SCC AS scc_ant, b.Breed AS raza_id, {col_bcs}, pd.FatherId AS padre, CAST(NULL AS nvarchar(80)) AS tratamiento, CAST(NULL AS int) AS dias_servicio,
                CONVERT(varchar(10), ancla.d, 120) AS ancla,
                {columnas}
         FROM ordenos o CROSS JOIN ancla
@@ -100,6 +100,7 @@ def sql(grupos_sql: str, con_bcs: bool, ancla: str | None = None) -> str:
         LEFT JOIN ficha f ON f.BasicAnimal = b.OID
         LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
         LEFT JOIN tests t ON t.BasicAnimal = b.OID AND t.rn = 1
+        LEFT JOIN tests ta ON ta.BasicAnimal = b.OID AND ta.rn = 2
         LEFT JOIN PedigreeInfo pd ON pd.OID = b.PedigreeInfo
         LEFT JOIN TextLookupItem raza ON raza.OID = b.Breed
         {join_bcs}
@@ -170,13 +171,18 @@ def coincidencias(vacas, tope: int = 8) -> list:
     return salida[:tope]
 
 
-def analizar(columns, rows, dias: int = 3, umbral: float = 15) -> dict:
-    """Compara los últimos `dias` completos con los `DIAS_PREVIOS` anteriores, vaca por vaca."""
-    filas = [dict(zip(columns, r)) for r in rows]
+def dias_completos(filas) -> list:
+    """Los días (0 = el ancla) con la leche de casi todas las vacas: uno a medio cargar no se compara."""
     cuantas = {i: sum(f[f"k{i}"] is not None for f in filas) for i in range(DIAS_CONSULTA)}
     con_datos = [n for n in cuantas.values() if n]
     normal = st.median(con_datos) if con_datos else 0
-    completos = [i for i in range(DIAS_CONSULTA) if cuantas[i] and cuantas[i] >= DIA_COMPLETO * normal]
+    return [i for i in range(DIAS_CONSULTA) if cuantas[i] and cuantas[i] >= DIA_COMPLETO * normal]
+
+
+def analizar(columns, rows, dias: int = 3, umbral: float = 15) -> dict:
+    """Compara los últimos `dias` completos con los `DIAS_PREVIOS` anteriores, vaca por vaca."""
+    filas = [dict(zip(columns, r)) for r in rows]
+    completos = dias_completos(filas)
     recientes, previos = completos[:dias], completos[dias:dias + DIAS_PREVIOS]
     base = {"dias": dias, "umbral": umbral}
     sin_datos = {**base, "sin_datos": "No hay días suficientes de producción completa para comparar."}
