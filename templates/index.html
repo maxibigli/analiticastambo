@@ -363,11 +363,13 @@
   .mant-vacio { color: var(--text-secondary); font-size: 13px; margin-top: 10px; }
   .rotativa-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
   /* La rueda se lleva el ancho (los números se tienen que leer de lejos); el panel de al lado, lo que sobra. */
-  #rotativa { flex: 999 1 560px; min-width: 0; max-width: 880px; display: flex; justify-content: center; }
-  /* Hasta 880 px si el alto de la pantalla alcanza para verla entera; nunca más chica que los 742 px de antes. */
-  #rotativa svg { max-width: min(880px, max(742px, calc(100vh - 24px))); width: 100%; height: auto; }
+  /* Sin tope fijo de ancho: toma todo lo que deja el panel, que así queda contra el borde derecho (con el tope de
+     880 px, en un monitor ancho quedaba la rueda chica y un hueco a la derecha; 15/12/2026). */
+  #rotativa { flex: 999 1 560px; min-width: 0; display: flex; justify-content: center; }
+  /* Tan grande como permita el alto de la pantalla para verla entera; nunca más chica que los 742 px de antes. */
+  #rotativa svg { max-width: max(742px, calc(100vh - 24px)); width: 100%; height: auto; }
   #rotativa .puesto-foco { cursor: pointer; }
-  .rotativa-col { flex: 1 1 280px; min-width: 250px; max-width: 400px; display: flex; flex-direction: column; gap: 10px; }
+  .rotativa-col { flex: 1 1 320px; min-width: 250px; max-width: 460px; display: flex; flex-direction: column; gap: 10px; }
   #rotativa-detalle { display: flex; flex-direction: column; gap: 7px; }
 
   #panel-alarmas:empty { display: none; }
