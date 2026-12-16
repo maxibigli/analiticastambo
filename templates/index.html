@@ -10279,6 +10279,12 @@ function pintarSaludBcs(d) {
   renderSaludBcs();
 }
 
+// La vaca del punto tocado (las líneas no son de ninguna). Las rojas van al final de las series: ganan si hay encimadas.
+function bcsVacaDe(puntos, chart) {
+  return [...puntos].reverse().map(p => numeroDeVaca(chart.data.datasets[p.datasetIndex].data[p.index]?.rp))
+    .find(rp => rp != null) ?? null;
+}
+
 function actualizarGaugeBcs(n) {
   const el = document.getElementById('vu-bcs-val');
   if (el) el.textContent = fmt(n);   // sigue null si la tarjeta todavía no se pintó (primera carga)
@@ -10329,15 +10335,21 @@ function renderSaludBcs() {
       { type: 'line', label: 'Banda inferior', data: curva.map(p => ({ x: p.del, y: limites(p)[0] })),
         borderColor: css('--border'), backgroundColor: 'transparent', borderWidth: 1,
         borderDash: [4, 3], pointRadius: 0, tension: .25, order: 5 },
-      { label: 'En rango', data: enRango.map(v => ({ x: v.del, y: v.score })),
+      { label: 'En rango', data: enRango.map(v => ({ x: v.del, y: v.score, rp: v.rp })),
         backgroundColor: css('--muted'), pointRadius: 3.5, order: 1 },
-      { label: 'Fuera de rango', data: fuera.map(v => ({ x: v.del, y: v.score })),
+      { label: 'Fuera de rango', data: fuera.map(v => ({ x: v.del, y: v.score, rp: v.rp })),
         backgroundColor: css('--critical'), pointRadius: 4.5, order: 0 },
     ] },
     options: {
       responsive: true, maintainAspectRatio: false,
+      // Cada punto es una vaca: el cartel dice cuál es y tocarlo abre su ficha corta. Si hay dos encimadas, la roja.
+      onHover: (e, puntos, chart) => { chart.canvas.style.cursor = bcsVacaDe(puntos, chart) == null ? '' : 'pointer'; },
+      onClick: (e, puntos, chart) => { const rp = bcsVacaDe(puntos, chart); if (rp != null) abrirFichaCorta(rp); },
       plugins: { legend: { display: true, labels: { boxWidth: 12, boxHeight: 12,
-        filter: item => item.text !== 'Banda inferior' } } },   // superior+inferior arman UN solo relleno visual
+        filter: item => item.text !== 'Banda inferior' } },   // superior+inferior arman UN solo relleno visual
+        tooltip: { callbacks: { title: () => '', label: it => it.raw.rp == null
+          ? `${it.dataset.label}: ${bcsNum(it.raw.y)}`
+          : `${it.dataset.label}: vaca ${it.raw.rp} · DEL ${it.raw.x} · score ${bcsNum(it.raw.y)}` } } },
       scales: {
         x: { title: { display: true, text: 'Días desde el último parto (DEL)' },
              grid: { color: css('--grid') }, border: { color: css('--baseline') } },

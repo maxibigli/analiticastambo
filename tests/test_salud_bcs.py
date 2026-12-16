@@ -283,12 +283,15 @@ class LaRuta(unittest.TestCase):
 class LaPantalla(unittest.TestCase):
     """La tarjeta de «Condición corporal» con el JavaScript real de la plantilla."""
 
-    def pintar(self, respuesta, escrito=None):
+    def pintar(self, respuesta, escrito=None, extra="null"):
         with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
             html = f.read()
         funciones = html[html.index("let saludBcs = null"):html.index("document.getElementById('bcs-aplicar')")]
-        codigo = """
+        with open(os.path.join(app.app.root_path, "static", "js", "enlace_ficha.js"), encoding="utf-8") as f:
+            enlace = f.read()
+        codigo = enlace.replace("function enlaceRP", "function enlaceRPReal") + """
             const els = {};
+            const abiertas = [], abrirFichaCorta = rp => abiertas.push(rp);
             const el = id => els[id] || (els[id] = { value: '', innerHTML: '', textContent: '', dataset: {} });
             const document = { getElementById: el, querySelectorAll: () => ['Vacía'].map(r => ({ dataset: { repro: r } })) };
             let grafico = null;
@@ -304,8 +307,8 @@ class LaPantalla(unittest.TestCase):
               fuente: el('bcs-fuente').textContent, referencia: el('bcs-referencia').textContent,
               casillero: el('bcs-tolerancia').value, banda: linea('Banda').label,
               inferior: linea('Banda inferior').data.find(p => p.x === 300).y,
-              tarjeta: el('vu-bcs-val').textContent }));
-        """
+              tarjeta: el('vu-bcs-val').textContent, extra: __EXTRA__ }));
+        """.replace("__EXTRA__", extra)
         r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
@@ -336,6 +339,24 @@ class LaPantalla(unittest.TestCase):
         self.assertIn("2 fuera", p["info"])
         self.assertIn("vista con ± 0,10", p["info"])
         self.assertEqual((p["banda"], p["tarjeta"]), ("Banda (± 0,10)", "1"))
+
+    def test_cada_punto_dice_de_que_vaca_es(self):
+        p = self.pintar(self.respuesta(HOLSTEIN, vaca(3339, 3, 300, 3.6)), extra="""(() => {
+            const d = grafico.data.datasets.findIndex(x => x.label === 'Fuera de rango');
+            return grafico.options.plugins.tooltip.callbacks.label(
+              { dataset: grafico.data.datasets[d], raw: grafico.data.datasets[d].data[0] }); })()""")
+        self.assertEqual(p["extra"], "Fuera de rango: vaca 3339 · DEL 300 · score 3,60")
+
+    def test_tocar_un_punto_abre_la_ficha_corta_de_esa_vaca(self):
+        p = self.pintar(self.respuesta(HOLSTEIN, vaca(3339, 3, 300, 3.6), vaca(101, 3, 300, 3.2)), extra="""(() => {
+            const chart = { data: grafico.data, canvas: { style: {} } };
+            const de = n => ({ datasetIndex: grafico.data.datasets.findIndex(x => x.label === n), index: 0 });
+            grafico.options.onClick({}, [], chart);                                   // en el vacío
+            grafico.options.onClick({}, [{ datasetIndex: 0, index: 0 }], chart);      // sobre la curva objetivo
+            grafico.options.onClick({}, [de('En rango'), de('Fuera de rango')], chart);   // encimados: la roja
+            grafico.options.onHover({}, [de('En rango')], chart);
+            return [abiertas, chart.canvas.style.cursor]; })()""")
+        self.assertEqual(p["extra"], [[3339], "pointer"])
 
     def test_sin_la_curva_de_delpro_lo_dice(self):
         p = self.pintar(self.respuesta([], vaca(100, 3, 300, 3.6)))
