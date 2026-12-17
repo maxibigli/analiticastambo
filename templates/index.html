@@ -1143,10 +1143,15 @@
         <button class="lac-segment__item" data-tab="terneros" aria-pressed="false">Bajas de Terneros</button>
         <button class="lac-segment__item" data-tab="tasa" aria-pressed="false">Tasa de Preñez</button>
         <button class="lac-segment__item" data-tab="gestacion" aria-pressed="false">Análisis de Gestación</button>
+        <button class="lac-segment__item" data-tab="inseminacion" aria-pressed="false">Eficacia de Inseminación</button>
         {# Última, como pidió el tambo. Lleva su propio permiso: era una página
            del menú y sigue siendo admin-only. #}
         {% if 'proyeccion' in paginas_visibles %}<button class="lac-segment__item" data-tab="proyeccion" aria-pressed="false">🔮 Proyección de Rebaños</button>{% endif %}
       </div>
+    </div>
+
+    <div id="repro-panel-inseminacion" hidden>
+      {% include '_inseminacion.html' %}
     </div>
 
     <div id="repro-panel-gestacion" hidden>
@@ -5321,6 +5326,7 @@ const NOMBRE_PROCESO = [
   [/\/api\/reproduccion\/partos_secados/, 'Partos y secados'],
   [/\/api\/reproduccion\/tasa_prenez/, 'Tasa de preñez'],
   [/\/api\/reproduccion\/gestacion/, 'Análisis de gestación'],
+  [/\/api\/reproduccion\/inseminacion/, 'Eficacia de inseminación'],
   [/\/api\/reproduccion\/parametros/, 'Parámetros'],
   [/\/api\/rutina\/devolucion/, 'Devolución semanal'],
   [/\/api\/(rutina|rotativa)\/unidades/, 'Unidades de ordeño'],
@@ -8537,6 +8543,7 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
   document.getElementById('repro-panel-terneros').hidden = tab !== 'terneros';
   document.getElementById('repro-panel-tasa').hidden = tab !== 'tasa';
   document.getElementById('repro-panel-gestacion').hidden = tab !== 'gestacion';
+  document.getElementById('repro-panel-inseminacion').hidden = tab !== 'inseminacion';
   // "Proyección de Rebaños" (antes una página del menú) no es un panel dentro
   // de esta tarjeta sino una tarjeta hermana, y puede no existir: lleva su
   // propio permiso. Con `tab === 'proyeccion'` los siete paneles de arriba
@@ -8551,6 +8558,9 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
   if (tab === 'gestacion' && !gsDatos)
     activarAPedido('gs-info', cargarGestacion, 'el análisis de gestación', DEMORA);
   if (tab !== 'gestacion') clearTimeout(gsReintento);
+  if (tab === 'inseminacion' && !window.inseminacion.tieneDatos())
+    activarAPedido('ins-info', window.inseminacion.cargar, 'la eficacia de inseminación', DEMORA);
+  if (tab !== 'inseminacion') window.inseminacion.parar();
   if (tab === 'partos' && !psDatos)
     activarAPedido('ps-info', cargarPartosSecados, 'partos y secados', DEMORA);
   if (tab === 'terneros' && !bjDatos)

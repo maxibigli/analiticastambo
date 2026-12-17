@@ -266,6 +266,31 @@ el formulario web «Agregar un tambo»), lee el rebaño de la base restaurada (c
 la contraseña que LactIA ya tiene si se deja vacía, y enciende «Actualizar sola» si se tilda. Falta darle el tambo a los
 usuarios. Respeta «Solo ver». Probado con SQL Server de mentira; **la primera corrida real es en SERVER-DELPRO**.
 
+## Análisis Reproductivo › «Eficacia de Inseminación» (16/12/2026)
+
+Pedido del tambo: comparar el desempeño de los **inseminadores**, los **toros** y las **empresas de semen**, clasificando por tipo de
+vaca y días en leche. `inseminacion.py` (consulta y cuentas, sin tocar la base al analizar) + `templates/_inseminacion.html` +
+`GET /api/reproduccion/inseminacion` y `/detalle` (admin). Pestaña nueva de Análisis Reproductivo (el menú lateral la toma sola de
+`#repro-tabs`). No se calcula sola: botón «Calcular», consulta en segundo plano (202 y reintento).
+
+  * **No compara tasas crudas.** Cada servicio recibe una probabilidad esperada según el tipo de vaca (clase de lactancia, banda de
+    días en leche, número de servicio, estación) con la tasa del propio tambo; la suma es lo que ese inseminador/toro debía lograr
+    (**observadas / esperadas**). «Concepción ajustada» = la del tambo + (observadas − esperadas) / servicios. Ajuste **cruzado**: un
+    toro se juzga descontando al inseminador que lo usó, y al revés (factor encogido hacia 1, `_K_ENCOGER`).
+  * **Solo se marca «mejor» o «peor» con z ≥ 1,96 y 30 servicios con resultado** (`MIN_RESUELTOS`); si no, «pocos servicios» o
+    «dentro de lo esperado». Gráfico de embudo (funnel plot) para inseminador, toro, empresa y tipo de semen; clic en una fila =
+    cómo le va según tipo de vaca, días en leche, servicio y estación contra el tambo (`detalle`).
+  * **Resultado de un servicio**: preñó = un diagnóstico positivo lo señala como inseminación efectiva (`EffectiveInsemination`);
+    no preñó = diagnóstico negativo o repetición a 3-60 días; pendiente = menos de 60 días sin resultado; el viejo sin resultado
+    es «sin diagnóstico» y NO entra a la tasa (se muestra aparte). La monta natural (`IsAddedByBullGroupChangeEvent = 1`) queda afuera.
+  * **Sin verificar contra SQL Server real** (la instancia local estaba apagada y no se arrancó): la consulta solo pasó el validador de
+    solo lectura y la prueba de estructura. **La empresa y el semen sexado no se sabe en qué columna de `Semen` están**: se
+    buscan por nombre en `INFORMATION_SCHEMA.COLUMNS` (`columnas_opcionales`); si no hay, esa pestaña no aparece y se avisa. El inseminador
+    es `EventInsemination.Breeder → User → PermissionPolicyUser.UserName` (como el informe «Inseminado por»). Si la base no los trae,
+    hay que mirar qué columna existe. Medido solo con datos inventados (los que rinden peor/mejor salen bien marcados).
+  * Pruebas: `tests/test_inseminacion.py` (24). Vista con datos inventados. **Falta** `actualizar.bat` en SERVER-DELPRO y probarla con
+    la base real (primero ver cuánto tarda la consulta y si el inseminador y la empresa vienen cargados).
+
 ### Pestaña «Precios»: llevar la planilla de precios al servidor (15/11/2026)
 
 `Precios_alimentos.xlsx` está en `.gitignore` (es de cada instalación), así que `git pull` NUNCA la actualiza. Pasó: la del servidor

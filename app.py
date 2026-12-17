@@ -62,6 +62,7 @@ import historial_animal
 import flujos
 import genetica
 import herencia
+import inseminacion
 import gestacion
 import ia_analiticas
 import ia_bcs
@@ -8631,6 +8632,114 @@ def api_reproduccion_ith():
     resultado = clima.armar(data["servicios"], data["diario"], hoy)
     resultado.update({"desde": desde.isoformat(), "hasta": hasta.isoformat(), "rebano": herd})
     return jsonify(resultado)
+
+
+_ins_errores: dict = {}          # clave → texto del último fallo de la lectura de inseminaciones (no se guarda como dato)
+
+
+def _ins_fechas():
+    """(desde, hasta) del pedido: por defecto los últimos 18 meses. None si no son fechas válidas o el rango es absurdo."""
+    hoy = datetime.date.today()
+    try:
+        hasta = datetime.date.fromisoformat(request.args["hasta"]) if request.args.get("hasta") else hoy
+        desde = datetime.date.fromisoformat(request.args["desde"]) if request.args.get("desde") else hasta - datetime.timedelta(days=548)
+    except ValueError:
+        return None
+    if desde > hasta:
+        desde, hasta = hasta, desde
+    return None if (hasta - desde).days > 1100 else (desde, hasta)
+
+
+def _ins_rebano(tambo):
+    """El rebaño pedido: el del tambo por defecto, «todos» o un número. False si no sirve."""
+    texto = (request.args.get("rebano") or "").strip()
+    if not texto:
+        return rebano.por_defecto(tambo)
+    if texto.lower() == rebano.TODOS:
+        return rebano.TODOS
+    try:
+        return int(texto)
+    except ValueError:
+        return False
+
+
+def _ins_clave(tambo, desde, hasta, herd):
+    return f"{tambo}:inseminacion:{desde}:{hasta}:{herd}"
+
+
+@app.get("/api/reproduccion/inseminacion")
+@auth.requiere_rol("admin")
+def api_reproduccion_inseminacion():
+    """Eficacia de la inseminación por inseminador, toro y empresa de semen, ajustada por tipo de vaca (ver `inseminacion.py`).
+
+    La lectura de la base (una fila por servicio) se guarda entera y tarda: se calcula en segundo plano y la pantalla
+    reintenta (202). La consulta NO se verificó contra SQL Server real."""
+    tambo = _tambo_del_request()
+    fechas = _ins_fechas()
+    herd = _ins_rebano(tambo)
+    if fechas is None or herd is False:
+        return jsonify({"error": "Fechas o rebaño inválidos (fechas AAAA-MM-DD, hasta 3 años)."}), 400
+    desde, hasta = fechas
+    key = _ins_clave(tambo, desde, hasta, herd)
+    data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
+    if not fresh:
+        with _cache_lock:
+            arrancar = key not in _refreshing
+            if arrancar:
+                _refreshing.add(key)
+                _ins_errores.pop(key, None)
+
+        def run(k=key):
+            try:
+                try:
+                    cols = db.run_query(inseminacion.SQL_COLUMNAS_SEMEN, tambo=tambo, max_rows=200)
+                    opcionales = inseminacion.columnas_opcionales(cols["columns"], cols["rows"])
+                except Exception:  # noqa: BLE001  (sin poder mirar la tabla de semen se sigue sin empresa)
+                    opcionales = {"empresa": None, "sexado": None}
+                lectura = db.run_query(inseminacion.sql_servicios(desde.isoformat(), hasta.isoformat(), herd, opcionales),
+                                       tambo=tambo, max_rows=inseminacion.MAX_FILAS)
+                _cache_set(k, {"columns": lectura["columns"], "rows": lectura["rows"], "opcionales": opcionales,
+                               "truncado": bool(lectura.get("truncated")), "desde": desde.isoformat(),
+                               "hasta": hasta.isoformat()})
+            except Exception as exc:  # noqa: BLE001
+                with _cache_lock:
+                    _ins_errores[k] = str(exc)
+            finally:
+                with _cache_lock:
+                    _refreshing.discard(k)
+
+        if arrancar:
+            threading.Thread(target=run, daemon=True).start()
+    if data is None:
+        with _cache_lock:
+            error = _ins_errores.get(key)
+        if error:
+            return jsonify({"error": f"No se pudo leer las inseminaciones: {error}"}), 502
+        return jsonify({"calentando": True, "mensaje": "Leyendo las inseminaciones…"}), 202
+    salida = inseminacion.analizar(data["columns"], data["rows"], data["desde"], data["hasta"], data["opcionales"])
+    if data.get("truncado"):
+        salida["avisos"].insert(0, f"Había más de {inseminacion.MAX_FILAS} inseminaciones: se leyó solo una parte. Acortá el período.")
+    salida["rebano"] = herd
+    return jsonify(salida)
+
+
+@app.get("/api/reproduccion/inseminacion/detalle")
+@auth.requiere_rol("admin")
+def api_reproduccion_inseminacion_detalle():
+    """Cómo le va a un inseminador, toro o empresa según tipo de vaca, días en leche, servicio y estación. Usa lo ya leído."""
+    tambo = _tambo_del_request()
+    fechas = _ins_fechas()
+    herd = _ins_rebano(tambo)
+    dim, valor = request.args.get("dim") or "", request.args.get("valor") or ""
+    if fechas is None or herd is False or not valor:
+        return jsonify({"error": "Pedido inválido."}), 400
+    data, _fresca = _cache_get(_ins_clave(tambo, fechas[0], fechas[1], herd), allow_stale=True, ttl=REPRO_CACHE_TTL_S)
+    if data is None:
+        return jsonify({"error": "Primero calculá la eficacia de inseminación."}), 409
+    try:
+        return jsonify(inseminacion.detalle(data["columns"], data["rows"], data["hasta"], dim, valor))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
 
 @app.get("/api/reproduccion/rebanos")
