@@ -47,6 +47,7 @@ const pedirJSON = url => { pedidos.push(url.split('?')[1]); return new Promise((
 let chartFichaProd = null, chartFichaBcs = null, chartFichaTest = null, chartFichaRent = null;
 const pinta = nombre => () => pintados.push(nombre);
 const pintarFichaInfo = info => pintados.push('info ' + info.rp), pintarFichaEventos = pinta('eventos'),
+  pintarLineaTiempo = pinta('linea'),
   pintarFichaMerito = pinta('merito'), pintarFichaProduccion = pinta('produccion'), pintarFichaBcs = pinta('bcs'),
   pintarFichaTest = pinta('test'), pintarFichaHerencia = pinta('herencia'), pintarFichaRent = pinta('rent');
 const asentar = async () => { for (let i = 0; i < 20; i++) await null; };
@@ -86,7 +87,7 @@ class LasSolapas(unittest.TestCase):
         self.assertEqual(r["cargando"]["visible"], ["eventos"])
         self.assertEqual(r["lista"]["avisos"], {})
         self.assertEqual(r["pedidos"], ["rp=1835&parte=general", "rp=1835&parte=eventos"])
-        self.assertEqual(r["pintados"], ["info 1835", "eventos"])
+        self.assertEqual(r["pintados"], ["info 1835", "linea", "eventos"])
 
     def test_mientras_se_calcula_lo_dice_y_vuelve_a_preguntar(self):
         r = correr("await abrirVaca(1835); await tocar('rentabilidad');"
@@ -145,6 +146,11 @@ class LasSolapas(unittest.TestCase):
                    "chartFichaRent = { destroy: () => rotos.push('rent'), resize() {} };"
                    "limpiarFicha(); console.log(JSON.stringify({ rotos, prod: chartFichaProd, rent: chartFichaRent, e: estado() }));")
         self.assertEqual((r["rotos"], r["prod"], r["rent"], r["e"]["ficha"]), (["prod", "rent"], None, None, False))
+
+    def test_la_linea_de_tiempo_va_en_eventos_arriba_de_la_tabla(self):
+        eventos = WEB[WEB.index('data-panel="eventos"'):WEB.index('data-panel="merito"')]
+        self.assertLess(eventos.index('id="ficha-linea-cont"'), eventos.index('id="ficha-eventos-card"'))
+        self.assertEqual(WEB.count('id="ficha-linea"'), 1)
 
     def test_cada_solapa_de_la_pagina_tiene_su_panel(self):
         botones = re.findall(r'<button[^>]*data-tab="(\w+)"', WEB[WEB.index('id="ficha-tabs"'):WEB.index('data-panel="general"')])

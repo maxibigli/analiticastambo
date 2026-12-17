@@ -3610,6 +3610,12 @@
 
       <div class="ficha-panel" data-panel="eventos" hidden>
         <div class="aviso" data-estado="eventos" role="status" hidden></div>
+      <section class="card" id="ficha-linea-cont" hidden>
+        <h2 style="margin:0">Línea de tiempo</h2>
+        <span class="aviso">Toda su vida en una línea: partos, celos, servicios, controles de
+          gestación, cambios de rodeo y enfermedades. Cada marca dice qué pasó y cuándo.</span>
+        <div id="ficha-linea" style="margin-top:12px"></div>
+      </section>
       <section class="card" id="ficha-eventos-card" hidden>
         <h2 style="margin:0">Historial de eventos</h2>
         <span class="aviso">Cambios de grupo, celos, inseminaciones, controles de gestación, partos y más.</span>
@@ -3622,12 +3628,6 @@
       <section class="card" id="ficha-merito-card" hidden>
         <h2 style="margin:0">🏅 Índice de mérito — la vida de este animal</h2>
         <div id="ficha-merito-cuerpo"></div>
-        <div id="ficha-linea-cont" hidden>
-          <h3 class="g-titulo" style="margin-top:20px">Línea de tiempo</h3>
-          <span class="aviso">Toda su vida en una línea: partos, celos, servicios, controles de
-            gestación, cambios de rodeo y enfermedades. Cada marca dice qué pasó y cuándo.</span>
-          <div id="ficha-linea" style="margin-top:12px"></div>
-        </div>
         <details class="explica-det" style="margin-top:16px">
           <summary>Cómo se calcula el índice, y qué NO es</summary>
           <p class="explica" style="margin-top:8px">
@@ -10778,7 +10778,7 @@ const EJES_LABEL = {
   longevidad: ['Longevidad', 'lactancias sostenidas por año de carrera'],
 };
 
-function pintarFichaMerito(m, eventos, info) {
+function pintarFichaMerito(m) {
   const card = document.getElementById('ficha-merito-card');
   if (!m || m.error) { card.hidden = true; return; }
   card.hidden = false;
@@ -10851,8 +10851,6 @@ function pintarFichaMerito(m, eventos, info) {
   cuerpo.innerHTML = cab + `<div class="aten2-vu" style="margin-top:14px">
     <div class="aten2-vu-tit"><span>Los cuatro ejes</span><span>0 – 100</span></div>
     ${ejes}</div>` + pintarMeritoExtra(m);
-
-  pintarLineaTiempo(eventos, info, m);
 }
 
 // Datos de la vida que NO puntúan pero que el que selecciona quiere ver.
@@ -10876,7 +10874,7 @@ function pintarMeritoExtra(m) {
     items.map(([l, x]) => `${l}: <b>${x}</b>`).join(' · ') + `</div>`;
 }
 
-function pintarLineaTiempo(eventos, info, m) {
+function pintarLineaTiempo(eventos, info) {
   const cont = document.getElementById('ficha-linea-cont');
   const evs = (eventos || []).filter(e => e.fecha);
   if (!evs.length) { cont.hidden = true; return; }
@@ -10888,7 +10886,9 @@ function pintarLineaTiempo(eventos, info, m) {
   const nac = info && info.nacimiento ? fx(info.nacimiento) : null;
   const fechas = evs.map(e => fx(e.fecha));
   const t0 = nac && nac < Math.min(...fechas) ? nac : new Date(Math.min(...fechas));
-  const fin = (m && m.vida && m.vida.salida) ? fx(m.vida.salida) : new Date();
+  // Termina hoy, o el día en que se fue del rodeo.
+  const salida = evs.filter(e => e.tipo === 'Salida').map(e => fx(e.fecha));
+  const fin = salida.length ? new Date(Math.max(...salida)) : new Date();
   const t1 = fin > new Date(Math.max(...fechas)) ? fin : new Date(Math.max(...fechas));
   const span = Math.max(1, t1 - t0);
   const pos = d => 100 * (d - t0) / span;
@@ -11216,9 +11216,13 @@ const urlFicha = (rp, parte) => `/api/animal/ficha?rp=${encodeURIComponent(rp)}&
 
 // Qué hacer con cada solapa cuando llega lo suyo. `avisar` escribe en ella por qué no hay nada que mostrar.
 const FICHA_SOLAPAS = {
-  eventos: d => { document.getElementById('ficha-eventos-card').hidden = false; pintarFichaEventos(d.eventos); },
+  eventos: d => {
+    document.getElementById('ficha-eventos-card').hidden = false;
+    pintarLineaTiempo(d.eventos, fichaVista.info);
+    pintarFichaEventos(d.eventos);
+  },
   merito: (d, avisar) => {
-    pintarFichaMerito(d.merito, d.eventos, fichaVista.info);
+    pintarFichaMerito(d.merito);
     if (!d.merito) avisar('Este animal no está entre los que compara el índice (solo entran los que están en un rodeo).');
     else if (d.merito.error) avisar('No se pudo calcular el índice: ' + d.merito.error);
   },
@@ -11245,6 +11249,7 @@ function limpiarFicha() {
   ['bcs', 'eventos', 'merito', 'prod', 'test', 'herencia', 'rent'].forEach(c => {
     document.getElementById(`ficha-${c}-card`).hidden = true;
   });
+  document.getElementById('ficha-linea-cont').hidden = true;
   document.querySelectorAll('#ficha-resultado [data-estado]').forEach(el => { el.textContent = ''; el.hidden = true; });
   document.getElementById('ficha-resultado').hidden = true;
   document.getElementById('ficha-estado').textContent = '';
