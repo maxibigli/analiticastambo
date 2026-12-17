@@ -242,7 +242,13 @@ const GRAFICOS = {
       Array.from({ length: n }, (_, i) => serie(`Ordeño ${i + 1}`, p.map(x => x.duraciones[i] ?? null))), { sub: 'Minutos por ordeño' });
   } },
   g_vacas_rodeo: { fuente: 'analisis', leer: a => {
-    const filas = a.rodeo || [], f = filas.map(x => x.fecha).sort().at(-1);
+    // El último día de la base suele estar a medio cargar (solo algún rodeo): se toma el último día COMPLETO,
+    // o sea el último cuyo total de vacas llega al 70 % de lo habitual de los días anteriores.
+    const filas = a.rodeo || [], porDia = {};
+    filas.forEach(x => { porDia[x.fecha] = (porDia[x.fecha] || 0) + (Number(x.vacas) || 0); });
+    const fechas = Object.keys(porDia).sort();
+    const habitual = fechas.length > 1 ? [...fechas.slice(0, -1).map(k => porDia[k])].sort((x, y) => x - y)[Math.floor((fechas.length - 2) / 2)] : 0;
+    const f = [...fechas].reverse().find(k => porDia[k] >= 0.7 * habitual) || fechas.at(-1);
     const del = filas.filter(x => x.fecha === f).sort((x, y) => x.numero - y.numero);
     return modelo(del.map(x => x.grupo), [serie('Vacas', del.map(x => x.vacas))], { sub: f ? `Al ${fechaCorta(f)}` : '' });
   } },
