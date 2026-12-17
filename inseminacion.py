@@ -64,7 +64,7 @@ DIMENSIONES = [
 _ORDEN = {"clase": CLASES, "deo": [b[2] for b in BANDAS_DEO], "servicio": SERVICIOS, "estacion": ESTACIONES}
 
 # Candidatos para las columnas opcionales de `Semen` (comparados sin mayúsculas).
-_CANDIDATAS_EMPRESA = ("supplier", "semensupplier", "company", "semencompany", "vendor", "distributor", "stud",
+_CANDIDATAS_EMPRESA = ("brandname", "supplier", "semensupplier", "company", "semencompany", "vendor", "distributor", "stud",
                        "studname", "provider", "manufacturer", "organization", "origin")
 _CANDIDATAS_SEXADO = ("issexed", "sexed", "sexedsemen", "issexedsemen", "semensexed")
 _TIPOS_TEXTO = ("char", "varchar", "nchar", "nvarchar")

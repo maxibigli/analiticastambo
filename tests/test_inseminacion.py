@@ -190,6 +190,17 @@ class TestConsulta(unittest.TestCase):
         vacio = ins.columnas_opcionales(cols, [("SemenName", "nvarchar")])
         self.assertEqual(vacio, {"empresa": None, "sexado": None})
 
+    def test_la_base_real_trae_la_empresa_en_brandname_y_el_sexado_en_sexed(self):
+        """Columnas reales de `Semen` en DelPro (La Ponderosa): BrandName (entero, va a TextLookupItem) y Sexed (bit)."""
+        cols = ["COLUMN_NAME", "DATA_TYPE"]
+        filas = [("SemenName", "nvarchar"), ("Sexed", "bit"), ("BrandName", "int"), ("Breed", "int")]
+        elegido = ins.columnas_opcionales(cols, filas)
+        self.assertEqual(elegido["empresa"], ("BrandName", "int"))
+        self.assertEqual(elegido["sexado"], ("Sexed", "bit"))
+        sql = ins.sql_servicios("2025-01-01", HASTA, 1, elegido)
+        self.assertIn("TextLookupItem emp ON emp.OID = smn.[BrandName]", sql)
+        db.validate_sql(sql)
+
 
 if __name__ == "__main__":
     unittest.main()

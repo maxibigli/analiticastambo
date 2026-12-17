@@ -284,8 +284,8 @@ vaca y días en leche. `inseminacion.py` (consulta y cuentas, sin tocar la base 
     no preñó = diagnóstico negativo o repetición a 3-60 días; pendiente = menos de 60 días sin resultado; el viejo sin resultado
     es «sin diagnóstico» y NO entra a la tasa (se muestra aparte). La monta natural (`IsAddedByBullGroupChangeEvent = 1`) queda afuera.
   * **Sin verificar contra SQL Server real** (la instancia local estaba apagada y no se arrancó): la consulta solo pasó el validador de
-    solo lectura y la prueba de estructura. **La empresa y el semen sexado no se sabe en qué columna de `Semen` están**: se
-    buscan por nombre en `INFORMATION_SCHEMA.COLUMNS` (`columnas_opcionales`); si no hay, esa pestaña no aparece y se avisa. El inseminador
+    solo lectura y la prueba de estructura. **Empresa y semen sexado (visto el 17/12/2026 en La Ponderosa, solo lectura)**: la empresa es `Semen.BrandName` (entero que va a `TextLookupItem.ItemValue`: «La Ponderosa» 186 pajuelas, «Select Sires» 5, «CIALE» 3; ojo, casi todo el semen figura a nombre del propio tambo, así que la comparación por empresa casi no discrimina) y `Sexed` (bit, 10 de 195). El inseminador está cargado en el 100 % de las 42.686 inseminaciones (51 usuarios distintos). Siguen buscándose
+    por nombre en `INFORMATION_SCHEMA.COLUMNS` (`columnas_opcionales`); si no hay, esa pestaña no aparece y se avisa. El inseminador
     es `EventInsemination.Breeder → User → PermissionPolicyUser.UserName` (como el informe «Inseminado por»). Si la base no los trae,
     hay que mirar qué columna existe. Medido solo con datos inventados (los que rinden peor/mejor salen bien marcados).
   * Pruebas: `tests/test_inseminacion.py` (24). Vista con datos inventados. **Falta** `actualizar.bat` en SERVER-DELPRO y probarla con
