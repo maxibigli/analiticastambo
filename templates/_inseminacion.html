@@ -213,11 +213,21 @@
     const este = ++pedido;
     clearTimeout(reintento);
     const info = document.getElementById('ins-info');
-    await cargarRebanos();
     const sel = document.getElementById('in-rebano');
-    if (!sel.options.length && reproRebanos) {
-      const def = (reproRebanos.find(x => x.es_el_tambo) || {}).herd;
-      sel.innerHTML = reproRebanos.map(x => `<option value="${escHtml(x.herd)}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
+    // La lista de rebaños es de cada tambo: se pide acá (no con la compartida de Resultados, que no se renueva al
+    // cambiar de tambo ni se reintenta si la base todavía calentaba).
+    if (sel.dataset.tambo !== tamboActual || !sel.options.length || sel.options[0].value === '') {
+      let lista = [];
+      try { lista = (await pedirJSON('/api/reproduccion/rebanos?tambo=' + encodeURIComponent(tamboActual))).rebanos || []; } catch (e) { lista = []; }
+      if (este !== pedido) return;
+      if (lista.length) {
+        const def = (lista.find(x => x.es_el_tambo) || {}).herd;
+        sel.innerHTML = lista.map(x => `<option value="${escHtml(x.herd)}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
+        sel.dataset.tambo = tamboActual;
+      } else {
+        sel.innerHTML = '<option value="">Rebaño del tambo</option>';   // el servidor usa el del tambo; se vuelve a pedir la lista la próxima vez
+        delete sel.dataset.tambo;
+      }
     }
     const poner = (id, def) => { const e = document.getElementById(id); if (!e.value) e.value = def; };
     poner('in-hasta', hoyISO());
