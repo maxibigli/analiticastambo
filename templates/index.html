@@ -1164,6 +1164,7 @@
         <button class="lac-segment__item" data-tab="tasa" aria-pressed="false">Tasa de Preñez</button>
         <button class="lac-segment__item" data-tab="gestacion" aria-pressed="false">Análisis de Gestación</button>
         <button class="lac-segment__item" data-tab="inseminacion" aria-pressed="false">Eficacia de Inseminación</button>
+        <button class="lac-segment__item" data-tab="reporte" aria-pressed="false">Reporte semanal</button>
         {# Última, como pidió el tambo. Lleva su propio permiso: era una página
            del menú y sigue siendo admin-only. #}
         {% if 'proyeccion' in paginas_visibles %}<button class="lac-segment__item" data-tab="proyeccion" aria-pressed="false">🔮 Proyección de Rebaños</button>{% endif %}
@@ -1172,6 +1173,10 @@
 
     <div id="repro-panel-inseminacion" hidden>
       {% include '_inseminacion.html' %}
+    </div>
+
+    <div id="repro-panel-reporte" hidden>
+      {% include '_reporte_repro.html' %}
     </div>
 
     <div id="repro-panel-gestacion" hidden>
@@ -5348,6 +5353,7 @@ const NOMBRE_PROCESO = [
   [/\/api\/agente\//, 'Agente IA'],
   [/\/api\/flujos\//, 'Análisis de flujos'],
   [/\/api\/proyeccion\//, 'Proyección de rebaños'],
+  [/\/api\/reporte-repro/, 'Reporte reproductivo y de salud'],
   [/\/api\/reproduccion\/resultados/, 'Indicadores reproductivos'],
   [/\/api\/reproduccion\/preneces/, 'Indicadores de preñez'],
   [/\/api\/reproduccion\/performance/, 'Performance productiva'],
@@ -8855,6 +8861,7 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
   document.getElementById('repro-panel-tasa').hidden = tab !== 'tasa';
   document.getElementById('repro-panel-gestacion').hidden = tab !== 'gestacion';
   document.getElementById('repro-panel-inseminacion').hidden = tab !== 'inseminacion';
+  document.getElementById('repro-panel-reporte').hidden = tab !== 'reporte';
   // "Proyección de Rebaños" (antes una página del menú) no es un panel dentro
   // de esta tarjeta sino una tarjeta hermana, y puede no existir: lleva su
   // propio permiso. Con `tab === 'proyeccion'` los siete paneles de arriba
@@ -8872,6 +8879,9 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
   if (tab === 'inseminacion' && !window.inseminacion.tieneDatos())
     activarAPedido('ins-info', window.inseminacion.cargar, 'la eficacia de inseminación', DEMORA);
   if (tab !== 'inseminacion') window.inseminacion.parar();
+  if (tab === 'reporte' && !window.reporteRepro.tieneDatos())
+    activarAPedido('rr-info', window.reporteRepro.cargar, 'el reporte', 'Lee los eventos de las últimas semanas: puede tardar un rato.');
+  if (tab !== 'reporte') window.reporteRepro.parar();
   if (tab === 'partos' && !psDatos)
     activarAPedido('ps-info', cargarPartosSecados, 'partos y secados', DEMORA);
   if (tab === 'terneros' && !bjDatos)

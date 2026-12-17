@@ -63,6 +63,8 @@ import flujos
 import genetica
 import herencia
 import inseminacion
+import reporte_repro
+import reporte_repro_envio
 import gestacion
 import ia_analiticas
 import ia_bcs
@@ -260,7 +262,7 @@ def _requerir_login():
 # piden poder ver el tambo por defecto. Una ruta nueva de este tipo tiene que caer en alguno de estos prefijos.
 _DE_LA_INSTALACION = ("/api/iot/", "/api/ups/", "/api/lavado_automatico/", "/api/pantalla/", "/api/vigilat/",
                       "/api/alertas/", "/api/checklist/config/resumen", "/api/checklist/config/probar_resumen",
-                      "/api/tablero/config/probar_resumen")
+                      "/api/tablero/config/probar_resumen", "/api/reporte-repro/config", "/api/reporte-repro/enviar")
 _SE_LIMITAN_SOLAS = frozenset({"/api/vigilat/avisos/recientes"})    # a otro tambo le contesta vacío (la usa la Bitácora)
 
 
@@ -8740,6 +8742,155 @@ def api_reproduccion_inseminacion_detalle():
         return jsonify(inseminacion.detalle(data["columns"], data["rows"], data["hasta"], dim, valor))
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
+
+
+# ---------------------------------------------------------------------------------------------------- Reporte reproductivo y de salud (17/12/2026)
+# Qué pasó en el rodeo en la última semana (o el último día): inseminaciones, celos, diagnósticos de gestación, partos, abortos, secados,
+# tratamientos y enfermedades, leche en retiro. Ver `reporte_repro.py` (consultas, cuentas y textos) y `reporte_repro_envio.py` (el envío programado).
+
+_rr_errores: dict = {}
+REPORTE_REPRO_CACHE_TTL_S = 1800
+
+
+def _reporte_repro_leer(tambo: str, dias: int, hasta=None) -> dict:
+    """Lee la base y arma el reporte. Una parte que falla no tira a las otras (queda en `avisos`); si fallan las tres, levanta."""
+    p = reporte_repro.periodo(hasta, dias)
+    herd = rebano.por_defecto(tambo)
+    consultas = (("repro", reporte_repro.sql_eventos_repro(p["anterior_desde"], p["hasta"], herd)),
+                 ("salud", reporte_repro.sql_eventos_salud(p["anterior_desde"], p["hasta"], herd)),
+                 ("retiro", reporte_repro.sql_en_retiro(p["hasta"], herd)))
+    lecturas, errores = {}, []
+    for nombre, sql in consultas:
+        try:
+            lecturas[nombre] = db.run_query(sql, tambo=tambo, max_rows=reporte_repro.MAX_FILAS)
+        except Exception as exc:  # noqa: BLE001
+            lecturas[nombre] = None
+            errores.append(str(exc))
+    if len(errores) == len(consultas):
+        raise RuntimeError(errores[0])
+    return reporte_repro.armar(lecturas["repro"], lecturas["salud"], lecturas["retiro"], p)
+
+
+def _enviar_reporte_repro(reporte: dict, tambo: str) -> None:
+    """Manda el reporte por los canales de alerta tildados. Al correo le va la versión HTML con su propio asunto. Levanta solo si NINGÚN canal lo mandó."""
+    canales = _canales_disponibles()
+    if not canales:
+        raise RuntimeError("No hay ningún canal de alerta configurado y activado.")
+    nombre = tambos.nombre_de(tambo)
+    texto = reporte_repro.texto(reporte, nombre)
+    ultimo_error, enviado = None, False
+    for mod in canales:
+        try:
+            if mod is correo:
+                correo.enviar_html(texto, reporte_repro.html(reporte, nombre), asunto=reporte_repro.asunto(reporte, nombre))
+            else:
+                mod.enviar(texto)
+            enviado = True
+        except Exception as exc:  # noqa: BLE001
+            ultimo_error = exc
+    if not enviado:
+        raise ultimo_error
+
+
+def iniciar_reporte_repro():
+    """Arranca el hilo del reporte reproductivo y de salud programado (viene APAGADO). Como los demás hilos de fondo, NO se arranca al
+    importar `app`: lo llama `servidor.py` después del candado de instancia única, o cada proceso mandaría el mismo reporte."""
+    return reporte_repro_envio.iniciar_hilo(lambda dias: _reporte_repro_leer(tambos.principal(), dias),
+                                            lambda reporte: _enviar_reporte_repro(reporte, tambos.principal()))
+
+
+def _rr_dias(valor, defecto):
+    try:
+        dias = int(valor) if valor not in (None, "") else int(defecto)
+    except (TypeError, ValueError):
+        return None
+    return dias if reporte_repro.DIAS_MIN <= dias <= reporte_repro.DIAS_MAX else None
+
+
+@app.get("/api/reporte-repro")
+@auth.requiere_rol("admin")
+def api_reporte_repro():
+    """El reporte del período para ver en pantalla (con el MISMO texto que se manda). Se calcula en segundo plano: 202 y la pantalla reintenta."""
+    tambo = _tambo_del_request()
+    dias = _rr_dias(request.args.get("dias"), reporte_repro_envio.config()["periodo_dias"])
+    if dias is None:
+        return jsonify({"error": f"El período tiene que ser de {reporte_repro.DIAS_MIN} a {reporte_repro.DIAS_MAX} días."}), 400
+    key = f"{tambo}:reporte_repro:{dias}:{datetime.date.today().isoformat()}"
+    if request.args.get("refrescar") == "1":
+        with _cache_lock:
+            _cache.pop(key, None)
+    data, fresh = _cache_get(key, allow_stale=True, ttl=REPORTE_REPRO_CACHE_TTL_S)
+    if not fresh:
+        with _cache_lock:
+            falla = _rr_errores.pop(key, None) if (data is None and key not in _refreshing) else None
+            if falla is None:
+                arrancar = key not in _refreshing
+                if arrancar:
+                    _refreshing.add(key)
+        if falla is not None:                                   # el último intento falló: se dice una vez, y el próximo pedido vuelve a probar
+            return jsonify({"error": f"No se pudo leer el reporte: {falla}"}), 502
+
+        def run(k=key):
+            try:
+                _cache_set(k, _reporte_repro_leer(tambo, dias))
+            except Exception as exc:  # noqa: BLE001
+                with _cache_lock:
+                    _rr_errores[k] = str(exc)
+            finally:
+                with _cache_lock:
+                    _refreshing.discard(k)
+
+        if arrancar:
+            threading.Thread(target=run, daemon=True).start()
+    if data is None:
+        return jsonify({"calentando": True, "mensaje": "Leyendo los eventos del período…"}), 202
+    return jsonify({"reporte": data, "texto": reporte_repro.texto(data, tambos.nombre_de(tambo))})
+
+
+def _rr_estado() -> dict:
+    cfg = reporte_repro_envio.config()
+    prox = reporte_repro_envio.proximo(cfg, datetime.datetime.now())
+    return {**cfg, "proximo": prox.isoformat(timespec="minutes") if prox else None,
+            "canales": _ids_de_canales_disponibles(), "tambo": tambos.nombre_de(tambos.principal())}
+
+
+@app.get("/api/reporte-repro/config")
+@auth.requiere_rol("admin")
+def api_reporte_repro_config():
+    return jsonify(_rr_estado())
+
+
+@app.post("/api/reporte-repro/config")
+@auth.requiere_rol("admin")
+def api_reporte_repro_config_set():
+    body = request.json or {}
+    try:
+        reporte_repro_envio.guardar(body.get("activo"), body.get("dias") or [], body.get("hora"), body.get("periodo_dias"))
+    except reporte_repro_envio.ConfigError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(_rr_estado())
+
+
+@app.post("/api/reporte-repro/enviar")
+@auth.requiere_rol("admin")
+def api_reporte_repro_enviar():
+    """«Mandar ahora»: arma el reporte con la base y lo manda de verdad por los canales tildados. No anota nada (no cuenta como el envío programado)."""
+    tambo = _tambo_del_request()
+    dias = _rr_dias((request.json or {}).get("dias"), reporte_repro_envio.config()["periodo_dias"])
+    if dias is None:
+        return jsonify({"error": "El período tiene que ser de 1 a 31 días."}), 400
+    if not _canales_disponibles():
+        return jsonify({"error": "No hay ningún canal de alerta configurado y activado (⚙ Configuración › Alertas)."}), 409
+    try:
+        reporte = _reporte_repro_leer(tambo, dias)
+    except Exception:  # noqa: BLE001
+        return jsonify({"error": reporte_repro_envio.FRASE_ERROR}), 502
+    try:
+        _enviar_reporte_repro(reporte, tambo)
+    except Exception:  # noqa: BLE001
+        return jsonify({"error": reporte_repro_envio.FRASE_FALLO}), 502
+    return jsonify({"ok": True, "canales": _ids_de_canales_disponibles()})
+
 
 
 @app.get("/api/reproduccion/rebanos")

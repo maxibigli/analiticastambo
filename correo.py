@@ -170,14 +170,14 @@ def enviar_con_adjunto(asunto: str, texto: str, nombre: str, datos: bytes, mime:
     _mandar(msg, host, port, usuario, password, destino, timeout=TIMEOUT_ADJUNTO_S)
 
 
-def enviar_html(texto_plano: str, html: str) -> None:
+def enviar_html(texto_plano: str, html: str, asunto: str | None = None) -> None:
     """Como enviar(), pero manda un mail multipart/alternative: una versión
     HTML (con badges de color reales, usada hoy para el resumen del Tablero
     de Diagnóstico) y una de texto plano de respaldo, para el cliente que no
     pueda mostrar HTML."""
     host, port, usuario, password, destino = _credenciales()
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = "LactIA — Alerta"
+    msg["Subject"] = asunto or "LactIA — Alerta"
     msg["From"] = usuario
     msg["To"] = destino
     msg.attach(MIMEText(_texto_plano(texto_plano), "plain", "utf-8"))

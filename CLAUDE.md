@@ -291,6 +291,26 @@ vaca y días en leche. `inseminacion.py` (consulta y cuentas, sin tocar la base 
   * Pruebas: `tests/test_inseminacion.py` (24). Vista con datos inventados. **Falta** `actualizar.bat` en SERVER-DELPRO y probarla con
     la base real (primero ver cuánto tarda la consulta y si el inseminador y la empresa vienen cargados).
 
+## Análisis Reproductivo › «Reporte semanal» (17/12/2026)
+
+Pedido del tambo (jue 17/12/2026): un reporte semanal de inseminaciones, tratamientos y enfermedades, y que llegue por celular o correo. `reporte_repro.py`
+(consultas, cuentas y textos, sin tocar nada) + `reporte_repro_envio.py` (el envío programado) + `templates/_reporte_repro.html` (pestaña nueva de Análisis
+Reproductivo) + `GET /api/reporte-repro`, `GET/POST /api/reporte-repro/config` y `POST /api/reporte-repro/enviar` (admin).
+
+  * **Qué cuenta**, los últimos N días COMPLETOS (nunca hoy, que está a medio cargar; 7 = semanal, 1 = diario, hasta 31) contra el período anterior de igual
+    duración: inseminaciones (por toro e inseminador, primer servicio), celos, diagnósticos de gestación (positivas/vacías), partos, abortos, secados;
+    en salud, diagnósticos/tratamientos por enfermedad, vacas con más de un caso y leche que sigue en retiro hoy (`DumpMilkEndDate`). Son cuentas de lo
+    cargado: no hay umbrales ni alertas propias. Una parte que no se puede leer se nombra en `avisos` y queda en None, no en cero.
+  * **Envío**: por los canales de alerta tildados (WhatsApp, Telegram, correo; el correo lleva HTML y su propio asunto, `correo.enviar_html(asunto=)`), a
+    los destinatarios de siempre. **Viene APAGADO.** Días, hora y período se eligen en la pestaña; `reporte_repro_config.json` (fuera de git) guarda eso y el
+    registro del último envío. El horario se RECLAMA antes de mandar (nunca dos veces), no sale tarde (más de 180 min), reintenta hasta 3 veces solo si ningún
+    canal lo mandó y nunca guarda el texto de una excepción. «Mandar ahora» arma y manda de verdad y no reclama nada. Tambo del envío programado = el principal
+    (`tambos.principal()`), como Vigilat; el hilo lo arranca `servidor.py` (`iniciar_reporte_repro`), nunca al importar `app`.
+  * **Sin verificar contra SQL Server real**: las columnas son las de `inseminacion.py`, `historial_animal.py` y `reproduccion.py`; la consulta entera no corrió
+    contra una base (la instancia local está detenida). Visto en el navegador con datos inventados.
+  * Pruebas: `tests/test_reporte_repro.py`, `test_reporte_repro_envio.py` y `test_reporte_repro_api.py`.
+  * **Falta**: `actualizar.bat` en SERVER-DELPRO, probar la consulta con La Ponderosa y un envío real por cada canal.
+
 ### Pestaña «Precios»: llevar la planilla de precios al servidor (15/11/2026)
 
 `Precios_alimentos.xlsx` está en `.gitignore` (es de cada instalación), así que `git pull` NUNCA la actualiza. Pasó: la del servidor
