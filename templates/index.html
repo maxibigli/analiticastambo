@@ -280,31 +280,6 @@
     flex: none; animation: latido 1.2s ease-in-out infinite;
   }
   .proc-nota { margin-top: 6px; font-size: 11px; color: var(--muted); }
-  /* Objetivos y alcance (Análisis Reproductivo › Resultados) y gráficos de terneros */
-  .rg-anillos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-  .rg-anillo { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border: 1px solid var(--border);
-    border-radius: 14px; background: color-mix(in srgb, var(--accent) 5%, transparent); }
-  .rg-anillo-n { font-size: 20px; font-weight: 700; fill: var(--text-primary); }
-  .rg-grande { font-size: 20px; font-weight: 700; color: var(--text-primary); }
-  .rg-leyenda { display: flex; flex-wrap: wrap; gap: 16px; margin: 14px 0 6px; font-size: 12px; color: var(--text-secondary); }
-  .rg-leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
-  .rg-sec { border: 1px solid var(--border); border-radius: 14px; margin-top: 12px; overflow: hidden; }
-  .rg-sec > summary { cursor: pointer; padding: 12px 16px; font-weight: 700; display: flex; justify-content: space-between;
-    gap: 12px; flex-wrap: wrap; background: color-mix(in srgb, var(--accent) 8%, transparent); }
-  .rg-sec > summary .aviso { font-weight: 400; }
-  .rg-sub { padding: 10px 16px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
-    color: var(--accent); }
-  .rg-item { display: grid; grid-template-columns: minmax(170px, 1.1fr) 2.2fr minmax(120px, .7fr); gap: 14px;
-    align-items: center; padding: 7px 16px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
-  .rg-item .rg-et { font-size: 13px; }
-  .rg-item .rg-et small { display: block; color: var(--muted); font-size: 11px; }
-  .rg-pista { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 2px 0; }
-  .rg-barra { height: 12px; border-radius: 6px; background: var(--grid); overflow: hidden; }
-  .rg-barra i { display: block; height: 100%; border-radius: 6px; }
-  .rg-meta { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-primary); border-radius: 1px; z-index: 2; opacity: .85; }
-  .rg-vals { display: flex; flex-direction: column; gap: 4px; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
-  .rg-vals span { height: 12px; line-height: 12px; }
-  @media (max-width: 700px) { .rg-item { grid-template-columns: 1fr; gap: 6px; } .rg-vals { flex-direction: row; justify-content: space-between; } }
   /* Botón para arrancar a mano las secciones pesadas. */
   .activar-caja { padding: 18px 0; text-align: center; }
   .activar-caja .aviso { display: block; margin-top: 8px; }
@@ -1631,7 +1606,6 @@
       </p>
       <div class="aviso" id="repro-info" style="margin-top:8px"></div>
       <div class="kpis" id="repro-kpis" style="margin-top:10px"></div>
-      <div id="repro-graficos" style="margin-top:14px"></div>
       <div style="overflow-x:auto;margin-top:14px" id="repro-tabla"></div>
     </div>
 
@@ -7508,67 +7482,6 @@ function celdaValor(valor, cumple, unidad, dec, confianza) {
   return `<td class="num" title="${c.texto}">${txt} ${sem} <span class="aviso">${c.icono}</span></td>`;
 }
 
-// Objetivos y alcance: un anillo con las metas cumplidas de cada rango y, por indicador, una barra de lo
-// alcanzado contra la marca de la meta (barra de arriba = Rango 1, de abajo = Rango 2). El color es el mismo
-// criterio de la tabla: verde cumple, rojo no cumple, azul si no hay meta contra qué comparar.
-function rgNumero(v, unidad, dec) {
-  if (v == null) return '—';
-  return v.toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + (unidad === '%' ? ' %' : '');
-}
-
-function rgAnillo(cumplen, total, titulo) {
-  const R = 42, C = 2 * Math.PI * R, pct = total ? cumplen / total : 0;
-  return `<div class="rg-anillo">
-    <svg viewBox="0 0 100 100" width="104" height="104" aria-hidden="true">
-      <circle cx="50" cy="50" r="${R}" fill="none" stroke="var(--grid)" stroke-width="10"/>
-      <circle cx="50" cy="50" r="${R}" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round"
-        stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/>
-      <text x="50" y="56" text-anchor="middle" class="rg-anillo-n">${Math.round(pct * 100)}%</text>
-    </svg>
-    <div><div class="aviso">${escHtml(titulo)}</div><div class="rg-grande">${cumplen} de ${total}</div>
-    <div class="aviso">metas cumplidas</div></div></div>`;
-}
-
-function rgFila(it) {
-  const colorDe = c => c === true ? 'var(--good)' : c === false ? 'var(--critical)' : 'var(--accent)';
-  const vals = [it.rango1, it.rango2].filter(v => v != null);
-  const tope = Math.max(it.meta == null ? 0 : it.meta, ...vals) * 1.1;
-  const pos = v => tope > 0 ? Math.max(0, Math.min(100, 100 * v / tope)) : 0;
-  const barra = (v, c) => `<div class="rg-barra">${v == null ? '' :
-    `<i style="width:${pos(v).toFixed(1)}%;background:${colorDe(c)}"></i>`}</div>`;
-  const marca = it.meta == null ? '' :
-    `<div class="rg-meta" style="left:${pos(it.meta).toFixed(1)}%" title="Meta"></div>`;
-  const cond = { '>=': '≥', '<=': '≤' }[it.condicion] || it.condicion;
-  const meta = it.meta == null ? 'sin meta' : `meta ${cond} ${rgNumero(it.meta, it.unidad, it.decimales)}`;
-  const celda = (v, c) => `<span style="color:${v == null ? 'var(--muted)' : colorDe(c)}">${rgNumero(v, it.unidad, it.decimales)}</span>`;
-  return `<div class="rg-item"><div class="rg-et">${escHtml(it.label)}<small>${escHtml(meta)}</small></div>
-    <div class="rg-pista">${marca}${barra(it.rango1, it.cumple1)}${barra(it.rango2, it.cumple2)}</div>
-    <div class="rg-vals">${celda(it.rango1, it.cumple1)}${celda(it.rango2, it.cumple2)}</div></div>`;
-}
-
-function pintarReproGraficos(d) {
-  const cuentas = items => [1, 2].map(n => {
-    const ev = items.filter(it => it['cumple' + n] != null);
-    return { c: ev.filter(it => it['cumple' + n] === true).length, t: ev.length };
-  });
-  const secciones = (d.secciones || []).map(sec => {
-    const todos = sec.subsecciones.flatMap(sub => sub.items);
-    const [a, b] = cuentas(todos);
-    const cuerpo = sec.subsecciones.map(sub =>
-      (sub.subseccion ? `<div class="rg-sub">${escHtml(sub.subseccion)}</div>` : '') + sub.items.map(rgFila).join('')).join('');
-    return `<details class="rg-sec" open><summary><span>${escHtml(sec.seccion)}</span>
-      <span class="aviso">Rango 1: ${a.c} de ${a.t} · Rango 2: ${b.c} de ${b.t}</span></summary>${cuerpo}</details>`;
-  }).join('');
-  document.getElementById('repro-graficos').innerHTML =
-    `<div class="rg-anillos">${rgAnillo(d.resumen1.cumplen, d.resumen1.evaluados, 'Rango 1')}` +
-    `${rgAnillo(d.resumen2.cumplen, d.resumen2.evaluados, 'Rango 2')}</div>` +
-    `<div class="rg-leyenda"><span><i style="background:var(--good)"></i>cumple la meta</span>
-      <span><i style="background:var(--critical)"></i>no la cumple</span>
-      <span><i style="background:var(--accent)"></i>sin meta</span>
-      <span><i style="background:var(--text-primary);width:3px"></i>marca de la meta</span>
-      <span>Barra de arriba: Rango 1 · barra de abajo: Rango 2</span></div>${secciones}`;
-}
-
 function pintarRepro(d) {
   const r1 = d.rango1, r2 = d.rango2;
   const nombreReb = h => {
@@ -7596,7 +7509,6 @@ function pintarRepro(d) {
       });
     });
   });
-  pintarReproGraficos(d);
   document.getElementById('repro-tabla').innerHTML = `<table class="lac-table">
     <thead><tr><th>Sección / Ítem</th><th class="num">Meta</th><th class="num">Objetivo</th>
     <th class="num">Rango 1</th><th class="num">Rango 2</th></tr></thead>
@@ -8056,12 +7968,12 @@ function pintarGraficosTerneros(filas) {
   const motivos = {};
   filas.forEach(f => { const m = f.motivo || 'Sin motivo'; motivos[m] = (motivos[m] || 0) + 1; });
   const orden = Object.keys(motivos).sort((a, b) => motivos[b] - motivos[a]);
+  const o3 = baseOpts(false); o3.indexAxis = 'y'; o3.scales.x.ticks = { precision: 0 };
   bjChartMotivo = dibujar('bj-ch-motivo', bjChartMotivo, {
-    type: 'doughnut',
-    data: { labels: orden, datasets: [{ data: orden.map(m => motivos[m]),
-      backgroundColor: orden.map((m, i) => SERIES[i % SERIES.length]), borderWidth: 0 }] },
-    options: { responsive: true, maintainAspectRatio: false, cutout: '62%',
-      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, boxHeight: 12 } } } },
+    type: 'bar',
+    data: { labels: orden, datasets: [{ label: 'Terneros', data: orden.map(m => motivos[m]),
+      backgroundColor: SERIES[0], borderWidth: 0, maxBarThickness: 22, borderRadius: 3 }] },
+    options: o3,
   });
 }
 
