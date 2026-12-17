@@ -208,8 +208,11 @@ o partes `DelPro.N.bak`); se toma el más nuevo y completo (un archivo tocado ha
     hecho a mano con SSMS). Es idempotente y no para LactIA.
   * **«Solo ver (no cambia nada)»**: muestra qué backup usaría y no cambia ni para nada. **La primera corrida real en
     SERVER-DELPRO se hace con esto tildado**, y recién después sin tildar.
-  * **Las bases `<base>_ANT_<fecha>` NO se borran** (regla «Nunca borrar»): ocupan disco y el log avisa cuántas hay; limpiarlas es
-    decisión del tambo.
+  * **Queda solo la base operativa (pedido del 16/12/2026: «esto es una réplica»).** Después de un restore verificado y ya
+    puesto, `restaurar_backup.borrar_anteriores` BORRA las `<base>_ANT_AAAAMMDD_HHMM` de esa base, incluida la recién
+    reemplazada (solo ese nombre exacto). Vale para el botón, «Actualizar sola» y `restaurar_backup.bat`. Si el restore
+    falla no se borra nada. «Borrar anteriores…» saca las que ya se habían juntado, preguntando con la lista. Para volver
+    atrás hay que restaurar un backup de la carpeta.
   * El log se ve en las dos pestañas (Servidor y Base de datos). `restaurar_backup.bat` sigue andando igual para
     `C:\backupsdelpro\<tambo>\` (subcarpeta por tambo, `restauraciones.json` en la raíz): el panel usa `carpeta_propia=True`
     y guarda `restauraciones.json` dentro de la carpeta de cada tambo.
@@ -236,8 +239,7 @@ nuevo»** (viene apagada; `panel_despliegue.json`, `bases_automaticas`): hace lo
     sí). Si no puede comprobarlo, tampoco restaura y vuelve a probar cada 30 min. **«Actualizar base» a mano no tiene freno.**
     **No reemplaza a la casilla**: una copia sacada DESPUÉS del último ordeño de la base lo pasa; para trabajar en vivo, destildar.
   * **Antes de parar LactIA mide el lugar** en el disco de datos de SQL Server (`medir_espacio`, `espacio_necesario`, 15 % de
-    margen). Si no entra, o no puede medir, no toca nada y vuelve a probar cada 30 min. **Cada restore deja una `<base>_ANT_<fecha>`
-    más y no se borra ninguna**: en automático el disco se llena si nadie limpia.
+    margen). Si no entra, o no puede medir, no toca nada y vuelve a probar cada 30 min. Las anteriores se borran después de cada restore bueno (ver arriba).
   * **Una restauración a la vez**, aunque haya dos ventanas del panel (`logs_panel/restaurando.lock`). `restaurar_backup.bat` no
     mira ese candado y usa la misma carpeta de trabajo: **no correrlo** para un tambo con «Actualizar sola».
   * Todo queda en pantalla y en **`logs_panel/base_automatica.log`**. **No avisa por WhatsApp ni Telegram**: si falla de noche se
@@ -253,6 +255,16 @@ nuevo»** (viene apagada; `panel_despliegue.json`, `bases_automaticas`): hace lo
     punta con carpeta y `.zip` de verdad). La consulta del freno sí se corrió contra las copias locales: el último ordeño queda
     antes de la hora del backup del que salió (La Ponderosa, 10 minutos antes), o sea que las dos son hora local. En el servidor:
     bajar el código, **cerrar y abrir el panel**, correr «Actualizar base» con «Solo ver» y recién después tildar la casilla.
+
+### «Nuevo tambo…»: el alta desde la carpeta de sus backups (16/12/2026)
+
+La convención, igual para todos: una carpeta por tambo con SOLO sus backups, base `DDM_<NOMBRE>`, SQL de este servidor y
+usuario `delpro_lectura`. El botón (pestaña «Base de datos», reglas en `alta_tambo.py`, orden en
+`panel_despliegue.nuevo_tambo`) propone el nombre por la carpeta y la sala por el manifiesto (`AddOnAlpro` =
+convencional; `Parlor` lo dicen todos, también la rotativa), **restaura primero y recién después da de alta** (lo mismo que
+el formulario web «Agregar un tambo»), lee el rebaño de la base restaurada (con más de uno no adivina: pide el número), usa
+la contraseña que LactIA ya tiene si se deja vacía, y enciende «Actualizar sola» si se tilda. Falta darle el tambo a los
+usuarios. Respeta «Solo ver». Probado con SQL Server de mentira; **la primera corrida real es en SERVER-DELPRO**.
 
 ### Pestaña «Precios»: llevar la planilla de precios al servidor (15/11/2026)
 

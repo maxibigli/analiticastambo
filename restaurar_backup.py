@@ -279,11 +279,39 @@ def dar_acceso_lectura(base, ejecutar):
 
 
 def bases_anteriores(base, ejecutar):
-    """Las bases `<base>_ANT_*` que dejaron las restauraciones anteriores (no se borran solas: ocupan disco)."""
+    """Las bases `<base>_ANT_*` que dejaron las restauraciones anteriores (después de cada restauración correcta se borran:
+    ver `borrar_anteriores`)."""
     base = _nombre(base)
     prefijo = f"{base}_ANT_"
     filas = ejecutar(f"SELECT name FROM sys.databases WHERE name LIKE N'{base}\\_ANT\\_%' ESCAPE '\\';")
     return sorted(f[0] for f in filas if f and f[0].startswith(prefijo))
+
+
+def borrar_anteriores(base, ejecutar, log=print):
+    """Borra las `<base>_ANT_AAAAMMDD_HHMM` y devuelve las que borró. Pedido del tambo (16/12/2026): la base es una
+    réplica de la del tambo, así que queda solo la operativa. Solo toca ese nombre exacto, que es el que pone
+    `_intercambiar`: una renombrada a mano no se toca. Una que no se deja borrar no frena al resto ni hace fallar nada."""
+    try:
+        viejas = [n for n in bases_anteriores(base, ejecutar)
+                  if re.fullmatch(re.escape(base) + r"_ANT_\d{8}_\d{4}", n)]
+    except RestauracionError as e:
+        log(f"  AVISO: no pude ver las bases anteriores de [{base}]: {e}")
+        return []
+    borradas = []
+    for nombre in viejas:
+        try:
+            ejecutar(f"ALTER DATABASE [{_nombre(nombre)}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;")
+            ejecutar(f"DROP DATABASE [{nombre}];")
+        except RestauracionError as e:
+            log(f"  AVISO: no pude borrar [{nombre}]: {e}")
+            try:
+                ejecutar(f"ALTER DATABASE [{nombre}] SET MULTI_USER;")
+            except RestauracionError:
+                pass
+            continue
+        borradas.append(nombre)
+        log(f"  se borró la base anterior [{nombre}]")
+    return borradas
 
 
 def ultimo_ordeno(base, ejecutar):
@@ -531,6 +559,7 @@ def restaurar_tambo(tambo, base, carpeta, ejecutar, ahora=None, forzar=False, so
         _intercambiar(base, nueva, base in existentes, ahora, ejecutar, log, esperar)
         _guardar_registro(registro, tambo, elegido.fecha, elegido.ruta.name, ahora)
         log(f"  [{tambo}] LISTO: [{base}] ahora tiene el backup del {elegido.fecha:%d/%m/%Y %H:%M} ({animales} animales)")
+        borrar_anteriores(base, ejecutar, log)
         return {"estado": "restaurado", "backupdate": elegido.fecha, "animales": animales}
     finally:
         shutil.rmtree(trabajo, ignore_errors=True)
@@ -585,7 +614,7 @@ def _intercambiar(base, nueva, hay_actual, ahora, ejecutar, log, esperar=None):
         log(f"  FALLÓ el último cambio de nombre: se devuelve [{anterior}] a [{base}]")
         ejecutar(f"ALTER DATABASE [{anterior}] MODIFY NAME = [{base}];")
         raise
-    log(f"  la base anterior quedó como [{anterior}] (no se borra)")
+    log(f"  la base anterior quedó como [{anterior}]")
 
 
 def main(argv=None):

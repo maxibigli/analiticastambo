@@ -341,6 +341,15 @@ def _ahora() -> str:
     return datetime.datetime.now().isoformat(timespec="seconds")
 
 
+def _usados(registro: dict) -> set:
+    return set(TAMBOS) | set(registro["agregados"]) | set(registro["borrados"])
+
+
+def id_para(nombre: str) -> str:
+    """El id que `agregar` le daría hoy a un tambo con ese nombre."""
+    return _id_libre(validar_nombre(nombre), _usados(tambos_registro.leer()))
+
+
 def agregar(nombre, rebanos, por: str) -> str:
     """Registra un tambo nuevo y devuelve su id. La conexión se carga aparte (⚙ Configuración)."""
     nombre, rebanos = validar_nombre(nombre), validar_rebanos(rebanos)
@@ -350,7 +359,7 @@ def agregar(nombre, rebanos, por: str) -> str:
         if any(nombre_de(i).casefold() == nombre.casefold() for i in _ids_existentes(registro)):
             raise ValueError(f"Ya hay un tambo que se llama «{nombre}» (puede estar dado de baja).")
         # El id de uno borrado no se vuelve a usar: lo que cargó sigue guardado con él.
-        nuevo.append(_id_libre(nombre, set(TAMBOS) | set(registro["agregados"]) | set(registro["borrados"])))
+        nuevo.append(_id_libre(nombre, _usados(registro)))
         registro["agregados"][nuevo[0]] = {"nombre": nombre, "rebanos": rebanos, "creado": _ahora(), "por": por}
 
     tambos_registro.modificar(alta)

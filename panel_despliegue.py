@@ -792,7 +792,7 @@ class Despliegue:
 
         Si LactIA estaba corriendo la para, y la vuelve a iniciar SIEMPRE al terminar (incluso si el restore falló: en
         ese caso la base actual quedó intacta y LactIA tiene que seguir sirviendo). Si no hay un backup nuevo, no toca
-        a LactIA. La base anterior se conserva como `<base>_ANT_<fecha>`: no se borra nada.
+        a LactIA. Con la nueva puesta y verificada, las `<base>_ANT_<fecha>` se borran (la base es una réplica).
 
         `automatico` («Actualizar sola»): no pregunta, porque no hay nadie para contestar, y a cambio no toca nada si el
         backup ya no es el que se decidió restaurar (`firma_esperada`), si la base que está puesta ya tiene ordeños
@@ -847,7 +847,7 @@ class Despliegue:
                     f"Se va a restaurar el backup del {info['backupdate']:%d/%m/%Y %H:%M} ({info['nombre']}) "
                     f"como la base [{base}].\n\n"
                     "• LactIA se para y se vuelve a iniciar sola.\n"
-                    f"• La base actual NO se borra: queda como [{base}_ANT_<fecha>] (ocupa disco).\n"
+                    f"• La base actual se reemplaza y se BORRA, junto con las anteriores: queda solo la nueva.\n"
                     "• Puede tardar varios minutos.\n\n¿Seguir?"):
                 self.log("Cancelado: no se tocó nada.")
                 return False, "cancelado"
@@ -871,8 +871,74 @@ class Despliegue:
                 inicio = self.iniciar_lactia() if habia else True
             if not restauro:
                 return False, "fallo"
-            self._avisar_anteriores(base, anteriores, ejecutar)
             return (True, "restaurado") if inicio else (False, "restaurado_sin_lactia")
+
+    def nuevo_tambo(self, datos: dict, solo_ver: bool = False, *, ejecutar=None, restaurar=None, anteriores=None,
+                    probar=None, guardar=None) -> dict | None:
+        """Lo que hace «Nuevo tambo…»: restaura el backup de la carpeta como `DDM_<NOMBRE>` y DESPUÉS da de alta el tambo.
+
+        `datos`: nombre, carpeta, sala, rebanos (vacío = el que tenga la base), clave (vacía = la que LactIA ya usa) y
+        automatica. Devuelve {id, nombre, base} o None si no se dio de alta (el motivo queda en el log). Lo que está mal
+        cargado levanta ErrorPanel antes de tocar nada."""
+        import alta_tambo
+        import restaurar_backup as rb
+        import tambos
+        nombre, carpeta, sala = datos.get("nombre", ""), datos.get("carpeta", ""), datos.get("sala", "")
+        try:
+            alta = alta_tambo.revisar(nombre, carpeta, self.aj.get("carpetas_bases") or {})
+            puestos = str(datos.get("rebanos") or "").strip()
+            puestos = tambos.validar_rebanos(puestos) if puestos else []
+        except ValueError as e:
+            raise ErrorPanel(str(e)) from None
+        if sala not in ("rotativa", "convencional"):
+            raise ErrorPanel("Elegí el tipo de sala.")
+        if solo_ver:
+            self.log(f"(solo ver) se crearía «{alta['nombre']}», sala {sala}, con la base [{alta['base']}] restaurada "
+                     f"desde {carpeta}. No se cambió nada.")
+            return alta
+        clave = datos.get("clave") or alta_tambo.clave_en_uso(self.entorno.para_hijo())
+        if not clave:
+            raise ErrorPanel("No encontré la contraseña de delpro_lectura: escribila en el formulario.")
+
+        ejecutar = ejecutar or rb.sqlcmd(rb.INSTANCIA)
+        ya_esta = alta_tambo.base_existe(alta["base"], ejecutar)
+        antes = dict(self.aj.get("carpetas_bases") or {})
+        self.aj["carpetas_bases"] = {**antes, alta["id"]: carpeta}
+        nuevo = None
+        try:
+            # Sin la base, lo anotado en la carpeta («ya restaurado», quizá en otra PC) no vale: se restaura igual.
+            _, motivo = self.actualizar_base_con_motivo(alta["id"], alta["base"], forzar=not ya_esta,
+                                                        ejecutar=ejecutar, restaurar=restaurar, anteriores=anteriores)
+            if motivo not in ("restaurado", "restaurado_sin_lactia", "al_dia"):
+                self.log("No se creó el tambo.")
+                return None
+            rebanos = puestos
+            if not rebanos:
+                hay = alta_tambo.rebanos_de_la_base(alta["base"], ejecutar)
+                if len(hay) != 1:
+                    detalle = ", ".join(f"{h} ({n} animales)" for h, n in hay) or "ninguno"
+                    self.log(f"La base [{alta['base']}] quedó restaurada, pero no puedo saber cuál es el rebaño. "
+                             f"Tiene: {detalle}. Volvé a tocar «Nuevo tambo…» y escribí el número.")
+                    return None
+                rebanos = [hay[0][0]]
+            try:
+                nuevo = alta_tambo.registrar(alta["nombre"], rebanos, alta_tambo.conexion_de(alta["base"], sala, clave))
+            except ValueError as e:
+                self.log(f"ERROR: no pude dar de alta el tambo: {e}")
+                return None
+        finally:
+            if nuevo is None:
+                self.aj["carpetas_bases"] = antes
+        if datos.get("automatica"):
+            self.aj["bases_automaticas"] = {**(self.aj.get("bases_automaticas") or {}), nuevo: True}
+        (guardar or guardar_ajustes)(self.aj)
+        self.log(f"LISTO: «{alta['nombre']}» quedó dado de alta (rebaño {', '.join(map(str, rebanos))}, sala {sala}, "
+                 f"base [{alta['base']}]). Falta darle acceso a los usuarios en 👥 Usuarios.")
+        falla = (probar or alta_tambo.probar_acceso)(nuevo)
+        if falla:
+            self.log("AVISO: delpro_lectura no pudo entrar a la base. Revisá la contraseña en ⚙ Configuración de ese "
+                     f"tambo. SQL Server contestó: {falla}")
+        return {**alta, "id": nuevo}
 
     def _por_que_no_restaurar_sola(self, info, base, firma_esperada, ejecutar, anteriores, medir,
                                    ultimo) -> str | None:
@@ -906,19 +972,39 @@ class Despliegue:
         if libre < necesario:
             self.log(f"ERROR: no hay lugar en el disco de SQL Server: quedan {_gb(libre)} libres y hacen falta unos "
                      f"{_gb(necesario)}. No se tocó nada.")
-            self._avisar_anteriores(base, anteriores, ejecutar)
+            try:
+                viejas = (anteriores or rb.bases_anteriores)(base, ejecutar)
+                if viejas:
+                    self.log(f"Hay {len(viejas)} base(s) anterior(es) ocupando lugar ({', '.join(viejas)}): se sacan "
+                             "con «Borrar anteriores…».")
+            except rb.RestauracionError as e:
+                self.log(f"AVISO: no pude ver las bases anteriores: {e}")
             return "sin_espacio"
         return None
 
-    def _avisar_anteriores(self, base, anteriores, ejecutar) -> None:
+    def limpiar_anteriores(self, bases: list[str], solo_ver: bool = False, *, ejecutar=None) -> bool:
+        """«Borrar anteriores…»: saca las `<base>_ANT_*` que ya se juntaron. Pregunta nombrando cada una."""
         import restaurar_backup as rb
-        try:
-            viejas = anteriores(base, ejecutar)
-            if viejas:
-                self.log(f"Hay {len(viejas)} base(s) anterior(es) guardadas (ocupan disco; borrarlas es decisión "
-                         f"tuya): {', '.join(viejas)}")
-        except rb.RestauracionError as e:
-            self.log(f"AVISO: no pude contar las bases anteriores: {e}")
+        ejecutar = ejecutar or rb.sqlcmd(rb.INSTANCIA)
+        with self._turno_de_restauracion() as me_toca:
+            if not me_toca:
+                self.log("Hay otra ventana del panel restaurando una base: esperá a que termine. No se tocó nada.")
+                return False
+            viejas = {b: rb.bases_anteriores(b, ejecutar) for b in bases}
+            nombres = [n for lista in viejas.values() for n in lista]
+            if not nombres:
+                self.log("No hay bases anteriores para borrar.")
+                return True
+            if solo_ver:
+                self.log(f"(solo ver) se borrarían {len(nombres)}: {', '.join(nombres)}")
+                return True
+            if not self.confirmar(f"Se van a BORRAR {len(nombres)} base(s) anterior(es):\n\n" + "\n".join(nombres)
+                                  + "\n\nQuedan solo las operativas. No se puede deshacer.\n\n¿Borrar?"):
+                self.log("Cancelado: no se borró nada.")
+                return False
+            borradas = [n for b, lista in viejas.items() if lista for n in rb.borrar_anteriores(b, ejecutar, self.log)]
+            self.log(f"Listo: se borraron {len(borradas)} base(s).")
+            return True
 
     @contextlib.contextmanager
     def _registro_automatico(self, activo: bool):
@@ -1441,6 +1527,10 @@ class Panel:
                         caja.configure(state="disabled")
                 elif item[0] == "base":
                     self._pintar_info_base(item[1], item[2])
+                elif item[0] == "tambo_nuevo":
+                    if item[1]["id"] not in self.filas_base:
+                        self._fila_base(item[1])
+                        self._refrescar_bases([item[1]["id"]])
                 elif item[0] == "vigia_texto":
                     self._texto_automatica(item[1], item[2])
                 elif item[0] == "vigia_restaurar":
@@ -1596,10 +1686,16 @@ class Panel:
         barra.pack(fill="x", padx=8, pady=(8, 2))
         ttk.Checkbutton(barra, text="Solo ver (no cambia nada)", variable=self.var_solo_ver).pack(side="left")
         ttk.Button(barra, text="Buscar backups", command=self._refrescar_bases).pack(side="left", padx=10)
+        self.b_nuevo = ttk.Button(barra, text="Nuevo tambo…", command=self._dialogo_nuevo_tambo)
+        self.b_nuevo.pack(side="left")
+        self.botones_accion.append(self.b_nuevo)
+        b_borrar = ttk.Button(barra, text="Borrar anteriores…", command=self._borrar_anteriores)
+        b_borrar.pack(side="left", padx=10)
+        self.botones_accion.append(b_borrar)
         ttk.Button(barra, text="Limpiar log", command=self._limpiar_log).pack(side="right")
         ttk.Label(marco, wraplength=900, foreground="#666666", text=(
             "Elegí la carpeta donde están los backups de cada tambo. «Actualizar base» restaura el más nuevo: para LactIA, "
-            "restaura y la vuelve a iniciar sola; la base anterior NO se borra (queda como <base>_ANT_<fecha>). "
+            "restaura y la vuelve a iniciar sola. Queda solo la base operativa: las anteriores se borran. "
             "Con «Actualizar sola» el panel hace eso mismo, sin preguntar, cuando llega un backup nuevo (tiene que quedar "
             "abierto). «Dar acceso» solo vuelve a darle lectura a delpro_lectura.")).pack(fill="x", padx=8, pady=(0, 4))
         try:
@@ -1607,35 +1703,11 @@ class Panel:
         except Exception as e:  # noqa: BLE001
             tambos = []
             ttk.Label(marco, text=f"No pude leer la lista de tambos: {e}").pack(padx=8, anchor="w")
-        carpetas = self.aj.setdefault("carpetas_bases", {})
+        self.aj.setdefault("carpetas_bases", {})
+        self.marco_filas = ttk.Frame(marco)
+        self.marco_filas.pack(fill="x")
         for t in tambos:
-            caja = ttk.LabelFrame(marco, text=f"{t['nombre']} · base [{t['base']}]")
-            caja.pack(fill="x", padx=8, pady=4)
-            caja.columnconfigure(0, weight=1)
-            var = tk.StringVar(value=carpetas.get(t["id"], ""))
-            ttk.Entry(caja, textvariable=var, state="readonly").grid(row=0, column=0, sticky="we", padx=(8, 4), pady=(6, 2))
-            ttk.Button(caja, text="Examinar…",
-                       command=lambda i=t["id"]: self._elegir_carpeta_base(i)).grid(row=0, column=1, padx=(0, 8), pady=(6, 2))
-            info = ttk.Label(caja, text="consultando…")
-            info.grid(row=1, column=0, columnspan=2, sticky="w", padx=8)
-            botones = ttk.Frame(caja)
-            botones.grid(row=2, column=0, columnspan=2, sticky="we", padx=8, pady=(2, 6))
-            var_auto = tk.BooleanVar(value=self.vigia.activo(t["id"]))
-            ttk.Checkbutton(botones, text="Actualizar sola cuando llegue un backup nuevo", variable=var_auto,
-                            command=lambda i=t["id"]: self._cambiar_automatica(i)).pack(side="left")
-            auto = ttk.Label(caja, text="Automática: encendida; mira la carpeta cada minuto.", foreground="#1f5f99",
-                             wraplength=900)
-            auto.grid(row=3, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 6))
-            if not var_auto.get():
-                auto.grid_remove()
-            b_acceso = ttk.Button(botones, text="Dar acceso a delpro_lectura",
-                                  command=lambda i=t["id"]: self._dar_acceso(i))
-            b_acceso.pack(side="right", padx=(6, 0))
-            b_act = ttk.Button(botones, text="Actualizar base", command=lambda i=t["id"]: self._actualizar_base(i))
-            b_act.pack(side="right")
-            self.botones_accion += [b_act, b_acceso]
-            self.filas_base[t["id"]] = {"var": var, "info": info, "actualizar": b_act, "acceso": b_acceso,
-                                        "base": t["base"], "var_auto": var_auto, "auto": auto, "info_actual": {}}
+            self._fila_base(t)
         if not tambos:
             ttk.Label(marco, text="No hay tambos cuya base esté en este servidor.").pack(padx=8, pady=6, anchor="w")
         from tkinter import scrolledtext
@@ -1644,6 +1716,115 @@ class Panel:
                                                   insertbackground="#d6e2f0")
         self.txt_base.pack(fill="both", expand=True, padx=8, pady=(4, 8))
         self._refrescar_bases()
+
+    def _fila_base(self, t: dict) -> None:
+        """El recuadro de un tambo en la pestaña Base de datos."""
+        tk, ttk = self.tk, self.ttk
+        caja = ttk.LabelFrame(self.marco_filas, text=f"{t['nombre']} · base [{t['base']}]")
+        caja.pack(fill="x", padx=8, pady=4)
+        caja.columnconfigure(0, weight=1)
+        var = tk.StringVar(value=self.aj["carpetas_bases"].get(t["id"], ""))
+        ttk.Entry(caja, textvariable=var, state="readonly").grid(row=0, column=0, sticky="we", padx=(8, 4), pady=(6, 2))
+        ttk.Button(caja, text="Examinar…",
+                   command=lambda i=t["id"]: self._elegir_carpeta_base(i)).grid(row=0, column=1, padx=(0, 8), pady=(6, 2))
+        info = ttk.Label(caja, text="consultando…")
+        info.grid(row=1, column=0, columnspan=2, sticky="w", padx=8)
+        botones = ttk.Frame(caja)
+        botones.grid(row=2, column=0, columnspan=2, sticky="we", padx=8, pady=(2, 6))
+        var_auto = tk.BooleanVar(value=self.vigia.activo(t["id"]))
+        ttk.Checkbutton(botones, text="Actualizar sola cuando llegue un backup nuevo", variable=var_auto,
+                        command=lambda i=t["id"]: self._cambiar_automatica(i)).pack(side="left")
+        auto = ttk.Label(caja, text="Automática: encendida; mira la carpeta cada minuto.", foreground="#1f5f99",
+                         wraplength=900)
+        auto.grid(row=3, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 6))
+        if not var_auto.get():
+            auto.grid_remove()
+        b_acceso = ttk.Button(botones, text="Dar acceso a delpro_lectura",
+                              command=lambda i=t["id"]: self._dar_acceso(i))
+        b_acceso.pack(side="right", padx=(6, 0))
+        b_act = ttk.Button(botones, text="Actualizar base", command=lambda i=t["id"]: self._actualizar_base(i))
+        b_act.pack(side="right")
+        self.botones_accion += [b_act, b_acceso]
+        self.filas_base[t["id"]] = {"var": var, "info": info, "actualizar": b_act, "acceso": b_acceso,
+                                    "base": t["base"], "var_auto": var_auto, "auto": auto, "info_actual": {}}
+
+    def _borrar_anteriores(self) -> None:
+        bases, solo_ver = [f["base"] for f in self.filas_base.values()], self.var_solo_ver.get()
+        self.correr("Borrar bases anteriores" + (" (solo ver)" if solo_ver else ""),
+                    lambda: self.d.limpiar_anteriores(bases, solo_ver=solo_ver))
+
+    # -- «Nuevo tambo…» ----------------------------------------------------------------
+    def _dialogo_nuevo_tambo(self) -> dict:
+        """El formulario de alta. Devuelve sus piezas (lo usan las pruebas)."""
+        import alta_tambo
+        from tkinter import filedialog, messagebox
+        tk, ttk = self.tk, self.ttk
+        v = tk.Toplevel(self.raiz)
+        v.title("Nuevo tambo")
+        v.transient(self.raiz)
+        v.resizable(False, False)
+        marco = ttk.Frame(v, padding=12)
+        marco.pack(fill="both", expand=True)
+        carpeta, nombre, base = tk.StringVar(v), tk.StringVar(v), tk.StringVar(v)
+        sala, rebanos, clave = tk.StringVar(v), tk.StringVar(v), tk.StringVar(v)
+        automatica = tk.BooleanVar(v, value=True)
+
+        def fila(n, texto, control):
+            ttk.Label(marco, text=texto).grid(row=n, column=0, sticky="w", padx=(0, 8), pady=3)
+            control.grid(row=n, column=1, sticky="we", pady=3)
+            return control
+
+        def poner_carpeta(ruta):
+            carpeta.set(os.path.normpath(ruta))
+            nombre.set(alta_tambo.nombre_de_carpeta(ruta))
+            sala.set(alta_tambo.sala_del_backup(ruta) or "")
+
+        def examinar():
+            ruta = filedialog.askdirectory(parent=v, title="Carpeta con los backups del tambo nuevo")
+            if ruta:
+                poner_carpeta(ruta)
+
+        nombre.trace_add("write",
+                         lambda *_: base.set(alta_tambo.base_para(nombre.get()) if nombre.get().strip() else ""))
+        fila(0, "Carpeta de sus backups", ttk.Entry(marco, textvariable=carpeta, state="readonly", width=52))
+        ttk.Button(marco, text="Examinar…", command=examinar).grid(row=0, column=2, padx=(6, 0))
+        fila(1, "Nombre del tambo", ttk.Entry(marco, textvariable=nombre))
+        fila(2, "Base de datos", ttk.Entry(marco, textvariable=base, state="readonly"))
+        fila(3, "Tipo de sala", ttk.Combobox(marco, textvariable=sala, values=("convencional", "rotativa"),
+                                             state="readonly"))
+        fila(4, "Rebaño (vacío = el de la base)", ttk.Entry(marco, textvariable=rebanos))
+        entrada = fila(5, "Contraseña de delpro_lectura", ttk.Entry(marco, textvariable=clave, show="•"))
+        ttk.Label(marco, text="Dejala vacía para usar la que LactIA ya tiene.", foreground="#666666").grid(
+            row=6, column=1, sticky="w")
+        ttk.Checkbutton(marco, text="Actualizar sola cuando llegue un backup nuevo", variable=automatica).grid(
+            row=7, column=1, sticky="w", pady=(8, 0))
+
+        def crear():
+            if self.ocupado:
+                messagebox.showinfo("Nuevo tambo", "Esperá a que termine lo que se está haciendo.", parent=v)
+                return
+            solo_ver = self.var_solo_ver.get()
+            datos = {"nombre": nombre.get(), "carpeta": carpeta.get(), "sala": sala.get(), "rebanos": rebanos.get(),
+                     "clave": clave.get(), "automatica": automatica.get()}
+            try:
+                alta_tambo.revisar(datos["nombre"], datos["carpeta"], self.aj.get("carpetas_bases") or {})
+            except ValueError as e:
+                messagebox.showerror("Nuevo tambo", str(e), parent=v)
+                return
+            v.destroy()
+
+            def trabajo():
+                nuevo = self.d.nuevo_tambo(datos, solo_ver=solo_ver)
+                if nuevo and not solo_ver:
+                    self.cola.put(("tambo_nuevo", nuevo))
+            self.correr(f"Nuevo tambo «{datos['nombre']}»" + (" (solo ver)" if solo_ver else ""), trabajo)
+
+        botones = ttk.Frame(marco)
+        botones.grid(row=8, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        ttk.Button(botones, text="Cancelar", command=v.destroy).pack(side="right", padx=(6, 0))
+        ttk.Button(botones, text="Crear tambo", command=crear).pack(side="right")
+        return {"ventana": v, "poner_carpeta": poner_carpeta, "nombre": nombre, "base": base, "sala": sala,
+                "entrada_clave": entrada}
 
     def _elegir_carpeta_base(self, tambo_id: str) -> None:
         from tkinter import filedialog
@@ -1696,7 +1877,7 @@ class Panel:
             aviso = (f"El panel va a restaurar SOLO, sin preguntar, cada backup nuevo que llegue a la carpeta como la "
                      f"base [{base}].\n\n"
                      "• LactIA se para mientras restaura (varios minutos) y se vuelve a iniciar sola.\n"
-                     f"• Cada vez la base anterior queda como [{base}_ANT_<fecha>]: ocupa disco y no se borra. Si no "
+                     f"• Al terminar bien borra la base anterior y las [{base}_ANT_<fecha>] viejas: queda solo la nueva. Si no "
                      "hay lugar, no restaura.\n"
                      "• Tampoco restaura si la base que está puesta tiene ordeños posteriores a la copia.\n"
                      "• Solo funciona mientras este panel esté abierto como Administrador.")

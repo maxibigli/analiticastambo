@@ -183,13 +183,6 @@ class TestActualizarBase(_ConDespliegue):
         self.assertIn("carpeta", str(cm.exception))
         self.assertEqual(self.orden, [])
 
-    def test_avisa_cuantas_bases_anteriores_quedan(self):
-        self.actualizar(anteriores=lambda b, e: ["DDM_ANT_1", "DDM_ANT_2"])
-        texto = self.log_texto()
-        self.assertIn("2", texto)
-        self.assertIn("DDM_ANT_2", texto)
-        self.assertNotIn("DROP", texto + "".join(self.sql))
-
 
 class TestRevisionFinal(_ConDespliegue):
     """Lo que encontró la revisión final: cada caso falló antes del arreglo."""
