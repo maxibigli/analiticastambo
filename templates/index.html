@@ -7482,6 +7482,35 @@ function celdaValor(valor, cumple, unidad, dec, confianza) {
   return `<td class="num" title="${c.texto}">${txt} ${sem} <span class="aviso">${c.icono}</span></td>`;
 }
 
+// Resultados contra los objetivos, en gráficos. Cada indicador con meta se mide por su DISTANCIA A LA META
+// (en % de la meta, positivo = del lado bueno, sea un objetivo de "al menos" o de "como máximo"): así indicadores
+// con otras unidades se leen en el mismo eje y el cero es siempre la meta. Rango 1 va más claro, Rango 2 más fuerte.
+let reproCharts = [];
+function rgDist(it, v) {
+  if (v == null || it.meta == null || !it.meta) return null;
+  const d = (v - it.meta) / Math.abs(it.meta) * 100;
+  return (it.condicion === '<=' || it.condicion === '<') ? -d : d;
+}
+function rgValor(it, v) {
+  if (v == null) return '—';
+  return v.toLocaleString('es-AR', { minimumFractionDigits: it.decimales || 0, maximumFractionDigits: it.decimales || 0 })
+    + (it.unidad === '%' ? ' %' : '');
+}
+function rgOpciones(limite, etiquetaX) {
+  const o = baseOpts(false);
+  o.indexAxis = 'y';
+  o.scales.x = { min: -limite, max: limite, border: { display: false },
+    grid: { color: c => c.tick.value === 0 ? css('--text-secondary') : css('--grid') },
+    ticks: { callback: v => (v > 0 ? '+' : '') + v + ' %', stepSize: limite / 2, maxRotation: 0, autoSkip: false },
+    title: { display: !!etiquetaX, text: etiquetaX || '' } };
+  o.scales.y = { grid: { display: false }, border: { display: false }, ticks: { autoSkip: false } };
+  return o;
+}
+function rgLimite(valores, minimo) {
+  const m = Math.max(minimo, ...valores.filter(v => v != null).map(Math.abs));
+  return Math.min(150, Math.ceil(m / 25) * 25);
+}
+
 function pintarRepro(d) {
   const r1 = d.rango1, r2 = d.rango2;
   const nombreReb = h => {
@@ -7495,24 +7524,89 @@ function pintarRepro(d) {
     ['Metas cumplidas · Rango 2', `${d.resumen2.cumplen} de ${d.resumen2.evaluados}`],
   ].map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value" style="font-size:16px">${v}</div></div>`).join('');
 
-  let filas = '';
-  (d.secciones || []).forEach(sec => {
-    filas += `<tr class="repro-sec"><td colspan="5">${sec.seccion}</td></tr>`;
-    sec.subsecciones.forEach(sub => {
-      if (sub.subseccion) filas += `<tr class="repro-sub"><td colspan="5">${sub.subseccion}</td></tr>`;
-      sub.items.forEach(it => {
-        filas += `<tr><td style="padding-left:22px">${it.label}</td>` +
-          `<td class="num">${it.meta == null ? '<span class="aviso">—</span>' : fmt(it.meta)}</td>` +
-          `<td class="num">${it.condicion}</td>` +
-          celdaValor(it.rango1, it.cumple1, it.unidad, it.decimales, it.confianza) +
-          celdaValor(it.rango2, it.cumple2, it.unidad, it.decimales, it.confianza) + '</tr>';
-      });
-    });
+  const secs = (d.secciones || []).map(sec => ({
+    nombre: sec.seccion,
+    items: sec.subsecciones.flatMap(sub => sub.items.map(it => ({ it, sub: sub.subseccion }))),
+  }));
+  const conMeta = it => it.meta != null && it.meta !== 0;
+  const col = (cumple, n) => {
+    const base = cumple === true ? SERIES[4] : cumple === false ? SERIES[5] : SERIES[0];
+    return n === 1 ? base + '77' : base;
+  };
+  reproCharts.forEach(c => c.destroy());
+  reproCharts = [];
+
+  // Metas cumplidas por sección y rango.
+  const cuenta = (items, n) => {
+    const ev = items.filter(x => x.it['cumple' + n] != null);
+    return { si: ev.filter(x => x.it['cumple' + n] === true).length, no: ev.filter(x => x.it['cumple' + n] === false).length };
+  };
+  const cats = [], cSi = [], cNo = [];
+  secs.forEach(s => [1, 2].forEach(n => { const c = cuenta(s.items, n); cats.push(`${s.nombre} · R${n}`); cSi.push(c.si); cNo.push(c.no); }));
+
+  // Cambio entre los dos rangos, medido en distancia a la meta.
+  const cambios = [];
+  secs.forEach(s => s.items.forEach(({ it }) => {
+    const a = rgDist(it, it.rango1), b = rgDist(it, it.rango2);
+    if (a != null && b != null) cambios.push({ it, delta: b - a });
+  }));
+  cambios.sort((x, y) => y.delta - x.delta);
+
+  const alto = n => Math.max(120, 34 + n * 26);
+  let html = `<div class="card" style="margin-top:14px"><h2>Metas cumplidas por sección</h2>
+    <div class="chart-box" style="height:${alto(cats.length)}px"><canvas id="rp-ch-sec"></canvas></div></div>`;
+  if (cambios.length) html += `<div class="card" style="margin-top:14px"><h2>Cómo cambió contra la meta entre los dos rangos</h2>
+    <div class="aviso" style="margin-bottom:6px">Hacia la derecha: en el Rango 2 está más cerca de la meta (o más pasado hacia el lado bueno) que en el Rango 1.</div>
+    <div class="chart-box" style="height:${alto(cambios.length)}px"><canvas id="rp-ch-cambio"></canvas></div></div>`;
+  html += `<div class="aviso" style="margin:14px 0 4px">Cada barra es la distancia a la meta, en % de la meta. El cero es la meta;
+    a la derecha cumple, a la izquierda no. Barra clara: Rango 1 · barra fuerte: Rango 2 · verde cumple · rojo no cumple · azul: sin veredicto.</div>`;
+  secs.forEach((s, i) => {
+    const con = s.items.filter(x => conMeta(x.it)), sin = s.items.filter(x => !conMeta(x.it));
+    const a = cuenta(s.items, 1), b = cuenta(s.items, 2);
+    html += `<details class="card" open style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <span>${escHtml(s.nombre)}</span><span class="aviso" style="font-weight:400">Rango 1: ${a.si} de ${a.si + a.no} · Rango 2: ${b.si} de ${b.si + b.no}</span></summary>`
+      + (con.length ? `<div class="chart-box" style="height:${alto(con.length * 2.2)}px;margin-top:8px"><canvas id="rp-ch-${i}"></canvas></div>` : '')
+      + (sin.length ? `<div class="aviso" style="margin-top:8px">Sin meta cargada: ${sin.map(x => `${escHtml(x.it.label)} (${rgValor(x.it, x.it.rango1)} → ${rgValor(x.it, x.it.rango2)})`).join(' · ')}</div>` : '')
+      + '</details>';
   });
-  document.getElementById('repro-tabla').innerHTML = `<table class="lac-table">
-    <thead><tr><th>Sección / Ítem</th><th class="num">Meta</th><th class="num">Objetivo</th>
-    <th class="num">Rango 1</th><th class="num">Rango 2</th></tr></thead>
-    <tbody>${filas}</tbody></table>`;
+  document.getElementById('repro-tabla').innerHTML = html;
+
+  const nuevo = (id, cfg) => { const cv = document.getElementById(id); if (cv) reproCharts.push(new Chart(cv, cfg)); };
+  const oSec = baseOpts(true);
+  oSec.indexAxis = 'y';
+  oSec.scales.x = { stacked: true, grid: { color: css('--grid') }, border: { display: false }, ticks: { precision: 0 } };
+  oSec.scales.y = { stacked: true, grid: { display: false }, ticks: { autoSkip: false } };
+  nuevo('rp-ch-sec', { type: 'bar', data: { labels: cats, datasets: [
+    { label: 'Cumple', data: cSi, backgroundColor: SERIES[4], borderWidth: 0, maxBarThickness: 18 },
+    { label: 'No cumple', data: cNo, backgroundColor: SERIES[5], borderWidth: 0, maxBarThickness: 18 },
+  ] }, options: oSec });
+
+  if (cambios.length) {
+    const oc = rgOpciones(rgLimite(cambios.map(c => c.delta), 25));
+    oc.plugins.tooltip = { callbacks: { label: c => {
+      const { it } = cambios[c.dataIndex];
+      return `${rgValor(it, it.rango1)} → ${rgValor(it, it.rango2)} (meta ${it.condicion} ${rgValor(it, it.meta)}) · ${c.raw > 0 ? '+' : ''}${c.raw.toFixed(1)} puntos`;
+    } } };
+    nuevo('rp-ch-cambio', { type: 'bar', data: { labels: cambios.map(c => c.it.label), datasets: [
+      { data: cambios.map(c => c.delta), backgroundColor: cambios.map(c => c.delta >= 0 ? SERIES[4] : SERIES[5]),
+        borderWidth: 0, maxBarThickness: 16, borderRadius: 3 }] }, options: oc });
+  }
+
+  secs.forEach((s, i) => {
+    const con = s.items.map(x => x.it).filter(conMeta);
+    if (!con.length) return;
+    const o = rgOpciones(rgLimite(con.flatMap(it => [rgDist(it, it.rango1), rgDist(it, it.rango2)]), 50));
+    o.plugins.legend = { display: false };
+    o.plugins.tooltip = { callbacks: { label: c => {
+      const it = con[c.dataIndex], n = c.datasetIndex + 1, v = it['rango' + n];
+      return `Rango ${n}: ${rgValor(it, v)} (meta ${it.condicion} ${rgValor(it, it.meta)}) · ${c.raw == null ? '' : (c.raw > 0 ? '+' : '') + c.raw.toFixed(1) + ' %'}`;
+    } } };
+    nuevo('rp-ch-' + i, { type: 'bar', data: { labels: con.map(it => it.label), datasets: [1, 2].map(n => ({
+      label: 'Rango ' + n, data: con.map(it => rgDist(it, it['rango' + n])),
+      backgroundColor: con.map(it => col(it['cumple' + n], n)), borderWidth: 0, maxBarThickness: 14, borderRadius: 3,
+    })) }, options: o });
+  });
+
   document.getElementById('repro-info').textContent =
     `Rango 1: ${r1.desde} a ${r1.hasta} · Rango 2: ${r2.desde} a ${r2.hasta}. ` +
     `Ciclo reproductivo de ${d.ciclo_dias} días, espera voluntaria de ${d.espera_voluntaria_dias} días.`;
