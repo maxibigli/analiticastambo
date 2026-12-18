@@ -148,6 +148,7 @@ from ordeno import (ORDENO_SQL, ORDENO_VIVO_SQL, ORDENO_INC_SQL,
                     sql_incidentes_diarios)
 from ordeno import PUESTOS as PUESTOS_ROTATIVA
 from tareas import TAREAS
+import tareas
 
 app = Flask(__name__)
 # Recarga la plantilla al vuelo (los cambios de interfaz no requieren reiniciar).
@@ -535,6 +536,7 @@ def api_usuarios_cambiar():
 # predefinidas, las listas de tareas y la vista de ordeño.
 _SQL: dict[str, str] = {cid: c["sql"] for cid, c in CONSULTAS.items()}
 _SQL.update({f"tarea:{tid}": t["sql"] for tid, t in TAREAS.items()})
+_SQL[tareas.ID_PODAL] = tareas.SQL_PODAL_RECIENTE      # no es una tarjeta: dice qué vacas con renguera ya tienen un tratamiento en DelPro
 _SQL["ordeno"] = ORDENO_SQL
 _SQL["ordeno_vivo"] = ORDENO_VIVO_SQL
 _SQL["ordeno_inc"] = ORDENO_INC_SQL
@@ -1055,7 +1057,7 @@ def _warmup(tambo: str):
     except Exception:  # noqa: BLE001
         pass
     prioridad = DASHBOARD_IDS + ["ordeno", "ordeno_vivo"] + \
-        [f"tarea:{t}" for t in TAREAS] + \
+        [f"tarea:{t}" for t in TAREAS] + [tareas.ID_PODAL] + \
         ["ordeno_inc", "ordeno_alarmas", "mantenimiento", "rutina_grupos",
          "resumen_produccion_diaria", "top_vacas", "curva_lactancia", "prod_por_lactancia"]
     restantes = [c for c in CONSULTAS if c not in prioridad]
@@ -6259,6 +6261,46 @@ def _unidades_a_revisar(tambo: str) -> dict:
     return {**tarea, "problema": problema} if problema else tarea
 
 
+def _renguera_a_revisar(tambo: str) -> dict | None:
+    """La tarjeta «Renguera para revisar» de Tareas: las vacas que las cámaras de 🧠 IA marcan (`ia_eventos.renguera`, con los parámetros
+    del tambo), menos las que DelPro ya muestra atendidas (un diagnóstico o tratamiento de pata desde su última pasada marcada: ver
+    `tareas.armar_renguera`). Nadie tiene que cargar nada acá. None = el análisis está apagado en este tambo (no hay tarjeta: un 0 se
+    leería como «todo bien»)."""
+    ia = ia_analiticas.leer(tambo)[0]["analiticas"]["renguera"]
+    if not ia["habilitada"]:
+        return None
+    p = ia["parametros"]
+    tarea = {"id": "renguera", "titulo": "Renguera para revisar",
+             "descripcion": f"Vacas que las cámaras marcaron al menos {p['pasadas_minimas']} veces (puntaje {p['score_alerta']} o más) en los últimos "
+                            f"{p['dias']} días. Se sale de la lista sola cuando DelPro tiene un diagnóstico o tratamiento de pata posterior; si la "
+                            "cámara la vuelve a marcar, vuelve."}
+    try:
+        pasadas = ia_eventos.renguera(tambo, p)
+    except (sqlite3.Error, OSError):
+        app.logger.warning("No se pudo leer la renguera de %s", tambo, exc_info=True)
+        return {**tarea, "cantidad": 0, "columns": [], "rows": [], "problema": "No se pudieron leer las pasadas de las cámaras."}
+    if not pasadas["pasadas"]:
+        return {**tarea, "cantidad": 0, "columns": [], "rows": [],
+                "problema": f"Todavía no llegaron pasadas de las cámaras en los últimos {p['dias']} días."}
+    podal = None
+    if pasadas["a_revisar"]:
+        podal, fresca = _cache_get(_clave(tambo, tareas.ID_PODAL), allow_stale=True)
+        if not fresca:
+            _refresh_async(tambo, tareas.ID_PODAL)
+    r = tareas.armar_renguera(pasadas["a_revisar"], podal)
+    descripcion = tarea["descripcion"]
+    if r["sin_delpro"] and pasadas["a_revisar"]:
+        descripcion += " (Todavía no se pudo mirar DelPro: puede haber vacas ya atendidas en la lista.)"
+    elif r["atendidas"]:
+        n = len(r["atendidas"])
+        descripcion += f" {n} vaca ya tiene tratamiento en DelPro y salió de la lista." if n == 1 else \
+            f" {n} vacas ya tienen tratamiento en DelPro y salieron de la lista."
+    if pasadas["sin_identificar"]:
+        descripcion += f" {pasadas['sin_identificar']} pasadas no se pudieron atribuir a una vaca."
+    return {**tarea, "descripcion": descripcion, "cantidad": len(r["rows"]), "columns": r["columns"], "rows": r["rows"],
+            "truncated": False, "atendidas": r["atendidas"]}
+
+
 @app.get("/api/tareas")
 def api_tareas():
     """Listas de tareas pendientes del rodeo (estilo To-Do de DelPro). Cada
@@ -6266,6 +6308,9 @@ def api_tareas():
     como 'calculando' y el frontend reintenta."""
     tambo = _tambo_del_request()
     salida = []
+    renguera = _renguera_a_revisar(tambo)
+    if renguera:
+        salida.append(renguera)
     for tid, meta in TAREAS.items():
         key = _clave(tambo, f"tarea:{tid}")
         data, fresca = _cache_get(key, allow_stale=True)

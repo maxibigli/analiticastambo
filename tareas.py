@@ -11,10 +11,40 @@ Todas usan tablas livianas (AnimalReproductionInfo, BasicAnimal,
 DiagnosisTreatmentEvent) para no saturar el SQL Express.
 """
 
+import merito
+import reporte_repro
+
 # Período de espera voluntario post-parto antes de habilitar para inseminar.
 ESPERA_VOLUNTARIA_DIAS = 50
 
+# Celo sin inseminar: cuánto hacia atrás se mira. Pasado ese tiempo el momento de inseminar ya se fue (la vaca vuelve al celo a los ~21
+# días); un celo más viejo es un dato del historial, no una tarea.
+CELO_DIAS = 3
+
 TAREAS = {
+    "celo_sin_inseminar": {
+        "titulo": "Celos sin inseminar",
+        "descripcion": f"Vacas con un celo cargado en DelPro en los últimos {CELO_DIAS} días, sin preñez y sin una inseminación "
+                       "posterior. Se sale de la lista sola cuando DelPro tiene la inseminación.",
+        "sql": f"""
+            SELECT b.Number AS vaca, r.LactationNumber AS lactancia,
+                   DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche,
+                   CONVERT(varchar(16), h.celo, 120) AS celo,
+                   DATEDIFF(hour, h.celo, GETDATE()) AS horas_desde_el_celo
+            FROM (SELECT ae.BasicAnimal AS animal, MAX(ae.DateAndTime) AS celo
+                  FROM EventHeat e JOIN AbstractAnimalEvent ae ON ae.OID = e.OID
+                  WHERE ae.GCRecord IS NULL AND ae.DateAndTime >= DATEADD(day, -{CELO_DIAS}, GETDATE())
+                  GROUP BY ae.BasicAnimal) h
+            JOIN BasicAnimal b ON b.OID = h.animal
+            LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
+            WHERE b.GCRecord IS NULL AND b.ExitDate IS NULL AND b.Number > 0 AND COALESCE(r.IsPregnant, 0) = 0
+              AND NOT EXISTS (SELECT 1 FROM EventInsemination ei
+                              JOIN AbstractAnimalEvent ai ON ai.OID = ei.OID
+                              WHERE ai.BasicAnimal = h.animal AND ai.GCRecord IS NULL AND ai.DateAndTime >= h.celo)
+            ORDER BY h.celo DESC
+            OPTION (MAXDOP 1)
+        """,
+    },
     "chequeo_prenez": {
         "titulo": "Chequeos de preñez pendientes",
         "descripcion": "Vacas inseminadas sin confirmar preñez, con fecha de "
@@ -105,3 +135,64 @@ TAREAS = {
         """,
     },
 }
+
+
+# --- Renguera para revisar ------------------------------------------------------------------------------------------------------------
+# Las vacas las marcan las cámaras (`ia_eventos.renguera`, que vive en la base propia de LactIA). Para saber cuáles ya se atendieron NO se
+# les pide a los operarios que lo carguen acá: se mira DelPro, donde el tambo ya anota los tratamientos. Una vaca sale de la lista cuando
+# DelPro tiene, desde su última pasada marcada, un diagnóstico o tratamiento de pata (las mismas enfermedades que `merito` cuenta como
+# patología podal). Si la cámara la vuelve a marcar después del tratamiento, vuelve a la lista.
+PODAL_DIAS = 21                    # cuántos días de tratamientos de pata se traen de DelPro
+ID_PODAL = "tarea_podal"           # clave del caché de esa consulta (no es una tarjeta)
+
+
+def _sql_podal() -> str:
+    cfg = merito.ENFERMEDADES["podal"]
+    col = "COLLATE Latin1_General_CI_AI"
+    diag = "COALESCE(tn.ItemValue, dg.Description, '')"
+    condicion = f"({merito._like(diag, cfg['like'], col)})"
+    return f"""
+        SELECT b.Number AS vaca, CONVERT(varchar(10), a.DateAndTime, 120) AS fecha,
+               COALESCE(NULLIF(LTRIM(RTRIM(tn.ItemValue)), ''), NULLIF(LTRIM(RTRIM(dg.Description)), ''), 'Pata') AS diagnostico
+        FROM DiagnosisTreatmentEvent e
+        JOIN AbstractAnimalEvent a ON a.OID = e.OID
+        JOIN BasicAnimal b ON b.OID = a.BasicAnimal
+        LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
+        LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
+        WHERE a.GCRecord IS NULL AND b.GCRecord IS NULL AND b.Number > 0
+          AND a.DateAndTime >= DATEADD(day, -{PODAL_DIAS}, GETDATE()) AND {condicion}
+        OPTION (MAXDOP 1)
+    """
+
+
+SQL_PODAL_RECIENTE = _sql_podal()
+
+COLUMNAS_RENGUERA = ["vaca", "pasadas_marcadas", "peor_puntaje", "ultima_pasada_marcada", "ultimo_puntaje"]
+
+
+def armar_renguera(a_revisar: list, podal: dict | None) -> dict:
+    """Parte las vacas que marcan las cámaras en las que SIGUEN pendientes y las que DelPro ya muestra atendidas.
+
+    `a_revisar`: `ia_eventos.renguera()["a_revisar"]`. `podal`: lo que trae `SQL_PODAL_RECIENTE` (`{"columns", "rows"}`), o None si todavía
+    no se pudo leer (entonces todas quedan pendientes y `sin_delpro` es True). Devuelve `{"columns", "rows", "atendidas", "sin_delpro"}`;
+    `atendidas` es `[{"vaca", "fecha", "diagnostico"}]`, de la fecha del tratamiento más nueva de cada vaca."""
+    ultimo = {}                                    # vaca -> (fecha, diagnóstico) del tratamiento de pata más nuevo
+    if podal:
+        iv, ifecha, idiag = (podal["columns"].index(c) for c in ("vaca", "fecha", "diagnostico"))
+        for fila in podal["rows"]:
+            try:
+                vaca = int(fila[iv])
+            except (TypeError, ValueError):
+                continue
+            if fila[ifecha] and (vaca not in ultimo or str(fila[ifecha])[:10] > ultimo[vaca][0]):
+                ultimo[vaca] = (str(fila[ifecha])[:10], fila[idiag])
+    pendientes, atendidas = [], []
+    for v in a_revisar:
+        marcada = v.get("ultima_marcada") or v.get("ultima_vez") or ""
+        tratamiento = ultimo.get(int(v["vaca"]))
+        if tratamiento and tratamiento[0] >= marcada[:10]:
+            atendidas.append({"vaca": v["vaca"], "fecha": tratamiento[0], "diagnostico": tratamiento[1]})
+            continue
+        cuando = f"{reporte_repro.fecha_corta(marcada[:10])} {marcada[11:16]}".strip() if marcada else None
+        pendientes.append([v["vaca"], v["marcadas"], v["maximo"], cuando, v["ultimo"]])
+    return {"columns": COLUMNAS_RENGUERA, "rows": pendientes, "atendidas": atendidas, "sin_delpro": podal is None}

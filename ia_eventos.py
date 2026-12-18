@@ -581,7 +581,9 @@ def renguera(tambo: str, parametros: dict, ahora: datetime.datetime | None = Non
         por_delpro += animal_por == "delpro"
         v = vacas.setdefault(animal, {"vaca": animal, "pasadas": 0, "marcadas": 0, "maximo": valor})
         v["pasadas"] += 1
-        v["marcadas"] += valor >= parametros["score_alerta"]
+        if valor >= parametros["score_alerta"]:
+            v["marcadas"] += 1
+            v["ultima_marcada"] = momento.replace(" ", "T")                # la última pasada que de verdad pasó el umbral
         v["maximo"] = max(v["maximo"], valor)
         v["ultimo"], v["ultima_vez"] = valor, momento.replace(" ", "T")      # van por hora: la última pasada es la última que se ve
     a_revisar = sorted((v for v in vacas.values() if v["marcadas"] >= parametros["pasadas_minimas"]),

@@ -393,7 +393,8 @@ class LaRenguera(Base):
         self.cargar(self.pasada(10, 3.5, momento=hace(days=2)), self.pasada(10, 4.0, momento=hace(hours=3)),
                     self.pasada(10, 1.5, momento=hace(minutes=5)))
         self.assertEqual(self.renguera()["a_revisar"],
-                         [{"vaca": 10, "pasadas": 3, "marcadas": 2, "maximo": 4.0, "ultimo": 1.5, "ultima_vez": hace(minutes=5)}])
+                         [{"vaca": 10, "pasadas": 3, "marcadas": 2, "maximo": 4.0, "ultimo": 1.5, "ultima_vez": hace(minutes=5),
+                           "ultima_marcada": hace(hours=3)}])
 
     def test_una_sola_pasada_marcada_no_alcanza_con_lo_de_fabrica(self):
         self.cargar(self.pasada(10, 4.5), self.pasada(10, 1.0, momento=hace(hours=1)))

@@ -311,6 +311,28 @@ Reproductivo) + `GET /api/reporte-repro`, `GET/POST /api/reporte-repro/config` y
   * Pruebas: `tests/test_reporte_repro.py`, `test_reporte_repro_envio.py` y `test_reporte_repro_api.py`.
   * **Falta**: `actualizar.bat` en SERVER-DELPRO, probar la consulta con La Ponderosa y un envío real por cada canal.
 
+## Tareas pendientes › «Renguera para revisar» y «Celos sin inseminar» (17/12/2026)
+
+Pedido del tambo (jue 17/12/2026): «vacas a revisar» sobre la pantalla Tareas que ya existía, y **sin cargar nada dos veces**: LactIA solo lee DelPro,
+así que una tarea se cierra cuando DelPro muestra la acción, no con un botón «Hecho» propio. Primer paso del plan «de la alerta a la acción».
+
+  * **Celos sin inseminar** (`tareas.TAREAS["celo_sin_inseminar"]`, una tarjeta más del caché de siempre): vacas activas, sin preñez, con un celo
+    cargado en DelPro (`EventHeat`) en los últimos 3 días (`CELO_DIAS`) y **sin una inseminación posterior a ese celo**. Se sale sola al cargarse
+    la inseminación. Solo sirve donde el tambo carga los celos en DelPro (collares de actividad, o a mano); si no hay `EventHeat`, queda en 0.
+  * **Renguera para revisar** (`app._renguera_a_revisar`, no está en `TAREAS`): las vacas que `ia_eventos.renguera` marca (los parámetros de ⚙ 🧠 IA)
+    menos las que DelPro ya muestra atendidas. Atendida = un diagnóstico o tratamiento de pata (`tareas.SQL_PODAL_RECIENTE`, las mismas
+    enfermedades que `merito.ENFERMEDADES["podal"]`: renga, dermatitis digital, desvasado correctivo) **con fecha igual o posterior a su última
+    pasada MARCADA** (`ultima_marcada`, campo nuevo de `ia_eventos.renguera`). Si la cámara la vuelve a marcar después del tratamiento, vuelve a la
+    lista. Las atendidas se ven plegadas debajo con el diagnóstico y la fecha. Esa consulta de DelPro va por el caché de siempre
+    (`tareas.ID_PODAL` = `tarea_podal`, precalentada con el resto) y solo se pide si hay vacas por revisar.
+  * **Sin tarjeta si el análisis de renguera está apagado** (un 0 se leería como «todo bien»); encendido y sin pasadas dice «todavía no llegaron
+    pasadas», y si DelPro todavía no contestó la lista sale completa y la descripción lo avisa.
+  * **Límites**: el tratamiento se busca por NOMBRE del diagnóstico (lista de `merito`): un diagnóstico de pata con otro nombre no cierra la
+    tarea. En SERVER-DELPRO la base es un backup restaurado: una vaca atendida hoy sigue en la lista hasta que entre el backup siguiente. Las
+    otras tareas (preñez, inseminar, secar) ya se cerraban así. La tarjeta de renguera sale primero.
+  * Pruebas: `tests/test_tareas_renguera.py`. Visto en el navegador con datos inventados. **Falta** `actualizar.bat` en SERVER-DELPRO y verlo con la
+    base real (las dos consultas nuevas solo pasaron el validador de solo lectura).
+
 ### Pestaña «Precios»: llevar la planilla de precios al servidor (15/11/2026)
 
 `Precios_alimentos.xlsx` está en `.gitignore` (es de cada instalación), así que `git pull` NUNCA la actualiza. Pasó: la del servidor

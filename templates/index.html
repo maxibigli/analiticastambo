@@ -13048,6 +13048,15 @@ function abrirTarea(id) {
   pintarTareas();
 }
 
+// Las vacas que dejaron de estar pendientes porque DelPro ya tiene la acción (hoy: renguera con un tratamiento de pata cargado).
+function atendidasTareaHTML(t) {
+  if (!t.atendidas || !t.atendidas.length) return '';
+  return `<details style="margin-top:10px"><summary class="aviso">${t.atendidas.length} ya atendida${t.atendidas.length === 1 ? '' : 's'} (salieron de la lista)</summary>` +
+    '<div class="tabla-scroll"><table><thead><tr><th>vaca</th><th>tratamiento en DelPro</th><th>fecha</th></tr></thead><tbody>' +
+    t.atendidas.map(a => `<tr><td class="num">${enlaceRP(a.vaca) || escHtml(a.vaca)}</td><td>${escHtml(a.diagnostico)}</td><td>${escHtml(a.fecha)}</td></tr>`).join('') +
+    '</tbody></table></div></details>';
+}
+
 function pintarDetalleTarea() {
   const cont = document.getElementById('tareas-detalle');
   const t = tareasData.find(x => x.id === tareaAbierta);
@@ -13062,7 +13071,7 @@ function pintarDetalleTarea() {
     const vacio = sinLimites ? t.descripcion : (t.id === 'mantenimiento' ? 'Sin contadores en alerta.'
       : t.id === 'unidades' ? (t.por_unidad ? 'Ninguna unidad' : 'Ningún puesto') + ' pasa los límites de falla.'
       : 'Sin animales en esta tarea.') + ' ✔';
-    cont.innerHTML = `<h3>${t.titulo}</h3><div class="aviso">${vacio}</div>`;
+    cont.innerHTML = `<h3>${t.titulo}</h3><div class="aviso">${vacio}</div>` + atendidasTareaHTML(t);
     return;
   }
   if (t.id === 'mantenimiento') {
@@ -13096,7 +13105,7 @@ function pintarDetalleTarea() {
     t.rows.map(r => '<tr>' + r.map((v, i) => `<td class="${numCols[i] ? 'num' : ''}">${(esColumnaDeVaca(t.columns[i]) && enlaceRP(v)) || fmt(v)}</td>`).join('') + '</tr>').join('') +
     '</tbody></table>';
   cont.innerHTML = `<h3>${t.titulo} — ${t.cantidad}</h3><div class="aviso">${t.descripcion}</div><div class="tabla-scroll">${tabla}</div>` +
-    `<div class="controls" style="margin-top:10px"><button class="secundario" id="btn-csv-tarea">Exportar CSV</button></div>`;
+    `<div class="controls" style="margin-top:10px"><button class="secundario" id="btn-csv-tarea">Exportar CSV</button></div>` + atendidasTareaHTML(t);
   document.getElementById('btn-csv-tarea').addEventListener('click', () => exportarCSV(t.columns, t.rows, 'tarea_' + t.id + '.csv'));
 }
 
