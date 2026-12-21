@@ -1103,6 +1103,7 @@
     {% if 'repro' in paginas_visibles %}<button class="nav-item" data-pagina="repro"><svg class="nav-ico" aria-hidden="true"><use href="#i-repro"/></svg><span>Análisis Reproductivo</span></button>{% endif %}
     {% if 'alimentacion' in paginas_visibles %}<button class="nav-item" data-pagina="alimentacion"><svg class="nav-ico" aria-hidden="true"><use href="#i-alimentacion"/></svg><span>Alimentación</span></button>{% endif %}
     {% if 'entregas' in paginas_visibles %}<button class="nav-item" data-pagina="entregas"><svg class="nav-ico" aria-hidden="true"><use href="#i-entregas"/></svg><span>Entrega de Leche</span></button>{% endif %}
+    {% if 'rentabilidad' in paginas_visibles %}<button class="nav-item" data-pagina="rentabilidad"><svg class="nav-ico" aria-hidden="true"><use href="#i-rentabilidad"/></svg><span>Análisis de Rentabilidad</span></button>{% endif %}
     {% if 'salud' in paginas_visibles %}<button class="nav-item" data-pagina="salud"><svg class="nav-ico" aria-hidden="true"><use href="#i-salud"/></svg><span>Salud del rodeo</span></button>{% endif %}
     {% if 'ficha' in paginas_visibles %}<button class="nav-item" data-pagina="ficha"><svg class="nav-ico" aria-hidden="true"><use href="#i-ficha"/></svg><span>Ficha Animal</span></button>{% endif %}
     {% if 'iot' in paginas_visibles %}<button class="nav-item" data-pagina="iot"><svg class="nav-ico" aria-hidden="true"><use href="#i-iot"/></svg><span>Monitoreo IoT</span></button>{% endif %}
@@ -2120,6 +2121,21 @@
         avisan si los marcás como alimentados desde el proveedor.</span>
       <div style="overflow-x:auto;margin-top:8px" id="conc-tabla-grupos"></div>
     </div>
+  </section>
+  </div>
+
+  <div class="page" id="page-rentabilidad" hidden>
+  <section class="card" id="rentabilidad-card">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">Análisis de Rentabilidad</h2>
+      <span class="aviso">Cuánto cuesta cada litro y cuánto queda, mes a mes.</span>
+      <div class="lac-segment" id="rent-tabs" role="group" aria-label="Vista" style="margin-left:auto">
+        <button class="lac-segment__item" data-tab="costo" aria-pressed="true">Costo por litro</button>
+        <button class="lac-segment__item" data-tab="equilibrio" aria-pressed="false">Equilibrio y escenarios</button>
+        <button class="lac-segment__item" data-tab="meses" aria-pressed="false">12 meses</button>
+      </div>
+    </div>
+    {% include '_rentabilidad.html' %}
   </section>
   </div>
 
@@ -16293,7 +16309,7 @@ const PAGINAS_VISIBLES = {{ paginas_visibles | tojson }};
 // dentro de otra: 'rendimiento'/'flujos'/'evolucion' en 'rutina', y
 // 'proyeccion' en 'repro'. Siguen existiendo como PERMISOS en
 // auth.PAGINAS_POR_ROL, que es lo que decide si cada pestaña se dibuja.
-const PAGINAS = ['dashboard', 'consultas', 'informes', 'comparar', 'tablero', 'ordeno', 'sala_cms', 'rutina', 'produccion', 'repro', 'alimentacion', 'entregas', 'salud', 'ficha', 'iot', 'tareas', 'checklist', 'sensehub', 'configuracion']
+const PAGINAS = ['dashboard', 'consultas', 'informes', 'comparar', 'tablero', 'ordeno', 'sala_cms', 'rutina', 'produccion', 'repro', 'alimentacion', 'entregas', 'rentabilidad', 'salud', 'ficha', 'iot', 'tareas', 'checklist', 'sensehub', 'configuracion']
   .filter(p => PAGINAS_VISIBLES.includes(p));
 
 // Id viejo -> dónde vive ahora. `irAPagina` lo traduce para que un favorito,
@@ -16521,6 +16537,7 @@ function cargarDatosDePagina(id) {
   else if (id === 'repro')
     activarAPedido('repro-info', cargarRepro, 'los indicadores reproductivos', DEMORA);
   else if (id === 'alimentacion') cargarConciliacion(false);
+  else if (id === 'rentabilidad') { if (window.rentabilidad) window.rentabilidad.abrir(); }
   else if (id === 'entregas') {
     // Lo del comprador que haya dibujado puede ser de otro tambo, o de antes de cambiar la configuración.
     limpiarLaser();
@@ -19858,14 +19875,14 @@ document.querySelectorAll('.nav-item').forEach(el =>
   const GRUPOS = [
     ['', ['dashboard', 'tablero', 'consultas', 'informes', 'comparar']],
     ['Ordeño', ['ordeno', 'sala_cms', 'rutina']],
-    ['Leche', ['produccion', 'entregas']],
+    ['Leche', ['produccion', 'entregas', 'rentabilidad']],
     ['Rodeo', ['salud', 'repro', 'alimentacion', 'ficha']],
     ['Instalación', ['iot', 'sensehub']],
     ['Gestión', ['tareas', 'checklist', 'configuracion']],
   ];
   // Página -> id de su barra de pestañas (el submenú se lee de ahí).
   const BARRAS = { rutina: 'rutina-tabs', produccion: 'prod-tabs', repro: 'repro-tabs',
-                   alimentacion: 'alim-tabs', salud: 'salud-tabs', configuracion: 'config-tabs' };
+                   alimentacion: 'alim-tabs', rentabilidad: 'rent-tabs', salud: 'salud-tabs', configuracion: 'config-tabs' };
   // Páginas sin pestañas pero con varias tarjetas: el submenú salta a cada una.
   const ANCLAS = { entregas: [['Entregas de Leche', 'cicla-card'], ['Comprador', 'laser-card'], ['Caudalímetro vs. comprador', 'comparar-card'],
                               ['Comparación de Cargas', 'balance-card']] };

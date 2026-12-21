@@ -51,6 +51,7 @@ import correo
 import db
 import cotizaciones_externas
 import dashboard_config
+import costos_tambo
 import despachos_delpro
 import devolucion
 import devolucion_config
@@ -3435,6 +3436,119 @@ def api_dashboard_config_guardar():
     except OSError:
         return jsonify({"error": "No se pudo escribir la configuración del Dashboard."}), 500
     return _respuesta_dashboard(tambo, config)
+
+
+# --- Análisis de Rentabilidad › costo por litro (21/12/2026) ------------------------------------------------------------
+def _rentabilidad_respuesta(tambo: str, mes: str, datos: dict, guardado: bool, copiado_de):
+    return jsonify({"tambo": tambo, "nombre": tambos.nombre_de(tambo), "mes": mes, "datos": datos,
+                    "guardado": guardado, "copiado_de": copiado_de, "calculo": costos_tambo.calcular(datos),
+                    "grupos": [{"clave": c, "titulo": t, "campos": f} for c, t, f in costos_tambo.GRUPOS]})
+
+
+@app.get("/api/rentabilidad/meses")
+@auth.requiere_rol("admin")
+def api_rentabilidad_meses():
+    """Los meses guardados del tambo con su resultado, y los totales de los últimos doce (la pestaña «12 meses»)."""
+    tambo = _tambo_del_request()
+    return jsonify({"tambo": tambo, "nombre": tambos.nombre_de(tambo), **costos_tambo.tablero(tambo)})
+
+
+@app.get("/api/rentabilidad/mes")
+@auth.requiere_rol("admin")
+def api_rentabilidad_mes():
+    tambo = _tambo_del_request()
+    try:
+        mes = costos_tambo.mes_valido(request.args.get("mes"))
+        r = costos_tambo.mes_de(tambo, mes)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return _rentabilidad_respuesta(tambo, mes, r["datos"], r["guardado"], r["copiado_de"])
+
+
+@app.post("/api/rentabilidad/calcular")
+@auth.requiere_rol("admin")
+def api_rentabilidad_calcular():
+    """Vista previa de la cuenta con lo que hay en el formulario, sin guardar nada (una sola implementación del cálculo)."""
+    tambo = _tambo_del_request()
+    cuerpo = request.get_json(silent=True)
+    if not isinstance(cuerpo, dict):
+        return jsonify({"error": "Datos inválidos."}), 400
+    try:
+        mes = costos_tambo.mes_valido(cuerpo.get("mes"))
+        datos = costos_tambo.limpiar(cuerpo.get("datos"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return _rentabilidad_respuesta(tambo, mes, datos, False, None)
+
+
+@app.post("/api/rentabilidad/mes")
+@auth.requiere_rol("admin")
+def api_rentabilidad_guardar():
+    tambo = _tambo_del_request()
+    cuerpo = request.get_json(silent=True)
+    if not isinstance(cuerpo, dict):
+        return jsonify({"error": "Datos inválidos."}), 400
+    try:
+        mes = costos_tambo.mes_valido(cuerpo.get("mes"))
+        datos = costos_tambo.guardar(tambo, mes, cuerpo.get("datos"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except OSError:
+        return jsonify({"error": "No se pudo escribir el archivo de costos."}), 500
+    return _rentabilidad_respuesta(tambo, mes, datos, True, None)
+
+
+@app.post("/api/rentabilidad/mes/borrar")
+@auth.requiere_rol("admin")
+def api_rentabilidad_borrar():
+    tambo = _tambo_del_request()
+    cuerpo = request.get_json(silent=True)
+    try:
+        mes = costos_tambo.mes_valido((cuerpo or {}).get("mes"))
+        borrado = costos_tambo.borrar(tambo, mes)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except OSError:
+        return jsonify({"error": "No se pudo escribir el archivo de costos."}), 500
+    return jsonify({"borrado": borrado})
+
+
+@app.get("/api/rentabilidad/sugerencias")
+@auth.requiere_rol("admin")
+def api_rentabilidad_sugerencias():
+    """Lo que LactIA ya sabe del tambo para traerlo a la carga: SOLO lee el caché de Alimentación (nunca dispara una cuenta
+    pesada). Si todavía no se calculó o falta algo, lo dice en vez de poner un número."""
+    tambo = _tambo_del_request()
+    herd = rebano.por_defecto(tambo)
+    k = f"{tambo}:alim_conversion:{herd}:{alimentacion.DIAS_DEFECTO}"
+    out = {"alim_mixer_litro": None, "vacas_ordeno": None, "litros_vaca_dia": None, "precio_litro": None,
+           "avisos": [], "calculando": False}
+    try:
+        data, _ = _cache_get(k, allow_stale=True, ttl=CONVERSION_CACHE_TTL_S)
+        if data is None:
+            out["calculando"] = True
+            out["avisos"].append("La pantalla de Alimentación todavía no se calculó: abrila una vez y volvé.")
+        elif data.get("error"):
+            out["avisos"].append(str(data["error"])[:200])
+        else:
+            sal = alimentacion.analizar(
+                data["prod_dia"], data["prod_vaca"], data["solidos"], _tablero_por_lote(data.get("ms")),
+                conciliacion.grupos_de(data["grupos"]), conciliacion.lote_de_grupo(tambo), data.get("diagnostico"),
+                costo_lote_dia=_tablero_por_lote(data.get("costo")), precio_litro=data.get("precio_litro"),
+                composicion=_composicion_del_tambo(tambo, data))
+            ec = sal.get("economia") or {}
+            out["alim_mixer_litro"] = ec.get("costo_por_litro")
+            out["vacas_ordeno"] = ec.get("vacas")
+            out["litros_vaca_dia"] = ec.get("kg_leche_vaca_dia")
+            out["precio_litro"] = data.get("precio_litro")
+            if ec.get("costo_por_litro") is None:
+                out["avisos"].append(ec.get("falta") or "Falta la planilla de precios.")
+            aviso = alimentacion.avisos_de_plata(ec, data.get("diagnostico")).get("costo_litro")
+            if aviso:
+                out["avisos"].append(aviso)
+    except Exception:  # noqa: BLE001 - una sugerencia que no se puede armar no tira la pantalla
+        out["avisos"].append("No se pudo leer lo calculado en Alimentación.")
+    return jsonify(out)
 
 
 @app.get("/api/resumen/produccion")

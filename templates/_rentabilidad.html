@@ -1,0 +1,237 @@
+{# Análisis de Rentabilidad › costo por litro (21/12/2026, etapa 1): cuánto cuesta producir cada litro y cuánto queda contra el precio de la usina,
+   mes a mes. Pide /api/rentabilidad/* (ver costos_tambo.py: la cuenta se hace SOLO en el servidor, esta pantalla no recalcula nada) y define
+   `window.rentabilidad`; usa los globales de index.html (pedirJSON, escHtml, tamboActual). Todo lo que viene del servidor entra escapado. #}
+<style>
+  .rt-grid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: var(--lac-space-4); align-items: start; margin-top: var(--lac-space-3); }
+  @media (max-width: 900px) { .rt-grid { grid-template-columns: 1fr; } }
+  .rt-panel, .rt-kpi { min-width: 0; border: 2px solid transparent; border-radius: 16px; box-shadow: var(--lac-shadow-sm);
+    background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box,
+      linear-gradient(135deg, color-mix(in srgb, var(--accent), var(--lac-blue-300) 70%), var(--accent) 45%,
+        color-mix(in srgb, var(--accent) 25%, transparent)) border-box; }
+  .rt-panel { padding: var(--lac-space-4); margin-bottom: var(--lac-space-3); }
+  .rt-panel h3 { margin: 0 0 var(--lac-space-2); font-family: var(--lac-font-display); font-size: var(--lac-size-lg); color: var(--accent); }
+  .rt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--lac-space-3); }
+  .rt-kpi { padding: var(--lac-space-3) var(--lac-space-4); }
+  .rt-kpi span { display: block; font-size: var(--lac-size-xs); color: var(--muted); }
+  .rt-valor { font-family: var(--lac-font-display); font-size: var(--lac-size-2xl); font-weight: var(--lac-weight-strong); font-variant-numeric: tabular-nums; }
+  .rt-campo { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 6px 0; font-size: var(--lac-size-sm); }
+  .rt-campo input[type=number] { width: 100%; padding: 5px 8px; text-align: right; }
+  .rt-campo small { color: var(--muted); display: block; font-size: var(--lac-size-xs); }
+  .rt-chico { color: var(--muted); font-size: var(--lac-size-xs); }
+  .rt-badge { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: var(--lac-size-xs); white-space: nowrap; }
+  .rt-badge.mixer { color: var(--accent); border-color: var(--accent); }
+  .rt-barra { height: 8px; border-radius: 4px; background: var(--accent); min-width: 2px; }
+  .rt-bien { color: var(--success, #2e9e5b); } .rt-mal { color: var(--danger, #d64545); }
+  .rt-bien-b, .rt-mal-b { font-weight: 700; }
+  .rt-bien-b { color: var(--success, #2e9e5b); } .rt-mal-b { color: var(--danger, #d64545); }
+  .rt-bien, .rt-mal { font-weight: 700; }
+  .rt-bienes { display: grid; grid-template-columns: 1fr 90px 50px 50px 24px; gap: 4px; margin: 4px 0; }
+  .rt-bienes input { width: 100%; padding: 4px 6px; min-width: 0; }
+  details.rt-sec { margin-bottom: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+  details.rt-sec > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+</style>
+
+<div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
+  <label class="aviso" style="display:flex;align-items:center;gap:5px">Mes
+    <input type="month" id="rt-mes" style="padding:6px 8px"></label>
+  <button class="secundario" id="rt-guardar">Guardar el mes</button>
+  <button class="secundario" id="rt-borrar" hidden>Quitar este mes</button>
+  <button class="secundario" id="rt-mixer">Traer de Alimentación</button>
+  <span class="aviso" id="rt-estado"></span>
+</div>
+<p class="explica" style="margin-top:10px">
+  <b>Qué muestra.</b> Cuánto cuesta producir cada litro de leche del mes y cuánto queda contra lo que paga la usina. La comida sale de lo que LactIA ya mide con
+  el mixer (si se la trae con el botón); todo lo demás —sueldos, luz, arriendo, amortizaciones— lo carga el tambo: ningún sistema conectado lo tiene.
+  Cada renglón dice de dónde sale el número. Lo que no se cargó vale cero y la cuenta lo avisa: no se inventa ningún valor.
+</p>
+
+<div id="rt-panel-costo">
+  <div class="rt-grid">
+    <div class="rt-panel" id="rt-form"><span class="aviso">Cargando…</span></div>
+    <div id="rt-resultado"></div>
+  </div>
+</div>
+<div id="rt-panel-equilibrio" hidden><div id="rt-equilibrio"></div></div>
+<div id="rt-panel-meses" hidden><div id="rt-meses"></div></div>
+
+<script>
+(() => {
+  const ET = {
+    vacas_ordeno: ['Vacas en ordeñe', 'cabezas'], vacas_total: ['Vacas totales (ordeñe + secas)', 'cabezas'],
+    litros_vaca_dia: ['Litros por vaca por día', 'L'], dias: ['Días del mes', 'días'], precio_litro: ['Precio de la usina', '$/L'],
+    alim_mixer_litro: ['Alimentación medida con el mixer', '$/L'], silo_kg_ms: ['Silo por vaca por día', 'kg MS'], silo_precio: ['Precio del silo', '$/kg MS'],
+    balanceado_kg: ['Balanceado por vaca por día', 'kg'], balanceado_precio: ['Precio del balanceado', '$/kg'],
+    pasto_vaca_mes: ['Pastura y rollos por vaca en ordeñe', '$/mes'], seca_vaca_mes: ['Vaca seca', '$/vaca/mes'],
+    recria_cabezas: ['Vaquillonas en recría', 'cabezas'], recria_mes_cabeza: ['Recría por cabeza', '$/mes'],
+    mediero_pct: ['Parte del tambero', '% de la leche'], mediero_carne: ['El tambero cobra también de la carne', ''], sueldos: ['Sueldos', '$/mes'],
+    cargas_pct: ['Cargas sociales', '% sobre sueldos'], sanidad_vaca_anio: ['Sanidad por vaca', '$/año'], repro_vaca_anio: ['Inseminación por vaca', '$/año'],
+    veterinario_mes: ['Veterinario y asesor', '$/mes'], luz: ['Luz', '$/mes'], gasoil: ['Gasoil', '$/mes'], mantenimiento: ['Mantenimiento', '$/mes'],
+    insumos_ordeno: ['Insumos de ordeñe', '$/mes'], otros_fijos: ['Otros gastos fijos', '$/mes'], arriendo: ['Arriendo', '$/mes'],
+    venta_carne: ['Venta de carne (terneros y descarte)', '$/mes'],
+  };
+  let datos = null, grupos = [], calculo = null, existe = false, previa = 0, timer = null, sugerencias = null;
+  const num = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pesos = (v, d = 2) => v == null ? '—' : '$ ' + num(v, d);
+  const $ = id => document.getElementById(id);
+  const estado = t => { $('rt-estado').textContent = t || ''; };
+  const mesActual = () => $('rt-mes').value;
+
+  function campo(clave) {
+    const [rot, un] = ET[clave];
+    if (clave === 'mediero_carne')
+      return `<label class="rt-campo"><span>${escHtml(rot)}</span><input type="checkbox" data-c="${clave}" ${datos[clave] ? 'checked' : ''}></label>`;
+    return `<label class="rt-campo"><span>${escHtml(rot)}<small>${escHtml(un)}</small></span>
+      <input type="number" step="any" min="0" data-c="${clave}" value="${datos[clave] ? escHtml(String(datos[clave])) : ''}" placeholder="0"></label>`;
+  }
+
+  function pintarForm() {
+    const sec = grupos.map((g, i) => `<details class="rt-sec" ${i < 2 ? 'open' : ''}><summary>${escHtml(g.titulo)}</summary>${g.campos.map(campo).join('')}</details>`).join('');
+    const bienes = (datos.bienes || []).map((b, i) => `<div class="rt-bienes">
+      <input data-b="${i}" data-k="nombre" value="${escHtml(b.nombre)}" placeholder="Bien"><input type="number" step="any" min="0" data-b="${i}" data-k="valor" value="${b.valor || ''}" placeholder="Valor $">
+      <input type="number" step="any" min="0" data-b="${i}" data-k="anios" value="${b.anios || ''}" placeholder="Años"><input type="number" step="any" min="0" max="100" data-b="${i}" data-k="residual_pct" value="${b.residual_pct || ''}" placeholder="% res.">
+      <button class="secundario" data-quitar="${i}" title="Quitar" style="padding:0 6px">×</button></div>`).join('');
+    const aviso = sugerencias && sugerencias.avisos.length ? `<div class="rt-chico" style="color:var(--warning)">${sugerencias.avisos.map(escHtml).join(' · ')}</div>` : '';
+    $('rt-form').innerHTML = `${sec}<details class="rt-sec"><summary>Amortizaciones (bienes)</summary>
+      <div class="rt-chico">Valor de reposición, años de vida útil y % que vale al final.</div>${bienes}
+      <button class="secundario" id="rt-bien-mas" style="margin-top:6px">+ Agregar bien</button></details>${aviso}`;
+  }
+
+  function leerForm() {
+    document.querySelectorAll('#rt-form [data-c]').forEach(el => { datos[el.dataset.c] = el.type === 'checkbox' ? el.checked : (el.value === '' ? 0 : el.value); });
+    document.querySelectorAll('#rt-form [data-b]').forEach(el => { datos.bienes[+el.dataset.b][el.dataset.k] = el.dataset.k === 'nombre' ? el.value : (el.value === '' ? 0 : el.value); });
+  }
+
+  function kpi(r, v, d, cls) { return `<div class="rt-kpi"><span>${escHtml(r)}</span><div class="rt-valor ${cls || ''}">${escHtml(v)}</div><span>${escHtml(d || '')}</span></div>`; }
+
+  function pintarResultado() {
+    const c = calculo;
+    if (!c.completo) { $('rt-resultado').innerHTML = `<div class="rt-panel"><h3>Costo por litro</h3><span class="aviso">${escHtml(c.falta)}</span></div>`; return; }
+    const queda = c.queda_litro, cls = queda >= 0 ? 'rt-bien' : 'rt-mal';
+    const kpis = `<div class="rt-kpis">
+      ${kpi('La usina paga', pesos(c.precio) + ' /L', `${num(c.litros, 0)} L en el mes`)}
+      ${kpi('Cuesta producir', pesos(c.costo_litro) + ' /L', 'costo neto por litro')}
+      ${kpi('Queda', pesos(queda) + ' /L', `resultado del mes ${pesos(c.resultado, 0)}`, cls)}</div>`;
+    const orig = o => o === 'mixer' ? '<span class="rt-badge mixer">Mixer y DelPro</span>' : '<span class="rt-badge">Cargado</span>';
+    const filas = c.rubros.map(r => `<tr><td>${escHtml(r.nombre)}</td><td class="num">${pesos(r.mes, 0)}</td><td class="num">${pesos(r.litro)}</td>
+      <td class="num">${r.pct == null ? '—' : num(r.pct, 0) + ' %'}<div class="rt-barra" style="width:${Math.min(100, r.pct || 0)}%"></div></td><td>${orig(r.origen)}</td></tr>`).join('');
+    const carne = c.carne ? `<tr><td>Venta de carne</td><td class="num">− ${pesos(c.carne, 0)}</td><td class="num">− ${pesos(c.carne / c.litros)}</td><td></td><td>${orig('cargado')}</td></tr>` : '';
+    $('rt-resultado').innerHTML = kpis + `<div class="rt-panel" style="margin-top:12px"><h3>Costo por litro</h3><div class="tabla-scroll"><table class="lac-table">
+      <thead><tr><th>Rubro</th><th class="num">En el mes</th><th class="num">Por litro</th><th class="num">Peso</th><th>De dónde sale</th></tr></thead><tbody>${filas}${carne}
+      <tr><td><b>Costo neto</b></td><td class="num"><b>${pesos(c.neto, 0)}</b></td><td class="num"><b>${pesos(c.costo_litro)}</b></td><td></td><td></td></tr></tbody></table></div>
+      ${c.rubros.some(r => r.mes === 0) ? '<div class="rt-chico" style="margin-top:6px">Los rubros en cero no se cargaron: el costo real es mayor.</div>' : ''}</div>`;
+  }
+
+  function pintarEquilibrio() {
+    const c = calculo;
+    if (!c || !c.completo) { $('rt-equilibrio').innerHTML = `<div class="rt-panel"><span class="aviso">${escHtml(c ? c.falta : 'Cargá el mes primero.')}</span></div>`; return; }
+    const esc = c.escenarios.map(e => `<tr><td class="num">${e.pct > 0 ? '+' : ''}${e.pct} %</td><td class="num">${pesos(e.precio)}</td><td class="num">${pesos(e.costo_litro)}</td>
+      <td class="num ${e.queda_litro >= 0 ? 'rt-bien' : 'rt-mal'}">${pesos(e.queda_litro)}</td><td class="num ${e.resultado >= 0 ? 'rt-bien' : 'rt-mal'}">${pesos(e.resultado, 0)}</td></tr>`).join('');
+    $('rt-equilibrio').innerHTML = `<div class="rt-kpis" style="margin-top:12px">
+      ${kpi('Precio de equilibrio', c.precio_equilibrio == null ? '—' : pesos(c.precio_equilibrio) + ' /L', 'al que el mes da cero (con la parte del tambero)')}
+      ${kpi('Litros por vaca para empatar', c.litros_equilibrio_vaca_dia == null ? '—' : num(c.litros_equilibrio_vaca_dia, 1) + ' L/día', `hoy ${num(datos.litros_vaca_dia, 1)} L/vaca/día · aproximado`)}</div>
+      <div class="rt-panel" style="margin-top:12px"><h3>Si el precio cambia</h3><div class="tabla-scroll"><table class="lac-table"><thead><tr><th class="num">Variación</th><th class="num">Precio</th>
+      <th class="num">Costo/L</th><th class="num">Queda/L</th><th class="num">Resultado</th></tr></thead><tbody>${esc}</tbody></table></div>
+      <div class="rt-chico" style="margin-top:6px">Con parte del tambero a porcentaje, el costo sube un poco cuando sube el precio.</div></div>`;
+  }
+
+  async function pintarMeses() {
+    $('rt-meses').innerHTML = '<span class="aviso">Cargando…</span>';
+    try {
+      const m = await pedirJSON(`/api/rentabilidad/meses?tambo=${encodeURIComponent(tamboActual)}`);
+      if (!m.filas.length) { $('rt-meses').innerHTML = '<div class="rt-panel"><span class="aviso">Todavía no hay meses guardados: cargá uno en «Costo por litro» y tocá «Guardar el mes».</span></div>'; return; }
+      const f = m.filas.map(x => `<tr><td>${escHtml(x.mes)}</td><td class="num">${num(x.litros, 0)}</td><td class="num">${x.precio ? pesos(x.precio) : '—'}</td>
+        <td class="num">${x.completo ? pesos(x.costo_litro) : '—'}</td><td class="num ${x.completo ? (x.queda_litro >= 0 ? 'rt-bien' : 'rt-mal') : ''}">${x.completo ? pesos(x.queda_litro) : 'incompleto'}</td>
+        <td class="num">${x.completo ? pesos(x.resultado, 0) : '—'}</td></tr>`).join('');
+      const a = m.anual;
+      $('rt-meses').innerHTML = `<div class="rt-kpis" style="margin-top:12px">${kpi('Litros (meses completos)', num(a.litros, 0), `${a.meses} meses`)}
+        ${kpi('Costo promedio por litro', a.costo_litro == null ? '—' : pesos(a.costo_litro), 'ponderado por litros')}${kpi('Resultado acumulado', pesos(a.resultado, 0), '')}</div>
+        <div class="rt-panel" style="margin-top:12px"><h3>Últimos meses</h3><div class="tabla-scroll"><table class="lac-table"><thead><tr><th>Mes</th><th class="num">Litros</th><th class="num">Precio</th>
+        <th class="num">Costo/L</th><th class="num">Queda/L</th><th class="num">Resultado</th></tr></thead><tbody>${f}</tbody></table></div></div>`;
+    } catch (e) { $('rt-meses').innerHTML = `<span class="aviso">Error: ${escHtml(e.message)}</span>`; }
+  }
+
+  function aplicar(r) {
+    datos = r.datos; grupos = r.grupos; calculo = r.calculo; existe = r.guardado;
+    $('rt-borrar').hidden = !existe;
+    estado(r.guardado ? 'Mes guardado.' : (r.copiado_de ? `Mes nuevo, copiado de ${r.copiado_de} (sin precio ni carne).` : 'Mes sin guardar.'));
+  }
+
+  async function cargarMes() {
+    estado('Cargando…');
+    try {
+      aplicar(await pedirJSON(`/api/rentabilidad/mes?mes=${encodeURIComponent(mesActual())}&tambo=${encodeURIComponent(tamboActual)}`));
+      pintarForm(); pintarResultado(); pintarEquilibrio();
+    } catch (e) { estado('Error: ' + e.message); }
+  }
+
+  async function recalcular() {
+    const este = ++previa;
+    leerForm();
+    try {
+      const r = await pedirJSON(`/api/rentabilidad/calcular?tambo=${encodeURIComponent(tamboActual)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mes: mesActual(), datos }) });
+      if (este !== previa) return;
+      calculo = r.calculo; pintarResultado(); pintarEquilibrio(); estado('Sin guardar.');
+    } catch (e) { if (este === previa) estado('Error: ' + e.message); }
+  }
+
+  async function guardar() {
+    leerForm(); estado('Guardando…');
+    try {
+      aplicar(await pedirJSON(`/api/rentabilidad/mes?tambo=${encodeURIComponent(tamboActual)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mes: mesActual(), datos }) }));
+      pintarResultado(); pintarEquilibrio();
+    } catch (e) { estado('Error: ' + e.message); }
+  }
+
+  async function traer() {
+    estado('Leyendo Alimentación…');
+    try {
+      sugerencias = await pedirJSON(`/api/rentabilidad/sugerencias?tambo=${encodeURIComponent(tamboActual)}`);
+      leerForm();
+      const s = sugerencias;
+      if (s.alim_mixer_litro != null) datos.alim_mixer_litro = s.alim_mixer_litro;
+      if (s.vacas_ordeno) datos.vacas_ordeno = s.vacas_ordeno;
+      if (s.litros_vaca_dia) datos.litros_vaca_dia = s.litros_vaca_dia;
+      if (s.precio_litro) datos.precio_litro = s.precio_litro;
+      pintarForm(); await recalcular();
+      estado(s.avisos.length ? s.avisos.join(' · ') : 'Traído de Alimentación (los últimos días medidos; revisalo antes de guardar).');
+    } catch (e) { estado('Error: ' + e.message); }
+  }
+
+  function cambiarTab(t) {
+    document.querySelectorAll('#rent-tabs [data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t ? 'true' : 'false'));
+    ['costo', 'equilibrio', 'meses'].forEach(x => { $('rt-panel-' + x).hidden = x !== t; });
+    if (t === 'meses') pintarMeses();
+    if (t === 'equilibrio') pintarEquilibrio();
+  }
+
+  document.addEventListener('click', ev => {
+    const t = ev.target.closest('#rent-tabs [data-tab]');
+    if (t) { cambiarTab(t.dataset.tab); return; }
+    if (ev.target.id === 'rt-bien-mas') { leerForm(); if (datos.bienes.length < 12) datos.bienes.push({ nombre: '', valor: 0, anios: 0, residual_pct: 0 }); pintarForm(); return; }
+    const q = ev.target.closest('[data-quitar]');
+    if (q) { leerForm(); datos.bienes.splice(+q.dataset.quitar, 1); pintarForm(); recalcular(); }
+  });
+  document.addEventListener('input', ev => {
+    if (!ev.target.closest('#rt-form')) return;
+    clearTimeout(timer); timer = setTimeout(recalcular, 400);
+  });
+  $('rt-mes').addEventListener('change', cargarMes);
+  $('rt-guardar').addEventListener('click', guardar);
+  $('rt-mixer').addEventListener('click', traer);
+  $('rt-borrar').addEventListener('click', async () => {
+    if (!confirm(`¿Quitar los datos de ${mesActual()}? No se puede deshacer.`)) return;
+    try { await pedirJSON(`/api/rentabilidad/mes/borrar?tambo=${encodeURIComponent(tamboActual)}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mes: mesActual() }) }); cargarMes(); }
+    catch (e) { estado('Error: ' + e.message); }
+  });
+
+  window.rentabilidad = {
+    abrir() {
+      if (!$('rt-mes').value) { const h = new Date(); h.setMonth(h.getMonth() - 1); $('rt-mes').value = h.toISOString().slice(0, 7); }
+      sugerencias = null; cargarMes();
+    },
+  };
+})();
+</script>
