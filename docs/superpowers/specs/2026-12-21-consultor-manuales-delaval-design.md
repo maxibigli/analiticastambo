@@ -40,7 +40,8 @@ y en qué página del manual está, con el esquema a la vista.
   real es peor que no contestar.
 - Que conteste sobre otro equipo distinto del elegido.
 - Que los PDF completos se puedan descargar (son material de DeLaval con derechos de autor). Se muestran páginas sueltas
-  como imagen, nunca el PDF.
+  como imagen, nunca el PDF. **Protección simple (decisión mía, el usuario dijo «como sea mejor»)**: cada página tiene una
+  dirección fija y cacheable; con el enlace abierto se podrían bajar una por una. Se cierra cuando se agreguen usuarios.
 - Que sea lenta o pesada en el celular con mala señal en el tambo.
 
 ## Restricciones
