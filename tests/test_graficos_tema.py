@@ -21,7 +21,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node") or next((n for n in (r"C:\Program Files\nodejs\node.exe", "/usr/bin/node") if os.path.exists(n)), None)
 
 CLARA = ["#1c5cb8", "#5a8fd6", "#0f2f5c", "#eda100", "#1baf7a", "#d03b3b", "#4a3aa8", "#e87ba4"]
-OSCURA = ["#4f97e8", "#8fbdec", "#123563", "#c98500", "#3fae82", "#e66767", "#9085e9", "#d55181"]
+OSCURA = ["#4f97e8", "#8fbdec", "#39c2d7", "#c98500", "#3fae82", "#e66767", "#9085e9", "#d55181"]
 TEMAS = ("light", "dark")
 
 

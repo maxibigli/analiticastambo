@@ -1586,239 +1586,151 @@
      Se movio el contenedor ENTERO, sin tocar nada adentro: los ids que
      busca el JavaScript que la llena siguen siendo los mismos. #}
   <div id="panel-rendimiento" hidden>
-  <section class="card" id="rendimiento-sala-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Rendimiento Sala</h2>
-      <span class="aviso">Rotaciones, producción e identificación por sesión de ordeño.</span>
-      <div class="controls" style="margin-left:auto">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="rend-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="rend-hasta" style="padding:6px 8px">
-        </label>
+  <section id="rendimiento-sala-card">
+    <div class="rutina-cab">
+      <div class="controls">
+        <label class="aviso">Desde <input type="date" id="rend-desde"></label>
+        <label class="aviso">Hasta <input type="date" id="rend-hasta"></label>
         <button class="secundario" id="rend-aplicar">Aplicar</button>
       </div>
+      <div class="rend-info" id="rend-info"></div>
     </div>
-    <div class="aviso" id="rend-info" style="margin-top:8px"></div>
-    <div class="kpis" id="rend-kpis" style="margin-top:10px"></div>
-    <div class="aviso" id="rend-dotacion-nota" style="margin-top:6px"></div>
-    <div class="grid2" style="margin-top:14px">
-      <div>
-        <div class="aviso" style="margin-bottom:6px">Producción por sesión (kg)</div>
-        <div class="chart-box" style="height:260px"><canvas id="chart-rend-produccion"></canvas></div>
-      </div>
-      <div id="rend-throughput">
-        <div class="aviso" style="margin-bottom:6px">Ordeños y litros por hora (throughput)</div>
+    <div id="rend-cuerpo" hidden>
+    <div class="rend-cifras" id="rend-kpis"></div>
+    <div class="aviso" id="rend-dotacion-nota"></div>
+
+    <h2 class="tb-tramo">Ritmo de la sala</h2>
+    <div class="rend-grilla">
+      <div class="rend-g" id="rend-throughput">
+        <h3>Ordeños y litros por hora</h3>
         <div class="chart-box" style="height:260px"><canvas id="chart-rend-throughput"></canvas></div>
       </div>
+      <div class="rend-g" id="rend-vueltas">
+        <h3 id="rend-vueltas-titulo">Vueltas por hora</h3>
+        <p class="rend-que" id="rend-vueltas-explica"></p>
+        <div class="chart-box" style="height:260px"><canvas id="chart-rend-vueltas"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p id="rend-vueltas-detalle"></p></details>
+      </div>
+      <div class="rend-g">
+        <h3>Vacas por hora, por turno de ordeñe</h3>
+        <p class="rend-que">Para comparar la ronda de la madrugada con la del mediodía y la de la tarde.</p>
+        <div class="chart-box" style="height:260px"><canvas id="chart-rend-vacas-hora-sala"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Es el mismo número que muestra el reporte de DelPro, verificado exacto. Es el ritmo de la sala entera: los rodeos se reparten alrededor de este valor, unos más rápido y otros más lento.</p></details>
+      </div>
+      <div class="rend-g">
+        <h3>Producción por sesión (kg)</h3>
+        <div class="chart-box" style="height:260px"><canvas id="chart-rend-produccion"></canvas></div>
+      </div>
     </div>
-    <div style="margin-top:14px" id="rend-vueltas">
-      <div class="aviso" style="margin-bottom:6px" id="rend-vueltas-titulo">Vueltas por hora</div>
-      <p class="explica" style="margin-top:0" id="rend-vueltas-explica"></p>
-      <div class="chart-box" style="height:260px"><canvas id="chart-rend-vueltas"></canvas></div>
+
+    <h2 class="tb-tramo">Qué rodeo pasa rápido y cuál retrasa</h2>
+    <div class="rend-grilla">
+      <div class="rend-g" id="rend-por-rodeo">
+        <h3>Ordeños por hora y retiradas forzadas, por rodeo</h3>
+        <p class="rend-que">Cuántos ordeños de cada rodeo salen por hora mientras está su turno, y cuántas veces la máquina retiró la pezonera de forma forzada.</p>
+        <div class="chart-box" style="height:260px"><canvas id="chart-rend-vacas-hora-grupo"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Los rodeos pasan en bloques, uno tras otro, así que cada vuelta de la plataforma se asigna al rodeo que la ocupa, según el rodeo con el que la vaca <b>pasó ese día</b>, no el que tiene hoy. El tiempo del turno es la suma de lo que duraron sus vueltas. Las retiradas forzadas son la bandera <code>ForcedRetract</code> de la máquina, sumadas sobre el período.</p></details>
+      </div>
+      <div class="rend-g">
+        <h3>Ordeños por hora, día por día</h3>
+        <div class="chart-box" style="height:260px"><canvas id="chart-rend-ordenios-hora-evolucion"></canvas></div>
+      </div>
     </div>
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">% de identificación por día</div>
-      <p class="explica" style="margin-top:0">
-        <b>Qué muestra.</b> Qué porcentaje de los ordeños de cada día quedó con la vaca
-        correctamente identificada. Nunca es 100%: un collar que no lee, una vaca que entra
-        pegada a otra, y ese ordeño queda sin dueño — su leche se contabiliza pero no se le puede
-        atribuir a ninguna vaca, así que no entra en su producción individual ni en su historial.
-        <br><b>Cómo se calcula.</b> Se cuentan los ordeños que DelPro asignó a su registro de
-        animal "desconocido" (<code>BasicAnimal.Number = 0</code>), sobre el total de ordeños con
-        leche del día. <b>Ojo:</b> este número sale de una consulta propia, no de la de arriba —
-        la de las sesiones filtra las visitas sin identificar para poder separar los ordeños, así
-        que ahí los desconocidos no aparecen.
-      </p>
-      <div class="aviso" id="rend-ident-nota" style="margin-bottom:6px"></div>
-      <div class="chart-box" style="height:260px"><canvas id="chart-rend-identificacion"></canvas></div>
+
+    <h2 class="tb-tramo">Retiradas forzadas</h2>
+    <div class="rend-grilla">
+      <div class="rend-g">
+        <h3>Porcentaje de los ordeños, día por día</h3>
+        <div class="chart-box" style="height:260px"><canvas id="chart-rend-retiradas-evolucion"></canvas></div>
+      </div>
+      <div class="rend-g" id="rend-rf-rutina-bloque" hidden>
+        <h3>¿Es del día o es del rodeo?</h3>
+        <p class="rend-que">Si un pico de barras cae junto con un bajón de la línea de colocación, el problema es de rutina. Si las líneas no se mueven, hay que buscar en otro lado: equipo, umbral de retirada o estado de las vacas.</p>
+        <p class="aviso" id="rend-rf-rutina-nota"></p>
+        <div class="chart-box" style="height:260px"><canvas id="chart-rend-rf-rutina"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Las barras son las retiradas de todo el tambo (eje izquierdo). Las dos líneas son puntajes de 0 a 100 (eje derecho), donde <b>más alto es mejor</b>: la nota de rutina y la colocación a tiempo. Cuando las retiradas suben en varios rodeos <b>el mismo día</b>, la causa es de esa jornada: la máquina, la gente o el turno.</p><p>Los dos puntajes salen de la misma cuenta que «Análisis de Rutina», con los pesos y el objetivo de este tambo.</p></details>
+      </div>
+      <div class="rend-g rend-ancho">
+        <h3>Cantidad por rodeo y sesión</h3>
+        <p class="rend-que">Un punto por día y una línea por rodeo. La línea punteada es el promedio de los rodeos tildados: al apagar uno en la leyenda se recalcula sin él.</p>
+        <div class="rend-elegir">
+          <label class="aviso">Sesión de ordeñe <select id="rend-rf-sesion"></select></label>
+          <span class="aviso" id="rend-rf-nota"></span>
+        </div>
+        <div class="chart-box" style="height:300px"><canvas id="chart-rend-retiradas-grupo-sesion"></canvas></div>
+        <div class="rend-tabla" id="rend-retiradas-tabla"></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Es la bandera <code>ForcedRetract</code> de la máquina, sumada: no hay promedios ni estimaciones en la tabla. Un guion es un rodeo que no pasó en esa sesión, que no es lo mismo que haber pasado sin ninguna retirada.</p><p><b>Esta tabla usa el criterio de DelPro</b>, para poder comparar contra su reporte: cada ordeño va al rodeo en el que la vaca está <b>hoy</b>. Contrastado celda por celda contra el reporte del tambo (28/07 al 04/08/2026): los días recientes dan idénticos, y en los viejos se corre alguna vaca, porque el rodeo de hoy ya no es el de entonces. Mover vacas de rodeo cambia solo los números de una fecha pasada, igual que en DelPro.</p><p>Los <b>otros gráficos</b> usan el rodeo con el que la vaca <b>pasó ese día</b>, que es el que corresponde para medir la rutina de esa jornada; por eso pueden diferir en un par de vacas por celda.</p></details>
+      </div>
     </div>
-    <div class="grid2" style="margin-top:14px">
-      <div>
-        <div class="aviso" style="margin-bottom:6px">Vacas por puesto de ordeño — por día</div>
+
+    <h2 class="tb-tramo">Horas/día en ordeño</h2>
+    <div class="rend-grilla">
+      <div class="rend-g">
+        <h3>Horas por día, por rodeo</h3>
+        <p class="rend-que">El tiempo que la vaca está fuera del corral, sin comer ni descansar: arreo, espera y ordeño. La cantidad de vacas va en el eje derecho.</p>
+        <div class="chart-box" style="height:280px"><canvas id="chart-rend-permanencia-grupo"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Por sesión se mide la ventana del grupo, desde que entra su primera vaca hasta que sale la última. Esa ventana se divide por <b>dos</b>: el rodeo llega completo al corral de espera y entra de a una, así que la primera vaca casi no espera, la última espera todo, y el promedio por vaca es la mitad. Al resultado se le suma el <b>arreo</b> de ⚙ Configuración, que lo viven todas las vacas por igual y no queda registrado en la base.</p><p>Si un día tuvo más de una sesión, las horas se SUMAN (son ordeños distintos el mismo día); las vacas NO se suman, es el mismo rodeo pasando varias veces. Promedio de los días del período elegido.</p></details>
+      </div>
+      <div class="rend-g">
+        <h3>Horas por día, evolución</h3>
+        <div class="chart-box" style="height:280px"><canvas id="chart-rend-permanencia"></canvas></div>
+      </div>
+      <details class="rend-g rend-ancho rend-cuenta">
+        <summary>Ver la cuenta, día por día</summary>
+        <p class="rend-que">Una fila por día y rodeo: la <b>ventana en sala</b> de cada sesión, la mitad de esa ventana
+          (lo que espera la vaca promedio) y el <b>arreo</b>, una vez por sesión.<span id="rend-perm-arreo-nota"></span></p>
+        <div class="rend-tabla" id="rend-perm-tabla"></div>
+        <p class="rend-que">La última columna suma <b>todos los rodeos</b> del día y <b>no</b> tiene por qué coincidir con
+          «Funcionando la sala» de arriba: las ventanas de los rodeos <b>se pisan entre sí</b> (con rezagadas, la de un
+          grupo se estira sobre la del siguiente) y el arreo pasa <b>fuera</b> de la sala. Por eso puede dar más horas que
+          las que la sala trabajó, incluso más de 24 en un día. Los <b>días incompletos</b> (con menos sesiones que los
+          ordeños por día del tambo) no aparecen, igual que no entran a los promedios.</p>
+      </details>
+    </div>
+
+    <h2 class="tb-tramo">Identificación y dotación</h2>
+    <div class="rend-grilla">
+      <div class="rend-g rend-ancho">
+        <h3>Vacas identificadas, por día</h3>
+        <p class="rend-que">Un ordeño sin identificar suma su leche al tambo, pero no se le puede atribuir a ninguna vaca.</p>
+        <p class="aviso" id="rend-ident-nota"></p>
+        <div class="chart-box" style="height:260px"><canvas id="chart-rend-identificacion"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Se cuentan los ordeños que DelPro asignó a su registro de animal «desconocido» (<code>BasicAnimal.Number = 0</code>), sobre el total de ordeños con leche del día. Nunca es 100 %: un collar que no lee o una vaca que entra pegada a otra. Sale de una consulta propia, no de la de las sesiones.</p></details>
+      </div>
+      <div class="rend-g">
+        <h3>Vacas por puesto de ordeño, por día</h3>
         <div class="chart-box" style="height:240px"><canvas id="chart-rend-vacas-puesto"></canvas></div>
       </div>
-      <div>
-        <div class="aviso" style="margin-bottom:6px">Vacas por persona — por día</div>
+      <div class="rend-g">
+        <h3>Vacas por persona, por día</h3>
         <div class="chart-box" style="height:240px"><canvas id="chart-rend-vacas-persona"></canvas></div>
       </div>
     </div>
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Horas/día en ordeño — por rodeo</div>
-      <p class="explica" style="margin-top:0">
-        <b>Qué muestra.</b> Cuántas horas por día le lleva el ordeño a una vaca de cada rodeo
-        (arreo + espera + ordeño), o sea el tiempo que está fuera del corral, sin comer ni
-        descansar, comparado entre grupos. La cantidad de vacas va en el eje derecho, para leer las
-        horas sabiendo si el grupo es grande o chico. Promedio de los días del período elegido.
-        <br><b>Cómo se calcula.</b> Por sesión se mide la ventana del grupo —desde que entra su
-        primera vaca hasta que sale la última— con las mismas visitas de "Rendimiento Sala", sin
-        consulta nueva. Esa ventana se divide por <b>dos</b>: el rodeo llega completo al corral de
-        espera y entra de a una, así que la primera vaca casi no espera y la última espera todo,
-        y el promedio por vaca es la mitad. Al resultado se le suma el <b>arreo</b> de
-        ⚙ Configuración (el traslado del corral al corral de espera: lo viven todas las vacas por
-        igual, y no queda registrado en la base).
-        Si un día tuvo más de una sesión, las horas se SUMAN (son ordeños distintos el mismo día);
-        las vacas NO se suman, es el mismo rodeo pasando varias veces.
-      </p>
-      <div class="chart-box" style="height:280px"><canvas id="chart-rend-permanencia-grupo"></canvas></div>
-    </div>
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Horas/día en ordeño — evolución por rodeo</div>
-      <div class="chart-box" style="height:280px"><canvas id="chart-rend-permanencia"></canvas></div>
-    </div>
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Horas/día en ordeño — cómo se llega al número, día por día</div>
-      <p class="explica" style="margin-top:0">
-        Una fila por día y rodeo, con la cuenta abierta: la <b>ventana en sala</b> de cada
-        sesión (desde que entra su primera vaca hasta que sale la última), la mitad de esa
-        ventana —que es lo que espera la vaca promedio— más el <b>arreo</b> de ⚙ Configuración,
-        una vez por sesión. La suma de las sesiones del día es el total de esa fila.
-        <br>La última columna suma esa cuenta en <b>todos los rodeos</b> del día. Ojo: ese
-        total <b>no</b> es la tarjeta «suma de las sesiones del día» de arriba, y no tienen
-        por qué coincidir. Acá se suman las ventanas de cada rodeo, que <b>se pisan entre
-        sí</b> (con rezagadas, la ventana de un grupo se estira sobre la del siguiente), y
-        además se suma el arreo, que pasa <b>fuera</b> de la sala. Por eso esta columna puede
-        dar más que las horas que la sala estuvo funcionando — de hecho llegó a dar más de 24 h
-        en un día, que es lo que motivó separar las dos cuentas. Sirve para ver cuánto tiempo
-        de vaca consume el ordeñe; para cuánto trabajó la <b>sala</b>, la tarjeta de arriba.
-        <br>Los <b>días incompletos</b> (con menos sesiones que los ordeños/día del tambo) no
-        aparecen acá, igual que no entran a los promedios.
-        <span id="rend-perm-arreo-nota"></span>
-      </p>
-      <div style="overflow-x:auto;margin-top:10px" id="rend-perm-tabla"></div>
-    </div>
-    <div style="margin-top:14px" id="rend-por-rodeo">
-      <div class="aviso" style="margin-bottom:6px">Vacas ordeñadas por hora (ordeños/hora) y retiradas forzadas — por rodeo</div>
-      <p class="explica" style="margin-top:0">
-        <b>Qué muestra.</b> A qué ritmo pasa cada rodeo por la rotativa: cuántos ordeños suyos
-        salen por hora mientras está su turno. Al lado, cuántas veces la máquina retiró la
-        pezonera de forma forzada en ese rodeo.
-        <br><b>Cómo se calcula.</b> Los rodeos pasan en bloques, uno tras otro, así que cada
-        vuelta de la plataforma se asigna al rodeo que la ocupa —según el rodeo con el que la
-        vaca <b>pasó ese día</b>, no el que tiene hoy— y el tiempo del turno es la suma de lo que
-        duraron sus vueltas. Con eso los ordeños/hora de los rodeos se reparten alrededor del
-        valor de la sala (que está más abajo, en su propio gráfico) y se ve cuál pasa rápido y
-        cuál retrasa el ordeñe. Las retiradas forzadas son la bandera <code>ForcedRetract</code>
-        de la máquina, sumadas sobre el período.
-      </p>
-      <div class="chart-box" style="height:280px"><canvas id="chart-rend-vacas-hora-grupo"></canvas></div>
-    </div>
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Vacas ordeñadas por hora (ordeños/hora) — evolución por rodeo</div>
-      <div class="chart-box" style="height:260px"><canvas id="chart-rend-ordenios-hora-evolucion"></canvas></div>
-    </div>
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Retiradas forzadas (% de los ordeños) — evolución por rodeo</div>
-      <div class="chart-box" style="height:260px"><canvas id="chart-rend-retiradas-evolucion"></canvas></div>
-    </div>
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Vacas/hora de la sala — evolución por turno de ordeñe</div>
-      <p class="explica" style="margin-top:0">
-        <b>Qué muestra.</b> A qué ritmo pasa la rotativa en total, por día, separado por turno
-        (1º, 2º y 3º ordeñe) para comparar la ronda de la madrugada con la del mediodía y la de
-        la tarde. Es el mismo número que muestra el reporte de DelPro, verificado exacto.
-        <br>Es el promedio del día entero: los rodeos de arriba se reparten alrededor de este
-        valor, unos más rápido y otros más lento.
-      </p>
-      <div class="chart-box" style="height:260px"><canvas id="chart-rend-vacas-hora-sala"></canvas></div>
-    </div>
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Retiradas forzadas — por rodeo y sesión de ordeñe</div>
-      <p class="explica" style="margin-top:0">
-        El conteo crudo, día por día: cuántas veces la máquina retiró la pezonera sola en cada
-        rodeo, abierto por sesión (1º, 2º y 3º ordeñe) y con el total de cada rodeo. Es la
-        bandera <code>ForcedRetract</code> de la máquina, sumada — no hay promedios ni
-        estimaciones acá.
-        <br><b>Esta tabla usa el criterio de DelPro</b>, para poder comparar contra su reporte:
-        cada ordeño va al rodeo en el que la vaca está <b>hoy</b>. Contrastado celda por celda
-        contra el reporte del tambo (28/07 al 04/08/2026): los días recientes dan idénticos, y
-        en los viejos se corre alguna vaca, porque el rodeo de hoy ya no es el de entonces. Eso
-        es propio del criterio, no del cálculo: mover vacas de rodeo cambia solo los números de
-        una fecha pasada, igual que en DelPro.
-        Los <b>gráficos de arriba</b> usan el otro criterio, el rodeo con el que la vaca
-        <b>pasó ese día</b>, que es el que corresponde para medir la rutina de esa jornada; por
-        eso pueden diferir en un par de vacas por celda.
-        <br>Un guion es un rodeo que no pasó en esa sesión, que no es lo mismo que haber pasado
-        sin ninguna retirada.
-      </p>
-      <p class="explica" style="margin-top:0">
-        <b>El gráfico.</b> La misma tabla en el tiempo: un punto por día y una línea por rodeo,
-        con la cantidad de retiradas de ese día. El <b>selector de sesión</b> elige si se mira
-        la suma del día o un ordeñe en particular — el 1º y el 3º no se parecen, y mezclados
-        se tapan. La línea punteada es el <b>promedio de los rodeos tildados</b>: al apagar uno
-        en la leyenda se recalcula sin él.
-      </p>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 6px">
-        <label class="aviso" style="margin:0">Sesión de ordeñe
-          <select id="rend-rf-sesion" style="padding:5px 7px;margin-left:6px"></select>
-        </label>
-        <span class="aviso" id="rend-rf-nota" style="margin:0"></span>
-      </div>
-      <div class="chart-box" style="height:300px"><canvas id="chart-rend-retiradas-grupo-sesion"></canvas></div>
-      <div style="overflow-x:auto;margin-top:10px" id="rend-retiradas-tabla"></div>
-    </div>
-    <div style="margin-top:14px" id="rend-rf-rutina-bloque" hidden>
-      <div class="aviso" style="margin-bottom:6px">Retiradas forzadas contra la rutina — ¿el día o el rodeo?</div>
-      <p class="explica" style="margin-top:0">
-        <b>Para qué sirve.</b> Cuando las retiradas suben en varios rodeos <b>el mismo día</b>,
-        la causa no puede ser el rodeo: es algo de esa jornada —la máquina, la gente, el turno—.
-        Este gráfico pone las retiradas de todo el tambo contra los dos indicadores que miden
-        justamente eso: el <b>score de rutina</b> y el componente de <b>colocación a tiempo</b>.
-        <br><b>Cómo leerlo.</b> Las barras son cantidad (eje izquierdo); las dos líneas son
-        puntajes de 0 a 100 (eje derecho) donde <b>más alto es mejor</b>. Si un pico de barras
-        cae junto con un bajón de la línea de colocación, el problema es de rutina y se ataca
-        ahí. Si las barras suben y las líneas no se mueven, hay que buscar en otro lado
-        (equipo, umbral de retirada, estado de las vacas).
-        <br>Los dos puntajes salen de la misma cuenta que la pantalla ⚙ Rutina de ordeño, con los
-        pesos y el objetivo de este tambo — no es un cálculo aparte.
-      </p>
-      <div class="chart-box" style="height:300px"><canvas id="chart-rend-rf-rutina"></canvas></div>
-      <div class="aviso" id="rend-rf-rutina-nota" style="margin-top:6px"></div>
+
     </div>
   </section>
 
-  <section class="card" id="rendimiento-dia-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Rendimiento de Ordeño — un día</h2>
-      <span class="aviso">Réplica del reporte de DelPro: por rodeo y por sesión.</span>
-      <div class="controls" style="margin-left:auto">
-        <button class="secundario" id="rend-dia-ant" title="Día anterior">◀</button>
-        <input type="date" id="rend-dia-fecha" style="padding:7px 8px">
-        <button class="secundario" id="rend-dia-sig" title="Día siguiente">▶</button>
+  <section id="rendimiento-dia-card">
+    <h2 class="tb-tramo">Un día, como en el reporte de DelPro</h2>
+    <div class="rutina-cab">
+      <div class="controls">
+        <button class="secundario" id="rend-dia-ant" title="Día anterior" aria-label="Día anterior">◀</button>
+        <input type="date" id="rend-dia-fecha" aria-label="Día">
+        <button class="secundario" id="rend-dia-sig" title="Día siguiente" aria-label="Día siguiente">▶</button>
       </div>
+      <div class="rend-info" id="rend-dia-info"></div>
     </div>
-    <div class="aviso" id="rend-dia-info" style="margin-top:8px"></div>
-
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Por rodeo</div>
-      <p class="explica" style="margin-top:0">
-        <b>Cómo se calcula.</b> Ordeños y producción son el total del rodeo ese día;
-        la velocidad (V/h) descarta los huecos entre rondas de ordeño para no
-        subestimarla. El <b>tiempo de ordeñe</b> va del arranque de la bajada de
-        leche a su fin, y el <b>tiempo de estímulo</b>, de la identificación de la
-        vaca al arranque de la leche. Los dos se muestran como <b>mediana</b> (no
-        promedio): un puñado de lecturas con el horario "pegado" arrastra un
-        promedio muy por encima de lo real.
-      </p>
-      <div style="overflow-x:auto;margin-top:10px" id="rend-dia-tabla"></div>
-    </div>
-
-    <div style="margin-top:20px">
-      <div class="aviso" style="margin-bottom:6px">Por sesión de ordeño</div>
-      <p class="explica" style="margin-top:0">
-        <b>Todas las columnas coinciden exactamente con el reporte de DelPro</b>
-        — verificado campo por campo contra tres días: rotaciones, horarios,
-        duración, ordeños, visitas, producción, promedios por hora e
-        identificación.
-        <br>Las <b>rotaciones</b> son el número de vuelta que graba la propia
-        máquina, no una estimación. La <b>duración de la sesión</b> va del
-        arranque de leche de la primera vaca al fin de ordeño de la última.
-        <b>Vacas no identificadas</b> son las visitas donde no se llegó a leer
-        nada; <b>transponders desconocidos</b>, aquellas donde sí se leyó un
-        collar pero no corresponde a ninguna vaca del rodeo.
-      </p>
-      <div style="overflow-x:auto;margin-top:10px" id="rend-sesiones-tabla"></div>
+    <div class="rend-grilla" id="rend-dia-cuerpo" hidden>
+      <div class="rend-g rend-ancho">
+        <h3>Por rodeo</h3>
+        <div class="rend-tabla" id="rend-dia-tabla"></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Ordeños y producción son el total del rodeo ese día; la velocidad (V/h) descarta los huecos entre rondas de ordeño para no subestimarla. El <b>tiempo de ordeñe</b> va del arranque de la bajada de leche a su fin, y el <b>tiempo de estímulo</b>, de la identificación de la vaca al arranque de la leche. Los dos se muestran como <b>mediana</b> (no promedio): un puñado de lecturas con el horario «pegado» arrastra un promedio muy por encima de lo real.</p></details>
+      </div>
+      <div class="rend-g rend-ancho">
+        <h3>Por sesión de ordeño</h3>
+        <div class="rend-tabla" id="rend-sesiones-tabla"></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p><b>Todas las columnas coinciden exactamente con el reporte de DelPro</b>, verificado campo por campo contra tres días.</p><p>Las <b>rotaciones</b> son el número de vuelta que graba la propia máquina, no una estimación. La <b>duración de la sesión</b> va del arranque de leche de la primera vaca al fin de ordeño de la última. <b>Vacas no identificadas</b> son las visitas donde no se llegó a leer nada; <b>transponders desconocidos</b>, aquellas donde sí se leyó un collar pero no corresponde a ninguna vaca del rodeo.</p></details>
+      </div>
     </div>
   </section>
   </div>

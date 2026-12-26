@@ -43,7 +43,7 @@ function fmtHMS(seg) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 function horaCorta(iso) {
-  return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 }
 
 // Fila "Total", con el mismo criterio POR COLUMNA que la fila Σ del reporte de
@@ -139,10 +139,13 @@ async function cargarRendimientoDia(fecha) {
     if (inp.value !== d.fecha) inp.value = d.fecha;
     pintarRendimientoDia();
     pintarRendimientoSesiones();
-    info.textContent = d.grupos.length ? `${d.fecha}` : `Sin ordeños registrados el ${d.fecha}.`;
+    const dia = opDia(d.fecha).replace('-', '/');
+    info.textContent = d.grupos.length ? `${fmt(d.ordenos_total)} ordeños el ${dia}.` : `Sin ordeños registrados el ${dia}.`;
+    document.getElementById('rend-dia-cuerpo').hidden = !d.grupos.length;
   } catch (e) {
     if (e.calentando) { info.textContent = e.message; rendDiaReintento = setTimeout(() => cargarRendimientoDia(fecha), 4000); return; }
     info.textContent = 'Error: ' + e.message;
+    document.getElementById('rend-dia-cuerpo').hidden = true;
     document.getElementById('rend-dia-tabla').innerHTML = '';
     document.getElementById('rend-sesiones-tabla').innerHTML = '';
   }
@@ -190,6 +193,7 @@ async function cargarRetiradasVsRutina(desde, hasta, retiradasDeFecha) {
     const puntos = (d.puntos || []).filter(p => p.score != null);
     if (!puntos.length) { bloque.hidden = true; return; }
 
+    bloque.hidden = false;   // antes de dibujar: oculto, el gráfico queda de 0x0
     const o = optsDobleEje('retiradas forzadas del día', 'puntaje (0-100, más alto mejor)');
     o.scales.y1.min = 0;
     o.scales.y1.max = 100;
@@ -206,15 +210,17 @@ async function cargarRetiradasVsRutina(desde, hasta, retiradasDeFecha) {
       ] },
       options: o,
     });
-    bloque.hidden = false;
     // El endpoint devuelve los días que ya tiene en caché y va calculando el
     // resto en segundo plano: decirlo evita leer un bajón donde solo falta un
     // día. `listas` y `total_puntos` los informa él mismo.
     document.getElementById('rend-rf-rutina-nota').textContent = d.calculando
       ? `Calculando: ${d.listas} de ${d.total_puntos} días listos. Volvé a consultar en un rato para verlo completo.`
-      : `${puntos.length} día(s) con rutina calculada.`;
+      : `${puntos.length} ${puntos.length === 1 ? 'día' : 'días'} con rutina calculada.`;
   } catch (e) {
     bloque.hidden = true;   // sin permiso, o la rutina de esos días no está
+  } finally {
+    // Este bloque aparece al final y estira a su vecino: los gráficos toman el alto que les quedó.
+    document.querySelectorAll('#rend-cuerpo canvas').forEach(c => { const g = Chart.getChart(c); if (g) g.resize(); });
   }
 }
 
@@ -225,6 +231,9 @@ function etiquetaSesion(s) {
 
 async function cargarRendimiento() {
   clearTimeout(rendReintento);
+  // Se destapa antes de dibujar: un gráfico dibujado dentro de algo oculto queda de 0x0, y el Tablero salta a uno de ellos.
+  const cuerpo = document.getElementById('rend-cuerpo');
+  cuerpo.hidden = false;
   const info = document.getElementById('rend-info');
   let desde = document.getElementById('rend-desde').value;
   let hasta = document.getElementById('rend-hasta').value;
@@ -238,6 +247,7 @@ async function cargarRendimiento() {
     const sesiones = d.sesiones || [];
     if (!sesiones.length) {
       info.textContent = 'Sin ordeños registrados en este rango.';
+      cuerpo.hidden = true;
       document.getElementById('rend-kpis').innerHTML = '';
       return;
     }
@@ -382,25 +392,27 @@ async function cargarRendimiento() {
     // media sesión cargada no puede pesar igual que uno completo.
     const pctIdent = identOrd ? 100 * (identOrd - identDesc) / identOrd : null;
 
+    const r1 = v => fmt(Math.round(10 * v) / 10);
     document.getElementById('rend-kpis').innerHTML = [
-      ['Ordeños totales', ordTotal],
-      ['Producción total', kgTotal ? Math.round(kgTotal) + ' kg' : '—'],
-      ['% de identificación', pctIdent != null ? (Math.round(100 * pctIdent) / 100) + '%' : 'no disponible'],
-      ['Ordeños sin identificar', ident ? `${fmt(identDesc)} (${fmt(Math.round(identKg))} kg)` : '—'],
-      [`${nomRot} promedio/sesión`, rotProm],
-      [`${nomRot} por hora (promedio)`, rotHoraProm ?? '—'],
-      ['Vacas ordeñadas por hora (promedio)', ordHoraProm ?? '—'],
-      ['Litros/hora promedio', kgHoraProm ?? '—'],
-      ['Vacas por puesto (promedio)', vacasPorPuestoProm ?? '—'],
-      ['Vacas por persona (promedio)', vacasPorPersonaProm ?? '—'],
-      ['Horas/día en ordeño (promedio de todos los rodeos)',
-        permPromedioGeneral != null ? (Math.round(10 * permPromedioGeneral) / 10) + ' h' : '—'],
-      // "suma de las sesiones", no "de todos los rodeos": desde que esta
-      // tarjeta dejó de sumar permanencias por rodeo (daba más de 24 h/día),
-      // la etiqueta vieja describía una cuenta que ya no se hace.
-      ['Horas/día en ordeño (suma de las sesiones del día)',
-        permSumaGeneral != null ? (Math.round(10 * permSumaGeneral) / 10) + ' h' : '—'],
-    ].map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${fmt(v)}</div></div>`).join('');
+      ['Ritmo', [
+        ['vacas ordeñadas por hora', ordHoraProm],
+        ['litros por hora', kgHoraProm],
+        [`${nomRotMin} por hora`, rotHoraProm],
+        [`${nomRotMin} por sesión`, rotProm]]],
+      ['Producción e identificación', [
+        ['ordeños', ordTotal],
+        ['kg de leche', kgTotal ? Math.round(kgTotal) : null],
+        ['identificadas', pctIdent != null ? fmt(Math.round(100 * pctIdent) / 100) + '%' : 'sin dato'],
+        ['ordeños sin identificar' + (ident ? ` (${fmt(Math.round(identKg))} kg)` : ''), ident ? identDesc : null]]],
+      // Dos preguntas distintas: cuánto está fuera del corral UNA vaca, y cuánto estuvo funcionando la SALA (la suma de
+      // las sesiones del día, no de los rodeos: sumar rodeos daba más de 24 h).
+      ['Tiempo y dotación, por día', [
+        ['en el ordeño, cada vaca', permPromedioGeneral != null ? r1(permPromedioGeneral) + ' h' : null],
+        ['funcionando la sala', permSumaGeneral != null ? r1(permSumaGeneral) + ' h' : null],
+        ['vacas por puesto', vacasPorPuestoProm],
+        ['vacas por persona', vacasPorPersonaProm]]],
+    ].map(([t, cifras]) => `<section><h3>${t}</h3><div>${cifras.map(([l, v]) =>
+      `<p><b>${v == null ? '—' : fmt(v)}</b><span>${l}</span></p>`).join('')}</div></section>`).join('');
     const faltan = [];
     if (!personas) faltan.push('la cantidad de personas (para "vacas por persona")');
     if (!infoTambo.arreo_min) faltan.push('el arreo por sesión (hoy las horas/día en ordeño se calculan sin él, o sea de menos)');
@@ -437,13 +449,14 @@ async function cargarRendimiento() {
     // renueva lo que tiene adentro más rápido o más lento que otros días? Las
     // barras son la cantidad absoluta (cuántas en la sesión) y la línea el ritmo.
     document.getElementById('rend-vueltas-titulo').textContent = `${nomRot} por hora`;
-    document.getElementById('rend-vueltas-explica').innerHTML = esConv
-      ? '<b>Qué muestra.</b> Cuántas mangadas ordeña la sala por hora de funcionamiento, sesión por sesión. '
-        + '<b>Cómo se cuenta.</b> Una mangada es cada vez que un lado se llena de vacas (se suman los dos lados): '
+    document.getElementById('rend-vueltas-explica').textContent = esConv
+      ? 'Cuántas mangadas ordeña la sala por hora de funcionamiento, sesión por sesión.'
+      : 'Cuántas vueltas completas da la plataforma por hora de funcionamiento, sesión por sesión.';
+    document.getElementById('rend-vueltas-detalle').textContent = esConv
+      ? 'Una mangada es cada vez que un lado se llena de vacas (se suman los dos lados): '
         + 'se mira cuándo hay al menos una vaca puesta y se corta cuando el lado se vació por más de unos segundos. '
         + 'No se usa el número de bloque de la máquina, que se fragmenta y daba cifras distintas para ordeños parecidos.'
-      : '<b>Qué muestra.</b> Cuántas vueltas completas da la plataforma por hora de funcionamiento, sesión por sesión. '
-        + '<b>Cómo se cuenta.</b> El número de vuelta lo graba la propia máquina en cada ordeño: se cuentan las vueltas distintas '
+      : 'El número de vuelta lo graba la propia máquina en cada ordeño: se cuentan las vueltas distintas '
         + 'de la sesión y se dividen por sus horas (de la primera vaca colocada a la última retirada).';
     const oVueltas = optsDobleEje(`${nomRotMin}/hora`, `${nomRotMin} en la sesión`);
     oVueltas.plugins.legend.display = true;
@@ -894,11 +907,13 @@ async function cargarRendimiento() {
       { clave: 'total_dia', titulo: 'Total del día (todos los rodeos)', tipo: 'num' },
     ], filasPerm, { orden: 'fecha' });
 
-    info.textContent = `${sesiones.length} sesión(es) entre ${desde} y ${hasta}.` +
+    const dia = f => opDia(f).replace('-', '/');
+    info.textContent = `${sesiones.length} ${sesiones.length === 1 ? 'ordeño' : 'ordeños'} entre el ${dia(desde)} y el ${dia(hasta)}.` +
       (d.truncated ? ' ⚠ Datos truncados por volumen, probá un rango más corto.' : '');
   } catch (e) {
     if (e.calentando) { info.textContent = e.message; rendReintento = setTimeout(cargarRendimiento, 4000); return; }
     info.textContent = 'Error: ' + e.message;
+    cuerpo.hidden = true;
   }
 }
 document.getElementById('rend-aplicar').addEventListener('click', cargarRendimiento);

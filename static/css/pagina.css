@@ -799,6 +799,40 @@
   .rutina-vacas-cab label { display: flex; align-items: center; gap: 8px; }
   #rutina-chart { min-width: 0; overflow-x: auto; }
   #rutina-chart svg { display: block; }
+  /* Rendimiento Sala: las cifras en tres grupos y los gráficos reunidos por pregunta; la cuenta de cada uno, plegada. */
+  .rutina-cab label { display: flex; align-items: center; gap: 6px; }
+  .rutina-cab input[type=date] { padding: 7px 8px; }
+  .rend-info { flex: 1 1 260px; font-size: 15px; color: var(--text-secondary); }
+  .rend-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px 30px; margin: 6px 0 12px; }
+  .rend-cifras h3 { margin: 0 0 10px; padding-top: 10px; border-top: 2px solid var(--accent); font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+  .rend-cifras section > div { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+  #rend-cuerpo { container-type: inline-size; }
+  /* Con lugar para dos grupos, el tercero va a lo ancho en vez de quedar solo en media fila. */
+  @container (min-width: 550px) and (max-width: 839px) {
+    .rend-cifras section:last-child { grid-column: 1 / -1; }
+    .rend-cifras section:last-child > div { grid-template-columns: repeat(4, 1fr); }
+  }
+  .rend-cifras p { margin: 0; }
+  .rend-cifras b { display: block; font-family: var(--lac-font-display); font-size: 24px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .rend-cifras span { font-size: 13px; line-height: 1.35; color: var(--text-secondary); }
+  .rend-grilla { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .rend-grilla[hidden] { display: none; }
+  .rend-g:not([hidden]) { display: flex; flex-direction: column; }
+  .rend-g > .chart-box { flex: 1 0 auto; min-height: 0; }
+  .rend-g { min-width: 0; padding: 16px 18px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; }
+  .rend-ancho { grid-column: 1 / -1; }
+  .rend-g h3 { margin: 0 0 8px; font-family: var(--lac-font-display); font-size: 16px; font-weight: 700; line-height: 1.25; }
+  .rend-que { margin: 0 0 10px; max-width: 85ch; font-size: 13.5px; line-height: 1.45; color: var(--text-secondary); }
+  .rend-g .explica-det { margin: 12px 0 0; }
+  .rend-g .explica-det > summary { padding: 4px 0; border-left: 0; font-size: 13px; }
+  .rend-g .explica-det p { margin: 6px 0; max-width: 85ch; font-size: 13px; line-height: 1.5; }
+  .rend-cuenta { margin-top: 0; }
+  .rend-cuenta > summary { cursor: pointer; font-size: 14.5px; font-weight: 600; color: var(--text-primary); }
+  .rend-cuenta[open] > summary { margin-bottom: 10px; }
+  .rend-elegir { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 8px; }
+  .rend-tabla { overflow-x: auto; }
+  .chart-box + .rend-tabla { margin-top: 12px; }
+  @media (max-width: 800px) { .rend-grilla { grid-template-columns: minmax(0, 1fr); } .rend-g { padding: 14px; } }
   /* Titila el marcador de "sin identificar" en el gráfico de rutina (mismo
      @keyframes latido que ya usa el badge "vivo" de Ordeño en vivo) -- en un
      gráfico denso, quieto se pierde entre los rojos de "lejos del objetivo". */

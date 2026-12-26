@@ -4,7 +4,7 @@
 // sistema operativo.
 const PALETAS_SERIES = {
   light: ['#1c5cb8','#5a8fd6','#0f2f5c','#eda100','#1baf7a','#d03b3b','#4a3aa8','#e87ba4'],
-  dark:  ['#4f97e8','#8fbdec','#123563','#c98500','#3fae82','#e66767','#9085e9','#d55181'],
+  dark:  ['#4f97e8','#8fbdec','#39c2d7','#c98500','#3fae82','#e66767','#9085e9','#d55181'],
 };
 const temaDeLaApp = () => document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 // La paleta puesta. Es siempre el mismo arreglo: al cambiar de tema se le cambia el contenido.
