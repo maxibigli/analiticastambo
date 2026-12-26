@@ -214,6 +214,7 @@ class LasPantallas(Base):
                 (app, "_historia_madres", lambda tambo: {}), (app.genetica, "resumen", lambda rutas: genetica),
                 (app.genetica, "buscador", lambda rutas: None),
                 (app, "_warmup", lambda *a, **k: None), (app, "_refreshing", set()), (app, "_errores_tabla", {}),
+                (app, "_fallos", {}),
                 (threading.Thread, "start", lambda hilo: hilo.run())):      # lo de segundo plano corre acá mismo
             parche = mock.patch.object(objeto, nombre, valor)
             parche.start()

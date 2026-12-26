@@ -276,7 +276,7 @@ class LaRuta(unittest.TestCase):
         for objeto, nombre, valor in (
                 (app.db, "run_query", correr), (app.salas, "de", lambda tambo: sala),
                 (app, "_tiene_bcs_de", lambda tambo: False), (app, "_warmup", lambda *a, **k: None),
-                (app, "_refreshing", set()), (app, "_errores_tabla", {}),
+                (app, "_refreshing", set()), (app, "_errores_tabla", {}), (app, "_fallos", {}),
                 (threading.Thread, "start", lambda hilo: hilo.run())):
             parche = mock.patch.object(objeto, nombre, valor)
             parche.start()

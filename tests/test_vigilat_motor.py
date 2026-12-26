@@ -304,12 +304,12 @@ class TestEnvios(Base):
         self.hallazgos = {"tres": [self.hallazgo("c0")]}
         self.tick(cfg, SABADO)
         self.hallazgos = {"uno": [self.hallazgo("URGENTE")], "dos": [self.hallazgo("CONFIRMAR")],
-                          "tres": [self.hallazgo("c1")]}
+                          "tres": [self.hallazgo("LA COMUN OTRA VEZ")]}
         self.tick(cfg, en(15))
         segundo = self.acciones.a(JUAN["whatsapp"])[1]
         self.assertIn("URGENTE", segundo)
         self.assertIn("CONFIRMAR", segundo)
-        self.assertNotIn("c1", segundo)
+        self.assertNotIn("LA COMUN OTRA VEZ", segundo)
 
     def test_sin_canales_generales_se_reintenta(self):
         cfg = self.config(self.regla("a", ["generales"]))

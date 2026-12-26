@@ -1595,7 +1595,7 @@
       </div>
       <div class="rend-info" id="rend-info"></div>
     </div>
-    <div id="rend-cuerpo" hidden>
+    <div class="rend-cuerpo" id="rend-cuerpo" hidden>
     <div class="rend-cifras" id="rend-kpis"></div>
     <div class="aviso" id="rend-dotacion-nota"></div>
 
@@ -1741,157 +1741,82 @@
      Se movio el contenedor ENTERO, sin tocar nada adentro: los ids que
      busca el JavaScript que la llena siguen siendo los mismos. #}
   <div id="panel-flujos" hidden>
-  <section class="card" id="flujos-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Análisis de Flujos de Ordeño</h2>
-      <span class="aviso">Curva de bajada, retirada, distribución y bimodalidad.</span>
-      <div class="controls" style="margin-left:auto">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="flu-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="flu-hasta" style="padding:6px 8px">
-        </label>
+  <section id="flujos-card">
+    <div class="rutina-cab">
+      <div class="controls">
+        <label class="aviso">Desde <input type="date" id="flu-desde"></label>
+        <label class="aviso">Hasta <input type="date" id="flu-hasta"></label>
         <button class="secundario" id="flu-aplicar">Aplicar</button>
       </div>
+      <div class="rend-info" id="flu-info"></div>
     </div>
-    <div class="controls" style="margin-top:10px;align-items:center">
-      <span class="aviso">Ver como</span>
+    <div class="rend-cuerpo" id="flu-cuerpo" hidden>
+    <div class="rend-cifras" id="flu-kpis"></div>
+    <div class="rend-elegir">
+      <span class="aviso">Ver los gráficos como</span>
       <div class="lac-segment" id="flu-tipo" role="group" aria-label="Tipo de gráfico">
         <button class="lac-segment__item" data-tipo="line" aria-pressed="true">Líneas</button>
         <button class="lac-segment__item" data-tipo="bar" aria-pressed="false">Barras</button>
         <button class="lac-segment__item" data-tipo="point" aria-pressed="false">Puntos</button>
       </div>
-      <span class="aviso" id="flu-umbrales" style="margin-left:auto"></span>
-    </div>
-    <p class="explica" style="margin-top:10px">
-      <b>Umbrales de retirada.</b> No se eligen a mano: salen de la configuración de la propia
-      rotativa (<code>CMSMpcSetting.TakeoffLimit</code>), igual que el "Flujo de retirada DelPro"
-      del informe. La banda de tolerancia que separa retirada tardía de prematura es de ±25%
-      alrededor de ese valor. Si en la máquina se cambia el límite, acá cambia solo.
-      <br><b>Rango y velocidad.</b> Hasta 120 días. Cada rango nuevo tarda unos segundos la
-      primera vez y después queda en memoria media hora. Cambiar el tipo de gráfico no vuelve a
-      consultar la base: redibuja lo que ya está cargado.
-    </p>
-    <div class="aviso" id="flu-info" style="margin-top:8px"></div>
-    <p class="explica" style="margin-top:10px">
-      <b>Resumen del período.</b> Promedios de todo el rango elegido, ponderados por la cantidad
-      de ordeños de cada día — así una sesión corta no pesa igual que un día completo.
-    </p>
-    <div class="kpis" id="flu-kpis" style="margin-top:10px"></div>
-
-    <div style="margin-top:20px">
-      <h3 class="g-titulo">Problemas en flujo de retirada</h3>
-      <p class="explica">
-        <b>Qué muestra.</b> Qué porcentaje de los ordeños de cada día terminó mal al soltar la
-        pezonera. <b>Retirada tardía</b> es seguir ordeñando una ubre ya casi vacía: castiga el
-        pezón y es la puerta de entrada a la mastitis. <b>Prematura</b> es soltarla con leche
-        todavía bajando: queda leche en la ubre y cae la producción.
-        <br><b>Cómo se calcula.</b> De cada ordeño individual se lee <code>TakeOffFlow</code>, el
-        flujo en kg/min en el instante exacto en que se retiró. Se cuentan los que quedaron fuera
-        de la banda de tolerancia del límite configurado en el equipo, sobre los ordeños del día
-        que tienen esa lectura. <b>Tardía y prematura solo aparecen si la sala publica ese
-        límite</b>: sin él, el flujo de retirada se mide igual pero no hay contra qué compararlo.
-        <b>Retirada forzada</b>, <b>modo manual</b> y <b>retiro manual</b>
-        son banderas que graba la propia máquina (<code>ForcedRetract</code>,
-        <code>ManualMode</code>, <code>ManualDetach</code>) y van sobre el total del día: las dos
-        últimas son intervenciones del operario.
-      </p>
-      <div class="chart-box" style="height:280px"><canvas id="chart-flu-retirada"></canvas></div>
+      <span class="aviso">Hasta 120 días. Los promedios de arriba pesan cada día por sus ordeños.</span>
     </div>
 
-    <div style="margin-top:20px">
-      <h3 class="g-titulo">Flujos y rutina — tramos de la bajada vs. duración y colocación</h3>
-      <p class="explica">
-        <b>Qué muestra.</b> La curva de bajada de leche partida en cuatro tramos. Lo que hay que
-        mirar es el escalón entre <b>0-15 s</b> y <b>15-30 s</b>: si el primero está muy por
-        debajo del segundo, las vacas se están enganchando <i>antes</i> de bajar la leche, o sea
-        que falta estimulación en la preparación.
-        <br><b>Cómo se calcula.</b> Promedio del día de <code>Flow0To15</code>,
-        <code>Flow15To30</code>, <code>Flow30To60</code> y <code>Flow60To120</code>, en kg/min
-        (eje izquierdo). En el eje derecho, en segundos: <code>IsoDuration</code> es lo que duró
-        el ordeño y <code>LowFlowDurationInSec</code> son los segundos iniciales con flujo bajo,
-        que es lo que DelPro llama tiempo de colocación.
-      </p>
-      <div class="chart-box" style="height:300px"><canvas id="chart-flu-rutina"></canvas></div>
+    <h2 class="tb-tramo">Al retirar la pezonera</h2>
+    <div class="rend-grilla">
+      <div class="rend-g rend-ancho">
+        <h3>Retiradas con problemas, por día</h3>
+        <p class="rend-que"><b>Tardía</b> es seguir ordeñando una ubre casi vacía: castiga el pezón y abre la puerta a la mastitis. <b>Prematura</b> es soltarla con leche todavía bajando.</p>
+        <p class="aviso" id="flu-umbrales"></p>
+        <div class="chart-box" style="height:280px"><canvas id="chart-flu-retirada"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>De cada ordeño se lee <code>TakeOffFlow</code>, el flujo en kg/min en el instante exacto en que se retiró. Se cuentan los que quedaron fuera de la banda de tolerancia, sobre los ordeños del día que tienen esa lectura. <b>Forzada</b>, <b>modo manual</b> y <b>retiro manual</b> son banderas que graba la propia máquina (<code>ForcedRetract</code>, <code>ManualMode</code>, <code>ManualDetach</code>) y van sobre el total del día: las dos últimas son intervenciones del operario.</p><p><b>El límite no se elige a mano</b>: sale de la configuración de la propia rotativa (<code>CMSMpcSetting.TakeoffLimit</code>), igual que el «Flujo de retirada DelPro» del informe, con una tolerancia de ±25 %. Si se cambia en la máquina, acá cambia solo. <b>Tardía y prematura solo aparecen si la sala publica ese límite</b>: sin él no hay contra qué comparar.</p></details>
+      </div>
     </div>
 
-    <div style="margin-top:20px">
-      <h3 class="g-titulo">Litros y tiempo por bajada — evolución diaria</h3>
-      <p class="explica">
-        <b>Qué muestra.</b> Cuánta leche y cuánto tiempo deja cada bajada individual, promediado
-        por día — para separar si un cambio en la producción del tambo viene de más leche por
-        vaca o de sesiones más largas/cortas.
-        <br><b>Cómo se calcula.</b> <code>SessionMilkYield.TotalYield</code> promedio por bajada
-        (eje izquierdo, litros). En el eje derecho, en segundos, los mismos <code>IsoDuration</code>
-        y <code>LowFlowDurationInSec</code> del gráfico de arriba.
-      </p>
-      <div class="chart-box" style="height:280px"><canvas id="chart-flu-litros"></canvas></div>
-    </div>
-
-    <div style="margin-top:20px">
-      <h3 class="g-titulo">Tiempo estimado entre ordeños</h3>
-      <p class="explica">
-        <b>Qué muestra.</b> Una estimación de cuánto tiempo pasa cada vaca, por día, entre una
-        bajada y la siguiente.
-        <br><b>Cómo se calcula.</b> Tiempo transcurrido entre el inicio de una bajada y el inicio
-        de la próxima, para la misma vaca, contando solo los huecos dentro del mismo día (se
-        descarta el hueco nocturno entre el último ordeño de un día y el primero del siguiente).
-        <br><b>Ojo — es una estimación, no una medición.</b> DelPro no tiene ningún sensor de
-        entrada o salida del corral ni del corral de espera: este tiempo mezcla en un solo número
-        todo lo que pasa entre dos ordeños —comer, descansar, caminata y espera— porque la base no
-        distingue esos tiempos entre sí. Tratalo como una tendencia relativa (¿se está alargando o
-        acortando?), no como el tiempo real que la vaca pasa en el corral. Para el tiempo que le
-        lleva el ordeño en sí, mirá "Horas/día en ordeño" en Rendimiento Sala.
-      </p>
-      <div class="chart-box" style="height:260px"><canvas id="chart-flu-fuera"></canvas></div>
-    </div>
-
-    <div class="grid2" style="margin-top:20px">
-      <div>
-        <h3 class="g-titulo">Flujo de leche por grupo</h3>
-        <p class="explica">
-          <b>Qué muestra.</b> La misma curva de bajada, pero comparando rodeos entre sí. Sirve
-          para separar un problema general de la rutina de uno puntual de un grupo — por horario,
-          por operario o por etapa de lactancia.
-          <br><b>Cómo se calcula.</b> Promedio de los cuatro tramos más el flujo de retirada,
-          agrupado por el rodeo del animal. Entran solo los grupos marcados como de ordeñe en
-          DelPro. <b>Ojo:</b> usa el rodeo <i>actual</i> de la vaca, no el que tenía el día del
-          ordeño — en rangos largos, las que cambiaron de grupo cuentan en el nuevo.
-        </p>
+    <h2 class="tb-tramo">Cómo baja la leche</h2>
+    <div class="rend-grilla">
+      <div class="rend-g rend-ancho">
+        <h3>La bajada por tramos, contra la duración y la colocación</h3>
+        <p class="rend-que">Mirá el escalón entre <b>0-15 s</b> y <b>15-30 s</b>: si el primero está muy por debajo, las vacas se enganchan <b>antes</b> de bajar la leche, o sea que falta estimulación en la preparación.</p>
+        <div class="chart-box" style="height:300px"><canvas id="chart-flu-rutina"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Promedio del día de <code>Flow0To15</code>, <code>Flow15To30</code>, <code>Flow30To60</code> y <code>Flow60To120</code>, en kg/min (eje izquierdo). En el eje derecho, en segundos: <code>IsoDuration</code> es lo que duró el ordeño y <code>LowFlowDurationInSec</code> son los segundos iniciales con flujo bajo, que es lo que DelPro llama tiempo de colocación.</p></details>
+      </div>
+      <div class="rend-g">
+        <h3>Por rodeo</h3>
+        <p class="rend-que">Para separar un problema general de la rutina de uno de un solo rodeo: por horario, por operario o por etapa de lactancia.</p>
         <div class="chart-box" style="height:280px"><canvas id="chart-flu-grupo"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Promedio de los cuatro tramos más el flujo de retirada. Entran solo los grupos marcados como de ordeñe en DelPro. <b>Usa el rodeo de hoy de la vaca</b>, no el que tenía el día del ordeño: en rangos largos, las que cambiaron de grupo cuentan en el nuevo.</p></details>
       </div>
-      <div>
-        <h3 class="g-titulo">Distribución de flujos</h3>
-        <p class="explica">
-          <b>Qué muestra.</b> Cómo se reparte el rodeo, no el promedio. Un pico angosto es un
-          rodeo parejo; una cola larga hacia la izquierda son vacas de bajada lenta que se
-          esconden detrás de un promedio aceptable.
-          <br><b>Cómo se calcula.</b> Cada ordeño aporta su <code>AverageFlow</code> (flujo
-          promedio) y su <code>PeakFlow</code> (flujo máximo), redondeados al kg/min más cercano
-          — el cajón "3" son los ordeños de 2,5 a 3,49 kg/min. Cada curva suma 100%.
-        </p>
+      <div class="rend-g">
+        <h3>Cómo se reparte el rodeo</h3>
+        <p class="rend-que">Un pico angosto es un rodeo parejo. Una cola larga hacia la izquierda son vacas de bajada lenta, que un promedio aceptable esconde.</p>
         <div class="chart-box" style="height:280px"><canvas id="chart-flu-distribucion"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Cada ordeño aporta su <code>AverageFlow</code> (flujo promedio) y su <code>PeakFlow</code> (flujo máximo), redondeados al kg/min más cercano: el cajón «3» son los ordeños de 2,5 a 3,49 kg/min. Cada curva suma 100 %.</p></details>
+      </div>
+      <div class="rend-g rend-ancho">
+        <h3>Bimodalidad y arranque lento, por días en leche</h3>
+        <p class="rend-que">Bimodalidad: la vaca larga la leche que ya tenía en la cisterna, el flujo se corta y recién segundos después baja la alveolar. <b>El arranque lento es el más accionable</b>: es el síntoma de una estimulación insuficiente, la causa habitual.</p>
+        <div class="chart-box" style="height:300px"><canvas id="chart-flu-bimodal"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p><b>Bimodalidad</b> cuenta los ordeños que arrancaron con al menos 0,20 kg/min y después cayeron (<code>Flow15To30 &lt; Flow0To15</code>). La base guarda la curva resumida en cuatro tramos promediados, no segundo a segundo: las caídas cortas se pierden y este número da bastante más bajo que el de DelPro. <b>La tendencia es comparable; el valor absoluto, no.</b></p><p><b>Arranque lento</b> cuenta los que no llegaron a 0,50 kg/min en los primeros 15 segundos.</p></details>
       </div>
     </div>
 
-    <div style="margin-top:20px">
-      <h3 class="g-titulo">Bimodalidad por días en ordeño (DEO)</h3>
-      <p class="explica">
-        <b>Qué muestra.</b> Bimodalidad es cuando la vaca larga primero la leche que ya tenía
-        guardada en la cisterna, el flujo se corta, y recién unos segundos después baja la
-        alveolar. Cortado por días en ordeño para ver si pega en las recién paridas o en las de
-        fin de lactancia.
-        <br><b>Cómo se calcula.</b> <b>Bimodalidad</b> cuenta los ordeños que arrancaron con al
-        menos 0,20 kg/min y después cayeron (<code>Flow15To30 &lt; Flow0To15</code>).
-        <b>Importante:</b> la base guarda la curva resumida en cuatro tramos promediados, no
-        segundo a segundo, así que las caídas cortas se pierden y este número da bastante más
-        bajo que el de DelPro — la <i>tendencia</i> sí es comparable, el valor absoluto no.
-        <b>Arranque lento</b> cuenta los que ni siquiera llegaron a 0,50 kg/min en los primeros
-        15 s: es el síntoma de estimulación insuficiente, que es la causa habitual de la
-        bimodalidad, y es el más accionable de los dos.
-      </p>
-      <div class="chart-box" style="height:300px"><canvas id="chart-flu-bimodal"></canvas></div>
+    <h2 class="tb-tramo">Cuánta leche y cuánto tiempo</h2>
+    <div class="rend-grilla">
+      <div class="rend-g">
+        <h3>Litros y duración de cada ordeño, por día</h3>
+        <p class="rend-que">Para ver si un cambio en la producción viene de más leche por vaca o de ordeños más largos o más cortos.</p>
+        <div class="chart-box" style="height:280px"><canvas id="chart-flu-litros"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Promedio de <code>SessionMilkYield.TotalYield</code> por ordeño (eje izquierdo, litros). En el eje derecho, en segundos, la misma duración y colocación del gráfico de la bajada por tramos.</p></details>
+      </div>
+      <div class="rend-g">
+        <h3>Tiempo entre ordeños (estimado)</h3>
+        <p class="rend-que">Cuánto pasa cada vaca, por día, entre un ordeño y el siguiente. Sirve como tendencia: no es el tiempo real en el corral.</p>
+        <div class="chart-box" style="height:280px"><canvas id="chart-flu-fuera"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Tiempo entre el inicio de un ordeño y el inicio del próximo de la misma vaca, contando solo los huecos dentro del mismo día (se descarta el nocturno). <b>Es una estimación, no una medición</b>: DelPro no tiene ningún sensor en la entrada o la salida del corral, así que mezcla comer, descansar, caminar y esperar. Para el tiempo que le lleva el ordeño en sí, mirá «Horas/día en ordeño» en Rendimiento Sala.</p></details>
+      </div>
+    </div>
+
     </div>
   </section>
   </div>

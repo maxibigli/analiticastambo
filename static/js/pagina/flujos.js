@@ -94,8 +94,10 @@ function pintarFlujos(d) {
   if (!dias.length) {
     info.textContent = 'Sin ordeños registrados en este rango.';
     document.getElementById('flu-kpis').innerHTML = '';
+    document.getElementById('flu-cuerpo').hidden = true;
     return;
   }
+  document.getElementById('flu-cuerpo').hidden = false;   // antes de dibujar: oculto, un gráfico queda de 0x0
   const r = d.resumen || {}, u = d.umbrales || {};
   const pct = v => v != null ? fmt(v) + '%' : '—';
 
@@ -111,18 +113,22 @@ function pintarFlujos(d) {
     : 'Este equipo no publica su umbral de retirada: no se puede clasificar cada ' +
       'retirada en prematura o tardía.';
 
+  const con = (v, unidad) => v != null ? `${fmt(v)} ${unidad}` : '—';
   document.getElementById('flu-kpis').innerHTML = [
-    ['Ordeños analizados', fmt(r.ordenos)],
-    ['Flujo promedio', r.f_prom != null ? fmt(r.f_prom) + ' kg/min' : '—'],
-    ['Flujo pico', r.f_pico != null ? fmt(r.f_pico) + ' kg/min' : '—'],
-    ['Duración de ordeño', r.dur_seg != null ? fmt(Math.round(r.dur_seg)) + ' s' : '—'],
-    ['Tiempo de colocación', r.coloc_seg != null ? fmt(r.coloc_seg) + ' s' : '—'],
-    ['Litros por bajada', r.litros_bajada != null ? fmt(r.litros_bajada) + ' L' : '—'],
-    ['Tiempo entre ordeños (estimado)', fmtHoras(r.seg_fuera_prom)],
-    ...(hayUmbral ? [[`Retirada < ${kgFlu(u.retirada_min)} kg/min`, pct(r.pct_bajo_min)]] : []),
-    ['Retirada forzada', pct(r.pct_forzada)],
-    ['Arranque lento', pct(r.pct_arranque_lento)],
-  ].map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+    ['Cómo baja la leche', [
+      ['flujo promedio', con(r.f_prom, 'kg/min')],
+      ['flujo pico', con(r.f_pico, 'kg/min')],
+      ['arranque lento', pct(r.pct_arranque_lento)],
+      ['leche por ordeño', con(r.litros_bajada, 'L')]]],
+    ['Tiempos', [
+      ['duración del ordeño', r.dur_seg != null ? fmtMinSeg(r.dur_seg) + ' min' : '—'],
+      ...(r.coloc_seg != null ? [['colocación (flujo bajo)', con(r.coloc_seg, 's')]] : []),   // la convencional no la mide
+      ['entre ordeños (estimado)', fmtHoras(r.seg_fuera_prom)]]],
+    ['Al retirar la pezonera', [
+      ...(hayUmbral ? [[`tardía (menos de ${kgFlu(u.retirada_min)} kg/min)`, pct(r.pct_bajo_min)]] : []),
+      ['retirada forzada', pct(r.pct_forzada)]]],
+  ].map(([t, cifras]) => `<section><h3>${t}</h3><div>${cifras.map(([l, v]) =>
+    `<p><b>${v}</b><span>${l}</span></p>`).join('')}</div></section>`).join('');
 
   const labels = dias.map(x => etiquetaDia(x.fecha));
 
@@ -148,7 +154,7 @@ function pintarFlujos(d) {
   ), optsDobleEje('kg/min', 'segundos'));
 
   chartFluLitros = graficoFlujos('chart-flu-litros', chartFluLitros, labels, conDatos(
-    linea('Litros por bajada', dias.map(x => x.litros_bajada), SERIES[0]),
+    linea('Litros por ordeño', dias.map(x => x.litros_bajada), SERIES[0]),
     linea('Duración de ordeño (s)', dias.map(x => x.dur_seg), SERIES[7], pnt),
     linea('Tiempo de colocación (s)', dias.map(x => x.coloc_seg), SERIES[4], pnt),
   ), optsDobleEje('litros', 'segundos'));
@@ -160,7 +166,7 @@ function pintarFlujos(d) {
     callbacks: { label: ctx => `${ctx.dataset.label}: ${fmtHoras(ctx.parsed.y * 3600)}` },
   });
   chartFluFuera = graficoFlujos('chart-flu-fuera', chartFluFuera, labels, [
-    linea('Tiempo entre bajadas (estimado)', dias.map(x => x.seg_fuera_prom != null ? x.seg_fuera_prom / 3600 : null), SERIES[3]),
+    linea('Tiempo entre ordeños (estimado)', dias.map(x => x.seg_fuera_prom != null ? x.seg_fuera_prom / 3600 : null), SERIES[3]),
   ], oFue);
 
   const oGru = baseOpts(true);
@@ -188,7 +194,8 @@ function pintarFlujos(d) {
     linea('Tiempo de colocación (s)', deo.map(x => x.coloc_seg), SERIES[4], pnt),
   ), optsDobleEje('% de ordeños', 'segundos'));
 
-  info.textContent = `${fmt(r.ordenos)} ordeños entre ${d.desde} y ${d.hasta} (${dias.length} día(s)).`;
+  const dia = f => opDia(f).replace('-', '/');
+  info.textContent = `${fmt(r.ordenos)} ordeños entre el ${dia(d.desde)} y el ${dia(d.hasta)}, ${dias.length} ${dias.length === 1 ? 'día' : 'días'}.`;
 }
 
 async function cargarFlujos() {
@@ -208,6 +215,7 @@ async function cargarFlujos() {
   } catch (e) {
     if (e.calentando) { info.textContent = e.message; fluReintento = setTimeout(cargarFlujos, 4000); return; }
     info.textContent = 'Error: ' + e.message;
+    document.getElementById('flu-cuerpo').hidden = true;
   }
 }
 document.getElementById('flu-aplicar').addEventListener('click', cargarFlujos);

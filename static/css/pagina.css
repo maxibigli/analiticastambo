@@ -799,14 +799,14 @@
   .rutina-vacas-cab label { display: flex; align-items: center; gap: 8px; }
   #rutina-chart { min-width: 0; overflow-x: auto; }
   #rutina-chart svg { display: block; }
-  /* Rendimiento Sala: las cifras en tres grupos y los gráficos reunidos por pregunta; la cuenta de cada uno, plegada. */
+  /* Rendimiento Sala y Flujos de ordeño: las cifras en tres grupos y los gráficos reunidos por pregunta; la cuenta de cada uno, plegada. */
   .rutina-cab label { display: flex; align-items: center; gap: 6px; }
   .rutina-cab input[type=date] { padding: 7px 8px; }
   .rend-info { flex: 1 1 260px; font-size: 15px; color: var(--text-secondary); }
   .rend-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px 30px; margin: 6px 0 12px; }
   .rend-cifras h3 { margin: 0 0 10px; padding-top: 10px; border-top: 2px solid var(--accent); font-size: 14px; font-weight: 600; color: var(--text-secondary); }
   .rend-cifras section > div { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
-  #rend-cuerpo { container-type: inline-size; }
+  .rend-cuerpo { container-type: inline-size; }
   /* Con lugar para dos grupos, el tercero va a lo ancho en vez de quedar solo en media fila. */
   @container (min-width: 550px) and (max-width: 839px) {
     .rend-cifras section:last-child { grid-column: 1 / -1; }
