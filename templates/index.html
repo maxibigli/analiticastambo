@@ -1876,57 +1876,57 @@
   </div>
   {% endif %}
 
-  {# --- Pestaña "Evolución" (antes era la página #page-evolucion) -----------
-     Las tres tarjetas se movieron acá tal cual estaban; los ids NO cambiaron
-     porque `cargarEvolucion` los busca por id (evolucion-desde/hasta/mes/anio,
-     chart-evolucion, y las dos de rendimiento que pinta al final).
-     Arrancan ocultas: la pestaña activa al entrar es "Del día". #}
+  {# --- Pestaña "Evolución": espera «Aplicar» o «Ver mes completo» (`cargarEvolucion`). #}
   {% if 'evolucion' in paginas_visibles %}
-  <section class="card" id="evolucion-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Evolución de la rutina de ordeño</h2>
-      <div class="controls" style="margin-left:auto">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="evolucion-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="evolucion-hasta" style="padding:6px 8px">
-        </label>
+  <div id="panel-evolucion" hidden>
+    <div class="rutina-cab">
+      <div class="controls">
+        <label class="aviso">Desde <input type="date" id="evolucion-desde"></label>
+        <label class="aviso">Hasta <input type="date" id="evolucion-hasta"></label>
         <button class="secundario" id="evolucion-aplicar">Aplicar</button>
-        <span class="aviso">·</span>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Mes
-          <select id="evolucion-mes" style="padding:6px 8px"></select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Año
-          <select id="evolucion-anio" style="padding:6px 8px"></select>
-        </label>
+      </div>
+      <div class="controls">
+        <select id="evolucion-mes" aria-label="Mes"></select>
+        <select id="evolucion-anio" aria-label="Año"></select>
         <button class="secundario" id="evolucion-ver-mes" title="Carga el mes completo, día por día">Ver mes completo</button>
       </div>
+      <div class="rend-info" id="evolucion-info"></div>
     </div>
-    <div class="aviso" id="evolucion-info" style="margin-top:8px"></div>
-    <div class="chart-box" style="height:340px;margin-top:10px;overflow-x:auto;overflow-y:hidden">
-      <div id="evolucion-chart-wrap" style="height:100%">
-        <canvas id="chart-evolucion"></canvas>
+    <div class="rend-cuerpo" id="evolucion-cuerpo" hidden>
+    <h2 class="tb-tramo">Cómo viene la nota</h2>
+    <div class="rend-grilla">
+      <div class="rend-g rend-ancho">
+        <h3>Nota de la rutina, y qué la mueve</h3>
+        <p class="rend-que">La línea gruesa es la nota general. Tildá los componentes que quieras comparar: el número es su promedio en el período. De entrada se ven los dos más bajos.</p>
+        <div id="evolucion-chips" class="rod-chips" role="group" aria-label="Componentes a la vista"></div>
+        <div class="chart-box" style="height:320px"><canvas id="chart-evolucion"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Es la misma nota de «Análisis de Rutina», día por día, con los pesos y objetivos de ⚙ Configuración. Un componente que esta sala no puntúa no aparece. Hasta unos 60 puntos: si el período es más largo se toma un día cada tantos, y arriba dice cada cuántos.</p></details>
       </div>
     </div>
-  </section>
 
-  <section class="card" id="rendimiento-card" hidden>
-    <h2 style="margin:0">Rutina vs. rendimiento de la rotativa</h2>
-    <span class="aviso">Cada punto es UNA sesión: score general de esa sesión vs. vacas/hora que dio la rotativa. Mismo rango de fechas que arriba.</span>
-    <div class="aviso" id="rendimiento-info" style="margin-top:8px"></div>
-    <div class="chart-box" style="height:320px;margin-top:10px"><canvas id="chart-rendimiento"></canvas></div>
-  </section>
-
-  <section class="card" id="rendimiento-linea-card" hidden>
-    <h2 style="margin:0">Rutina y rendimiento por día (línea de tiempo)</h2>
-    <span class="aviso">Un día por punto (total del día) · calidad de rutina, vacas/hora y retiradas forzadas, cada uno con su escala.</span>
-    <div class="chart-box" style="height:320px;margin-top:10px;overflow-x:auto;overflow-y:hidden">
-      <div id="rendimiento-linea-wrap" style="height:100%">
-        <canvas id="chart-rendimiento-linea"></canvas>
+    <h2 class="tb-tramo">Rutina y rendimiento de la sala</h2>
+    <div class="rend-grilla">
+      <div class="rend-g rend-ancho">
+        <h3>Nota y vacas por hora, por día</h3>
+        <p class="rend-que">Si las dos líneas suben y bajan juntas, trabajar mejor también apura la sala.</p>
+        <div class="chart-box" style="height:300px"><canvas id="chart-rendimiento-linea"></canvas></div>
+      </div>
+      <div class="rend-g">
+        <h3>¿Una buena rutina rinde más?</h3>
+        <p class="rend-que">Cada punto es un ordeño: su nota contra las vacas por hora que pasaron.</p>
+        <p class="rend-que" id="rendimiento-info"></p>
+        <div class="chart-box" style="height:280px"><canvas id="chart-rendimiento"></canvas></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>La relación es el coeficiente de correlación r, entre −1 y 1: cerca de 0 no hay relación y cerca de 1 suben juntas. Que vayan juntas no prueba que una cause la otra.</p></details>
+      </div>
+      <div class="rend-g" id="evolucion-forzadas">
+        <h3>Retiradas forzadas por día</h3>
+        <p class="rend-que">Cuántas veces la máquina soltó la pezonera de forma forzada en el día.</p>
+        <div class="chart-box" style="height:280px"><canvas id="chart-evolucion-forzadas"></canvas></div>
       </div>
     </div>
-  </section>
+
+    </div>
+  </div>
   {% endif %}
 
   {% if 'devolucion' in paginas_visibles %}{% include '_devolucion.html' %}{% endif %}

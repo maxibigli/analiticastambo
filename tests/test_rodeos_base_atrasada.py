@@ -223,12 +223,12 @@ class LaPlantilla(unittest.TestCase):
     CODIGO = """
         const elementos = {};
         const document = { getElementById: id => (elementos[id] ||= { textContent: '', value: '', style: {} }) };
-        let tamboActual = 'x', rutinaData = null, rutinaSesionIdx = 0, evolucionTimer = null, chartEvolucion = null;
-        const EVOLUCION_SERIES = [], SERIES = [], EVOLUCION_PX_POR_PUNTO = 26;
+        let tamboActual = 'x', rutinaData = null, rutinaSesionIdx = 0, evolucionTimer = null, evolucionDatos = null;
+        const diaEvolucion = iso => iso;
         const nada = () => null;
         const opDia = iso => 'dom 04/10';
         const paramsRutinaConfig = () => '', cargarRutinaCamaras = nada, pintarRutinaSesiones = nada,
-          pintarRutinaSesion = nada, pintarRendimiento = nada, pintarRendimientoLinea = nada, dibujar = nada, css = nada;
+          pintarRutinaSesion = nada, pintarRendimiento = nada, pintarRendimientoLinea = nada, pintarEvolucion = nada;
         let respuesta;
         const pedirJSON = async () => respuesta;
     """

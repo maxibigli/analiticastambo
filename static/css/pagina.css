@@ -801,7 +801,7 @@
   #rutina-chart svg { display: block; }
   /* Rendimiento Sala y Flujos de ordeño: las cifras en tres grupos y los gráficos reunidos por pregunta; la cuenta de cada uno, plegada. */
   .rutina-cab label { display: flex; align-items: center; gap: 6px; }
-  .rutina-cab input[type=date] { padding: 7px 8px; }
+  .rutina-cab input[type=date] { padding: 7px 8px; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
   .rend-info { flex: 1 1 260px; font-size: 15px; color: var(--text-secondary); }
   .rend-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px 30px; margin: 6px 0 12px; }
   .rend-cifras h3 { margin: 0 0 10px; padding-top: 10px; border-top: 2px solid var(--accent); font-size: 14px; font-weight: 600; color: var(--text-secondary); }

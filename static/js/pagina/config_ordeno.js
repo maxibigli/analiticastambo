@@ -87,7 +87,7 @@ function calificacionCambio() {
   rutinaFechaPendiente = document.getElementById('rutina-fecha').value;
   paginasCargadas.delete('rutina');
   paginasCargadas.delete('tablero');
-  if (chartEvolucion) document.getElementById('evolucion-info').textContent = 'La calificación cambió: apretá «Aplicar» para recalcular las notas.';
+  if (evolucionDatos) document.getElementById('evolucion-info').textContent = 'La calificación cambió: apretá «Aplicar» para recalcular las notas.';
   if (chartRendRfRutina) document.getElementById('rend-rf-rutina-nota').textContent = 'La calificación cambió: volvé a calcular para ver las notas nuevas.';
 }
 

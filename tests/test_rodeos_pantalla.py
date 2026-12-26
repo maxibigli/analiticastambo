@@ -31,12 +31,12 @@ class Pantalla(unittest.TestCase):
 class CambioDeTambo(unittest.TestCase):
     def test_no_queda_a_la_vista_nada_del_tambo_anterior(self):
         olvidar = _entre("function olvidarRutina() {", "function activarTabRutina(tab) {")
-        for cuerpo in ("rend-cuerpo", "rend-dia-cuerpo", "flu-cuerpo", "rod-cuerpo"):
+        for cuerpo in ("rend-cuerpo", "rend-dia-cuerpo", "flu-cuerpo", "rod-cuerpo", "evolucion-cuerpo"):
             self.assertIn(f"'{cuerpo}'", olvidar)
         self.assertIn("olvidarRutina();", _entre("sel.onchange = () => {", "cargarDatosDePagina(paginaActual)"))
 
     def test_una_respuesta_que_llega_tarde_no_se_dibuja(self):
-        for funcion in ("cargarFlujos()", "cargarRodeos()", "cargarRendimiento()", "cargarRendimientoDia(fecha)"):
+        for funcion in ("cargarEvolucion()", "cargarFlujos()", "cargarRodeos()", "cargarRendimiento()", "cargarRendimientoDia(fecha)"):
             cuerpo = _entre(f"async function {funcion} {{", "\n}\n")
             self.assertEqual(cuerpo.count("if (tambo !== tamboActual) return;"), 2, funcion)   # al llegar y al fallar
 

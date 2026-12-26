@@ -15,63 +15,81 @@ const EVOLUCION_SERIES = [
   { clave: 'identificacion', label: 'Vacas identificadas' },
 ];
 
-const EVOLUCION_PX_POR_PUNTO = 26;   // ancho por punto para poder desplazarse y ver el detalle
+let evolucionDatos = null;
+let evolucionSel = null;      // componentes tildados; null = todavía no se eligió: los dos de promedio más bajo
+const EVOLUCION_INICIO = 'Elegí un período y tocá «Aplicar», o un mes y «Ver mes completo».';
+
+const diaEvolucion = iso => opDia(iso).replace('-', '/');
+
+function pintarEvolucion() {
+  const puntos = evolucionDatos.puntos;
+  // Una serie toda en null es un componente que ESTA sala no puntúa: se saca, en vez de dibujar una leyenda vacía.
+  const series = EVOLUCION_SERIES.map((s, k) => {
+    const v = puntos.map(p => p[s.clave]).filter(x => x != null);
+    return { ...s, k, prom: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null };
+  }).filter(s => s.prom != null);
+  const componentes = series.filter(s => s.clave !== 'score');
+  const vistos = evolucionSel || new Set(componentes.slice().sort((a, b) => a.prom - b.prom).slice(0, 2).map(s => s.clave));
+  document.getElementById('evolucion-chips').innerHTML = componentes.map(s => `
+    <label>
+      <input type="checkbox" data-evo="${s.clave}"${vistos.has(s.clave) ? ' checked' : ''}>
+      <i style="background:${varSerie(s.k)}"></i>${s.label} <b>${Math.round(s.prom)}%</b>
+    </label>`).join('');
+  const o = baseOpts(false);
+  o.interaction = { mode: 'index', intersect: false };
+  Object.assign(o.scales.y, { min: 0, max: 100 });
+  o.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${Math.round(it.parsed.y)}%` } };
+  chartEvolucion = dibujar('chart-evolucion', chartEvolucion, {
+    type: 'line',
+    data: { labels: puntos.map(p => diaEvolucion(p.fecha)),
+            datasets: series.filter(s => s.clave === 'score' || vistos.has(s.clave)).map(s =>
+              linea(s.clave === 'score' ? 'Nota de la rutina' : s.label, puntos.map(p => p[s.clave]), SERIES[s.k],
+                    s.ancho ? { borderWidth: s.ancho } : {})) },
+    options: o,
+  });
+}
+document.getElementById('evolucion-chips')?.addEventListener('change', ev => {
+  if (!ev.target.dataset.evo || !evolucionDatos) return;
+  evolucionSel = new Set([...document.querySelectorAll('#evolucion-chips input:checked')].map(i => i.dataset.evo));
+  pintarEvolucion();
+});
 
 async function cargarEvolucion() {
   clearTimeout(evolucionTimer);
   const info = document.getElementById('evolucion-info');
   const desde = document.getElementById('evolucion-desde').value;
   const hasta = document.getElementById('evolucion-hasta').value;
+  const tambo = tamboActual;
   try {
-    let url = '/api/rutina/evolucion?tambo=' + encodeURIComponent(tamboActual) + paramsRutinaConfig();
+    let url = '/api/rutina/evolucion?tambo=' + encodeURIComponent(tambo) + paramsRutinaConfig();
     if (desde) url += '&desde=' + encodeURIComponent(desde);
     if (hasta) url += '&hasta=' + encodeURIComponent(hasta);
     const d = await pedirJSON(url);
+    if (tambo !== tamboActual) return;      // se cambió de tambo mientras se leía: esto es del anterior
     if (d.desde && !document.getElementById('evolucion-desde').value) document.getElementById('evolucion-desde').value = d.desde;
     if (d.hasta && !document.getElementById('evolucion-hasta').value) document.getElementById('evolucion-hasta').value = d.hasta;
 
-    const labels = d.puntos.map(p => new Date(p.fecha + 'T00:00:00')
-      .toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: '2-digit' }));
-    // Una serie que viene entera en null es un componente que ESTA sala no
-    // puntúa (la rotativa no registra curva de flujo; una convencional sin
-    // objetivo cargado no puntúa entrada→leche). Se saca en vez de dibujar una
-    // leyenda vacía. Antes esto era un `if` contra "convencional" y la clave
-    // "ocupacion", y quedó mal cuando esa sala pasó a medir el tiempo vacío
-    // entre mangadas: escondía una serie que sí tenía datos.
-    const series = EVOLUCION_SERIES.filter(s =>
-      d.puntos.some(p => p[s.clave] != null));
-    const datasets = series.map((s, k) => ({
-      label: s.label, data: d.puntos.map(p => p[s.clave]),
-      borderColor: SERIES[k % 8], backgroundColor: SERIES[k % 8],
-      borderWidth: s.ancho || 1.6, pointRadius: d.total_puntos > 90 ? 0 : 3, tension: .25,
-    }));
-    const ancho = Math.max(700, d.total_puntos * EVOLUCION_PX_POR_PUNTO);
-    document.getElementById('evolucion-chart-wrap').style.width = ancho + 'px';
-    chartEvolucion = dibujar('chart-evolucion', chartEvolucion, {
-      type: 'line', data: { labels, datasets },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: true, labels: { boxWidth: 12, boxHeight: 12 } } },
-        scales: {
-          x: { grid: { display: false }, border: { color: css('--baseline') } },
-          y: { min: 0, max: 100, grid: { color: css('--grid') }, border: { display: false } },
-        },
-      },
-    });
     const rango = d.intervalo_dias === 1 ? 'día por día' : `cada ${d.intervalo_dias} días`;
     const avisoIncompletos = d.dias_incompletos && d.dias_incompletos.length
-      ? ` ⚠ ${d.dias_incompletos.length} día(s) con muchísimo movimiento pueden estar incompletos (${d.dias_incompletos.slice(0, 5).join(', ')}${d.dias_incompletos.length > 5 ? '…' : ''}).`
+      ? ` ⚠ ${d.dias_incompletos.length === 1 ? 'Un día' : d.dias_incompletos.length + ' días'} con muchísimo movimiento: puede faltar una parte (${d.dias_incompletos.slice(0, 5).map(diaEvolucion).join(', ')}${d.dias_incompletos.length > 5 ? '…' : ''}).`
       : '';
     info.textContent = (d.listas < d.total_puntos
-      ? `Procesando historial: ${d.listas}/${d.total_puntos} fechas listas (${rango})… (esto tarda porque el SQL de esta PC es lento)`
+      ? `Calculando: ${d.listas} de ${d.total_puntos} fechas listas (${rango}). Se completa solo.`
       : `${d.puntos.length} de ${d.total_puntos} fechas con datos (${rango}).`) + avisoIncompletos
       + (d.aviso_rodeos ? ' ⚠ ' + d.aviso_rodeos : '');
-    pintarRendimiento(d.sesiones || []);
-    pintarRendimientoLinea(d.puntos || []);
+    evolucionDatos = d;
+    document.getElementById('evolucion-cuerpo').hidden = !d.puntos.length;      // se destapa antes de dibujar
+    if (d.puntos.length) {
+      pintarEvolucion();
+      pintarRendimiento(d.sesiones || []);
+      pintarRendimientoLinea(d.puntos);
+    }
     if (d.calculando) evolucionTimer = setTimeout(cargarEvolucion, 5000);
   } catch (e) {
+    if (tambo !== tamboActual) return;
     info.textContent = e.message || 'Error al cargar la evolución.';
     if (e.calentando) evolucionTimer = setTimeout(cargarEvolucion, 4000);
+    else document.getElementById('evolucion-cuerpo').hidden = true;
   }
 }
 document.getElementById('evolucion-aplicar').addEventListener('click', cargarEvolucion);
@@ -84,7 +102,7 @@ function pintarRendimiento(sesiones) {
   chartRendimiento = dibujar('chart-rendimiento', chartRendimiento, {
     type: 'scatter',
     data: { datasets: [{
-      label: 'Sesión', data: validas.map(s => ({ x: s.score, y: s.vacas_por_hora })),
+      label: 'Ordeño', data: validas.map(s => ({ x: s.score, y: s.vacas_por_hora })),
       backgroundColor: css('--accent'), pointRadius: 5,
     }] },
     options: {
@@ -93,60 +111,50 @@ function pintarRendimiento(sesiones) {
         legend: { display: false },
         tooltip: { callbacks: { label: (ctx) => {
           const s = validas[ctx.dataIndex];
-          return `${s.fecha} ${s.inicio.slice(11, 16)} · score ${textoScore(s.score)} · ${s.vacas_por_hora} vacas/h (${s.vacas} vacas)`;
+          return `${diaEvolucion(s.fecha)} ${s.inicio.slice(11, 16)}: nota ${textoScore(s.score)}, ${s.vacas_por_hora} vacas por hora (${s.vacas} vacas)`;
         } } },
       },
       scales: {
-        x: { title: { display: true, text: 'Calidad de Rutina (%)' }, min: 0, max: 100,
+        x: { title: { display: true, text: 'Nota de la rutina (%)' }, min: 0, max: 100,
              grid: { color: css('--grid') }, border: { color: css('--baseline') } },
-        y: { title: { display: true, text: 'Vacas/hora' }, grid: { color: css('--grid') }, border: { display: false } },
+        y: { title: { display: true, text: 'Vacas por hora' }, grid: { color: css('--grid') }, border: { display: false } },
       },
     },
   });
-  if (!validas.length) { info.textContent = 'Sin sesiones con datos suficientes en este rango.'; return; }
+  if (!validas.length) { info.textContent = 'Sin ordeños con datos suficientes en este período.'; return; }
   // Correlación simple para dar una pista rápida de la relación (no reemplaza mirar el gráfico).
   const xs = validas.map(s => s.score), ys = validas.map(s => s.vacas_por_hora);
   const n = xs.length, mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
   const cov = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0);
   const sx = Math.sqrt(xs.reduce((a, x) => a + (x - mx) ** 2, 0)), sy = Math.sqrt(ys.reduce((a, y) => a + (y - my) ** 2, 0));
   const r = (sx && sy) ? cov / (sx * sy) : null;
-  info.textContent = `${n} sesión(es) con datos.` + (r != null ? ` Correlación score↔vacas/hora: r=${r.toFixed(2)}.` : '');
+  const fuerza = Math.abs(r) < .3 ? 'casi no hay relación' : `${Math.abs(r) < .6 ? 'hay cierta relación' : 'hay una relación clara'}: a mejor nota, ${r > 0 ? 'más' : 'menos'} vacas por hora`;
+  info.textContent = n < 10 || r == null ? `${n} ${n === 1 ? 'ordeño' : 'ordeños'}: son pocos para sacar una conclusión.`
+    : `En estos ${n} ordeños ${fuerza} (r = ${r.toFixed(2).replace('.', ',')}).`;
 }
 
-let chartRendimientoLinea = null;
+let chartRendimientoLinea = null, chartEvolucionForzadas = null;
 
 function pintarRendimientoLinea(puntos) {
-  const validas = puntos.filter(p => p.vacas_por_hora != null)
-    .slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
-  const etiquetas = validas.map(p => p.fecha);
-  const ancho = Math.max(700, validas.length * EVOLUCION_PX_POR_PUNTO);
-  document.getElementById('rendimiento-linea-wrap').style.width = ancho + 'px';
+  const dias = puntos.slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const validas = dias.filter(p => p.vacas_por_hora != null);
+  const o = optsDobleEje('Nota de la rutina (%)', 'Vacas por hora');
+  Object.assign(o.scales.y, { min: 0, max: 100 });
   chartRendimientoLinea = dibujar('chart-rendimiento-linea', chartRendimientoLinea, {
     type: 'line',
-    data: {
-      labels: etiquetas,
-      datasets: [
-        { label: 'Calidad de Rutina (%)', data: validas.map(s => s.score), yAxisID: 'y',
-          borderColor: css('--accent'), backgroundColor: css('--accent'), pointRadius: 3, tension: .25 },
-        { label: 'Vacas/hora', data: validas.map(s => s.vacas_por_hora), yAxisID: 'y2',
-          borderColor: css('--warning'), backgroundColor: css('--warning'), pointRadius: 3, tension: .25 },
-        { label: 'Retiradas forzadas', data: validas.map(s => s.retiradas_forzadas), yAxisID: 'y3',
-          borderColor: css('--critical'), backgroundColor: css('--critical'), pointRadius: 3, tension: .25 },
-      ],
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: true, labels: { boxWidth: 12, boxHeight: 12 } } },
-      scales: {
-        x: { grid: { display: false }, border: { color: css('--baseline') } },
-        y: { position: 'left', min: 0, max: 100, title: { display: true, text: 'Calidad de Rutina (%)' },
-             grid: { color: css('--grid') }, border: { display: false } },
-        y2: { position: 'right', min: 0, max: 500, title: { display: true, text: 'Vacas/hora' },
-              grid: { display: false }, border: { display: false } },
-        y3: { position: 'right', min: 0, title: { display: true, text: 'Retiradas forzadas' },
-              grid: { display: false }, border: { display: false } },
-      },
-    },
+    data: { labels: validas.map(p => diaEvolucion(p.fecha)), datasets: [
+      linea('Nota de la rutina (%)', validas.map(p => p.score), SERIES[0]),
+      linea('Vacas por hora', validas.map(p => p.vacas_por_hora), SERIES[3], { yAxisID: 'y1' }),
+    ] },
+    options: o,
+  });
+  const conForzadas = dias.filter(p => p.retiradas_forzadas != null);
+  document.getElementById('evolucion-forzadas').hidden = !conForzadas.length;      // no todas las salas las registran
+  if (conForzadas.length) chartEvolucionForzadas = dibujar('chart-evolucion-forzadas', chartEvolucionForzadas, {
+    type: 'bar',
+    data: { labels: conForzadas.map(p => diaEvolucion(p.fecha)), datasets: [
+      { label: 'Retiradas forzadas', data: conForzadas.map(p => p.retiradas_forzadas), backgroundColor: SERIES[0], maxBarThickness: 26, borderRadius: 3 }] },
+    options: baseOpts(false),
   });
 }
 
@@ -179,6 +187,5 @@ document.getElementById('evolucion-ver-mes').addEventListener('click', () => {
   cargarEvolucion();
 });
 
-document.getElementById('evolucion-info').textContent =
-  'Elegí un rango de fechas o un mes y presioná "Aplicar" / "Ver mes completo" para calcularlo.';
+document.getElementById('evolucion-info').textContent = EVOLUCION_INICIO;
 

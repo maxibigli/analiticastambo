@@ -7,7 +7,7 @@ const RUTINA_TABS = {
   rendimiento: ['panel-rendimiento'],
   flujos: ['panel-flujos'],
   rodeos: ['panel-rodeos'],
-  evolucion: ['evolucion-card', 'rendimiento-card', 'rendimiento-linea-card'],
+  evolucion: ['panel-evolucion'],
   devolucion: ['panel-devolucion'],
   unidades: ['panel-unidades'],
 };
@@ -36,9 +36,11 @@ function prepararTabRutina(tab) {
 // Al cambiar de tambo: lo que quedó en las pestañas pesadas es del anterior. Se oculta, se cortan los reintentos y la
 // pestaña que está a la vista vuelve a ofrecer «▶ Calcular» (las demás, cuando se abran).
 function olvidarRutina() {
-  [rendReintento, rendDiaReintento, fluReintento, rodReintento].forEach(clearTimeout);
-  fluDatos = null; rodDatos = null; rodSel = null; rendDiaDatos = null;
-  ['rend-cuerpo', 'rend-dia-cuerpo', 'flu-cuerpo', 'rod-cuerpo'].forEach(id => {
+  [rendReintento, rendDiaReintento, fluReintento, rodReintento, evolucionTimer].forEach(clearTimeout);
+  fluDatos = null; rodDatos = null; rodSel = null; rendDiaDatos = null; evolucionDatos = null; evolucionSel = null;
+  const infoEvolucion = document.getElementById('evolucion-info');
+  if (infoEvolucion) infoEvolucion.textContent = EVOLUCION_INICIO;
+  ['rend-cuerpo', 'rend-dia-cuerpo', 'flu-cuerpo', 'rod-cuerpo', 'evolucion-cuerpo'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.hidden = true;
   });
