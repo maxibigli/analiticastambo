@@ -5867,3 +5867,20 @@ repetía cada pocos segundos contra una base que ya estaba mal.
     error; lo mismo una vez por hora. Toda respuesta 5xx deja su ruta sin parámetros. **Un `except` que siga de largo tiene que
     llamar a `_registrar(qué, exc)`.**
   * Probado con una base de mentira que falla; falta verlo en SERVER-DELPRO (`actualizar.bat` como Administrador).
+
+## Velocidad de carga: comprimido, sin repetir consultas y con lo calculado en el disco (26/12/2026)
+
+  * **`compresion.py`** (`app._comprimir_respuesta`): todo lo que es texto va con gzip (la página pasó de 1.650 a 444 KB) y la
+    página que no cambió contesta 304. Un archivo de /static pedido con `?v=` se guarda un año en el navegador: **enlazarlo
+    siempre con `?v={{ v }}`**, o se revalida en cada carga.
+  * **Consultas iguales a la vez se hacen una sola vez** (`db._en_curso`): cada pedido recibe su copia de las filas. Las distintas
+    siguen de a una por servidor.
+  * **24 hilos en waitress** (`servidor.py`; eran 8): casi todos solo esperan a la base. A SQL Server no le llega más trabajo.
+  * **Lo calculado sobrevive a un reinicio** (`cache_disco.py`, `cache_consultas.db`, fuera de git): se guarda cada minuto y vuelve
+    con su hora, así que lo vencido se muestra y se recalcula aparte, como siempre. No se guarda el ordeño en vivo, la
+    alimentación, el Tablero ni lo que viene de afuera (`app._NO_AL_DISCO`): reiniciar sigue sirviendo para verlos nuevos.
+    No sirve si cambió la consulta, el código o la base, ni pasado un día. **Restaurar una base lo vacía**
+    (`restaurar_backup.restaurar_tambo`); si se restaura a mano con SSMS, borrar `cache_consultas.db` con LactIA parada.
+  * **Chart.js 4.4.9 se sirve desde `static/js/chart.umd.min.js`** (MIT; el original publicado, sin tocar): antes la página esperaba
+    a internet para mostrarse. No volver a enlazarlo desde un CDN.
+  * Pruebas: `tests/test_velocidad.py`. **Sin medir con SQL Server real**; falta `actualizar.bat` en SERVER-DELPRO.

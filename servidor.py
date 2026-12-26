@@ -62,12 +62,14 @@ if __name__ == "__main__":
 
     from waitress import serve
 
-    from app import app, iniciar_alertas_programadas, iniciar_avisos_iot, iniciar_copia_alertas, iniciar_envios_informes, iniciar_identificacion_ia, iniciar_precalentado, iniciar_registro_de_errores, iniciar_reporte_repro, iniciar_vigilante
+    from app import app, iniciar_alertas_programadas, iniciar_cache_en_disco, iniciar_avisos_iot, iniciar_copia_alertas, iniciar_envios_informes, iniciar_identificacion_ia, iniciar_precalentado, iniciar_registro_de_errores, iniciar_reporte_repro, iniciar_vigilante
 
     # Los hilos de fondo se arrancan ACA y no al importar `app`: las pruebas, precalentar.py y los diagnósticos también la
     # importan, y no tienen que ir a la base por su cuenta ni mandar avisos.
     # Primero el archivo de errores (logs_panel/errores.log): lo que falle desde acá queda anotado.
     iniciar_registro_de_errores()
+    # Antes del precalentado: lo que ya estaba calculado se ve al instante mientras se vuelve a leer.
+    iniciar_cache_en_disco()
     iniciar_precalentado()
     # El ciclo de las 8:00/20:00 (alertas y resumen).
     iniciar_alertas_programadas()
@@ -84,6 +86,6 @@ if __name__ == "__main__":
     iniciar_identificacion_ia()
 
     print(f"Analitica DelPro escuchando en http://{HOST}:{PORT}  (Ctrl+C para salir)")
-    # threads=8 alcanza para varios usuarios a la vez; el acceso a SQL Server ya
-    # se serializa en db.py para no saturar la instancia Express.
-    serve(app, host=HOST, port=PORT, threads=8)
+    # Muchos de estos hilos solo ESPERAN a la base: con 8, una docena de pedidos lentos dejaba sin contestar hasta el logo.
+    # A SQL Server le llega lo mismo que antes, una consulta a la vez por servidor (db.py).
+    serve(app, host=HOST, port=PORT, threads=24)

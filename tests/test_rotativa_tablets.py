@@ -299,7 +299,7 @@ class TestLaPantalla(Base):
         self.assertLess(ficha, tablet)
         self.assertIn("css/historial_vaca.css", pagina)
         self.assertIn("css/sala.css", pagina)
-        self.assertRegex(pagina, r'<script[^>]*src="https://[^"]*chart(?:\.umd)?(?:\.min)?\.js"')
+        self.assertRegex(pagina, r'<script[^>]*src="/static/js/chart\.umd\.min\.js\?v=\d+"')
 
     def test_lleva_la_rueda_la_lista_para_revisar_y_la_ventana_de_la_ficha(self):
         pagina = self.pagina()

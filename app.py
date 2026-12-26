@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Analítica DelPro — aplicación web para consultar la base DDM (SQL Server),
 hacer preguntas en lenguaje natural y generar gráficas y reportes."""
+import functools
+import hashlib
 import json
 import logging
 import logging.handlers
@@ -39,11 +41,13 @@ import balance_leche
 import bitacora
 import caidas
 import problemas
+import cache_disco
 import calificacion
 import checklist
 import cicla
 import comparar
 import composicion_leche
+import compresion
 import conciliacion
 import cruce_sensehub
 import conversion_historica
@@ -364,6 +368,11 @@ def _la_base_fallo(exc):
     _registrar(request.path, exc)
     texto = f"No se pudo leer: {_motivo_de(exc)}."
     return (jsonify({"error": texto}) if request.path.startswith("/api/") else texto), 503
+
+
+@app.after_request
+def _comprimir_respuesta(respuesta):
+    return compresion.preparar(request, respuesta)
 
 
 @app.after_request
@@ -786,6 +795,7 @@ def _anotar_resultado(key: str, anduvo: bool, exc: BaseException | None = None):
         if anduvo:
             _fallos.pop(key, None)
             _motivos.pop(key, None)
+            _para_el_disco.add(key)
         else:
             _fallos[key] = (_fallos.get(key, (0, 0))[0] + 1, time.time())
             if exc is not None:
@@ -907,6 +917,82 @@ def _refresh_async(tambo: str, consulta_id: str, sql=None):
     threading.Thread(target=worker, daemon=True).start()
 
 
+# --- Lo calculado, en el disco (ver `cache_disco.py`) -------------------------
+# Las claves que se pueden guardar: las de los cálculos de fondo que salieron bien.
+_para_el_disco: set = set()
+_en_el_disco: dict[str, float] = {}             # clave -> de cuándo es lo que está guardado
+CACHE_DISCO_CADA_S = 60
+# Lo que es de ahora (el ordeño en vivo), lo que sale de afuera y lo que lleva precios se vuelve a leer: un reinicio tiene que
+# servir para verlo nuevo.
+_NO_AL_DISCO = ("ordeno", "sala_", "alim_", "tablero", "unidades", "laser", "ficha", "__ficha")
+
+
+@functools.lru_cache(maxsize=1)
+def _huella_del_codigo() -> str:
+    """Cambia con cualquier `.py`: un dato calculado por la versión anterior puede tener otra forma."""
+    raiz, h = os.path.dirname(os.path.abspath(__file__)), hashlib.sha256()
+    for carpeta in (raiz, os.path.join(raiz, "salas")):
+        for nombre in sorted(n for n in os.listdir(carpeta) if n.endswith(".py")):
+            with open(os.path.join(carpeta, nombre), "rb") as f:
+                h.update(nombre.encode() + f.read())
+    return h.hexdigest()
+
+
+def _huella_en_disco(key: str) -> str | None:
+    """Con qué se calculó `key`: la consulta (si es una fija) o el código, y contra qué base. None = no se guarda."""
+    tambo, _, consulta_id = key.partition(":")
+    if not consulta_id or consulta_id.startswith(_NO_AL_DISCO) or not tambos.existe(tambo) or tambos.borrado(tambo):
+        return None
+    con = tambos.conexion(tambo)
+    hecho_con = _SQL.get(consulta_id) or _huella_del_codigo()
+    return hashlib.sha256(f"{con.get('server')}|{con.get('database')}|{hecho_con}".encode()).hexdigest()
+
+
+def _cache_del_disco():
+    """Trae lo guardado, con la hora en que se calculó: lo vencido se muestra igual que siempre y se recalcula aparte."""
+    datos = cache_disco.leer(_huella_en_disco)
+    with _cache_lock:
+        for key, item in datos.items():
+            _cache.setdefault(key, item)
+            _para_el_disco.add(key)
+            _en_el_disco[key] = item[0]
+
+
+def _cache_al_disco():
+    """Guarda lo que cambió desde la vuelta anterior y quita lo que ya no está."""
+    with _cache_lock:
+        nuevos = {k: _cache[k] for k in _para_el_disco if k in _cache and _en_el_disco.get(k) != _cache[k][0]}
+        idos = [k for k in _en_el_disco if k not in _cache]
+        _para_el_disco.intersection_update(_cache)
+    con_huella = {k: (cuando, h, valor) for k, (cuando, valor) in nuevos.items() if (h := _huella_en_disco(k))}
+    if con_huella:
+        cache_disco.guardar(con_huella)
+    if idos:
+        cache_disco.quitar(idos)
+    with _cache_lock:
+        _en_el_disco.update({k: item[0] for k, item in nuevos.items()})
+        for k in idos:
+            _en_el_disco.pop(k, None)
+
+
+def iniciar_cache_en_disco():
+    """Lo llama `servidor.py` antes del precalentado, nunca al importar `app`. Un problema con el archivo no frena el arranque."""
+    try:
+        _cache_del_disco()
+    except Exception as exc:  # noqa: BLE001
+        _registrar("cache en disco (leer)", exc)
+
+    def vigilar():
+        while True:
+            time.sleep(CACHE_DISCO_CADA_S)
+            try:
+                _cache_al_disco()
+            except Exception as exc:  # noqa: BLE001
+                _registrar("cache en disco (guardar)", exc)
+
+    threading.Thread(target=vigilar, daemon=True).start()
+
+
 def _run_consulta(consulta_id: str, tambo: str, sql: str | None = None) -> dict:
     # Si hay dato (aunque esté vencido) se sirve al instante; si venció,
     # se refresca en segundo plano para la próxima vez. `sql`: ver _refresh_async.
@@ -918,6 +1004,7 @@ def _run_consulta(consulta_id: str, tambo: str, sql: str | None = None) -> dict:
         return value
     data = db.run_query(sql if sql is not None else _SQL[consulta_id], tambo=tambo)
     _cache_set(key, data)
+    _anotar_resultado(key, True)
     return data
 
 
@@ -1201,16 +1288,19 @@ def _warmup(tambo: str):
     db.py): primero lo que necesita el dashboard, después las consultas pesadas."""
     try:
         _calcular_kpis(tambo)
+        _anotar_resultado(_clave(tambo, "__kpis__"), True)
     except Exception as exc:  # noqa: BLE001
         _registrar("_warmup", exc)
         pass
     try:
         _calcular_resumen_animales(tambo)
+        _anotar_resultado(_clave(tambo, "__resumen_animales__"), True)
     except Exception as exc:  # noqa: BLE001
         _registrar("_warmup", exc)
         pass
     try:
         _calcular_resumen_grupo(tambo)
+        _anotar_resultado(_clave(tambo, "__resumen_grupo__"), True)
     except Exception as exc:  # noqa: BLE001
         _registrar("_warmup", exc)
         pass
@@ -1224,7 +1314,9 @@ def _warmup(tambo: str):
             # "rutina_grupos" depende del tipo de sala (ver salas/); el resto
             # de las IDs son consultas fijas para todos los tambos.
             sql = salas.de(tambo).sql_grupos() if consulta_id == "rutina_grupos" else None
-            _run_consulta(consulta_id, tambo, sql)
+            # De a una y esperando: lo que vino del disco vencido se vuelve a leer acá, no en cuarenta hilos a la vez.
+            _consulta_al_dia(consulta_id, tambo, sql)
+            _anotar_resultado(_clave(tambo, consulta_id), True)
         except Exception as exc:  # noqa: BLE001
             _registrar("_warmup", exc)
             pass

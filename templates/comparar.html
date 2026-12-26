@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Comparar tambos · LactIA</title>
 <script>try{var t=localStorage.getItem("lactia-tema");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
-<link rel="stylesheet" href="/static/css/lactia-tokens.css">
+<link rel="stylesheet" href="/static/css/lactia-tokens.css?v={{ v }}">
 <style>
 /* «Comparar tambos». Los grises, textos y acento salen de lactia-tokens.css; acá van los ocho colores de los tambos (uno fijo por
    tambo), validados contra el fondo de cada tema (#FFFFFF y #111C25). El nombre y el número van siempre al lado del color. */
@@ -188,7 +188,7 @@ td.dif{color:var(--lac-fg-muted)}
   <div id="resultados"><p class="vacio">Elegí los tambos, qué comparar y el período, y tocá «Comparar».</p></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+<script src="/static/js/chart.umd.min.js?v={{ v }}"></script>
 <script src="/static/js/comparar.js?v={{ v }}"></script>
 </body>
 </html>

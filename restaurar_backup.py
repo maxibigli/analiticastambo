@@ -31,6 +31,8 @@ import sys
 import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
+
+import cache_disco
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -557,6 +559,10 @@ def restaurar_tambo(tambo, base, carpeta, ejecutar, ahora=None, forzar=False, so
             raise
 
         _intercambiar(base, nueva, base in existentes, ahora, ejecutar, log, esperar)
+        try:
+            cache_disco.vaciar()             # lo que LactIA tenía calculado es de la base anterior
+        except Exception as e:  # noqa: BLE001
+            log(f"  OJO: no pude vaciar lo calculado con la base anterior ({type(e).__name__}); se renueva solo al usar LactIA")
         _guardar_registro(registro, tambo, elegido.fecha, elegido.ruta.name, ahora)
         log(f"  [{tambo}] LISTO: [{base}] ahora tiene el backup del {elegido.fecha:%d/%m/%Y %H:%M} ({animales} animales)")
         borrar_anteriores(base, ejecutar, log)

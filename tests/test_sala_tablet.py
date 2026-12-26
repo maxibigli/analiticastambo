@@ -141,7 +141,7 @@ class LaPantalla(SalaConvencional):
         self.assertEqual(lugares, sorted(lugares))
         for hoja in ("lactia-tokens", "historial_vaca", "sala"):
             self.assertIn(f"/static/css/{hoja}.css", pagina)
-        self.assertRegex(pagina, r'<script[^>]*src="https://[^"]*chart(?:\.umd)?(?:\.min)?\.js"')
+        self.assertRegex(pagina, r'<script[^>]*src="/static/js/chart\.umd\.min\.js\?v=\d+"')
         self.assertRegex(pagina, rf'"pantalla":\s*"{ROL}"')
         self.assertRegex(pagina, r'"tambo":\s*"lamartina_local"')
 

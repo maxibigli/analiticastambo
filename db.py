@@ -153,6 +153,23 @@ def _con_tope_memoria(sql: str) -> str:
     return sql if "OPTION (" in sql.upper().replace("OPTION(", "OPTION (") else sql + _MEM_HINT
 
 
+class _EnCurso:
+    """Una consulta que se está haciendo: los pedidos iguales esperan su resultado."""
+
+    def __init__(self):
+        self.lista = threading.Event()
+        self.datos = self.error = None
+
+
+_en_curso: dict[tuple, _EnCurso] = {}
+_en_curso_lock = threading.Lock()
+
+
+def _copia(datos: dict) -> dict:
+    """Cada pedido recibe la suya: hay quien ordena o completa las filas."""
+    return {**datos, "columns": list(datos["columns"]), "rows": [list(f) for f in datos["rows"]]}
+
+
 def run_query(sql: str, validate: bool = True, tambo: str | None = None,
               max_rows: int = MAX_ROWS) -> dict:
     """Ejecuta un SELECT contra el tambo indicado y devuelve
@@ -165,6 +182,31 @@ def run_query(sql: str, validate: bool = True, tambo: str | None = None,
         sql = validate_sql(sql)
     sql = _con_tope_memoria(sql)
     conn_str, server = _conn_str(tambo)
+    # La misma consulta pedida a la vez por varias pantallas se hace UNA vez: con una sola por servidor, doce pedidos
+    # iguales hacían una fila de doce.
+    marca = (conn_str, sql, max_rows)
+    with _en_curso_lock:
+        otra = _en_curso.get(marca)
+        if otra is None:
+            propia = _en_curso[marca] = _EnCurso()
+    if otra is not None:
+        otra.lista.wait()
+        if otra.error is not None:
+            raise otra.error
+        return _copia(otra.datos)
+    try:
+        propia.datos = _ejecutar(conn_str, server, sql, max_rows)
+        return _copia(propia.datos)
+    except BaseException as exc:
+        propia.error = exc if isinstance(exc, Exception) else RuntimeError("consulta interrumpida")
+        raise
+    finally:
+        with _en_curso_lock:
+            _en_curso.pop(marca, None)
+        propia.lista.set()
+
+
+def _ejecutar(conn_str: str, server: str, sql: str, max_rows: int) -> dict:
     with _slot_for(server):
         conn = pyodbc.connect(conn_str, timeout=10)
         conn.timeout = QUERY_TIMEOUT_S

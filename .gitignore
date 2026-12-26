@@ -188,6 +188,9 @@ comparar.db-shm
 ia_pesajes.db
 ia_pesajes.db-wal
 ia_pesajes.db-shm
+# Lo ya calculado, para que un reinicio no arranque de cero (ver cache_disco.py): datos del tambo.
+cache_consultas.db
+cache_consultas.db-journal
 
 # Dashboard: qué muestra cada tambo, propio de cada instalación.
 dashboard_config.json
