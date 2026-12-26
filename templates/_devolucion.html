@@ -7,11 +7,11 @@
 <div id="panel-devolucion" hidden>
   <style>
     #panel-devolucion { -webkit-print-color-adjust: exact; print-color-adjust: exact;
-      --devo-s0: var(--muted); --devo-s1: #3987e5; --devo-s2: #d95926; --devo-s3: #199e70; --devo-s4: #c98500;
-      --devo-s5: #d55181; --devo-s6: #0ca30c; --devo-s7: #9085e9; --devo-s8: #e66767;
+      --devo-s0: var(--muted); --devo-s1: #3987e5; --devo-s2: #d95926; --devo-s3: #9085e9; --devo-s4: #c98500;
+      --devo-s5: #d55181; --devo-s6: #0ca30c; --devo-s7: #199e70; --devo-s8: #e66767;
       --devo-sinid: var(--sinid, #ff33cc); }      /* el magenta del gráfico de ordeño para «sin identificar» */
-    :root[data-theme="light"] #panel-devolucion { --devo-s1: #2a78d6; --devo-s2: #eb6834; --devo-s3: #1baf7a;
-      --devo-s4: #eda100; --devo-s5: #e87ba4; --devo-s6: #008300; --devo-s7: #6250d6; --devo-s8: #e34948; }
+    :root[data-theme="light"] #panel-devolucion { --devo-s1: #2a78d6; --devo-s2: #eb6834; --devo-s3: #6250d6;
+      --devo-s4: #eda100; --devo-s5: #e87ba4; --devo-s6: #008300; --devo-s7: #1baf7a; --devo-s8: #e34948; }
     #panel-devolucion .devo-s0 { --c: var(--devo-s0); } #panel-devolucion .devo-s1 { --c: var(--devo-s1); }
     #panel-devolucion .devo-s2 { --c: var(--devo-s2); } #panel-devolucion .devo-s3 { --c: var(--devo-s3); }
     #panel-devolucion .devo-s4 { --c: var(--devo-s4); } #panel-devolucion .devo-s5 { --c: var(--devo-s5); }
@@ -19,10 +19,13 @@
     #panel-devolucion .devo-s8 { --c: var(--devo-s8); }
     #panel-devolucion .devo-punto { display: inline-block; width: 10px; height: 10px; border-radius: 3px;
       background: var(--c); margin-right: 6px; }
-    #panel-devolucion h3 { margin: 18px 0 0; font-size: 14px; color: var(--accent); }
+    #panel-devolucion .rend-g h3 { margin: 22px 0 4px; }
+    #panel-devolucion .devo-pie { margin-top: 26px; }
     #panel-devolucion .devo-tabla { overflow-x: auto; }
     #panel-devolucion .devo-tabla tbody th { position: sticky; left: 0; top: auto; z-index: 1; color: var(--text-primary);
-      font-weight: 400; }
+      font-weight: 400; min-width: 92px; }
+    #panel-devolucion tbody th > .aviso { display: block; }
+    #panel-devolucion .rend-g > h3:first-child { margin-top: 0; }
     #panel-devolucion .devo-num { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
     #panel-devolucion .devo-ficha { display: inline-flex; align-items: center; justify-content: center; gap: 4px;
       min-width: 52px; padding: 4px 8px; border-radius: 7px; border: 2px solid transparent; font-weight: 600;
@@ -37,27 +40,28 @@
     #panel-devolucion .devo-imprevisto { background: color-mix(in srgb, var(--text-secondary) 18%, var(--surface-1));
       border: 2px dashed var(--critical); color: var(--text-secondary); }
     #panel-devolucion button.devo-celda { cursor: pointer; font: inherit; font-weight: 600; }
-    #panel-devolucion .devo-titular { font-size: 18px; margin: 4px 0 8px; }
-    #panel-devolucion .devo-grande { font-size: 22px; padding: 4px 14px; }
-    #panel-devolucion .devo-antes { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+    #panel-devolucion .devo-titular { margin: 2px 0 12px; font-family: var(--lac-font-display); font-size: 19px; font-weight: 700; line-height: 1.5; }
+    #panel-devolucion .devo-titular .aviso { font-family: var(--lac-font-body); font-weight: 400; font-size: 14px; }
+    #panel-devolucion .devo-grande { font-size: 30px; line-height: 1.1; padding: 5px 16px; border-radius: 10px; font-variant-numeric: tabular-nums; }
+    #panel-devolucion .devo-antes { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
     #panel-devolucion .devo-flecha { font-weight: 700; color: var(--muted); }
     #panel-devolucion .devo-mejor { color: var(--good); }
     #panel-devolucion .devo-peor { color: var(--critical); }
     #panel-devolucion .devo-leyenda { line-height: 2; margin: 8px 0 0; }
-    #panel-devolucion .devo-aviso { margin-top: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13px;
+    #panel-devolucion .devo-aviso { margin: 0 0 10px; padding: 9px 13px; border-radius: 10px; font-size: 14px;
       background: color-mix(in srgb, var(--warning) 16%, transparent); }
     #panel-devolucion .devo-mal { color: var(--critical); }
     #panel-devolucion .devo-editor { margin-top: 12px; padding: 12px; border: 1px solid var(--accent);
       border-radius: 10px; display: grid; gap: 10px; }
     #panel-devolucion .devo-tilde { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
     #panel-devolucion .devo-notas { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
-    #panel-devolucion select { max-width: 100%; padding: 6px 8px; }
-    #panel-devolucion .controls label { min-width: 0; max-width: 100%; }   /* en el celular el desplegable se achica */
-    #panel-devolucion .devo-resumen { margin: 14px 0 0; }
+    #panel-devolucion select { max-width: 100%; min-width: 0; }
+    #panel-devolucion .rend-elegir label { min-width: 0; max-width: 100%; }   /* en el celular el desplegable se achica */
+    #panel-devolucion .devo-resumen { margin: 14px 0 0; font-size: 14px; line-height: 1.5; }
     #panel-devolucion .devo-grafico { overflow-x: auto; max-width: 100%; margin-top: 6px; }
     #panel-devolucion .devo-svg { display: block; }
     #panel-devolucion .devo-grilla { stroke: var(--grid); stroke-width: 1; }
-    #panel-devolucion .devo-eje { fill: var(--text-secondary); font-size: 10.5px; }
+    #panel-devolucion .devo-eje { fill: var(--text-secondary); font-size: 11.5px; }
     #panel-devolucion .devo-objetivo { stroke: var(--text-primary); stroke-width: 1; stroke-dasharray: 5 4; }
     #panel-devolucion .devo-toque { fill: transparent; }
     #panel-devolucion .devo-barra { cursor: pointer; }
@@ -85,9 +89,10 @@
       body.imprime-devo #page-rutina > :not(#panel-devolucion) { display: none !important; }
       body.imprime-devo main { max-width: none !important; margin: 0 !important; padding: 0 !important; }
       body.imprime-devo button.devo-celda { display: inline-flex !important; }
-      body.imprime-devo details.devo-como { display: block !important; }
+      body.imprime-devo #panel-devolucion details { display: block !important; }
       body.imprime-devo #panel-devolucion .devo-solo-impresion { display: block; font-size: 17px; font-weight: 700; }
-      body.imprime-devo #panel-devolucion .card { box-shadow: none; break-inside: avoid; }
+      body.imprime-devo #panel-devolucion .rend-g { display: block; break-inside: avoid; }
+      body.imprime-devo #panel-devolucion .tb-tramo { break-after: avoid; }
       body.imprime-devo #panel-devolucion .devo-tabla,
       body.imprime-devo #panel-devolucion .devo-grafico { overflow: visible; }
       body.imprime-devo #panel-devolucion .devo-grafico svg { max-width: 100%; height: auto; }
@@ -97,20 +102,16 @@
 
   <div class="devo-solo-impresion" id="devo-impreso"></div>
 
-  <section class="card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Devolución semanal</h2>
-      <span class="aviso">La semana de ordeño contra la anterior, para mostrársela al equipo.</span>
-      <div class="controls devo-no-impresion" style="margin-left:auto">
-        <button type="button" class="secundario" id="devo-ant" title="Semana anterior" aria-label="Semana anterior">◀</button>
-        <input type="date" id="devo-fecha" style="padding:7px 8px" aria-label="Un día de la semana a mostrar">
-        <button type="button" class="secundario" id="devo-sig" title="Semana siguiente" aria-label="Semana siguiente">▶</button>
-        <button type="button" class="secundario" id="devo-imprimir">🖨 Imprimir</button>
-      </div>
+  <div class="rutina-cab">
+    <div class="controls devo-no-impresion">
+      <button type="button" class="secundario" id="devo-ant" title="Semana anterior" aria-label="Semana anterior">◀</button>
+      <input type="date" id="devo-fecha" aria-label="Un día de la semana a mostrar">
+      <button type="button" class="secundario" id="devo-sig" title="Semana siguiente" aria-label="Semana siguiente">▶</button>
+      <button type="button" class="secundario" id="devo-imprimir">Imprimir</button>
     </div>
-    <div class="aviso" id="devo-info" role="status" style="margin-top:8px"></div>
-    <div id="devo-avisos"></div>
-  </section>
+    <div class="rend-info" id="devo-info" role="status"></div>
+  </div>
+  <div id="devo-avisos"></div>
 
   <div id="devo-cuerpo"></div>
 </div>
@@ -149,8 +150,8 @@
     const t = Math.round(Math.abs(s));
     return `${s <= -0.5 ? '−' : ''}${Math.floor(t / 60)}:${dos(t % 60)}`;
   };
-  const pct = v => v == null ? '—' : `${Math.round(v)} %`;
-  const pctFino = v => v == null ? '—' : `${numero(v)} %`;
+  const pct = v => v == null ? '—' : `${Math.round(v)}%`;
+  const pctFino = v => v == null ? '—' : `${numero(v)}%`;
   const minutos = s => `${numero(s / 60)} min`;
   const duracion = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
   const lapso = (desde, hasta) => duracion(Math.round((new Date(hasta) - new Date(desde)) / 60000));
@@ -160,7 +161,7 @@
     : clave.startsWith('pct_') ? pct(v) : mss(v);
 
   const nombreTurno = t => t.nombre || `Turno ${t.numero}`;
-  const rotuloTurno = t => `${nombreTurno(t)} · ${t.etiqueta}`;
+  const rotuloTurno = t => `${nombreTurno(t)}, ${t.etiqueta}`;
   // Los puestos de un sector en cada lado de la sala: «1 a 10 y 31 a 40».
   const puestosDe = tramos => tramos.map(([a, z]) => `${a} a ${z}`).join(' y ');
   const ficha = (color, texto, extra = '') => `<span class="devo-ficha devo-${color || 'sin'} ${extra}">${texto}</span>`;
@@ -245,7 +246,7 @@
     d.turnos.forEach(t => t.dias.forEach(x => { if (x) E.porId[x.id] = { t, x }; }));
     $('devo-fecha').value = d.semana.desde;
     const semana = `Semana del ${fecha(d.semana.desde)} al ${fecha(d.semana.hasta)}`;
-    $('devo-info').textContent = `${semana} · contra la del ${fecha(d.anterior.desde)} al ${fecha(d.anterior.hasta)}`;
+    $('devo-info').textContent = `${semana}, contra la del ${fecha(d.anterior.desde)} al ${fecha(d.anterior.hasta)}.`;
     $('devo-impreso').textContent = `${(tambosInfo[E.tambo] || {}).nombre || E.tambo} · Devolución semanal · ${semana}`;
     const avisos = [...(d.avisos || []), ...(d.problema_config ? [d.problema_config] : [])];
     $('devo-avisos').innerHTML = avisos.map(a => `<div class="devo-aviso">⚠ ${escHtml(a)}</div>`).join('');
@@ -297,25 +298,24 @@
         + ` data-id="${escHtml(x.id)}" title="${escHtml(detalleCorto(x))}">${x.imprevisto ? `(${v})` : v}</button></td>`;
     };
     const filas = d.turnos.map(t => `<tr><th scope="row"><b>${escHtml(nombreTurno(t))}</b>
-        <span class="aviso">${escHtml(t.etiqueta)}</span></th>${t.dias.map(celda).join('')}
+        <span class="aviso">${escHtml(t.etiqueta)}</span></th>
       <td class="devo-num">${ficha(t.semana.vacas_h.color, entero(t.semana.vacas_h.valor))} ${flecha(t.semana.vacas_h.flecha)}</td>
-      <td class="devo-num">${entero(t.anterior.vacas_h)}</td></tr>`).join('');
+      <td class="devo-num">${entero(t.anterior.vacas_h)}</td>${t.dias.map(celda).join('')}</tr>`).join('');
     const notas = [];
     d.turnos.forEach(t => t.dias.forEach(x => {
       if (!x || !(x.imprevisto || x.nota)) return;
       const motivo = x.nota || (x.auto ? 'pocas vacas para lo habitual del turno (marcado solo)' : 'marcado con imprevisto');
       notas.push(`<li>${fecha(x.fecha)} · ${escHtml(nombreTurno(t))}: ${escHtml(motivo)}</li>`);
     }));
-    return `<section class="card">
-      <h2>Vacas por hora</h2>
+    return `<h2 class="tb-tramo">Vacas por hora</h2><section class="rend-g">
       <p class="devo-titular">${titular}</p>
       <div class="devo-tabla"><table>
-        <thead><tr><th>Turno</th>${dias.map(f => `<th class="devo-num">${fecha(f)}</th>`).join('')}
-          <th class="devo-num">Semana</th><th class="devo-num">Anterior</th></tr></thead>
+        <thead><tr><th>Turno</th><th class="devo-num">Semana</th><th class="devo-num">Anterior</th>
+          ${dias.map(f => `<th class="devo-num">${fecha(f)}</th>`).join('')}</tr></thead>
         <tbody>${filas}
-          <tr><th scope="row"><b>Total</b></th><td colspan="7"></td>
+          <tr><th scope="row"><b>Total</b></th>
             <td class="devo-num">${ficha(tot.color, entero(tot.vacas_h))} ${flecha(tot.flecha)}</td>
-            <td class="devo-num">${entero(tot.vacas_h_anterior)}</td></tr>
+            <td class="devo-num">${entero(tot.vacas_h_anterior)}</td><td colspan="7"></td></tr>
         </tbody></table></div>
       <p class="aviso devo-leyenda">${leyendaVacas(d.objetivos)} · ( ) turno con imprevisto: no entra en el promedio.
         <span class="devo-no-impresion">Tocá un turno para marcarlo o anotar qué pasó.</span></p>
@@ -328,8 +328,8 @@
     const o = m.objetivo;
     if (o == null) return '—';
     if (m.clave === 'id_pezonera_s') return `${mss(o)} ± 0:15`;
-    if (m.clave === 'pct_lentos') return `menos de ${numero(o)} %`;
-    const valor = m.clave === 'vacas_h' ? numero(o) : m.clave.startsWith('pct_') ? `${numero(o)} %` : mss(o);
+    if (m.clave === 'pct_lentos') return `menos de ${numero(o)}%`;
+    const valor = m.clave === 'vacas_h' ? numero(o) : m.clave.startsWith('pct_') ? `${numero(o)}%` : mss(o);
     return `${m.mejor === 'sube' ? '≥' : '≤'} ${valor}`;
   }
 
@@ -349,8 +349,8 @@
             ${flecha(t.semana[clave].flecha)}<div class="devo-antes">antes ${valorDe(clave, t.anterior[clave])}</div></td>`).join('')
         + '</tr>';
     }).join('');
-    return `<section class="card"><h2>Puntaje por turno</h2>
-      <span class="aviso">Cada turno en la semana (sin los imprevistos), contra su objetivo y contra la semana anterior.</span>
+    return `<h2 class="tb-tramo">Puntaje por turno</h2><section class="rend-g">
+      <p class="rend-que">Cada turno en la semana (sin los imprevistos), contra su objetivo y contra la semana anterior.</p>
       <div class="devo-tabla"><table>
         <thead><tr><th>Medida</th><th class="devo-num">Objetivo</th>
           ${d.turnos.map(t => `<th class="devo-num">${escHtml(rotuloTurno(t))}</th>`).join('')}</tr></thead>
@@ -403,13 +403,13 @@
 
   function seccionTurnos(d) {
     const espina = d.sala !== 'rotativa';
-    return `<section class="card"><h2>${espina ? 'Bretes del turno' : 'Vueltas del turno'}</h2>
-      <span class="aviso">${espina
+    return `<h2 class="tb-tramo">${espina ? 'Bretes del turno' : 'Vueltas del turno'}</h2><section class="rend-g">
+      <p class="rend-que">${espina
         ? 'Una barra por brete: de la entrada de su primera vaca a la entrada del brete siguiente del mismo lado.'
-        : 'Una barra por vuelta de la plataforma: de su arranque al arranque de la siguiente.'}</span>
-      <div class="controls devo-no-impresion" style="margin-top:10px">
-        <label class="aviso">Turno <select data-turno="A">${opciones(E.turnoA)}</select></label>
-        <label class="aviso">comparar con <select data-turno="B"><option value="">— ninguno —</option>${opciones(E.turnoB)}</select></label>
+        : 'Una barra por vuelta de la plataforma: de su arranque al arranque de la siguiente.'}</p>
+      <div class="rend-elegir devo-no-impresion">
+        <label>Turno <select data-turno="A">${opciones(E.turnoA)}</select></label>
+        <label>Comparado con <select data-turno="B"><option value="">— ninguno —</option>${opciones(E.turnoB)}</select></label>
       </div>
       <div id="devo-comparacion"></div></section>`;
   }
@@ -515,8 +515,8 @@
       }).join('') + '</tr>').join('');
     const base = d.turnos.map(t => `${escHtml(nombreTurno(t))}: ${t.bretes_completos} de ${t.bretes_total}`
       + (t.bretes_con_sin_id ? ` (<span class="devo-sinid-txt">${t.bretes_con_sin_id}</span> con vacas sin identificar)` : '')).join(' · ');
-    return `<section class="card"><h2>Fases del brete contra la rutina</h2>
-      <span class="aviso">Promedio de cada turno en la semana, sin los imprevistos.</span>
+    return `<h2 class="tb-tramo">Fases del brete contra la rutina</h2><section class="rend-g">
+      <p class="rend-que">Promedio de cada turno en la semana, sin los imprevistos.</p>
       <div class="devo-tabla"><table>
         <thead><tr><th>Fase</th><th class="devo-num">Objetivo</th>
           ${d.turnos.map(t => `<th class="devo-num">${escHtml(rotuloTurno(t))}</th>`).join('')}</tr></thead>
@@ -542,14 +542,14 @@
           + ` <small class="aviso">(${o.sin_id} de ${o.ordenos})</small>`;
         return `<h3>${escHtml(rotuloTurno(t))}</h3>
           <div class="devo-tabla"><table><thead><tr><th>Operario</th>${cabeza}</tr></thead><tbody>` + filas.map(o => `<tr>
-            <th scope="row"><span class="devo-punto devo-s${o.sector <= 8 ? o.sector : 0}"></span>${escHtml(o.etiqueta)}
+            <th scope="row"><span class="devo-punto devo-s${o.sector <= 8 ? o.sector : 0}"></span>${escHtml(o.persona ? o.etiqueta : `Sector ${o.sector}`)}
               ${o.persona ? `<span class="aviso">sector ${o.sector}</span>` : ''}
               ${o.reemplazo ? `<span class="aviso">· reemplazo ${o.fechas.map(fecha).join(', ')}</span>` : ''}</th>`
           + [puestosDe(o.puestos), mss(o.arranca_s), mss(o.coloca_s), mss(o.termina_s), pct(o.pct_ultimo),
              pctFino(o.pct_recoloc), pctFino(o.pct_desliz), pctFino(o.pct_patadas), sinIdentificar(o),
              `${o.bretes} de ${o.bretes_total}`]
             .map(v => `<td class="devo-num">${v}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
-      }).join('') + `<p class="explica" style="margin-top:12px">Valor del medio (mediana) de los bretes con registro completo,
+      }).join('') + `<details class="explica-det"><summary>Cómo se lee cada columna</summary><p>Valor del medio (mediana) de los bretes con registro completo,
         sin los turnos con imprevisto. <b>Arranca</b>: de la entrada de la primera vaca del brete a la primera pezonera del
         sector. <b>Coloca sus puestos</b>: de su primera a su última pezonera. <b>Termina</b>: hasta su última pezonera.
         <b>Terminó último</b>: en cuántos bretes la última pezonera del brete fue de ese sector. <b>Recolocó, deslizó,
@@ -560,22 +560,22 @@
         solo entre los completos. <b>Bretes</b>: los de registro completo (los que entran en los tiempos) de los que atendió.
         <br>Las vacas entran en orden de puesto: el
         último sector recibe las suyas más tarde y suele terminar último; para comparar velocidad, mirá «coloca sus puestos».
-        Las recolocaciones, los deslizamientos y las patadas pueden deberse al equipo de esos puestos.</p>`;
+        Las recolocaciones, los deslizamientos y las patadas pueden deberse al equipo de esos puestos.</p></details>`;
     }
-    return `<section class="card"><h2>Operarios de fosa</h2>${cuerpo}</section>`;
+    return `<h2 class="tb-tramo">Operarios de fosa</h2><section class="rend-g">${cuerpo}</section>`;
   }
 
   // ---------------------------------------------------------- un brete, vaca por vaca (solo espina)
   function seccionBrete() {
-    return `<section class="card"><h2>Un brete, vaca por vaca</h2>
-      <span class="aviso">Cuándo entra cada vaca, cuándo le ponen la pezonera y cuándo se le retira, desde la primera entrada.
-        Las que DelPro no reconoció van en <span class="devo-sinid-txt">magenta</span>.</span>
-      <div class="controls devo-no-impresion" style="margin-top:10px">
-        <label class="aviso">Turno <select data-brete="turno">${opciones(E.breteTurno)}</select></label>
-        <label class="aviso">Brete <select data-brete="n"></select></label>
+    return `<h2 class="tb-tramo">Un brete, vaca por vaca</h2><section class="rend-g">
+      <p class="rend-que">Cuándo entra cada vaca, cuándo le ponen la pezonera y cuándo se le retira, desde la primera entrada.
+        Las que DelPro no reconoció van en <span class="devo-sinid-txt">magenta</span>.</p>
+      <div class="rend-elegir devo-no-impresion">
+        <label>Turno <select data-brete="turno">${opciones(E.breteTurno)}</select></label>
+        <label>Brete <select data-brete="n"></select></label>
       </div>
-      <div id="devo-brete-info" class="aviso" style="margin-top:8px"></div>
-      <div id="devo-brete-nota" class="aviso" style="margin-top:4px"></div>
+      <div id="devo-brete-info" class="devo-resumen"></div>
+      <div id="devo-brete-nota" class="aviso"></div>
       <div id="devo-brete" class="devo-grafico"></div>
       <div id="devo-brete-leyenda" class="aviso devo-leyenda"></div></section>`;
   }
@@ -853,7 +853,7 @@
         como identificada aunque no tenga hora de lectura, igual que en DelPro.</li>
       <li><b>Puestos sin ordeño anotado</b>: en el gráfico de un brete, los puestos de ese lado que no tienen ninguna vaca
         anotada: estaban vacíos o el ordeño no quedó registrado. No se cuentan en ninguna medida.</li>${flechas}`;
-    return `<section class="card"><details class="devo-como"><summary>Cómo se mide</summary><ul>${lista}</ul>
+    return `<section class="rend-g devo-pie"><details class="rend-cuenta"><summary>Cómo se mide</summary><ul>${lista}</ul>
       <p>Otro informe puede dar tiempos de fase distintos si mide cada fase de otra manera.</p></details></section>`;
   }
 
