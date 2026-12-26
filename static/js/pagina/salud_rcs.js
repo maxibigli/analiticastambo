@@ -61,7 +61,14 @@ function irASeccionSalud(id) {
 // promedio de promedios.
 let saludRcsHist = null, chartSaludRcsHist = null, saludRcsHistReintento = null;
 const rcshOcultos = new Set();
-const RCSH_COLORES = ['#38bdf8', '#22c55e', '#f59e0b', '#a78bfa', '#f472b6', '#2dd4bf', '#fb7185', '#84cc16', '#e879f9'];
+// Los tres bloques del análisis: a la vista solo con datos del tambo y del período elegidos. Un gráfico dibujado
+// adentro de algo oculto queda de 0x0: mostrarlos ANTES de dibujar.
+function rcsMostrar(si) {
+  for (const id of ['rcsh-cuerpo', 'rcsd-bloque', 'rcsp-bloque']) document.getElementById(id).hidden = !si;
+}
+const rcsCorta = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
+const rcsPocas = (n, min) => n < min ? '<small>pocas vacas</small>' : '';
+const rcsNombre = (nombre, color) => `<td>${color ? `<i style="background:${color}"></i>` : ''}${escHtml(nombre)}</td>`;
 const RCSH_MIN_MUESTRAS = 30;
 // En el GRÁFICO no se dibuja el promedio de un control con menos vacas que esto
 // en un rodeo: con 1 o 2 vacas el "promedio" es esa vaca (en La Ponderosa,
@@ -73,8 +80,9 @@ async function cargarSaludRcsHist() {
   clearTimeout(saludRcsHistReintento);
   if (saludRcsHist && saludRcsDin) { pintarRcsHist(); return; }
   let falta = false;
+  if (!saludRcsHist) rcsMostrar(false);
   if (!saludRcsHist) {
-    document.getElementById('rcsh-estado').textContent = 'Cargando…';
+    document.getElementById('rcsh-estado').textContent = 'Leyendo…';
     const ok = await seccionSalud('/api/salud/rcs_historico', 'rcsh-estado', d => {
       saludRcsHist = d;
       iniciarRcsHist();
@@ -106,10 +114,7 @@ const rcshDiasEntre = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Dat
 function iniciarRcsHist() {
   const filas = saludRcsHist.filas || [];
   document.getElementById('rcsh-estado').textContent = '';
-  if (!filas.length) {
-    document.getElementById('rcsh-estado').textContent = 'Sin controles lecheros con RCS registrados.';
-    return;
-  }
+  if (!filas.length) { pintarRcsHist(); return; }
   const fechas = [...new Set(filas.map(f => f.fecha))].sort();
   const hasta = fechas[fechas.length - 1];
   // Por defecto: los últimos 6 controles contra los 6 anteriores. Con un solo
@@ -135,11 +140,10 @@ document.getElementById('rcsh-grupo')?.addEventListener('change', () => {
   rcshOcultos.clear();
   if (saludRcsHist) pintarRcsHist();
 });
-document.getElementById('rcsh-rodeos')?.addEventListener('click', ev => {
-  const chip = ev.target.closest('[data-rodeo]');
-  if (!chip) return;
-  const r = chip.dataset.rodeo;
-  if (rcshOcultos.has(r)) rcshOcultos.delete(r); else rcshOcultos.add(r);
+document.getElementById('rcsh-rodeos')?.addEventListener('change', ev => {
+  const r = ev.target.dataset.rodeo;
+  if (r == null) return;
+  if (ev.target.checked) rcshOcultos.delete(r); else rcshOcultos.add(r);
   pintarRcsHist();
 });
 
@@ -171,11 +175,12 @@ function rcshAgregar(filas, desde, hasta, rodeo) {
 function pintarRcsHist() {
   const filas = saludRcsHist.filas || [];
   const estado = document.getElementById('rcsh-estado');
+  if (!filas.length) { estado.textContent = 'Este tambo no tiene controles lecheros con RCS cargados.'; rcsMostrar(false); return; }
   rcshModoG = document.getElementById('rcsh-grupo').value;
   const modo = document.getElementById('rcsh-modo').value;
   const metrica = document.getElementById('rcsh-metrica').value;
   const aD = document.getElementById('rcsh-a-desde').value, aH = document.getElementById('rcsh-a-hasta').value;
-  document.getElementById('rcsh-b-rango').style.display = modo === 'otro' ? 'flex' : 'none';
+  document.getElementById('rcsh-b-rango').hidden = modo !== 'otro';
   if (!aD || !aH || aD > aH) { estado.textContent = 'Elegí un período válido (desde no puede ser posterior a hasta).'; return; }
 
   let bD = null, bH = null;
@@ -197,26 +202,22 @@ function pintarRcsHist() {
     const k = rcshClave(f);
     if (!rodeos.includes(k)) rodeos.push(k);
   }
-  const colorDe = r => RCSH_COLORES[rodeos.indexOf(r) % RCSH_COLORES.length];
+  const colorDe = r => SERIES[rodeos.indexOf(r) % SERIES.length], tinta = r => varSerie(rodeos.indexOf(r));
   if (!rodeos.length) {
     estado.textContent = 'No hay controles lecheros en ese rango de fechas.';
-    document.getElementById('rcsh-tabla').innerHTML = '';
-    document.getElementById('rcsh-rodeos').innerHTML = '';
-    if (chartSaludRcsHist) { chartSaludRcsHist.destroy(); chartSaludRcsHist = null; }
+    rcsMostrar(false);
     return;
   }
   estado.textContent = '';
+  rcsMostrar(true);
 
-  // Chips para mostrar/ocultar rodeos en el gráfico.
-  document.getElementById('rcsh-rodeos').innerHTML = rodeos.map(r => {
-    const off = rcshOcultos.has(r);
-    return `<button type="button" class="secundario" data-rodeo="${escHtml(r)}"
-      style="padding:3px 10px;font-size:12px;${off ? 'opacity:.45' : ''}" aria-pressed="${!off}"
-      title="${off ? 'Mostrar' : 'Ocultar'} en el gráfico">
-      <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${colorDe(r)};margin-right:6px"></span>${escHtml(r)}</button>`;
-  }).join('');
+  // Qué líneas se dibujan: también es la leyenda.
+  document.getElementById('rcsh-rodeos').innerHTML =
+    `<label><i style="background:var(--text-primary)"></i>${rcshModoG === 'rodeo' ? 'Todo el tambo' : 'Todas'}</label>`
+    + rodeos.map(r => `<label><input type="checkbox" data-rodeo="${escHtml(r)}"${rcshOcultos.has(r) ? '' : ' checked'}>
+      <i style="background:${tinta(r)}"></i>${escHtml(r)}</label>`).join('');
 
-  // --- Gráfico: una línea por rodeo + "Todo el rodeo", todos los controles
+  // --- Gráfico: una línea por rodeo + "Todo el tambo", todos los controles
   // de los dos períodos. Punto lleno = período elegido, hueco = el comparado.
   const fechas = [...new Set(filas.filter(enRango).map(f => f.fecha))].sort();
   const enA = f => f >= aD && f <= aH;
@@ -236,58 +237,55 @@ function pintarRcsHist() {
       pointBorderColor: color, tension: 0.2, spanGaps: true,
     };
   };
-  const datasets = [serie(null, css('--text-primary') || '#e6edf3', 'Todo el rodeo', true)]
+  const datasets = [serie(null, css('--text-primary'), 'Todo el tambo', true)]
     .concat(rodeos.filter(r => !rcshOcultos.has(r)).map(r => serie(r, colorDe(r), r, false)));
   const unidad = metrica === 'prom' ? ' cél/ml' : '%';
-  const opts = baseOpts(true);
+  const opts = baseOpts(false);
   opts.interaction = { mode: 'index', intersect: false };
   opts.plugins.tooltip = { callbacks: { label: c => {
     if (c.parsed.y == null) return null;
     const n = c.dataset._n[c.dataIndex];
     return `${c.dataset.label}: ${c.parsed.y.toLocaleString('es-AR')}${unidad}  (${n} vacas)`;
   } } };
-  opts.scales.y.title = { display: true, text: metrica === 'prom' ? 'RCS promedio (cél/ml)' : '% de vacas con RCS > 300.000' };
+  opts.scales.y.title = { display: true, text: metrica === 'prom' ? 'RCS promedio (cél/ml)' : '% de vacas con más de 300.000' };
   if (chartSaludRcsHist) chartSaludRcsHist.destroy();
   chartSaludRcsHist = new Chart(document.getElementById('chart-rcs-hist'), {
-    type: 'line', data: { labels: fechas, datasets }, options: opts,
+    type: 'line', data: { labels: fechas.map(rcsCorta), datasets }, options: opts,
   });
   document.getElementById('rcsh-leyenda').textContent = [
-    hayB ? `● punto lleno: período elegido (${aD} a ${aH}) · ○ punto hueco: período comparado (${bD} a ${bH}).` : '',
-    rcshPuntosOmitidos ? `No se grafican ${rcshPuntosOmitidos} punto(s) de rodeos con menos de ${RCSH_MIN_PUNTO} vacas en ese control (siguen sumando en la tabla).` : '',
+    hayB ? `Punto lleno: del ${valorTarea(aD)} al ${valorTarea(aH)}. Punto hueco: del ${valorTarea(bD)} al ${valorTarea(bH)}.` : '',
+    rcshPuntosOmitidos ? `No se dibujan los rodeos con menos de ${RCSH_MIN_PUNTO} vacas en un control (${rcshPuntosOmitidos === 1 ? '1 punto' : `${rcshPuntosOmitidos} puntos`}); en la tabla sí cuentan.` : '',
   ].filter(Boolean).join(' ');
 
   // --- Tabla: un renglón por rodeo, período contra período.
   const celda = a => a == null
-    ? '<td colspan="3" class="aviso">sin muestras</td>'
-    : `<td>${fmt(a.n)}${a.n < RCSH_MIN_MUESTRAS ? ' <span title="Pocas muestras: el promedio es poco confiable" style="cursor:help">⚠</span>' : ''}</td>
-       <td>${milesRCS(a.prom)}</td><td>${fmt(Math.round(a.pct * 10) / 10)}%</td>`;
+    ? '<td colspan="3">sin muestras</td>'
+    : `<td>${fmt(a.n)}${rcsPocas(a.n, RCSH_MIN_MUESTRAS)}</td><td>${milesRCS(a.prom)}</td><td>${fmt(Math.round(a.pct * 10) / 10)}%</td>`;
   const delta = (a, b, campo, esPct) => {
     if (!a || !b) return '<td>—</td>';
     const d = a[campo] - b[campo];
     const rel = b[campo] ? 100 * d / b[campo] : 0;
     const color = Math.abs(rel) < 5 ? '' : (d < 0 ? 'color:var(--good);font-weight:600' : 'color:var(--critical);font-weight:600');
-    const flecha = d < 0 ? '▼' : d > 0 ? '▲' : '=';
-    const txt = esPct ? `${d > 0 ? '+' : ''}${(Math.round(d * 10) / 10).toLocaleString('es-AR')} pts`
+    const txt = esPct ? `${d > 0 ? '+' : ''}${(Math.round(d * 10) / 10).toLocaleString('es-AR')} puntos`
                       : `${d > 0 ? '+' : ''}${Math.round(d).toLocaleString('es-AR')}`;
-    return `<td style="${color}">${flecha} ${txt}<span class="aviso"> (${rel > 0 ? '+' : ''}${Math.round(rel)}%)</span></td>`;
+    return `<td style="${color}">${txt}<small>${rel > 0 ? '+' : ''}${Math.round(rel)}%</small></td>`;
   };
   const filaHTML = (nombre, rodeo, color) => {
     const a = rcshAgregar(filas, aD, aH, rodeo);
     const b = hayB ? rcshAgregar(filas, bD, bH, rodeo) : null;
-    const punto = color ? `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};margin-right:6px"></span>` : '';
-    return `<tr><td style="white-space:nowrap">${punto}<b>${escHtml(nombre)}</b></td>${celda(a)}`
+    return `<tr${rodeo == null ? ' class="total"' : ''}>${rcsNombre(nombre, color)}${celda(a)}`
       + (hayB ? celda(b) + delta(a, b, 'prom', false) + delta(a, b, 'pct', true) : '') + `</tr>`;
   };
-  document.getElementById('rcsh-tabla').innerHTML = `<div class="tabla-scroll"><table>
+  const columnas = '<th>Muestras</th><th>RCS promedio</th><th>Altas</th>';
+  document.getElementById('rcsh-tabla').innerHTML = `<div class="rend-tabla"><table class="rcs-tabla">
     <thead>
-      <tr><th rowspan="2">${rcshModoG === 'lact' ? 'Lactancia' : rcshModoG === 'del' ? 'Días en leche' : 'Rodeo'}</th><th colspan="3">Período elegido<br><span class="aviso">${aD} a ${aH}</span></th>
-        ${hayB ? `<th colspan="3">Período comparado<br><span class="aviso">${bD} a ${bH}</span></th>
-                  <th colspan="2">Cambio (elegido − comparado)</th>` : ''}</tr>
-      <tr><th>Muestras</th><th>RCS prom.</th><th>% &gt; 300.000</th>
-        ${hayB ? `<th>Muestras</th><th>RCS prom.</th><th>% &gt; 300.000</th><th>RCS prom.</th><th>% &gt; 300.000</th>` : ''}</tr>
+      <tr><th rowspan="2">${rcshModoG === 'lact' ? 'Lactancia' : rcshModoG === 'del' ? 'Días en leche' : 'Rodeo'}</th>
+        <th colspan="3">Período elegido<small>${rcsCorta(aD)} al ${rcsCorta(aH)}</small></th>
+        ${hayB ? `<th colspan="3">Comparado<small>${rcsCorta(bD)} al ${rcsCorta(bH)}</small></th><th colspan="2">Cambio</th>` : ''}</tr>
+      <tr>${columnas}${hayB ? `${columnas}<th>RCS promedio</th><th>Altas</th>` : ''}</tr>
     </thead><tbody>
-      ${filaHTML(rcshModoG === 'rodeo' ? 'Todo el rodeo' : 'Todas', null, null)}
-      ${rodeos.map(r => filaHTML(r, r, colorDe(r))).join('')}
+      ${rodeos.map(r => filaHTML(r, r, tinta(r))).join('')}
+      ${filaHTML(rcshModoG === 'rodeo' ? 'Todo el tambo' : 'Todas', null, null)}
     </tbody></table></div>`;
   pintarRcsMatriz(filas, aD, aH);
   pintarRcsDin(aD, aH, bD, bH, hayB);
@@ -317,27 +315,18 @@ function pintarRcsMatriz(filas, aD, aH) {
   for (const r of rodeos) for (const [l, c] of Object.entries(por[r])) {
     const t = (tot[l] = tot[l] || { n: 0, suma: 0 }); t.n += c.n; t.suma += c.suma;
   }
-  const celda = (c, totalRodeo, de = 'del rodeo') => {
-    if (!c || !c.n) return '<td class="aviso">—</td>';
-    const aviso = c.n < RCSH_MIN_MUESTRAS ? ' <span title="Pocas muestras: el promedio es poco confiable" style="cursor:help">⚠</span>' : '';
-    return `<td><b>${milesRCS(c.suma / c.n)}</b>${aviso}<br><span class="aviso">${fmt(c.n)} vacas · ${Math.round(100 * c.n / totalRodeo)}% ${de}</span></td>`;
-  };
+  const celda = (c, totalRodeo, de = 'del rodeo') => !c || !c.n ? '<td>—</td>'
+    : `<td>${milesRCS(c.suma / c.n)}<small>${fmt(c.n)} muestras, ${Math.round(100 * c.n / totalRodeo)}% ${de}</small>${rcsPocas(c.n, RCSH_MIN_MUESTRAS)}</td>`;
   const totalDe = o => Object.values(o).reduce((a, c) => a + c.n, 0);
-  const fila = (nombre, o, color, de) => {
-    const punto = color ? `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};margin-right:6px"></span>` : '';
+  const fila = (nombre, o, de) => {
     const t = totalDe(o);
     const todas = Object.values(o).reduce((a, c) => ({ n: a.n + c.n, suma: a.suma + c.suma }), { n: 0, suma: 0 });
-    return `<tr><td style="white-space:nowrap">${punto}<b>${escHtml(nombre)}</b></td>`
-      + LACTS.map(([l]) => celda(o[l], t, de)).join('')
-      + `<td><b>${milesRCS(todas.suma / todas.n)}</b><br><span class="aviso">${fmt(todas.n)} vacas</span></td></tr>`;
+    return `<tr${de ? ' class="total"' : ''}>${rcsNombre(nombre)}${LACTS.map(([l]) => celda(o[l], t, de)).join('')}
+      <td>${milesRCS(todas.suma / todas.n)}<small>${fmt(todas.n)} muestras</small></td></tr>`;
   };
-  cont.innerHTML = `<h3 style="margin:0 0 4px">Rodeo × lactancia <span class="aviso">· período elegido (${aD} a ${aH})</span></h3>
-    <span class="aviso">RCS promedio de cada rodeo, abierto por la lactancia de la vaca. Si un rodeo se ve peor
-    pero dentro de cada columna se parece al resto, la diferencia es de composición (edad), no de manejo.</span>
-    <div class="tabla-scroll" style="margin-top:8px"><table>
+  cont.innerHTML = `<div class="rend-tabla"><table class="rcs-tabla">
     <thead><tr><th>Rodeo</th>${LACTS.map(([, t]) => `<th>${t}</th>`).join('')}<th>Todas</th></tr></thead>
-    <tbody>${fila('Todo el tambo', tot, null, 'del tambo')}
-      ${rodeos.map(r => fila(r, por[r], null)).join('')}</tbody></table></div>`;
+    <tbody>${rodeos.map(r => fila(r, por[r])).join('')}${fila('Todo el tambo', tot, 'del tambo')}</tbody></table></div>`;
 }
 
 // --- Dinámica: infecciones nuevas, curación y crónicas ----------------------
@@ -368,52 +357,55 @@ function rcsdContar(filas, desde, hasta, rodeo, tipo) {
 const RCSD_METRICAS = {
   nueva:   { pct: 'nueva_pct', base: 'sanas', mejor: -1, titulo: 'Infecciones nuevas', unidad: '% de vacas sanas en el control anterior que pasaron a alta' },
   cura:    { pct: 'cura_pct',  base: 'altas', mejor: +1, titulo: 'Curación',           unidad: '% de vacas altas en el control anterior que pasaron a sanas' },
-  cronica: { pct: 'cron_pct',  base: 'tot',   mejor: -1, titulo: 'Crónicas',           unidad: '% de las vacas controladas que estaban altas en los dos controles' },
+  cronica: { pct: 'cron_pct',  base: 'tot',   mejor: -1, titulo: 'Crónicas',           unidad: '% de las vacas controladas que estaban altas en los dos' },
 };
 
 function pintarRcsDin(aD, aH, bD, bH, hayB) {
   const filas = saludRcsDin ? saludRcsDin.filas : null;
   const tablaIntra = document.getElementById('rcsd-tabla-intra'), tablaSeco = document.getElementById('rcsd-tabla-seco');
-  if (!filas) { tablaIntra.innerHTML = ''; tablaSeco.innerHTML = ''; return; }
+  const cuerpo = document.getElementById('rcsd-cuerpo'), estado = document.getElementById('rcsd-estado');
+  if (!filas) { cuerpo.hidden = true; return; }
   const enRango = f => (f.fecha >= aD && f.fecha <= aH) || (hayB && f.fecha >= bD && f.fecha <= bH);
   const rodeos = [];
   for (const f of filas.filter(enRango).sort((x, y) => x.numero - y.numero)) if (!rodeos.includes(f.grupo)) rodeos.push(f.grupo);
-  const colorDe = r => RCSH_COLORES[rodeos.indexOf(r) % RCSH_COLORES.length];
+  const colorDe = r => SERIES[rodeos.indexOf(r) % SERIES.length], tinta = r => varSerie(rodeos.indexOf(r));
   if (!rodeos.length) {
-    tablaIntra.innerHTML = '<div class="aviso">No hay pares de controles consecutivos en ese rango de fechas.</div>';
-    tablaSeco.innerHTML = '';
-    if (chartRcsDin) { chartRcsDin.destroy(); chartRcsDin = null; }
+    estado.textContent = 'No hay dos controles seguidos de las mismas vacas en esas fechas.';
+    cuerpo.hidden = true;
     return;
   }
+  estado.textContent = '';
+  cuerpo.hidden = false;                         // antes de dibujar
 
   // Celda "12,3% (n)" con aviso si la base es chica, y celda de cambio en
   // PUNTOS, coloreada según el lado "mejor" de esa métrica. Solo se colorea
   // un cambio de al menos 1 punto Y 10% relativo: estas tasas son más ruidosas
   // que un promedio (se cuentan unas pocas decenas de vacas por rodeo).
-  const celdaPct = (c, m) => c[RCSD_METRICAS[m].pct] == null ? '<td class="aviso">—</td>'
-    : `<td>${fmt(Math.round(c[RCSD_METRICAS[m].pct] * 10) / 10)}% <span class="aviso">(${fmt(c[RCSD_METRICAS[m].base])})</span>${c[RCSD_METRICAS[m].base] < RCSH_MIN_MUESTRAS ? ' <span title="Pocas vacas: la tasa es poco confiable" style="cursor:help">⚠</span>' : ''}</td>`;
+  const celdaPct = (c, m) => {
+    const k = RCSD_METRICAS[m];
+    return c[k.pct] == null ? '<td>—</td>'
+      : `<td>${fmt(Math.round(c[k.pct] * 10) / 10)}%<small>de ${fmt(c[k.base])}</small>${rcsPocas(c[k.base], RCSH_MIN_MUESTRAS)}</td>`;
+  };
   const celdaDelta = (a, b, m) => {
     const k = RCSD_METRICAS[m];
     // Sin cambio si alguno de los dos lados tiene pocas vacas: con 2 vacas una
     // tasa de 0% o 100% contra una de 13% no es un "cambio", es ruido.
-    if (a[k.pct] == null || b[k.pct] == null || a[k.base] < RCSH_MIN_MUESTRAS || b[k.base] < RCSH_MIN_MUESTRAS) return '<td class="aviso">—</td>';
+    if (a[k.pct] == null || b[k.pct] == null || a[k.base] < RCSH_MIN_MUESTRAS || b[k.base] < RCSH_MIN_MUESTRAS) return '<td>—</td>';
     const d = a[k.pct] - b[k.pct], rel = b[k.pct] ? 100 * d / b[k.pct] : 0;
     const peor = d * k.mejor < 0, mejora = d * k.mejor > 0;
     const color = (Math.abs(d) >= 1 && Math.abs(rel) >= 10) ? (mejora ? 'color:var(--good);font-weight:600' : peor ? 'color:var(--critical);font-weight:600' : '') : '';
-    return `<td style="${color}">${d < 0 ? '▼' : d > 0 ? '▲' : '='} ${d > 0 ? '+' : ''}${fmt(Math.round(d * 10) / 10)} pts</td>`;
+    return `<td style="${color}">${d > 0 ? '+' : ''}${fmt(Math.round(d * 10) / 10)} puntos</td>`;
   };
-  const punto = c => c ? `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c};margin-right:6px"></span>` : '';
   const armar = (tipo, metricas, titulos) => {
     const filaDe = (nombre, rodeo, color) => {
       const a = rcsdContar(filas, aD, aH, rodeo, tipo), b = hayB ? rcsdContar(filas, bD, bH, rodeo, tipo) : null;
-      return `<tr><td style="white-space:nowrap">${punto(color)}<b>${escHtml(nombre)}</b></td>`
+      return `<tr${rodeo == null ? ' class="total"' : ''}>${rcsNombre(nombre, color)}`
         + metricas.map(m => celdaPct(a, m) + (hayB ? celdaPct(b, m) + celdaDelta(a, b, m) : '')).join('') + '</tr>';
     };
-    const span = hayB ? 3 : 1;
-    return `<div class="tabla-scroll"><table><thead>
-      <tr><th rowspan="${hayB ? 2 : 1}">Rodeo</th>${metricas.map((m, i) => `<th colspan="${span}" title="${escHtml(RCSD_METRICAS[m].unidad)}">${titulos[i]}</th>`).join('')}</tr>
+    return `<div class="rend-tabla"><table class="rcs-tabla"><thead>
+      <tr><th rowspan="${hayB ? 2 : 1}">Rodeo</th>${metricas.map((m, i) => `<th colspan="${hayB ? 3 : 1}">${titulos[i]}</th>`).join('')}</tr>
       ${hayB ? `<tr>${metricas.map(() => '<th>Elegido</th><th>Comparado</th><th>Cambio</th>').join('')}</tr>` : ''}
-      </thead><tbody>${filaDe('Todo el tambo', null, null)}${rodeos.map(r => filaDe(r, r, colorDe(r))).join('')}</tbody></table></div>`;
+      </thead><tbody>${rodeos.map(r => filaDe(r, r, tinta(r))).join('')}${filaDe('Todo el tambo', null, null)}</tbody></table></div>`;
   };
   tablaIntra.innerHTML = armar('intra', ['nueva', 'cura', 'cronica'], ['Infecciones nuevas', 'Curación', 'Crónicas']);
   tablaSeco.innerHTML = armar('seco', ['cura', 'nueva'], ['Curación durante el seco', 'Infecciones nuevas al parir']);
@@ -435,7 +427,7 @@ function pintarRcsDin(aD, aH, bD, bH, hayB) {
       tension: 0.2, spanGaps: true,
     };
   };
-  const datasets = [serie(null, css('--text-primary') || '#e6edf3', 'Todo el tambo', true)]
+  const datasets = [serie(null, css('--text-primary'), 'Todo el tambo', true)]
     .concat(rodeos.filter(r => !rcshOcultos.has(r)).map(r => serie(r, colorDe(r), r, false)));
   const opts = baseOpts(true);
   opts.interaction = { mode: 'index', intersect: false };
@@ -443,10 +435,11 @@ function pintarRcsDin(aD, aH, bD, bH, hayB) {
     : `${c.dataset.label}: ${c.parsed.y.toLocaleString('es-AR')}%  (sobre ${c.dataset._n[c.dataIndex]} vacas)` } };
   opts.scales.y.title = { display: true, text: `${k.titulo} (%)` };
   if (chartRcsDin) chartRcsDin.destroy();
-  chartRcsDin = new Chart(document.getElementById('chart-rcs-din'), { type: 'line', data: { labels: fechas, datasets }, options: opts });
+  chartRcsDin = new Chart(document.getElementById('chart-rcs-din'), { type: 'line', data: { labels: fechas.map(rcsCorta), datasets }, options: opts });
   document.getElementById('rcsd-leyenda').textContent = [
-    hayB ? `● punto lleno: período elegido · ○ punto hueco: período comparado.` : '',
-    omitidos ? `No se grafican ${omitidos} punto(s) de rodeos con menos de ${RCSH_MIN_PUNTO} vacas en la base de esa tasa.` : '',
+    `Es el ${k.unidad}.`,
+    hayB ? 'Punto lleno: período elegido. Punto hueco: comparado.' : '',
+    omitidos ? `No se dibujan los rodeos con menos de ${RCSH_MIN_PUNTO} vacas para calcularlo (${omitidos === 1 ? '1 punto' : `${omitidos} puntos`}).` : '',
   ].filter(Boolean).join(' ');
 }
 
@@ -533,11 +526,11 @@ function rcspEfectoDentro(dinFilas, desde, hasta, rodeo) {
 }
 
 function pintarRcsProd(aD, aH, bD, bH, hayB) {
-  const cont = document.getElementById('rcsp-resumen');
+  const cont = document.getElementById('rcsp-resumen'), detalle = document.getElementById('rcsp-detalle');
   const filas = saludRcsHist.filas || [];
   if (!filas.some(f => f.n_kg)) {
-    cont.innerHTML = '<div class="aviso">Los controles de este tambo no traen producción del día.</div>';
-    for (const id of ['rcsp-tabla-banda', 'rcsp-tabla-rodeo', 'rcsp-tabla-infeccion']) document.getElementById(id).innerHTML = '';
+    cont.innerHTML = '<p class="rend-que">Los controles de este tambo no traen la producción del día.</p>';
+    detalle.hidden = true;
     return;
   }
   const refMax = Number(document.getElementById('rcsp-ref').value);
@@ -548,27 +541,25 @@ function pintarRcsProd(aD, aH, bD, bH, hayB) {
   const A = rcspAnalizar(filas, aD, aH, refMax, refA, null);
   const B = hayB ? rcspAnalizar(filas, bD, bH, refMax, refB, null) : null;
   if (!A.nTot) {
-    cont.innerHTML = '<div class="aviso">No hay controles con producción en ese rango de fechas.</div>';
-    for (const id of ['rcsp-tabla-banda', 'rcsp-tabla-rodeo', 'rcsp-tabla-infeccion']) document.getElementById(id).innerHTML = '';
-    if (chartRcsProd) { chartRcsProd.destroy(); chartRcsProd = null; }
+    cont.innerHTML = '<p class="rend-que">No hay controles con producción en esas fechas, o faltan vacas sanas para comparar.</p>';
+    detalle.hidden = true;
     return;
   }
+  detalle.hidden = false;
 
   // --- Cifras principales (período elegido; entre paréntesis, el comparado)
   const perdPorVaca = x => x && x.nAltas ? x.perdAltas / x.nAltas : null;
   const perdDia = x => x && x.controles ? x.perdAltas / x.controles : null;
   const pctProd = x => x && x.kgTot ? 100 * x.perdAltas / x.kgTot : null;
-  const antes = (b, txt) => (hayB && b != null) ? ` <span class="aviso">(comparado: ${txt(b)})</span>` : '';
+  const antes = (b, txt) => (hayB && b != null) ? `. En el período comparado, ${txt(b)}` : '';
   const dentro = rcspEfectoDentro((saludRcsDin && saludRcsDin.filas) || [], aD, aH, null);
   const dentroB = hayB ? rcspEfectoDentro((saludRcsDin && saludRcsDin.filas) || [], bD, bH, null) : null;
-  const carta = (titulo, valor, sub) => `<div class="salud-res-card fijo"><span class="salud-res-titulo">${titulo}</span>
-      <span class="salud-res-valor">${valor}</span><span class="salud-res-sub">${sub}</span></div>`;
-  cont.className = 'salud-res-grid';
+  const carta = (titulo, valor, sub) => `<section><h3>${titulo}</h3><p><b>${valor}</b><span>${sub}</span></p></section>`;
   const kgAltasReal = Object.entries(A.porBanda).filter(([b]) => b >= 4).reduce((s, [, v]) => s + v.kg, 0);
   const kgAltasEsp = Object.entries(A.porBanda).filter(([b]) => b >= 4).reduce((s, [, v]) => s + v.esp, 0);
   const pctAltas = kgAltasEsp ? 100 * (kgAltasReal - kgAltasEsp) / kgAltasEsp : null;
-  cont.innerHTML =
-    carta('Vacas con RCS > 300.000', fmt1(100 * A.nAltas / A.nTot) + '%',
+  cont.innerHTML = '<div class="rcs-cifras">' +
+    carta('Vacas con más de 300.000', fmt1(100 * A.nAltas / A.nTot) + '%',
           `${A.nAltas.toLocaleString('es-AR')} de ${A.nTot.toLocaleString('es-AR')} vacas controladas` + antes(B, x => fmt1(100 * x.nAltas / x.nTot) + '%')) +
     carta('Producen de menos', `${fmt1(perdPorVaca(A) ?? 0)} kg/día`,
           `por vaca, contra vacas sanas comparables (${pctAltas == null ? '—' : signo(pctAltas) + '%'})` + antes(B, x => fmt1(perdPorVaca(x) ?? 0) + ' kg/día')) +
@@ -577,16 +568,16 @@ function pintarRcsProd(aD, aH, bD, bH, hayB) {
     carta('Una infección nueva cuesta',
           dentro.nueva ? `${fmt1(-dentro.nueva.kg)} kg/día` : '—',
           dentro.nueva ? `por vaca, comparada con sí misma (sobre ${dentro.nueva.n.toLocaleString('es-AR')} casos)` + antes(dentroB && dentroB.nueva, x => fmt1(-x.kg) + ' kg/día')
-                       : 'sin casos suficientes en el período');
+                       : 'sin casos suficientes en el período') + '</div>';
 
   // --- Producción según el RCS de la vaca (gráfico + tabla)
   const claves = [1, 2, 3, 4, 5, 6];
   const difDe = (x, b) => { const v = x && x.porBanda[b]; return v && v.n ? v.kg / v.n - v.esp / v.n : null; };
-  const colorBarra = css('--accent') || '#38bdf8';
+  const colorBarra = css('--accent');
   const datasets = [{ label: 'Período elegido', data: claves.map(b => { const d = difDe(A, b); return d == null ? null : Math.round(d * 10) / 10; }),
                       backgroundColor: colorBarra }];
   if (hayB) datasets.push({ label: 'Período comparado', data: claves.map(b => { const d = difDe(B, b); return d == null ? null : Math.round(d * 10) / 10; }),
-                            backgroundColor: 'rgba(148,163,184,.55)' });
+                            backgroundColor: css('--muted') });
   const opts = baseOpts(hayB);
   opts.plugins.tooltip = { callbacks: { label: c => c.parsed.y == null ? null
     : `${c.dataset.label}: ${c.parsed.y > 0 ? '+' : ''}${c.parsed.y.toLocaleString('es-AR')} kg/día` } };
@@ -598,18 +589,17 @@ function pintarRcsProd(aD, aH, bD, bH, hayB) {
 
   const celdaBanda = (x, b) => {
     const v = x && x.porBanda[b];
-    if (!v || !v.n) return '<td colspan="3" class="aviso">sin vacas</td>';
+    if (!v || !v.n) return '<td colspan="3">sin vacas</td>';
     const dif = (v.kg - v.esp) / v.n, pct = v.esp ? 100 * (v.kg - v.esp) / v.esp : 0;
-    const aviso = v.n < RCSH_MIN_MUESTRAS ? ' <span title="Pocas vacas: poco confiable" style="cursor:help">⚠</span>' : '';
     const color = b <= refMax ? '' : (dif < 0 ? 'color:var(--critical);font-weight:600' : '');
-    return `<td>${v.n.toLocaleString('es-AR')}${aviso}<br><span class="aviso">${fmt1(100 * v.n / x.nTot)}% de las vacas</span></td>
-      <td>${fmt1(v.kg / v.n)} kg<br><span class="aviso">esperado ${fmt1(v.esp / v.n)} kg</span></td>
-      <td style="${color}">${signo(dif)} kg<br><span class="aviso">${signo(pct)}%</span></td>`;
+    return `<td>${v.n.toLocaleString('es-AR')}<small>${fmt1(100 * v.n / x.nTot)}% del total</small>${rcsPocas(v.n, RCSH_MIN_MUESTRAS)}</td>
+      <td>${fmt1(v.kg / v.n)} kg<small>esperado ${fmt1(v.esp / v.n)}</small></td>
+      <td style="${color}">${signo(dif)} kg<small>${signo(pct)}%</small></td>`;
   };
-  document.getElementById('rcsp-tabla-banda').innerHTML = `<div class="tabla-scroll"><table><thead>
-      <tr><th rowspan="2">RCS de la vaca</th><th colspan="3">Período elegido</th>${hayB ? '<th colspan="3">Período comparado</th>' : ''}</tr>
+  document.getElementById('rcsp-tabla-banda').innerHTML = `<div class="rend-tabla"><table class="rcs-tabla"><thead>
+      <tr><th rowspan="2">RCS de la vaca</th><th colspan="3">Período elegido</th>${hayB ? '<th colspan="3">Comparado</th>' : ''}</tr>
       <tr><th>Vacas</th><th>Producción</th><th>Diferencia</th>${hayB ? '<th>Vacas</th><th>Producción</th><th>Diferencia</th>' : ''}</tr>
-      </thead><tbody>${claves.map(b => `<tr><td style="white-space:nowrap"><b>${escHtml(bandas[b] || String(b))}</b>${b <= refMax ? ' <span class="aviso">(referencia)</span>' : ''}</td>${celdaBanda(A, b)}${hayB ? celdaBanda(B, b) : ''}</tr>`).join('')}
+      </thead><tbody>${claves.map(b => `<tr><td>${escHtml(bandas[b] || String(b))}${b <= refMax ? '<small>referencia</small>' : ''}</td>${celdaBanda(A, b)}${hayB ? celdaBanda(B, b) : ''}</tr>`).join('')}
       </tbody></table></div>`;
 
   // --- Leche que se pierde, por rodeo
@@ -618,38 +608,37 @@ function pintarRcsProd(aD, aH, bD, bH, hayB) {
     if (!rodeos.includes(f.grupo)) rodeos.push(f.grupo);
   }
   const celdaRodeo = x => {
-    if (!x || !x.nTot) return '<td colspan="4" class="aviso">sin controles</td>';
-    const aviso = x.nAltas < RCSH_MIN_MUESTRAS ? ' <span title="Pocas vacas altas: el promedio es poco confiable" style="cursor:help">⚠</span>' : '';
-    return `<td>${fmt1(100 * x.nAltas / x.nTot)}%<br><span class="aviso">${x.nAltas.toLocaleString('es-AR')} de ${x.nTot.toLocaleString('es-AR')}</span></td>
-      <td>${x.nAltas ? fmt1(x.perdAltas / x.nAltas) + ' kg' : '—'}${aviso}</td>
-      <td><b>${Math.round(perdDia(x) ?? 0).toLocaleString('es-AR')} kg/día</b></td>
+    if (!x || !x.nTot) return '<td colspan="4">sin controles</td>';
+    return `<td>${fmt1(100 * x.nAltas / x.nTot)}%<small>${x.nAltas.toLocaleString('es-AR')} de ${x.nTot.toLocaleString('es-AR')}</small></td>
+      <td>${x.nAltas ? `${fmt1(x.perdAltas / x.nAltas)} kg${rcsPocas(x.nAltas, RCSH_MIN_MUESTRAS)}` : '—'}</td>
+      <td>${Math.round(perdDia(x) ?? 0).toLocaleString('es-AR')} kg/día</td>
       <td>${fmt1(pctProd(x) ?? 0)}%</td>`;
   };
   // La pérdida "por control" de cada rodeo se divide por los controles del PERÍODO
   // (no por los que tuvo ese rodeo): así la suma de los rodeos da la del tambo.
   const deRodeo = (total, d, h, ref, r) => { const x = rcspAnalizar(filas, d, h, refMax, ref, r); x.controles = total.controles; return x; };
-  const filaRodeo = (nombre, a, b) => `<tr><td style="white-space:nowrap"><b>${escHtml(nombre)}</b></td>${celdaRodeo(a)}${hayB ? celdaRodeo(b) : ''}</tr>`;
-  document.getElementById('rcsp-tabla-rodeo').innerHTML = `<div class="tabla-scroll"><table><thead>
-      <tr><th rowspan="2">Rodeo</th><th colspan="4">Período elegido</th>${hayB ? '<th colspan="4">Período comparado</th>' : ''}</tr>
-      <tr>${(hayB ? [0, 1] : [0]).map(() => '<th>Vacas &gt; 300.000</th><th>Por vaca alta</th><th>Pérdida del rodeo</th><th>% de su producción</th>').join('')}</tr>
-      </thead><tbody>${filaRodeo('Todo el tambo', A, B)}
-      ${rodeos.map(r => filaRodeo(r, deRodeo(A, aD, aH, refA, r), hayB ? deRodeo(B, bD, bH, refB, r) : null)).join('')}
+  const filaRodeo = (nombre, a, b, total) => `<tr${total ? ' class="total"' : ''}>${rcsNombre(nombre)}${celdaRodeo(a)}${hayB ? celdaRodeo(b) : ''}</tr>`;
+  document.getElementById('rcsp-tabla-rodeo').innerHTML = `<div class="rend-tabla"><table class="rcs-tabla"><thead>
+      <tr><th rowspan="2">Rodeo</th><th colspan="4">Período elegido</th>${hayB ? '<th colspan="4">Comparado</th>' : ''}</tr>
+      <tr>${(hayB ? [0, 1] : [0]).map(() => '<th>Vacas altas</th><th>Por vaca alta</th><th>Pierde el rodeo</th><th>De su producción</th>').join('')}</tr>
+      </thead><tbody>${rodeos.map(r => filaRodeo(r, deRodeo(A, aD, aH, refA, r), hayB ? deRodeo(B, bD, bH, refB, r) : null)).join('')}
+      ${filaRodeo('Todo el tambo', A, B, true)}
       </tbody></table></div>`;
 
   // --- Costo de una infección nueva, dentro de la misma vaca
   const dinFilas = (saludRcsDin && saludRcsDin.filas) || null;
   const tInf = document.getElementById('rcsp-tabla-infeccion');
-  if (!dinFilas) { tInf.innerHTML = '<div class="aviso">Calculando…</div>'; return; }
-  const celdaEf = e => !e ? '<td class="aviso">—</td>'
-    : `<td>${signo(e.kg)} kg/día <span class="aviso">(${e.n.toLocaleString('es-AR')})</span>${e.n < RCSH_MIN_MUESTRAS ? ' <span title="Pocos casos: poco confiable" style="cursor:help">⚠</span>' : ''}</td>`;
+  if (!dinFilas) { tInf.innerHTML = '<p class="rend-que">Leyendo…</p>'; return; }
+  const celdaEf = e => !e ? '<td>—</td>'
+    : `<td>${signo(e.kg)} kg/día<small>${e.n.toLocaleString('es-AR')} casos</small>${rcsPocas(e.n, RCSH_MIN_MUESTRAS)}</td>`;
   const filaEf = (nombre, rodeo) => {
     const a = rcspEfectoDentro(dinFilas, aD, aH, rodeo), b = hayB ? rcspEfectoDentro(dinFilas, bD, bH, rodeo) : null;
-    return `<tr><td style="white-space:nowrap"><b>${escHtml(nombre)}</b></td>${celdaEf(a.nueva)}${hayB ? celdaEf(b.nueva) : ''}${celdaEf(a.curada)}${hayB ? celdaEf(b.curada) : ''}</tr>`;
+    return `<tr${rodeo == null ? ' class="total"' : ''}>${rcsNombre(nombre)}${celdaEf(a.nueva)}${hayB ? celdaEf(b.nueva) : ''}${celdaEf(a.curada)}${hayB ? celdaEf(b.curada) : ''}</tr>`;
   };
-  tInf.innerHTML = `<div class="tabla-scroll"><table><thead>
+  tInf.innerHTML = `<div class="rend-tabla"><table class="rcs-tabla"><thead>
       <tr><th rowspan="${hayB ? 2 : 1}">Rodeo</th><th colspan="${hayB ? 2 : 1}">Vaca que pasa de sana a alta</th><th colspan="${hayB ? 2 : 1}">Vaca que pasa de alta a sana</th></tr>
       ${hayB ? '<tr><th>Elegido</th><th>Comparado</th><th>Elegido</th><th>Comparado</th></tr>' : ''}
-      </thead><tbody>${filaEf('Todo el tambo', null)}${rodeos.map(r => filaEf(r, r)).join('')}</tbody></table></div>`;
+      </thead><tbody>${rodeos.map(r => filaEf(r, r)).join('')}${filaEf('Todo el tambo', null)}</tbody></table></div>`;
 }
 
 async function cargarSalud(limpiar = true) {

@@ -2174,22 +2174,23 @@
     {# Decidir con el peso (etapa 4): ver templates/_peso_decision.html #}
     {% if 'configuracion' in paginas_visibles %}{% include '_peso_decision.html' %}{% endif %}
 
-    <section class="card" id="salud-rcs-grupo-card">
-      <h2 style="margin:0">Mayores RCS por rodeo</h2>
-      <span class="aviso">Células somáticas del último control lechero vs. el anterior · umbral 300.000.</span>
-      <div id="salud-rcs-grupo-cuerpo"></div>
-    </section>
+    <div id="salud-rcs-grupo-card">
+      <h2 class="tb-tramo">Último control lechero, por rodeo</h2>
+      <section class="rend-g">
+        <p class="rend-que">Células somáticas del último control contra el anterior. Una vaca está alta con más de 300.000.</p>
+        <div id="salud-rcs-grupo-cuerpo"></div>
+      </section>
+    </div>
 
-    <section class="card" id="salud-rcs-vacas-card">
-      <h2 style="margin:0">Vacas con RCS &gt; 300.000</h2>
-      <span class="aviso">Las <b>crónicas</b> (altas en el último control y en el anterior) van marcadas.</span>
-      <div class="controls" style="margin-top:8px">
-        <label class="aviso" style="display:flex;align-items:center;gap:6px">
-          <input type="checkbox" id="salud-solo-cronicas"> Ver solo crónicas
-        </label>
-      </div>
-      <div id="salud-rcs-vacas-cuerpo"></div>
-    </section>
+    <div id="salud-rcs-vacas-card">
+      <h2 class="tb-tramo">Vacas con más de 300.000</h2>
+      <section class="rend-g">
+        <div class="rend-elegir">
+          <label><input type="checkbox" id="salud-solo-cronicas"> Solo las crónicas (altas en los dos últimos controles)</label>
+        </div>
+        <div id="salud-rcs-vacas-cuerpo"></div>
+      </section>
+    </div>
 
     <section class="card" id="salud-cond-card">
       <h2 style="margin:0">Vista del rebaño (conductividad)</h2>
@@ -2262,126 +2263,148 @@
     {# Pestaña "Análisis de RCS": el RCS de los controles lecheros en el tiempo,
        por rodeo, con un rango de fechas elegible y comparación contra otro
        período. Ver cargarSaludRcsHist / pintarRcsHist. #}
-    <section class="card" id="salud-rcs-analisis-card" hidden>
-      <h2 style="margin:0">Análisis de RCS por rodeo</h2>
-      <span class="aviso">Células somáticas de los controles lecheros, por rodeo, en el rango de fechas que
-        elijas, y comparado contra otro período. El rodeo es <b>el del día del control</b>, no el actual.</span>
-      <div class="controls" style="margin-top:12px;gap:12px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:6px">Período
-          <input type="date" id="rcsh-a-desde" style="padding:6px 8px"> a
-          <input type="date" id="rcsh-a-hasta" style="padding:6px 8px"></label>
-        <label class="aviso" style="display:flex;align-items:center;gap:6px">Comparar con
-          <select id="rcsh-modo" style="padding:6px 8px">
-            <option value="anterior">el período anterior (misma duración)</option>
-            <option value="otro">otro rango…</option>
-            <option value="ninguno">nada (solo este período)</option>
+    <div id="salud-rcs-analisis-card" hidden>
+      <h2 class="tb-tramo">Evolución del RCS</h2>
+      <div class="rutina-cab rcs-cab">
+        <label>Del <input type="date" id="rcsh-a-desde"></label>
+        <label>al <input type="date" id="rcsh-a-hasta"></label>
+        <label>Comparar con
+          <select id="rcsh-modo">
+            <option value="anterior">el período anterior</option>
+            <option value="otro">otras fechas</option>
+            <option value="ninguno">nada</option>
           </select></label>
-        <span id="rcsh-b-rango" class="aviso" style="display:none;align-items:center;gap:6px" hidden>
-          <input type="date" id="rcsh-b-desde" style="padding:6px 8px"> a
-          <input type="date" id="rcsh-b-hasta" style="padding:6px 8px"></span>
-        <label class="aviso" style="display:flex;align-items:center;gap:6px">Gráfico
-          <select id="rcsh-metrica" style="padding:6px 8px">
-            <option value="prom">RCS promedio (cél/ml)</option>
-            <option value="altas">% de vacas &gt; 300.000</option>
+        <span id="rcsh-b-rango" hidden>
+          <label>del <input type="date" id="rcsh-b-desde"></label>
+          <label>al <input type="date" id="rcsh-b-hasta"></label></span>
+        <label>Agrupar por
+          <select id="rcsh-grupo">
+            <option value="rodeo">rodeo</option>
+            <option value="lact">lactancia</option>
+            <option value="del">días en leche</option>
           </select></label>
-        <label class="aviso" style="display:flex;align-items:center;gap:6px">Agrupar por
-          <select id="rcsh-grupo" style="padding:6px 8px">
-            <option value="rodeo">Rodeo</option>
-            <option value="lact">Lactancia</option>
-            <option value="del">Días en leche (DEL)</option>
-          </select></label>
+        <div class="rend-info" id="rcsh-estado" role="status"></div>
       </div>
-      <div id="rcsh-estado" class="aviso" style="margin-top:8px"></div>
-      <div id="rcsh-rodeos" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
-      <div class="chart-box" style="height:340px;margin-top:10px"><canvas id="chart-rcs-hist"></canvas></div>
-      <div class="aviso" id="rcsh-leyenda" style="margin-top:6px"></div>
-      <div id="rcsh-tabla" style="margin-top:12px"></div>
-      <div id="rcsh-matriz" style="margin-top:18px"></div>
-      <p class="explica" style="margin-top:10px">
-        <b>Cómo leerlo.</b> Cada punto es un control lechero (suelen ser mensuales). El promedio es el
-        <b>aritmético de las muestras</b> del período, igual que el reporte Chi: unas pocas vacas con valores
-        muy altos lo suben bastante, por eso conviene mirarlo junto con el <b>% de vacas &gt; 300.000</b>, que
-        es más estable. Un rodeo con pocas muestras (&lt; 30) se marca con ⚠ y su promedio es poco confiable.
-        Bajar el RCS es mejorar: en la comparación, <span style="color:var(--good)">verde</span> es que bajó y
-        <span style="color:var(--critical)">rojo</span> que subió (se ignoran cambios menores al 5%).
-        <b>Agrupar por</b> abre el mismo análisis por lactancia o por días en leche, que es lo que más
-        mueve el RCS de una vaca: así se separa un rodeo que está peor de un rodeo que tiene vacas más
-        grandes o más avanzadas en la lactancia.
-      </p>
-    </section>
+      <div class="rend-grilla" id="rcsh-cuerpo" hidden>
+        <section class="rend-g rend-ancho">
+          <h3>Control por control</h3>
+          <div class="rend-elegir">
+            <label>Ver
+              <select id="rcsh-metrica">
+                <option value="prom">RCS promedio</option>
+                <option value="altas">% de vacas con más de 300.000</option>
+              </select></label>
+          </div>
+          <div id="rcsh-rodeos" class="rod-chips"></div>
+          <div class="chart-box" style="height:320px"><canvas id="chart-rcs-hist"></canvas></div>
+          <p class="rend-que" id="rcsh-leyenda" style="margin:8px 0 0"></p>
+          <details class="explica-det"><summary>Cómo se calcula</summary>
+            <p>El promedio es el de todas las muestras del período. Unas pocas vacas con valores muy altos lo suben bastante: el
+              porcentaje de vacas con más de 300.000 es más estable. El rodeo es el del día del control, no el actual.</p>
+          </details>
+        </section>
+        <section class="rend-g rend-ancho">
+          <h3>Período contra período</h3>
+          <p class="rend-que">Verde es que bajó y rojo que subió. Un cambio de menos del 5% queda sin color.</p>
+          <div id="rcsh-tabla"></div>
+        </section>
+        <section class="rend-g rend-ancho">
+          <h3>Rodeo y lactancia</h3>
+          <p class="rend-que">Si un rodeo se ve peor pero dentro de cada lactancia se parece al resto, la diferencia es la edad de
+            las vacas y no el manejo.</p>
+          <div id="rcsh-matriz"></div>
+        </section>
+      </div>
+    </div>
 
     {# Dinámica entre controles: infecciones nuevas, curación y crónicas. Usa el
        mismo período elegido arriba. Ver pintarRcsDin. #}
-    <section class="card" id="salud-rcs-dinamica-card">
-      <h2 style="margin:0">Infecciones nuevas y curación entre controles</h2>
-      <span class="aviso">Cada vaca contra <b>su</b> control anterior, en el período elegido arriba. De sana a alta
-        es una infección nueva, de alta a sana es una curación, alta en los dos controles es crónica.
-        "Alta" es RCS &gt; 300.000.</span>
-      <div class="controls" style="margin-top:12px;gap:12px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:6px">Gráfico
-          <select id="rcsd-metrica" style="padding:6px 8px">
-            <option value="nueva">Infecciones nuevas (% de vacas sanas que pasan a alta)</option>
-            <option value="cura">Curación (% de vacas altas que pasan a sanas)</option>
-            <option value="cronica">Crónicas (% de vacas altas en los dos controles)</option>
-          </select></label>
+    <div id="salud-rcs-dinamica-card">
+      <div id="rcsd-bloque" hidden>
+      <h2 class="tb-tramo">Infecciones nuevas y curación</h2>
+      <p class="rend-que">Cada vaca contra su control anterior, en el período elegido en «Evolución del RCS».</p>
+      <div class="aviso" id="rcsd-estado"></div>
+      <div class="rend-grilla" id="rcsd-cuerpo" hidden>
+        <section class="rend-g rend-ancho">
+          <h3>Control por control</h3>
+          <div class="rend-elegir">
+            <label>Ver
+              <select id="rcsd-metrica">
+                <option value="nueva">infecciones nuevas</option>
+                <option value="cura">curación</option>
+                <option value="cronica">crónicas</option>
+              </select></label>
+          </div>
+          <div class="chart-box" style="height:300px"><canvas id="chart-rcs-din"></canvas></div>
+          <p class="rend-que" id="rcsd-leyenda" style="margin:8px 0 0"></p>
+        </section>
+        <section class="rend-g rend-ancho">
+          <h3>Dentro de la lactancia</h3>
+          <p class="rend-que">Dos controles seguidos de la misma lactancia. Verde es que mejoró y rojo que empeoró.</p>
+          <div id="rcsd-tabla-intra"></div>
+        </section>
+        <section class="rend-g rend-ancho">
+          <h3>Alrededor del período seco</h3>
+          <p class="rend-que">El último control de una lactancia contra el primero de la siguiente. La curación durante el seco
+            sirve para decidir la terapia de secado.</p>
+          <div id="rcsd-tabla-seco"></div>
+          <details class="explica-det"><summary>Cómo se calcula</summary>
+            <p>De sana a alta es una infección nueva, de alta a sana una curación, y alta en los dos controles es crónica. Debajo
+              de cada porcentaje está la cantidad de vacas sobre la que se calcula.</p>
+            <p>Dentro de la lactancia se descartan los controles con más de 60 días entre sí: un mes sin medir se leería como
+              curación.</p>
+            <p>Solo se colorea un cambio de al menos 1 punto y 10%, y no se compara si alguno de los dos lados tiene menos de 30
+              vacas.</p>
+          </details>
+        </section>
       </div>
-      <div id="rcsd-estado" class="aviso" style="margin-top:8px"></div>
-      <div class="chart-box" style="height:300px;margin-top:10px"><canvas id="chart-rcs-din"></canvas></div>
-      <div class="aviso" id="rcsd-leyenda" style="margin-top:6px"></div>
-      <h3 style="margin:16px 0 4px">Dentro de la lactancia</h3>
-      <span class="aviso">Dos controles consecutivos de la misma lactancia (se descartan los pares con más de 60 días entre sí:
-        se salteó un control y un mes sin medir se leería como curación).</span>
-      <div id="rcsd-tabla-intra" style="margin-top:8px"></div>
-      <h3 style="margin:16px 0 4px">Alrededor del período seco</h3>
-      <span class="aviso">El último control de una lactancia contra el primero de la siguiente: la vaca pasó por el seco y parió.
-        <b>Curación durante el seco</b> es el indicador clásico para decidir la terapia de secado; las
-        <b>infecciones nuevas al parir</b> son las que agarró en el seco o en el parto.</span>
-      <div id="rcsd-tabla-seco" style="margin-top:8px"></div>
-      <p class="explica" style="margin-top:10px">
-        <b>Cómo leerlo.</b> Entre paréntesis va la cantidad de vacas sobre la que se calcula cada tasa (la base):
-        con menos de 30 lleva ⚠ y es poco confiable. En la comparación, <span style="color:var(--good)">verde</span>
-        es que mejoró y <span style="color:var(--critical)">rojo</span> que empeoró (para infecciones nuevas y crónicas
-        mejorar es bajar; para curación, subir); solo se colorea un cambio de al menos 1 punto y 10%, porque
-        estas tasas son más ruidosas que un promedio.
-      </p>
-    </section>
+      </div>
+    </div>
 
     {# RCS y producción: cuánta leche cuesta el RCS alto. Ver pintarRcsProd. #}
-    <section class="card" id="salud-rcs-prod-card">
-      <h2 style="margin:0">RCS y producción de leche</h2>
-      <span class="aviso">¿Cuánta leche cuesta el RCS alto? Se usa la producción del día del control (kg/día) de cada vaca,
-        en el período elegido arriba. No incluye precio: el valor de la leche y la bonificación por calidad los conoce el tambo.</span>
-      <div class="controls" style="margin-top:12px;gap:12px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:6px">Comparar contra vacas con RCS de hasta
-          <select id="rcsp-ref" style="padding:6px 8px">
-            <option value="1">100.000</option>
-            <option value="2" selected>200.000</option>
-          </select></label>
+    <div id="salud-rcs-prod-card">
+      <div id="rcsp-bloque" hidden>
+      <h2 class="tb-tramo">Leche que cuesta el RCS alto</h2>
+      <p class="rend-que">Con la producción del día del control, en el período elegido en «Evolución del RCS». Son kilos: no incluye
+        el precio de la leche ni la bonificación por calidad.</p>
+      <div class="rend-cuerpo">
+        <div class="rend-elegir">
+          <label>Se compara contra vacas con RCS de hasta
+            <select id="rcsp-ref">
+              <option value="1">100.000</option>
+              <option value="2" selected>200.000</option>
+            </select></label>
+        </div>
+        <div id="rcsp-resumen"></div>
+        <div class="rend-grilla" id="rcsp-detalle">
+          <section class="rend-g rend-ancho">
+            <h3>Producción según el RCS de la vaca</h3>
+            <p class="rend-que">Cada vaca contra las sanas de su mismo rodeo, lactancia y tramo de días en leche.</p>
+            <div class="chart-box" style="height:280px"><canvas id="chart-rcs-prod"></canvas></div>
+            <div id="rcsp-tabla-banda" style="margin-top:12px"></div>
+          </section>
+          <section class="rend-g rend-ancho">
+            <h3>Leche que se pierde, por rodeo</h3>
+            <p class="rend-que">Solo de las vacas con más de 300.000. Es un promedio por control, sobre las vacas controladas.</p>
+            <div id="rcsp-tabla-rodeo"></div>
+          </section>
+          <section class="rend-g rend-ancho">
+            <h3>Lo que cuesta una infección nueva</h3>
+            <p class="rend-que">Cuánto cambia la leche de una misma vaca, de un control al siguiente, contra las que no cambiaron de
+              estado.</p>
+            <div id="rcsp-tabla-infeccion"></div>
+            <details class="explica-det"><summary>Cómo se calcula</summary>
+              <p>La comparación entre vacas mezcla el efecto del RCS con diferencias que la vaca ya tenía: una que viene
+                produciendo menos por otra razón también tiende a tener más RCS. Sirve para saber cuánta leche falta hoy.</p>
+              <p>La comparación de la vaca consigo misma, a igual tramo de días en leche, es la mejor estimación de lo que cuesta
+                una infección nueva, pero con menos casos.</p>
+              <p>Contra vacas de hasta 100.000 se mide casi sin infección; con 200.000 la estimación es más conservadora.</p>
+            </details>
+          </section>
+        </div>
       </div>
-      <div id="rcsp-resumen" style="margin-top:12px"></div>
-      <h3 style="margin:16px 0 4px">Producción según el RCS de la vaca</h3>
-      <span class="aviso">Cada vaca contra el promedio de las vacas sanas de <b>su mismo rodeo, lactancia y tramo de días en leche</b>:
-        sin esa comparación el RCS se mezcla con la etapa de la lactancia (las vacas frescas dan más RCS y más leche a la vez)
-        y con el nivel del rodeo (hay rodeos que se arman por baja producción).</span>
-      <div class="chart-box" style="height:280px;margin-top:10px"><canvas id="chart-rcs-prod"></canvas></div>
-      <div id="rcsp-tabla-banda" style="margin-top:10px"></div>
-      <h3 style="margin:16px 0 4px">Leche que se pierde, por rodeo</h3>
-      <span class="aviso">Solo de las vacas con RCS &gt; 300.000, contra vacas sanas comparables. La pérdida del rodeo es un promedio por
-        control; se calcula sobre las vacas controladas (alrededor del 93% del rodeo en ordeñe).</span>
-      <div id="rcsp-tabla-rodeo" style="margin-top:8px"></div>
-      <h3 style="margin:16px 0 4px">Lo que cuesta una infección nueva, comparada con la misma vaca</h3>
-      <span class="aviso">Cuánto cambia la producción de una vaca de un control al siguiente cuando pasa de sana a alta, contra las que
-        siguen sanas, a igual tramo de días en leche. Entre paréntesis, la cantidad de casos. Es una medida más confiable que la
-        comparación entre vacas, pero con menos casos.</span>
-      <div id="rcsp-tabla-infeccion" style="margin-top:8px"></div>
-      <p class="explica" style="margin-top:10px">
-        <b>Cómo leerlo.</b> Las dos miradas no tienen por qué dar lo mismo: <b>entre vacas</b> mezcla el efecto del RCS con
-        diferencias que la vaca ya tenía (una vaca que viene produciendo menos por otra razón también tiende a tener más RCS),
-        mientras que <b>dentro de la misma vaca</b> solo cuenta el cambio. La segunda es la mejor estimación de lo que cuesta
-        una infección nueva; la primera, de cuánta leche falta hoy en las vacas altas. La referencia (vacas sanas) es el RCS
-        que elegís arriba: con 100.000 se mide contra vacas casi sin infección, con 200.000 es más conservador.
-      </p>
-    </section>
+      </div>
+    </div>
   </div>
 
   <div class="page" id="page-ficha" hidden>

@@ -105,5 +105,60 @@ class LasListasDeAtencion(unittest.TestCase):
         self.assertIn("Riesgo heredado: 62 de 100", html)
 
 
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class CelulasSomaticas(unittest.TestCase):
+    """El análisis de RCS entero (gráficos, tablas y cuentas), con la página de mentira."""
+    MALO = "<img src=x onerror=alert(1)>"
+
+    def pintar(self, hist, din, desde="2026-07-01", hasta="2026-12-31"):
+        i = FUENTE.index("let saludRcsHist = null")
+        codigo = FUENTE[i:FUENTE.index("async function cargarSalud(", i)]
+        return json.loads(_node("""
+          const nodos = {}, document = { getElementById: id => nodos[id] ??= { id, hidden: /^rcs.-(cuerpo|bloque|detalle)$/.test(id),  innerHTML: '', textContent: '', value: '', addEventListener() {} } };
+          const SERIES = ['#111', '#222'], varSerie = i => `var(--serie-${i})`, css = () => '#000', dibujados = [];
+          const baseOpts = () => ({ plugins: {}, scales: { y: {} } });
+          class Chart { constructor(el, cfg) { dibujados.push([el.id, { 'chart-rcs-hist': ['rcsh-cuerpo'], 'chart-rcs-din': ['rcsd-bloque', 'rcsd-cuerpo'], 'chart-rcs-prod': ['rcsp-bloque', 'rcsp-detalle'] }[el.id].some(i => nodos[i].hidden)]); } destroy() {} }
+          """ + _funcion("function escHtml(s) {") + _funcion("function fmt(n) {") + _funcion("function valorTarea(v) {")
+          + "const milesRCS = n => n == null ? '—' : Math.round(n).toLocaleString('es-AR');\n" + codigo + f"""
+          for (const [id, v] of Object.entries({{ 'rcsh-grupo': 'rodeo', 'rcsh-modo': 'anterior', 'rcsh-metrica': 'prom', 'rcsd-metrica': 'nueva',
+            'rcsp-ref': '2', 'rcsh-a-desde': {json.dumps(desde)}, 'rcsh-a-hasta': {json.dumps(hasta)} }})) document.getElementById(id).value = v;
+          saludRcsHist = {json.dumps({"filas": hist})}; saludRcsDin = {json.dumps({"filas": din})};
+          pintarRcsHist();
+          process.stdout.write(JSON.stringify({{ dibujados, nodos }}));"""))
+
+    def historia(self):
+        return [{"fecha": f, "grupo": self.MALO, "numero": 1, "lact": 1, "banda": 1, "bscc": b, "vacas": n, "altas": n if b > 3 else 0,
+                 "suma_scc": n * scc, "n_kg": n, "suma_kg": n * kg}
+                for f, altas in (("2026-06-10", 10), ("2026-12-10", 20)) for b, n, scc, kg in ((1, 80, 100000, 40), (4, altas, 400000, 36))]
+
+    def dinamica(self):
+        return [{"fecha": "2026-12-10", "grupo": self.MALO, "numero": 1, "tipo": "intra", "prev_alta": 0, "curr_alta": c, "banda": 1,
+                 "vacas": n, "dkg": n * d, "n_dkg": n} for c, n, d in ((0, 90, -1), (1, 10, -4))]
+
+    def test_las_cuentas_y_lo_escapado(self):
+        r = self.pintar(self.historia(), self.dinamica())
+        n = r["nodos"]
+        self.assertIn("160.000", n["rcsh-tabla"]["innerHTML"])              # (80·100.000 + 20·400.000) / 100
+        self.assertIn("20%", n["rcsh-tabla"]["innerHTML"])
+        self.assertIn("4 kg/día", n["rcsp-resumen"]["innerHTML"])           # sanas 40 kg, altas 36
+        self.assertIn("3 kg/día", n["rcsp-resumen"]["innerHTML"])           # −4 contra −1, la misma vaca
+        self.assertIn("10%<small>de 100</small>", n["rcsd-tabla-intra"]["innerHTML"])
+        self.assertIn("jue 31/12/2026", n["rcsh-leyenda"]["textContent"])
+        self.assertNotIn("<img", "".join(x["innerHTML"] for x in n.values()))
+
+    def test_cada_bloque_se_muestra_antes_de_dibujar_su_grafico(self):
+        r = self.pintar(self.historia(), self.dinamica())
+        self.assertEqual([d[0] for d in r["dibujados"]], ["chart-rcs-hist", "chart-rcs-din", "chart-rcs-prod"])
+        self.assertFalse(any(d[1] for d in r["dibujados"]))
+
+    def test_sin_controles_no_queda_a_la_vista_lo_del_tambo_anterior(self):
+        for hist, desde, hasta, texto in (([], "", "", "no tiene controles lecheros"),
+                                          (self.historia(), "2020-01-01", "2020-06-30", "No hay controles lecheros en ese rango")):
+            r = self.pintar(hist, [], desde, hasta)
+            self.assertIn(texto, r["nodos"]["rcsh-estado"]["textContent"])
+            self.assertEqual([r["nodos"][i]["hidden"] for i in ("rcsh-cuerpo", "rcsd-bloque", "rcsp-bloque")], [True] * 3)
+            self.assertEqual(r["dibujados"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

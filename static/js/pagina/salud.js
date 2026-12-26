@@ -137,21 +137,22 @@ function pintarSaludRcsGrupo(d) {
   const cont = document.getElementById('salud-rcs-grupo-cuerpo');
   const filas = d.filas || [];
   if (!filas.length) {
-    cont.innerHTML = `<div class="aviso" style="margin-top:10px">Sin controles lecheros registrados en el último año.</div>`;
+    cont.innerHTML = '<p class="rend-que">Sin controles lecheros cargados en el último año.</p>';
     return;
   }
   const colorRcs = v => v == null ? '' : (v > 300000 ? 'color:var(--critical);font-weight:700'
                         : v > 200000 ? 'color:var(--warning);font-weight:600' : '');
-  cont.innerHTML = `<div class="tabla-scroll" style="max-height:360px;margin-top:12px"><table>
-    <thead><tr><th>Rodeo</th><th>Vacas</th><th>Prom. último RCS</th>
-      <th>&gt;300.000 último</th><th>&gt;300.000 previo</th><th>Crónicas</th><th>Máx. RCS</th></tr></thead>
+  const pct = (p, detalle) => p == null ? '—' : `${fmt(p)}%<small>${detalle}</small>`;
+  cont.innerHTML = `<div class="rend-tabla"><table class="rcs-tabla">
+    <thead><tr><th>Rodeo</th><th>Vacas</th><th>RCS promedio</th><th>Altas</th><th>Altas en el control anterior</th>
+      <th>Crónicas</th><th>RCS más alto</th></tr></thead>
     <tbody>` + filas.map(f => `<tr>
-      <td>${f.grupo}</td><td>${fmt(f.vacas)}</td>
+      <td>${escHtml(f.grupo)}</td><td>${fmt(f.vacas)}</td>
       <td style="${colorRcs(f.scc_promedio)}">${milesRCS(f.scc_promedio)}</td>
-      <td>${f.pct_altas_ultimo == null ? '—' : `${f.pct_altas_ultimo}% (${f.altas_ultimo} vacas, ${f.nuevas} nuevas)`}</td>
-      <td>${f.pct_altas_anterior == null ? '—' : `${f.pct_altas_anterior}% (${f.altas_anterior} vacas)`}</td>
-      <td>${f.pct_cronicas == null ? '—' : `${f.pct_cronicas}% (${f.cronicas} vacas)`}</td>
-      <td style="${colorRcs(f.scc_maximo)}">${milesRCS(f.scc_maximo)}</td>
+      <td>${pct(f.pct_altas_ultimo, `${fmt(f.altas_ultimo)} vacas, ${fmt(f.nuevas)} nuevas`)}</td>
+      <td>${pct(f.pct_altas_anterior, `${fmt(f.altas_anterior)} vacas`)}</td>
+      <td>${pct(f.pct_cronicas, `${fmt(f.cronicas)} vacas`)}</td>
+      <td>${milesRCS(f.scc_maximo)}</td>
     </tr>`).join('') + `</tbody></table></div>`;
 }
 
@@ -166,18 +167,17 @@ function renderSaludRcsVacas() {
   const solo = document.getElementById('salud-solo-cronicas').checked;
   const filas = solo ? (saludRcsVacas.cronicas || []) : (saludRcsVacas.altas || []);
   if (!filas.length) {
-    cont.innerHTML = `<div class="aviso" style="margin-top:10px">Ninguna vaca supera el umbral. ✔</div>`;
+    cont.innerHTML = `<p class="rend-que">${solo ? 'Ninguna vaca estuvo alta en los dos últimos controles.' : 'Ninguna vaca con más de 300.000 en su último control.'}</p>`;
     return;
   }
-  cont.innerHTML = `<div class="aviso" style="margin-top:10px">${filas.length} vaca(s)${solo ? ' crónicas' : ''}.</div>
-    <div class="tabla-scroll" style="max-height:420px;margin-top:8px"><table>
-    <thead><tr><th>Vaca</th><th>Rodeo</th><th>DEL</th><th>L</th>
-      <th>Último RCS</th><th>RCS anterior</th><th>Estado</th></tr></thead>
+  cont.innerHTML = `<p class="rend-que"><b>${fmt(filas.length)}</b> ${filas.length === 1 ? 'vaca' : 'vacas'}${solo ? (filas.length === 1 ? ' crónica' : ' crónicas') : ''}.</p>
+    <div class="rcs-lista"><table class="rcs-tabla">
+    <thead><tr><th>Vaca</th><th>Último RCS</th><th>RCS anterior</th><th>Estado</th><th>Rodeo</th><th>DEL</th><th>Lactancia</th></tr></thead>
     <tbody>` + filas.map(v => `<tr>
-      <td>${enlaceRP(v.rp) ?? fmt(v.rp)}</td><td>${v.grupo || '—'}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
-      <td style="color:var(--critical);font-weight:700">${milesRCS(v.scc_ultimo)}</td>
-      <td>${milesRCS(v.scc_anterior)}</td>
-      <td>${v.cronica ? '<span class="chip rojo">crónica</span>' : '<span class="chip ambar">nueva</span>'}</td>
+      <td>${enlaceRP(v.rp) ?? escHtml(fmt(v.rp))}</td>
+      <td><b>${milesRCS(v.scc_ultimo)}</b></td><td>${milesRCS(v.scc_anterior)}</td>
+      <td>${v.cronica ? '<b>Crónica</b>' : 'Nueva'}</td>
+      <td>${escHtml(v.grupo || '—')}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
     </tr>`).join('') + `</tbody></table></div>`;
 }
 

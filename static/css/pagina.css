@@ -826,6 +826,22 @@
   .rend-g .explica-det { margin: 12px 0 0; }
   .rend-g .explica-det > summary { padding: 4px 0; border-left: 0; font-size: 13px; }
   .rend-g .explica-det p { margin: 6px 0; max-width: 85ch; font-size: 13px; line-height: 1.5; }
+  /* Células somáticas: tablas de dos períodos. El rodeo queda a la vista al deslizar y el total va al final. */
+  .rcs-tabla th, .rcs-tabla td { vertical-align: top; }
+  .rcs-tabla thead tr:first-child th:not(:first-child), .rcs-tabla thead tr:not(:first-child) th, .rcs-tabla td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+  .rcs-tabla td { white-space: nowrap; }
+  .rcs-tabla tbody td:first-child, .rcs-tabla thead tr:first-child th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface-1); }
+  .rcs-tabla small { display: block; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+  .rcs-tabla tr.total td { font-weight: 600; }
+  .rcs-tabla td i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+  .rcs-cab #rcsh-b-rango:not([hidden]) { display: inline-flex; flex-wrap: wrap; gap: 8px 14px; }
+  .rcs-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px 24px; margin: 8px 0 18px; }
+  .rcs-cifras h3 { margin: 0 0 6px; padding-top: 10px; border-top: 2px solid var(--accent); font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+  .rcs-cifras p { margin: 0; }
+  .rcs-cifras b { display: block; font-family: var(--lac-font-display); font-size: 24px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .rcs-cifras span { font-size: 13px; line-height: 1.35; color: var(--text-secondary); }
+  .rcs-lista { max-height: 480px; overflow: auto; }
+  .rcs-lista thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-1); }
   .rend-cuenta { margin-top: 0; }
   .rend-cuenta > summary { cursor: pointer; font-size: 14.5px; font-weight: 600; color: var(--text-primary); }
   .rend-cuenta[open] > summary { margin-bottom: 10px; }
