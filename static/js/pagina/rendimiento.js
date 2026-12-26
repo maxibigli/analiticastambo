@@ -130,10 +130,12 @@ async function cargarRendimientoDia(fecha) {
   clearTimeout(rendDiaReintento);
   const info = document.getElementById('rend-dia-info');
   info.textContent = 'Calculando…';
+  const tambo = tamboActual;
   try {
     let url = `/api/rutina/resumen_dia?tambo=${encodeURIComponent(tamboActual)}`;
     if (fecha) url += `&fecha=${encodeURIComponent(fecha)}`;
     const d = await pedirJSON(url);
+    if (tambo !== tamboActual) return;      // se cambió de tambo mientras se leía: esto es del anterior
     rendDiaDatos = d;
     const inp = document.getElementById('rend-dia-fecha');
     if (inp.value !== d.fecha) inp.value = d.fecha;
@@ -143,6 +145,7 @@ async function cargarRendimientoDia(fecha) {
     info.textContent = d.grupos.length ? `${fmt(d.ordenos_total)} ordeños el ${dia}.` : `Sin ordeños registrados el ${dia}.`;
     document.getElementById('rend-dia-cuerpo').hidden = !d.grupos.length;
   } catch (e) {
+    if (tambo !== tamboActual) return;
     if (e.calentando) { info.textContent = e.message; rendDiaReintento = setTimeout(() => cargarRendimientoDia(fecha), 4000); return; }
     info.textContent = 'Error: ' + e.message;
     document.getElementById('rend-dia-cuerpo').hidden = true;
@@ -242,8 +245,10 @@ async function cargarRendimiento() {
   document.getElementById('rend-desde').value = desde;
   document.getElementById('rend-hasta').value = hasta;
   info.textContent = 'Calculando…';
+  const tambo = tamboActual;
   try {
     const d = await pedirJSON(`/api/rutina/rendimiento?desde=${desde}&hasta=${hasta}&tambo=${encodeURIComponent(tamboActual)}`);
+    if (tambo !== tamboActual) return;      // se cambió de tambo mientras se leía: esto es del anterior
     const sesiones = d.sesiones || [];
     if (!sesiones.length) {
       info.textContent = 'Sin ordeños registrados en este rango.';
@@ -911,6 +916,7 @@ async function cargarRendimiento() {
     info.textContent = `${sesiones.length} ${sesiones.length === 1 ? 'ordeño' : 'ordeños'} entre el ${dia(desde)} y el ${dia(hasta)}.` +
       (d.truncated ? ' ⚠ Datos truncados por volumen, probá un rango más corto.' : '');
   } catch (e) {
+    if (tambo !== tamboActual) return;
     if (e.calentando) { info.textContent = e.message; rendReintento = setTimeout(cargarRendimiento, 4000); return; }
     info.textContent = 'Error: ' + e.message;
     cuerpo.hidden = true;

@@ -208,11 +208,15 @@ async function cargarFlujos() {
   document.getElementById('flu-desde').value = desde;
   document.getElementById('flu-hasta').value = hasta;
   info.textContent = 'Analizando…';
+  const tambo = tamboActual;
   try {
-    fluDatos = await pedirJSON(`/api/flujos/analisis?desde=${desde}&hasta=${hasta}` +
-      `&tambo=${encodeURIComponent(tamboActual)}`);
+    const d = await pedirJSON(`/api/flujos/analisis?desde=${desde}&hasta=${hasta}` +
+      `&tambo=${encodeURIComponent(tambo)}`);
+    if (tambo !== tamboActual) return;      // se cambió de tambo mientras se leía: esto es del anterior
+    fluDatos = d;
     pintarFlujos(fluDatos);
   } catch (e) {
+    if (tambo !== tamboActual) return;
     if (e.calentando) { info.textContent = e.message; fluReintento = setTimeout(cargarFlujos, 4000); return; }
     info.textContent = 'Error: ' + e.message;
     document.getElementById('flu-cuerpo').hidden = true;
@@ -300,8 +304,7 @@ function rodColor(clave) {
 }
 
 function rodDiaTexto(iso) {
-  const sem = new Date(iso + 'T00:00:00').toLocaleDateString('es-AR', { weekday: 'short' });
-  return `${sem} ${etiquetaDia(iso)}` + (rodDatos.parciales.has(iso) ? ' (parcial)' : '');
+  return opDia(iso).replace('-', '/') + (rodDatos.parciales.has(iso) ? ' (parcial)' : '');
 }
 
 function pintarRodeos() {
@@ -311,8 +314,8 @@ function pintarRodeos() {
     document.getElementById('rod-cuerpo').hidden = true;
     return;
   }
-  info.textContent = `Del ${etiquetaDia(D.desde)} al ${etiquetaDia(D.hasta)} · ${D.dias.length} días con ordeños · `
-    + `${D.claves.length} rodeos.`;
+  info.textContent = `${D.claves.length} ${D.claves.length === 1 ? 'rodeo' : 'rodeos'}, del ${opDia(D.desde).replace('-', '/')} al ${opDia(D.hasta).replace('-', '/')}`
+    + ` (${D.dias.length} ${D.dias.length === 1 ? 'día' : 'días'} con ordeños).`;
   document.getElementById('rod-cuerpo').hidden = false;
 
   const selM = document.getElementById('rod-metrica');
@@ -321,9 +324,9 @@ function pintarRodeos() {
   if (D.metricas.some(m => m.k === elegida)) selM.value = elegida;
   if (!rodSel) rodSel = new Set(['total', ...D.claves]);
   document.getElementById('rod-chips').innerHTML = ['total', ...D.claves].map(c => `
-    <label class="aviso" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+    <label>
       <input type="checkbox" data-rod="${c}"${rodSel.has(c) ? ' checked' : ''}>
-      <span style="width:10px;height:10px;border-radius:2px;background:${c === 'total' ? 'var(--text-primary)' : varSerie(D.claves.indexOf(c))}"></span>
+      <i style="background:${c === 'total' ? 'var(--text-primary)' : varSerie(D.claves.indexOf(c))}"></i>
       ${escHtml(c === 'total' ? 'Todo el tambo' : D.nombres.get(c))}
     </label>`).join('');
 
@@ -353,11 +356,12 @@ function dibujarRodeos() {
   o.scales.y.beginAtZero = !!m.cero;
   o.scales.y.title = { display: !!m.u, text: m.u };
   if (m.dur) o.scales.y.ticks = { callback: v => fmtMinSeg(v) };
+  o.plugins.legend.display = false;      // las casillas de arriba ya dicen qué rodeo es cada color
   o.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${rodNum(m, it.parsed.y)} ${m.dur ? '' : m.u}` } };
   chartRodEvol = graficoTipado('chart-rod-evolucion', chartRodEvol,
     D.dias.map(f => etiquetaDia(f) + (D.parciales.has(f) ? '*' : '')), datasets, o, rodTipo);
   document.getElementById('rod-parciales').textContent = D.parciales.size
-    ? `* Día parcial (${[...D.parciales].map(etiquetaDia).join(', ')}): tiene muy pocos ordeños contra un día normal. `
+    ? `* Día parcial (${[...D.parciales].map(f => opDia(f).replace('-', '/')).join(', ')}): tiene muy pocos ordeños contra un día normal. `
       + 'Los flujos y la duración son comparables; ordeños, vacas y kg no.'
     : '';
 }
@@ -368,20 +372,20 @@ function pintarRodeosTabla() {
   const delta = (m, va, vb) => {
     if (!b || va == null || vb == null) return '';
     const dif = va - vb, redond = m.dur ? Math.round(dif) : Number(dif.toFixed(m.dec));
-    if (redond === 0) return '<div class="aviso" style="margin:0">= igual</div>';
+    if (redond === 0) return '<small>= igual</small>';
     const txt = m.dur ? fmtMinSeg(Math.abs(dif)) : Math.abs(dif).toLocaleString('es-AR',
       { minimumFractionDigits: m.dec, maximumFractionDigits: m.dec });
-    return `<div class="aviso" style="margin:0">${dif > 0 ? '▲ +' : '▼ −'}${txt}</div>`;
+    return `<small>${dif > 0 ? '▲ +' : '▼ −'}${txt}</small>`;
   };
   const fila = c => {
     const fa = D.por[c][a], fb = D.por[c][b];
     const nombre = c === 'total' ? 'Todo el tambo' : D.nombres.get(c);
-    return `<tr${c === 'total' ? ' style="font-weight:600"' : ''}><td>${escHtml(nombre)}</td>`
-      + D.metricas.filter(m => m.k !== 'kg').map(m => `<td style="text-align:right;white-space:nowrap">${rodNum(m, fa ? fa[m.k] : null)}`
+    return `<tr><td>${escHtml(nombre)}</td>`
+      + D.metricas.filter(m => m.k !== 'kg').map(m => `<td>${rodNum(m, fa ? fa[m.k] : null)}`
         + `${fa ? delta(m, fa[m.k], fb ? fb[m.k] : null) : ''}</td>`).join('') + '</tr>';
   };
   document.getElementById('rod-tabla').innerHTML = '<thead><tr><th>Rodeo</th>'
-    + D.metricas.filter(m => m.k !== 'kg').map(m => `<th style="text-align:right" title="${m.t}${m.u && !m.dur ? ' (' + m.u + ')' : ''}">${m.col}</th>`).join('')
+    + D.metricas.filter(m => m.k !== 'kg').map(m => `<th title="${m.t}${m.u && !m.dur ? ' (' + m.u + ')' : ''}">${m.col}</th>`).join('')
     + '</tr></thead><tbody>' + [...D.claves, 'total'].map(fila).join('') + '</tbody>';
 }
 
@@ -389,9 +393,11 @@ async function cargarRodeos() {
   clearTimeout(rodReintento);
   const info = document.getElementById('rod-info');
   info.textContent = 'Analizando…';
+  const tambo = tamboActual;
   try {
     const d = await pedirJSON(`/api/rutina/rodeos_dia?dias=${document.getElementById('rod-dias').value}`
-      + `&tambo=${encodeURIComponent(tamboActual)}`);
+      + `&tambo=${encodeURIComponent(tambo)}`);
+    if (tambo !== tamboActual) return;      // se cambió de tambo mientras se leía: esto es del anterior
     if (d.no_disponible) {
       info.textContent = d.mensaje;
       document.getElementById('rod-cuerpo').hidden = true;
@@ -400,8 +406,10 @@ async function cargarRodeos() {
     rodDatos = rodArmar(d);
     pintarRodeos();
   } catch (e) {
+    if (tambo !== tamboActual) return;
     if (e.calentando) { info.textContent = e.message; rodReintento = setTimeout(cargarRodeos, 4000); return; }
     info.textContent = 'Error: ' + e.message;
+    document.getElementById('rod-cuerpo').hidden = true;
   }
 }
 document.getElementById('rod-aplicar')?.addEventListener('click', cargarRodeos);

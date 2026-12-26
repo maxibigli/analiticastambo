@@ -203,7 +203,7 @@ const hechos = [];
 const botones = {{ ordeno: {{ hidden: false }}, sala_cms: {{ hidden: false }} }};
 const els = {{ 'sel-tambo': {{ value: '', innerHTML: '' }} }};
 const base = conMenu({{ tambosInfo: {{}}, tamboActual: '', ULTIMO_TAMBO_KEY: 'k', paginaActual: {json.dumps(pagina)},
-  localStorage: {{ getItem: () => {json.dumps(de)}, setItem() {{}} }}, paginasCargadas: new Set(), RUTINA_TABS_PREPARADAS: new Set(),
+  localStorage: {{ getItem: () => {json.dumps(de)}, setItem() {{}} }}, paginasCargadas: new Set(), olvidarRutina() {{}},
   pedirJSON: async () => ({{ tambos: Object.values(TAMBOS), default: 'ponderosa' }}),
   document: {{ getElementById: id => els[id] || (els[id] = {{ hidden: false }}), querySelector: s => botones[(/data-pagina="(\\w+)"/.exec(s) || [])[1]] || null }},
   irAPagina: p => hechos.push('ir a ' + p), cargarDatosDePagina: p => hechos.push('cargar ' + p), limpiarSala: () => hechos.push('limpiar sala'), olvidarFicha() {{}} }});

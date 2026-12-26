@@ -1828,68 +1828,49 @@
      ordeño" (son los mismos datos de flujo). Todo lo que no es traer los datos se
      arma en el navegador: cambiar de métrica, de rodeos o de día no vuelve a la base. #}
   <div id="panel-rodeos" hidden>
-  <section class="card" id="rodeos-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Rodeos por día</h2>
-      <span class="aviso">Cómo evoluciona cada rodeo, y un día contra otro.</span>
-      <div class="controls" style="margin-left:auto">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Días
-          <select id="rod-dias" style="padding:6px 8px">
-            <option value="14">14</option><option value="30" selected>30</option>
-            <option value="60">60</option><option value="90">90</option>
+  <section id="rodeos-card">
+    <div class="rutina-cab">
+      <div class="controls">
+        <label class="aviso">Últimos
+          <select id="rod-dias">
+            <option value="14">14 días</option><option value="30" selected>30 días</option>
+            <option value="60">60 días</option><option value="90">90 días</option>
           </select>
         </label>
         <button class="secundario" id="rod-aplicar">Aplicar</button>
       </div>
+      <div class="rend-info" id="rod-info"></div>
     </div>
-    <p class="explica" style="margin-top:10px">
-      <b>Qué muestra.</b> Para cada rodeo y cada día: ordeños, vacas, kg por vaca, la curva de flujo
-      por tramos, la retirada, el pico, el porcentaje de flujo bajo y la duración del ordeño.
-      <b>El rodeo es el que tenía la vaca ESE día</b>, no el de hoy: si se mueven vacas de rodeo, la
-      historia de cada rodeo no cambia sola. Las vacas sin identificar no entran.
-      <br><b>Hasta cuándo.</b> Los días se cuentan hacia atrás desde el último día que tiene la base,
-      no desde hoy. El total del tambo pondera cada rodeo por su cantidad de ordeños.
-    </p>
-    <div class="aviso" id="rod-info" style="margin-top:8px"></div>
-
-    <div id="rod-cuerpo" hidden>
-      <div style="margin-top:14px">
-        <h3 class="g-titulo">Evolución día a día</h3>
-        <div class="controls" style="align-items:center;margin-bottom:8px">
-          <label class="aviso" style="display:flex;align-items:center;gap:5px">Medida
-            <select id="rod-metrica" style="padding:6px 8px"></select>
-          </label>
-          <span class="aviso">Ver como</span>
+    <div class="rend-cuerpo" id="rod-cuerpo" hidden>
+    <h2 class="tb-tramo">Cómo viene cada rodeo</h2>
+    <div class="rend-grilla">
+      <div class="rend-g rend-ancho">
+        <div class="rend-elegir">
+          <label class="aviso">Medida <select id="rod-metrica"></select></label>
           <div class="lac-segment" id="rod-tipo" role="group" aria-label="Tipo de gráfico">
             <button class="lac-segment__item" data-tipo="line" aria-pressed="true">Líneas</button>
             <button class="lac-segment__item" data-tipo="bar" aria-pressed="false">Barras</button>
             <button class="lac-segment__item" data-tipo="point" aria-pressed="false">Puntos</button>
           </div>
         </div>
-        <div id="rod-chips" class="controls" style="flex-wrap:wrap;gap:6px 14px;margin-bottom:8px"></div>
+        <div id="rod-chips" class="rod-chips" role="group" aria-label="Rodeos a la vista"></div>
         <div class="chart-box" style="height:340px"><canvas id="chart-rod-evolucion"></canvas></div>
-        <div class="aviso" id="rod-parciales" style="margin-top:6px"></div>
+        <p class="rend-que" id="rod-parciales"></p>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p><b>El rodeo es el que tenía la vaca cada día</b>, no el de hoy: si se mueven vacas, la historia de cada rodeo no cambia sola. Las vacas sin identificar no entran.</p><p>Los días se cuentan hacia atrás desde el último que tiene la base, no desde hoy. El total del tambo pondera cada rodeo por su cantidad de ordeños.</p></details>
       </div>
+    </div>
 
-      <div style="margin-top:22px">
-        <h3 class="g-titulo">Planilla del día y comparación</h3>
-        <p class="explica">
-          <b>Cómo leerla.</b> Cada fila es un rodeo y cada columna una medida, con los valores del
-          <b>día A</b>. Si elegís un <b>día B</b>, debajo de cada valor aparece la diferencia contra
-          ese día. Las flechas solo indican el sentido del cambio (▲ subió, ▼ bajó): no dicen si es
-          bueno o malo, porque eso depende de la medida y del rodeo. Un día parcial (la base cortó a
-          mitad de jornada) no es comparable en ordeños, vacas ni kg.
-        </p>
-        <div class="controls" style="align-items:center;margin-bottom:8px">
-          <label class="aviso" style="display:flex;align-items:center;gap:5px">Día A
-            <select id="rod-dia-a" style="padding:6px 8px"></select>
-          </label>
-          <label class="aviso" style="display:flex;align-items:center;gap:5px">Comparar con día B
-            <select id="rod-dia-b" style="padding:6px 8px"></select>
-          </label>
+    <h2 class="tb-tramo">Un día contra otro</h2>
+    <div class="rend-grilla">
+      <div class="rend-g rend-ancho">
+        <div class="rend-elegir">
+          <label class="aviso">Día <select id="rod-dia-a"></select></label>
+          <label class="aviso">Comparado con <select id="rod-dia-b"></select></label>
         </div>
-        <div class="tabla-scroll" style="max-height:none;overflow-x:auto"><table id="rod-tabla"></table></div>
+        <p class="rend-que">Debajo de cada valor, la diferencia contra el otro día. Las flechas dicen si subió o bajó, no si es bueno o malo: eso depende de la medida y del rodeo.</p>
+        <div class="rend-tabla rod-tabla"><table id="rod-tabla"></table></div>
       </div>
+    </div>
     </div>
   </section>
   </div>

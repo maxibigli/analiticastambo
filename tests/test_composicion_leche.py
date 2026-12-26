@@ -406,7 +406,7 @@ class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
             const nada = () => {}, localStorage = { setItem: nada }, ULTIMO_TAMBO_KEY = 'k';
             const actualizarBotonTablet = nada, aplicarCandadoProduccion = nada, cargarDatosDePagina = nada;
             const aplicarMenuDeSala = nada, limpiarSala = nada, olvidarFicha = nada, paginaDeLaSala = id => id;
-            const paginasCargadas = new Set(), RUTINA_TABS_PREPARADAS = new Set();
+            const paginasCargadas = new Set(), olvidarRutina = () => {};
         """ + cambiar + """
             sel.onchange();
             process.stdout.write(JSON.stringify(alTocar));

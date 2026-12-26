@@ -32,7 +32,7 @@ const pedirJSON = async () => ({ default: 'ponderosa', tambos: [
   { id: 'lamartina', nombre: 'La Martina', sala: 'convencional' },
 ] });
 let tambosInfo = {}, tamboActual = '', paginaActual = 'dashboard', cvReintento, llReintento, chReintento;
-const paginasCargadas = new Set(), RUTINA_TABS_PREPARADAS = new Set();
+const paginasCargadas = new Set(), olvidarRutina = () => {};
 const aplicarCandadoProduccion = () => {}, limpiarSala = () => {};   // limpiarSala: ver tests/test_sala_web.py
 const olvidarFicha = () => {};                                       // ver tests/test_ficha_solapas.py
 const pedidos = [];

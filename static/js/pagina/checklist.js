@@ -262,18 +262,12 @@ async function cargarTambos() {
       // Solo se recarga la página actual (las demás son datos de otro tambo,
       // pero recién se vuelven a pedir si el usuario realmente las visita).
       paginasCargadas.clear();
-      // Ídem las pestañas pesadas de Rutina (Rendimiento Sala, Flujos): lo que
-      // esté cargado es de OTRO tambo, así que hay que volver a ofrecer el
-      // botón "▶ Calcular" la próxima vez que se abra cada una.
-      RUTINA_TABS_PREPARADAS.clear();
-      // Lo cargado en "Rodeos por día" es del tambo anterior: se oculta hasta volver a pedirlo.
-      rodDatos = null; rodSel = null;
+      olvidarRutina();     // las pestañas pesadas de Rutina también son del tambo anterior
       tmDatos = null;      // el tablero del mixer también es del tambo anterior: se vuelve a pedir al abrir la pestaña
       cvDatos = cvMixer = llDatos = chDatos = null;    // ídem las tres de conversión
       [cvReintento, llReintento, chReintento].forEach(clearTimeout);
       opDatos = null;      // ídem los operarios del mixer
       evDatos = null;      // y la entrega contra producción por rodeo
-      const rodCuerpo = document.getElementById('rod-cuerpo'); if (rodCuerpo) rodCuerpo.hidden = true;
       globalThis.dashboard?.limpiar();     // tarjetas y elección son del tambo anterior
       limpiarSala();      // la sala en vivo es del tambo anterior
       olvidarFicha();     // la ficha en pantalla es de un animal del tambo anterior

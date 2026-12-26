@@ -47,6 +47,7 @@ class Base(unittest.TestCase):
             self.addCleanup(parche.stop)
         auth._intentos_fallidos.clear()
         self.addCleanup(auth._intentos_fallidos.clear)
+        self.hilos_de_antes = set(threading.enumerate())          # los de otras pruebas no se esperan
         self.addCleanup(self.esperar_hilos)
         self.publico = app.app.test_client()                      # sin sesión: así llama la Jetson
         self.admin = self.cliente("admin")
@@ -56,7 +57,7 @@ class Base(unittest.TestCase):
 
     def esperar_hilos(self):
         for hilo in threading.enumerate():
-            if hilo is not threading.current_thread() and hilo.is_alive():
+            if hilo not in self.hilos_de_antes and hilo is not threading.current_thread() and hilo.is_alive():
                 hilo.join(timeout=5)
 
     @staticmethod

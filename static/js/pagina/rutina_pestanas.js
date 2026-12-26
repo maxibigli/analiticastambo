@@ -33,6 +33,20 @@ function prepararTabRutina(tab) {
   // 'evolucion' no se prepara: espera "Aplicar" / "Ver mes completo".
 }
 
+// Al cambiar de tambo: lo que quedó en las pestañas pesadas es del anterior. Se oculta, se cortan los reintentos y la
+// pestaña que está a la vista vuelve a ofrecer «▶ Calcular» (las demás, cuando se abran).
+function olvidarRutina() {
+  [rendReintento, rendDiaReintento, fluReintento, rodReintento].forEach(clearTimeout);
+  fluDatos = null; rodDatos = null; rodSel = null; rendDiaDatos = null;
+  ['rend-cuerpo', 'rend-dia-cuerpo', 'flu-cuerpo', 'rod-cuerpo'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+  });
+  RUTINA_TABS_PREPARADAS.clear();
+  const abierta = document.querySelector('#rutina-tabs [aria-pressed="true"]');
+  if (abierta) prepararTabRutina(abierta.dataset.tab);
+}
+
 function activarTabRutina(tab) {
   const barra = document.getElementById('rutina-tabs');
   if (!barra) return;                       // sin permisos: una sola vista
