@@ -112,7 +112,7 @@
      280px de alto dejan la mitad de abajo vacía. */
   @media (min-width: 1800px) and (min-height: 900px) { .chart-box { height: 360px; } }
   .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  select, input[type=text], textarea, button {
+  select, input[type=text], .rend-elegir input[type=number], textarea, button {
     font: inherit; color: var(--text-primary); background: var(--page);
     border: 1px solid var(--baseline); border-radius: 8px; padding: 8px 10px;
   }
@@ -840,6 +840,7 @@
   .rcs-cifras p { margin: 0; }
   .rcs-cifras b { display: block; font-family: var(--lac-font-display); font-size: 24px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .rcs-cifras span { font-size: 13px; line-height: 1.35; color: var(--text-secondary); }
+  .tb-tramo .chip { font: 600 12px/1.4 var(--lac-font-body); display: inline-block; white-space: nowrap; vertical-align: middle; padding: 2px 9px; border-radius: 20px; }
   .rcs-lista { max-height: 480px; overflow: auto; }
   .rcs-lista thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-1); }
   .rend-cuenta { margin-top: 0; }

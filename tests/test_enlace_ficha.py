@@ -143,7 +143,7 @@ class LaDireccion(unittest.TestCase):
                     f"const PAGINAS = {json.dumps(paginas)}, PAGINAS_MUDADAS = {{}}, paginasCargadas = new Set();",
                     f"const location = {{ hash: {json.dumps(direccion)} }}, history = {{ replaceState: (a, b, u) => direcciones.push(u) }};",
                     "const nada = () => {}, paginaDeLaSala = id => id, abrirFichaDe = rp => fichas.push(rp);",
-                    "const cerrarMenuMovil = nada, cargarDatosDePagina = nada, detenerPodalVivo = nada, detenerIotVivo = nada,",
+                    "const cerrarMenuMovil = nada, cargarDatosDePagina = nada, detenerPodalVivo = nada, condicionEnVivo = nada, detenerIotVivo = nada,",
                     "  pararRefrescoSala = nada;",
                     f"let paginaActual = {json.dumps(desde)}, ordenoTimer, saludReintento, prodReintento, prodFlujoReintento,",
                     "  fluReintento, rendReintento, rendDiaReintento, salaReintento, proyReintento, reproReintento, tabReintento;",

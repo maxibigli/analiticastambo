@@ -24,6 +24,7 @@ with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
 
 import db
+import ia_decision
 import salud
 
 NODE = shutil.which("node") or next((n for n in (r"C:\Program Files\nodejs\node.exe", "/usr/bin/node") if os.path.exists(n)), None)
@@ -288,16 +289,17 @@ class LaPantalla(unittest.TestCase):
     def pintar(self, respuesta, escrito=None, extra="null"):
         with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
-        funciones = html[html.index("let saludBcs = null"):html.index("document.getElementById('bcs-aplicar')")]
+        funciones = html[html.index("let saludBcs = null"):html.index("document.getElementById('bcs-tolerancia').addEventListener")]
         with open(os.path.join(app.app.root_path, "static", "js", "enlace_ficha.js"), encoding="utf-8") as f:
             enlace = f.read()
-        codigo = enlace.replace("function enlaceRP", "function enlaceRPReal") + """
+        ayudas = "".join(html[i:html.index("\n}\n", i) + 3] for i in map(html.index, ("function escHtml(s) {", "function valorTarea(v) {", "function fmt(n) {")))
+        codigo = ayudas + enlace.replace("function enlaceRP", "function enlaceRPReal") + """
             const els = {};
             const abiertas = [], abrirFichaCorta = rp => abiertas.push(rp);
             const el = id => els[id] || (els[id] = { value: '', innerHTML: '', textContent: '', dataset: {} });
             const document = { getElementById: el, querySelectorAll: () => ['Vacía'].map(r => ({ dataset: { repro: r } })) };
             let grafico = null;
-            const dibujar = (id, anterior, config) => (grafico = config), css = () => '#000000', fmt = x => String(x);
+            const dibujar = (id, anterior, config) => (grafico = config), css = () => '#000000';
             const enlaceRP = () => null;      // el número como texto: el enlace a la ficha se prueba en test_enlace_ficha
         """ + funciones + f"pintarSaludBcs({json.dumps(respuesta)});"
         if escrito:
@@ -305,11 +307,11 @@ class LaPantalla(unittest.TestCase):
         codigo += """
             const linea = nombre => grafico.data.datasets.find(d => d.label.startsWith(nombre));
             process.stdout.write(JSON.stringify({
-              info: el('bcs-info').textContent, lista: el('bcs-fuera-cuerpo').innerHTML,
+              info: el('bcs-info').innerHTML, lista: el('bcs-fuera-cuerpo').innerHTML,
               fuente: el('bcs-fuente').textContent, referencia: el('bcs-referencia').textContent,
               casillero: el('bcs-tolerancia').value, banda: linea('Banda').label,
               inferior: linea('Banda inferior').data.find(p => p.x === 300).y,
-              tarjeta: el('vu-bcs-val').textContent, extra: __EXTRA__ }));
+              estados: el('bcs-repro-check').innerHTML, oculto: el('bcs-cuerpo').hidden, extra: __EXTRA__ }));
         """.replace("__EXTRA__", extra)
         r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -324,23 +326,22 @@ class LaPantalla(unittest.TestCase):
         p = self.pintar(self.respuesta(HOLSTEIN, vaca(100, 3, 300, 3.6), vaca(101, 3, 300, 3.2)))
         self.assertIn("cargados en DelPro (raza Holstein Friesian)", p["fuente"])
         self.assertIn("± 0,25", p["referencia"])
-        self.assertEqual((p["casillero"], p["banda"], p["inferior"], p["tarjeta"]), ("0.25", "Banda (± 0,25)", 3.0, "1"))
-        self.assertIn("1 fuera", p["info"])
-        self.assertIn("3.00–3.50", p["lista"])
+        self.assertEqual((p["casillero"], p["banda"], p["inferior"], p["oculto"]), ("0.25", "Banda (± 0,25)", 3.0, False))
+        self.assertIn("<b>1</b> de 2 vacas fuera", p["info"])
+        self.assertIn("3,00 a 3,50", p["lista"])
 
     def test_con_limites_desparejos_manda_la_banda_de_delpro(self):
         desparejos = curva(3, "Holstein Friesian", [(0, 3.25, 2.75, 3.5), (400, 3.25, 2.75, 3.5)])
         p = self.pintar(self.respuesta(desparejos, vaca(100, 3, 300, 2.8), vaca(101, 3, 300, 3.6)))
         self.assertEqual((p["casillero"], p["banda"], p["inferior"]), ("", "Banda de DelPro", 2.75))
-        self.assertIn("1 fuera", p["info"])                                   # la 2,8 está adentro; la 3,6 no
-        self.assertIn("2.75–3.50", p["lista"])
+        self.assertIn("<b>1</b> de 2 vacas fuera", p["info"])                                   # la 2,8 está adentro; la 3,6 no
+        self.assertIn("2,75 a 3,50", p["lista"])
         self.assertNotIn("<td>100</td>", p["lista"])
 
     def test_escribir_otra_tolerancia_es_solo_para_mirar(self):
         p = self.pintar(self.respuesta(HOLSTEIN, vaca(100, 3, 300, 3.6), vaca(101, 3, 300, 3.4)), escrito="0.1")
-        self.assertIn("2 fuera", p["info"])
-        self.assertIn("vista con ± 0,10", p["info"])
-        self.assertEqual((p["banda"], p["tarjeta"]), ("Banda (± 0,10)", "1"))
+        self.assertIn("<b>2</b> de 2 vacas fuera de la banda de ± 0,10", p["info"])
+        self.assertEqual(p["banda"], "Banda (± 0,10)")
 
     def test_cada_punto_dice_de_que_vaca_es(self):
         p = self.pintar(self.respuesta(HOLSTEIN, vaca(3339, 3, 300, 3.6)), extra="""(() => {
@@ -364,6 +365,76 @@ class LaPantalla(unittest.TestCase):
         p = self.pintar(self.respuesta([], vaca(100, 3, 300, 3.6)))
         self.assertIn("referencia de LactIA", p["fuente"])
         self.assertNotIn("DelPro", p["referencia"])
+
+    def test_la_lista_dice_cuanto_se_aleja_y_cuando_se_leyo(self):
+        p = self.pintar(self.respuesta(HOLSTEIN, vaca(100, 3, 300, 2.8)))
+        self.assertIn("<td>-0,45</td>", p["lista"])
+        self.assertIn("jue 19/11/2026", p["lista"])
+
+    def test_al_cambiar_de_tambo_cambian_los_estados_para_elegir(self):
+        otro = self.respuesta(HOLSTEIN, vaca(7, 3, 300, 3.2))
+        for v in otro["vacas"]:
+            v["reproductivo"] = "Preñada"
+        p = self.pintar(self.respuesta(HOLSTEIN, vaca(100, 3, 300, 3.2)), extra=f"""(() => {{
+            const antes = el('bcs-repro-check').innerHTML; pintarSaludBcs({json.dumps(otro)});
+            return [antes.includes('Vacía'), el('bcs-repro-check').innerHTML.includes('Vacía'), el('bcs-repro-check').innerHTML.includes('Preñada')]; }})()""")
+        self.assertEqual(p["extra"], [True, False, True])
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class LasTarjetasDeLaCamara(unittest.TestCase):
+    """Fotos, peso y decisión: se corre el script de cada plantilla con respuestas armadas por el código de verdad."""
+    MALO = "<img src=x onerror=alert(1)>"
+
+    def correr(self, plantilla, respuestas, accion):
+        with open(os.path.join(app.app.root_path, "templates", plantilla), encoding="utf-8") as f:
+            t = f.read()
+        guion = t[t.index("<script>") + 8:t.index("</script>")]
+        fuente = pagina_web.fuente()
+        ayudas = "".join(fuente[i:fuente.index("\n}\n", i) + 3] for i in map(fuente.index, ("function escHtml(s) {", "function valorTarea(v) {", "function fmt(n) {")))
+        codigo = "let tamboActual = 'a'; const window = globalThis, els = {}, enlaceRP = () => null, location = {};" + ayudas + """
+            const el = id => els[id] || (els[id] = { value: '7', innerHTML: '', textContent: '', oye: {}, addEventListener(q, f) { this.oye[q] = f; } });
+            const document = { getElementById: el }, refrescoSinSolape = fn => fn();
+            const espera = () => new Promise(r => setTimeout(r, 5));
+            const respuestas = """ + json.dumps(respuestas) + """, pendientes = [];
+            const pedirJSON = url => new Promise(r => pendientes.push([url, () => r(respuestas[/tambo=(\\w)/.exec(url)[1]])]));
+        """.replace("\\\\", "\\") + guion + "(async () => {" + accion + " process.stdout.write(JSON.stringify(els)); })();"
+        r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def decision(self, lote):
+        import datetime
+        d0 = datetime.date(2026, 11, 2)
+        pesajes = [(100 + i, d0 + datetime.timedelta(days=30 * j), 600 - 30 * j) for i in range(6) for j in (0, 1)]
+        with mock.patch.object(ia_decision.ia_peso, "pesajes_todos", return_value=(pesajes, 0)):
+            return ia_decision.resumen("a", lotes=lambda t, v: {x: lote for x in v}, ahora=datetime.datetime(2026, 12, 20))
+
+    def test_la_decision_con_fechas_y_escapada(self):
+        n = self.correr("_peso_decision.html", {"a": self.decision(self.MALO)}, "pesoDecisionIniciar(); pendientes[0][1](); await espera();")
+        html = n["dec-cuerpo"]["innerHTML"]
+        for texto in ("-5,0%", "lun 02/11/2026", "mié 02/12/2026", "revisar la ración"):
+            self.assertIn(texto, html)
+        self.assertNotIn("<img", html)
+
+    def test_la_respuesta_del_tambo_anterior_no_se_pinta(self):
+        n = self.correr("_peso_decision.html", {"a": self.decision("Lote del a"), "b": self.decision("Lote del b")},
+                        "pesoDecisionIniciar(); tamboActual = 'b'; pesoDecisionIniciar(); pendientes[1][1](); await espera(); pendientes[0][1](); await espera();")
+        self.assertIn("Lote del b", n["dec-cuerpo"]["innerHTML"])
+        self.assertNotIn("Lote del a", n["dec-cuerpo"]["innerHTML"])
+
+    def test_los_pesajes_escritos_para_un_tambo_no_quedan_para_guardarse_en_otro(self):
+        vacio = {"con_siluetas": 0, "calibracion": {}, "por_dia": [], "problema": None}
+        n = self.correr("_peso_camara.html", {"a": vacio, "b": vacio},
+                        "pesoCamaraIniciar(); el('peso-texto').value = '1234 600'; tamboActual = 'b'; pesoCamaraIniciar();")
+        self.assertEqual(n["peso-texto"]["value"], "")
+
+    def test_las_fotos(self):
+        d = {"fotos": 10, "identificadas": 5, "con_puntaje_delpro": 4, "vacas": 5, "vacas_con_puntaje_delpro": 4, "ultima": "2026-12-24T11:20:00",
+             "truncado": False, "problema": None, "por_dia": [{"fecha": "2026-12-24", "fotos": 10, "identificadas": 5, "con_puntaje": 4}]}
+        n = self.correr("_bcs_capturas.html", {"a": d}, "bcsCapturasIniciar(); pendientes[0][1](); await espera();")
+        self.assertIn("jue 24/12/2026 11:20", n["bcsc-cuerpo"]["innerHTML"])
+        self.assertIn("50% de las fotos", n["bcsc-cuerpo"]["innerHTML"])
 
 
 if __name__ == "__main__":

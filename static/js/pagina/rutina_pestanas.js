@@ -159,6 +159,7 @@ function irAPagina(id) {
   if (id !== 'tablero') clearTimeout(tabReintento);
   // Cámaras y actividad en vivo de "Problemas podales": solo mientras se ve la página.
   if (id === 'salud' && saludTabActual === 'podal') iniciarPodalVivo(); else detenerPodalVivo();
+  if (id !== 'salud') condicionEnVivo(false);        // al entrar la prende cargarSalud()
   // Estado en vivo de Monitoreo IoT: solo mientras se ve esa página.
   if (id === 'iot') iniciarIotVivo(); else detenerIotVivo();
   if (vaca) abrirFichaDe(vaca);

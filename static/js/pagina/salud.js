@@ -204,12 +204,11 @@ function pintarSaludBcs(d) {
     + (d.tolerancia == null ? '.' : deDelPro ? ` (± ${bcsNum(d.tolerancia)}).` : ` ± ${bcsNum(d.tolerancia)}.`);
   const presentes = [...new Set((d.vacas || []).map(v => v.reproductivo))];
   const cont = document.getElementById('bcs-repro-check');
-  if (!cont.dataset.armado) {
-    cont.innerHTML = BCS_REPRO_ORDEN.filter(r => presentes.includes(r)).map(r => `
-      <label class="aviso" style="display:flex;align-items:center;gap:5px">
-        <input type="checkbox" data-repro="${r}" checked> ${r === '-' ? 'Sin dato' : r}
-      </label>`).join('');
-    cont.dataset.armado = '1';
+  const estados = BCS_REPRO_ORDEN.filter(r => presentes.includes(r)).join('|');
+  if (cont.dataset.estados !== estados) {        // otro tambo puede tener otros estados
+    cont.innerHTML = BCS_REPRO_ORDEN.filter(r => presentes.includes(r)).map(r =>
+      `<label><input type="checkbox" data-repro="${escHtml(r)}" checked> ${r === '-' ? 'Sin dato' : escHtml(r)}</label>`).join('');
+    cont.dataset.estados = estados;
   }
   renderSaludBcs();
 }
@@ -220,27 +219,25 @@ function bcsVacaDe(puntos, chart) {
     .find(rp => rp != null) ?? null;
 }
 
-function actualizarGaugeBcs(n) {
-  const el = document.getElementById('vu-bcs-val');
-  if (el) el.textContent = fmt(n);   // sigue null si la tarjeta todavía no se pintó (primera carga)
-}
-
 function renderSaludBcs() {
   const cont = document.getElementById('bcs-fuera-cuerpo');
   const info = document.getElementById('bcs-info');
   if (!saludBcs) return;
   const reproActivos = [...document.querySelectorAll('#bcs-repro-check input:checked')].map(c => c.dataset.repro);
   const vacas = (saludBcs.vacas || []).filter(v => reproActivos.includes(v.reproductivo));
-  // La tarjeta resumen de arriba SIEMPRE usa la referencia del tambo
-  // (v.fuera_de_rango, calculado en el backend con los límites de DelPro) — no
-  // se toca acá, pase lo que pase con el input de tolerancia. Ese numero tiene
-  // que ser el mismo lo mires desde donde lo mires; lo que se explora es aparte.
-  actualizarGaugeBcs(vacas.filter(v => v.fuera_de_rango).length);
+  const cuerpo = document.getElementById('bcs-cuerpo');
+  if (!(saludBcs.vacas || []).length) {
+    info.textContent = 'Todavía no hay lecturas de la cámara de score corporal.';
+    cuerpo.hidden = true;
+    return;
+  }
+  cuerpo.hidden = false;                         // antes de dibujar: un gráfico oculto queda de 0x0
   if (!vacas.length) {
-    info.textContent = 'Sin vacas con lectura de BCS para este filtro.';
+    info.textContent = 'Ninguna vaca con lectura en los estados elegidos.';
     cont.innerHTML = ''; chartBcs = dibujar('chart-bcs', chartBcs, { type: 'scatter', data: { datasets: [] } });
     return;
   }
+  // El Resumen SIEMPRE usa la referencia del tambo (v.fuera_de_rango, calculado en el backend): lo que se explora acá es aparte.
   // Sin tocar el casillero (o con la referencia escrita) mandan los límites que
   // calculó el servidor para cada vaca. Otro número es solo para mirar: ± eso
   // alrededor del objetivo — es una resta, no una consulta nueva.
@@ -286,31 +283,32 @@ function renderSaludBcs() {
           ? `${it.dataset.label}: ${bcsNum(it.raw.y)}`
           : `${it.dataset.label}: vaca ${it.raw.rp} · DEL ${it.raw.x} · score ${bcsNum(it.raw.y)}` } } },
       scales: {
-        x: { title: { display: true, text: 'Días desde el último parto (DEL)' },
+        x: { title: { display: true, text: 'Días en leche' },
              grid: { color: css('--grid') }, border: { color: css('--baseline') } },
-        y: { title: { display: true, text: 'Score corporal (BCS)' }, min: 1, max: 5,
+        y: { title: { display: true, text: 'Score corporal' }, min: 1, max: 5,
              grid: { color: css('--grid') }, border: { display: false } },
       },
     },
   });
-  const nota = sinDel.length ? ` · ${sinDel.length} sin DEL (no se pudieron evaluar)` : '';
-  const avisoTol = explora
-    ? ` (vista con ± ${bcsNum(escrito)} — la tarjeta resumen sigue usando la referencia)` : '';
-  info.textContent = `${conDel.length} vaca(s) evaluadas · ${fuera.length} fuera de lo esperable para su DEL${avisoTol}${nota}.`;
+  info.innerHTML = `<b>${fmt(fuera.length)}</b> de ${fmt(conDel.length)} vacas fuera de la banda${explora ? ` de ± ${bcsNum(escrito)}` : ''}.`
+    + (sinDel.length ? ` ${sinDel.length === 1 ? 'A 1 vaca le' : `A ${fmt(sinDel.length)} vacas les`} faltan los días en leche y no se ${sinDel.length === 1 ? 'pudo' : 'pudieron'} comparar.` : '');
   if (!fuera.length) {
-    cont.innerHTML = `<div class="aviso">Ninguna vaca fuera de la banda esperada para su DEL. ✔</div>`;
+    cont.innerHTML = '<p class="rend-que">Ninguna.</p>';
     return;
   }
-  fuera.sort((a, b) => Math.abs(b.score - b.objetivo) - Math.abs(a.score - a.objetivo));
-  cont.innerHTML = `<div class="tabla-scroll" style="max-height:360px"><table>
-    <thead><tr><th>Vaca</th><th>Rodeo</th><th>DEL</th><th>L</th><th>Score</th><th>Objetivo</th><th>Estado</th><th>Fecha lectura</th></tr></thead>
+  const lejos = v => v.score - v.objetivo;
+  fuera.sort((a, b) => Math.abs(lejos(b)) - Math.abs(lejos(a)));
+  cont.innerHTML = `<p class="rend-que">Primero las más alejadas del objetivo.</p><div class="rcs-lista"><table class="rcs-tabla">
+    <thead><tr><th>Vaca</th><th>Score</th><th>Contra el objetivo</th><th>Banda</th><th>DEL</th><th>Rodeo</th><th>Lactancia</th><th>Estado</th><th>Lectura</th></tr></thead>
     <tbody>` + fuera.map(v => `<tr>
-      <td>${enlaceRP(v.rp) ?? fmt(v.rp)}</td><td>${v.grupo || '—'}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
-      <td style="color:var(--critical);font-weight:700">${v.score.toFixed(2)}</td>
-      <td>${limites(v).map(x => x.toFixed(2)).join('–')}</td>
-      <td>${v.reproductivo === '-' ? '—' : v.reproductivo}</td>
-      <td>${v.fecha_score || '—'}</td>
+      <td>${enlaceRP(v.rp) ?? escHtml(fmt(v.rp))}</td><td><b>${bcsNum(v.score)}</b></td>
+      <td>${lejos(v) > 0 ? '+' : ''}${bcsNum(lejos(v))}</td>
+      <td>${limites(v).map(bcsNum).join(' a ')}</td><td>${fmt(v.del)}</td>
+      <td>${escHtml(v.grupo || '—')}</td><td>${fmt(v.lactancia)}</td>
+      <td>${v.reproductivo === '-' ? '—' : escHtml(v.reproductivo)}</td>
+      <td>${escHtml(valorTarea(v.fecha_score))}</td>
     </tr>`).join('') + `</tbody></table></div>`;
 }
-document.getElementById('bcs-aplicar').addEventListener('click', renderSaludBcs);
+document.getElementById('bcs-tolerancia').addEventListener('input', renderSaludBcs);
+document.getElementById('bcs-repro-check').addEventListener('change', renderSaludBcs);
 

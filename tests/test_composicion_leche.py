@@ -452,7 +452,7 @@ class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
             const PAGINAS = ['alimentacion', 'configuracion'], PAGINAS_MUDADAS = {}, window = {};
             const paginasCargadas = new Set(['alimentacion', 'configuracion']);
             const location = { hash: '' }, history = { replaceState() {} }, nada = () => {};
-            const cerrarMenuMovil = nada, cargarDatosDePagina = nada, detenerPodalVivo = nada, detenerIotVivo = nada;
+            const cerrarMenuMovil = nada, cargarDatosDePagina = nada, detenerPodalVivo = nada, condicionEnVivo = nada, detenerIotVivo = nada;
             const paginaDeLaSala = id => id, pararRefrescoSala = nada;
             let paginaActual = 'configuracion', ordenoTimer, salaTimer, saludReintento, prodReintento, prodFlujoReintento,
               fluReintento, rendReintento, rendDiaReintento, salaReintento, proyReintento, reproReintento, tabReintento;

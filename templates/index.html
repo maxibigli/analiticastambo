@@ -2145,27 +2145,33 @@
       </details>
     </div>
 
-    <section class="card" id="salud-bcs-card">
-      <h2 style="margin:0">Condición corporal (BCS)</h2>
-      <span class="aviso">Última lectura de la cámara de score corporal por vaca · DEL (días desde el
-        último parto) en el eje X, score 1-5 en el eje Y. La banda gris es la curva OBJETIVO según el DEL
-        de cada vaca — no un umbral parejo para todo el rodeo: la caída de condición corporal después del
-        parto es fisiológica y normal, "fuera de rango" acá quiere decir fuera de lo esperable para SU
-        momento de lactancia, no un número fijo. <b id="bcs-fuente"></b></span>
-      <div class="controls" style="margin-top:10px;flex-wrap:wrap">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Tolerancia (± puntos)
-          <input type="number" id="bcs-tolerancia" step="0.05" min="0.05" max="1" style="width:70px;padding:6px 8px">
-        </label>
-        <span id="bcs-repro-check" style="display:flex;gap:10px;flex-wrap:wrap"></span>
-        <button class="secundario" id="bcs-aplicar">Aplicar</button>
+    <div id="salud-bcs-card">
+      <h2 class="tb-tramo">Score corporal según los días en leche</h2>
+      <p class="rend-que" id="bcs-info" role="status"></p>
+      <div class="rend-grilla" id="bcs-cuerpo" hidden>
+        <section class="rend-g rend-ancho">
+          <h3>Cada vaca contra su curva</h3>
+          <p class="rend-que">Un punto por vaca, con su última lectura. En rojo, las que están fuera de la banda. Tocá un punto para
+            abrir la ficha.</p>
+          <div class="rend-elegir">
+            <span id="bcs-repro-check" class="rod-chips" style="margin:0"></span>
+            <label>Tolerancia ±
+              <input type="number" id="bcs-tolerancia" step="0.05" min="0.05" max="1" style="width:88px"></label>
+          </div>
+          <div class="chart-box" style="height:340px"><canvas id="chart-bcs"></canvas></div>
+          <details class="explica-det"><summary>Cómo se calcula</summary>
+            <p>La banda es lo esperable para el momento de la lactancia de cada vaca: perder condición después del parto es normal.
+              <span id="bcs-fuente"></span></p>
+            <p><span id="bcs-referencia"></span> Escribir otra tolerancia solo cambia lo que se ve acá, para encontrar primero a las
+              más alejadas: el Resumen sigue usando la referencia.</p>
+          </details>
+        </section>
+        <section class="rend-g rend-ancho">
+          <h3>Vacas fuera de la banda</h3>
+          <div id="bcs-fuera-cuerpo"></div>
+        </section>
       </div>
-      <span class="aviso"><span id="bcs-referencia"></span> Poner otra tolerancia acá es solo para
-        EXPLORAR (ver primero a las vacas más lejos del objetivo, achicando el número); no cambia lo que
-        usa la tarjeta resumen de arriba ni ningún otro lugar de la app.</span>
-      <div class="aviso" id="bcs-info" style="margin-top:8px"></div>
-      <div class="chart-box" style="height:340px;margin-top:10px"><canvas id="chart-bcs"></canvas></div>
-      <div id="bcs-fuera-cuerpo" style="margin-top:12px"></div>
-    </section>
+    </div>
 
     {# Las fotos que saca la Jetson para enseñarle al modelo del score corporal (solo administradores): ver templates/_bcs_capturas.html #}
     {% if 'configuracion' in paginas_visibles %}{% include '_bcs_capturas.html' %}{% endif %}

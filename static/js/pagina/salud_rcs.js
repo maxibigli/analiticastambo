@@ -15,6 +15,11 @@ const SALUD_TABS = {
 };
 let saludTabActual = 'resumen';
 
+// Las fotos y el peso por cámara (solo administradores) se releen solos mientras se mira «Condición corporal».
+function condicionEnVivo(si) {
+  for (const tarjeta of ['bcsCapturas', 'pesoCamara', 'pesoDecision']) window[tarjeta + (si ? 'Iniciar' : 'Detener')]?.();
+}
+
 function activarTabSalud(tab) {
   if (!SALUD_TABS[tab]) tab = 'resumen';
   saludTabActual = tab;
@@ -29,9 +34,7 @@ function activarTabSalud(tab) {
   // Las cámaras de "Problemas podales" refrescan cada pocos segundos: solo
   // mientras esa pestaña se está mirando.
   if (tab === 'podal' && paginaActual === 'salud') iniciarPodalVivo(); else detenerPodalVivo();
-  // Las fotos de la Jetson para el score corporal se cuentan cada 30 s, solo mientras se mira esa pestaña.
-  if (tab === 'bcs' && paginaActual === 'salud') { if (window.bcsCapturasIniciar) window.bcsCapturasIniciar(); } else if (window.bcsCapturasDetener) window.bcsCapturasDetener();
-  if (tab === 'bcs' && paginaActual === 'salud') { if (window.pesoCamaraIniciar) window.pesoCamaraIniciar(); if (window.pesoDecisionIniciar) window.pesoDecisionIniciar(); } else { if (window.pesoCamaraDetener) window.pesoCamaraDetener(); if (window.pesoDecisionDetener) window.pesoDecisionDetener(); }
+  condicionEnVivo(tab === 'bcs' && paginaActual === 'salud');
   // Un gráfico que se dibujó con su tarjeta oculta quedó con tamaño 0:
   // al mostrarla hay que pedirle que se mida de nuevo.
   requestAnimationFrame(() => Object.values(Chart.instances).forEach(c => c.resize()));
@@ -654,6 +657,9 @@ async function cargarSalud(limpiar = true) {
     window.mapaProblemas?.olvidar();
     window.mapaProblemas?.preparar();
     if (saludTabActual === 'prod') window.caidas?.preparar();
+    saludBcs = null;
+    document.getElementById('bcs-cuerpo').hidden = true;
+    condicionEnVivo(saludTabActual === 'bcs');
   }
   const estado = document.getElementById('salud-estado');
   if (limpiar) estado.textContent = 'Leyendo…';
@@ -670,7 +676,7 @@ async function cargarSalud(limpiar = true) {
       rcsGrupoD = d; pintarSaludRcsGrupo(d);
     } },
     { url: '/api/salud/rcs_vacas', destino: 'salud-rcs-vacas-cuerpo', pintar: pintarSaludRcsVacas },
-    { url: '/api/salud/bcs_vacas', destino: 'bcs-fuera-cuerpo', pintar: d => {
+    { url: '/api/salud/bcs_vacas', destino: 'bcs-info', pintar: d => {
       bcsD = d; pintarSaludBcs(d);
     } },
     { url: '/api/salud/conductividad', destino: null, pintar: d => {
