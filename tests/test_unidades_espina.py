@@ -25,6 +25,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import diagnostico_baja
 import sala_convencional
@@ -52,7 +53,7 @@ class Base(unittest.TestCase):
                 mock.patch.object(app, "_refresh_async",
                                   lambda tambo, consulta_id, sql=None: self.pedidos.append(consulta_id)),
                 mock.patch.object(app, "_refresh_sala_inc_async", lambda tambo: self.pedidos.append("sala_inc")),
-                mock.patch.object(app, "_refresh_sala_async", lambda tambo, consulta_id, vivo=True: None),
+                mock.patch.object(rutas.sala_en_vivo, "_refresh_sala_async", lambda tambo, consulta_id, vivo=True: None),
                 mock.patch.object(app, "_nombres_grupos", lambda tambo: {}),
                 mock.patch.object(app.db, "run_query",
                                   mock.MagicMock(side_effect=AssertionError("no se esperaba consultar la base"))),

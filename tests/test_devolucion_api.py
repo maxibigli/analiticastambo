@@ -16,6 +16,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import agente
 import auth
@@ -88,22 +89,22 @@ class UltimoDia(unittest.TestCase):
 
     def test_cuenta_el_rebano_declarado_del_tambo(self):
         # Sin decirle el rebaño, la consulta lo deduce de una tabla que una sala en espina no tiene y falla callada.
-        app._ultimo_dia_devolucion(TAMBO)
+        rutas.rutina._ultimo_dia_devolucion(TAMBO)
         self.assertIn("ag.Herd = 1\n", self.consultas[-1])
         self.assertNotIn("CMSGroupMilkSetting", self.consultas[-1])
 
     def test_el_ultimo_completo_y_se_vuelve_a_leer_al_vencer(self):
-        self.assertEqual(app._ultimo_dia_devolucion(TAMBO), datetime.date(2026, 11, 26))   # el 27 está a medio cargar
+        self.assertEqual(rutas.rutina._ultimo_dia_devolucion(TAMBO), datetime.date(2026, 11, 26))   # el 27 está a medio cargar
         self.filas = [["2026-12-04", 1600]]
-        self.assertEqual(app._ultimo_dia_devolucion(TAMBO), datetime.date(2026, 11, 26))   # guardado
-        with mock.patch.object(app, "DEVOLUCION_CACHE_TTL_S", 0):
-            self.assertEqual(app._ultimo_dia_devolucion(TAMBO), datetime.date(2026, 12, 4))
+        self.assertEqual(rutas.rutina._ultimo_dia_devolucion(TAMBO), datetime.date(2026, 11, 26))   # guardado
+        with mock.patch.object(rutas.rutina, "DEVOLUCION_CACHE_TTL_S", 0):
+            self.assertEqual(rutas.rutina._ultimo_dia_devolucion(TAMBO), datetime.date(2026, 12, 4))
 
     def test_sin_datos_o_con_la_base_caida_es_hoy(self):
         self.falla = RuntimeError("sin memoria")
-        self.assertEqual(app._ultimo_dia_devolucion(TAMBO), datetime.date.today())
+        self.assertEqual(rutas.rutina._ultimo_dia_devolucion(TAMBO), datetime.date.today())
         self.falla, self.filas = None, []
-        self.assertEqual(app._ultimo_dia_devolucion(TAMBO), datetime.date.today())
+        self.assertEqual(rutas.rutina._ultimo_dia_devolucion(TAMBO), datetime.date.today())
 
 
 class Rutas(unittest.TestCase):
@@ -116,7 +117,7 @@ class Rutas(unittest.TestCase):
                        mock.patch.object(devolucion_config, "RUTA", self.config),
                        mock.patch.object(app, "_warmup", lambda *a, **k: None),
                        mock.patch.object(app.db, "run_query", self.base),
-                       mock.patch.object(app, "_ultimo_dia_devolucion", lambda tambo: datetime.date(2026, 12, 3)),
+                       mock.patch.object(rutas.rutina, "_ultimo_dia_devolucion", lambda tambo: datetime.date(2026, 12, 3)),
                        mock.patch.object(tambos, "tipo_sala", lambda tambo: "convencional"),
                        mock.patch.object(sala_convencional, "configuracion",
                                          lambda tambo: {"lados": 2, "puestos_por_lado": 4, "ventana_vivo_min": 15}),
@@ -187,7 +188,7 @@ class Rutas(unittest.TestCase):
     def test_lo_guardado_vencido_se_muestra_y_avisa_que_se_esta_actualizando(self):
         c = self.jefe()
         self.assertFalse(self.calentado(c, semana="2026-11-23").get_json()["actualizando"])
-        with mock.patch.object(app, "DEVOLUCION_CACHE_TTL_S", 0):
+        with mock.patch.object(rutas.rutina, "DEVOLUCION_CACHE_TTL_S", 0):
             r = self.pedir(c, semana="2026-11-23")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.get_json()["actualizando"])

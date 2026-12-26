@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 import app
+import rutas
 import db
 import ficha_animal
 import herencia
@@ -36,9 +37,9 @@ def consultas_de(rp=1835) -> dict:
 class Base(unittest.TestCase):
     def setUp(self):
         self.corridas, self.sin_tabla, self.sin_animal = [], set(), False
-        for objeto, nombre, valor in ((app, "_cache", {}), (app, "_refreshing", set()), (app, "_errores_ficha", {}),
+        for objeto, nombre, valor in ((app, "_cache", {}), (app, "_refreshing", set()), (rutas.animal, "_errores_ficha", {}),
                                       (db, "run_query", self.run_query), (rebano, "por_defecto", lambda t: None),
-                                      (app, "_merito_ctx", lambda *a, **k: {"vida": {}}),
+                                      (rutas.animal, "_merito_ctx", lambda *a, **k: {"vida": {}}),
                                       (merito, "de_animal", lambda rp, ctx: {"rp": rp, "indice": 70}),
                                       (merito, "escala_rodeo", lambda ctx: {"n": 1})):
             parche = mock.patch.object(objeto, nombre, valor)
@@ -69,7 +70,7 @@ class SoloElAdministrador(Base):
         for rol in ("operario", "checklist", "revision"):
             with self.client.session_transaction() as s:
                 s["rol"] = rol
-            for parte in (None, *app._PARTES_FICHA):
+            for parte in (None, *rutas.animal._PARTES_FICHA):
                 self.assertEqual(self.pedir(parte).status_code, 403, (rol, parte))
         self.assertEqual(self.corridas, [])                  # sin correr una sola consulta
 
@@ -113,7 +114,7 @@ class DeAPartes(Base):
         self.assertEqual(self.corridas, [])
 
     def test_sin_parte_sigue_siendo_la_ficha_entera(self):
-        with mock.patch.object(app, "_rentabilidad_animal", lambda *a, **k: {"margen": 1}):
+        with mock.patch.object(rutas.animal, "_rentabilidad_animal", lambda *a, **k: {"margen": 1}):
             r = self.pedir()
         self.assertEqual((r.status_code, set(r.get_json())), (200, TODA))
         self.assertEqual(r.get_json()["rentabilidad"], {"margen": 1})
@@ -121,7 +122,7 @@ class DeAPartes(Base):
     def test_sin_parte_un_panel_que_falla_no_tira_la_ficha(self):
         def rompe(*a, **k):
             raise RuntimeError("el mixer no contesta")
-        with mock.patch.object(app, "_rentabilidad_animal", rompe), mock.patch.object(app, "_merito_ctx", rompe):
+        with mock.patch.object(rutas.animal, "_rentabilidad_animal", rompe), mock.patch.object(rutas.animal, "_merito_ctx", rompe):
             d = self.pedir().get_json()
         self.assertEqual(d["rentabilidad"], {"error": "el mixer no contesta"})
         self.assertEqual(d["merito"], {"error": "el mixer no contesta"})
@@ -140,7 +141,7 @@ class LaRentabilidadAparte(Base):
                 raise RuntimeError(self.falla)
             return {"margen": 123}
         for nombre, valor in (("_rentabilidad_animal", rentabilidad), ("FICHA_ESPERA_CORTA_S", 0.05)):
-            parche = mock.patch.object(app, nombre, valor)
+            parche = mock.patch.object(rutas.animal, nombre, valor)
             parche.start()
             self.addCleanup(parche.stop)
         self.addCleanup(self.seguir.set)
@@ -191,7 +192,7 @@ class ElMeritoAparte(Base):
             seguir.wait(10)
             return {"vida": {}}
         self.addCleanup(seguir.set)
-        with mock.patch.object(app, "_merito_ctx", contexto), mock.patch.object(app, "FICHA_ESPERA_CORTA_S", 0.05):
+        with mock.patch.object(rutas.animal, "_merito_ctx", contexto), mock.patch.object(rutas.animal, "FICHA_ESPERA_CORTA_S", 0.05):
             for _ in range(2):
                 r = self.pedir("merito")
                 self.assertEqual(r.status_code, 202)
@@ -271,7 +272,7 @@ class ElIndiceDeMerito(unittest.TestCase):
              mock.patch.object(merito, "armar_vida", lambda partes: {}), \
              mock.patch.object(merito, "armar_produccion", lambda data: {}), \
              mock.patch.object(merito, "preparar", lambda vida, prod: "contexto"):
-            hilos = [threading.Thread(target=app._merito_ctx, args=("lamartina_local", 1)) for _ in range(2)]
+            hilos = [threading.Thread(target=rutas.animal._merito_ctx, args=("lamartina_local", 1)) for _ in range(2)]
             for h in hilos:
                 h.start()
             for h in hilos:
@@ -290,12 +291,12 @@ class ElIndiceDeMerito(unittest.TestCase):
              mock.patch.object(merito, "armar_produccion", lambda data: {}), \
              mock.patch.object(merito, "preparar", lambda vida, prod: "contexto"):
             for _ in range(2):
-                app._merito_ctx("lamartina_local", 1)
+                rutas.animal._merito_ctx("lamartina_local", 1)
             self.assertEqual(len(corridas), una_lectura)                 # dentro del plazo sirve lo calculado
             clave = app._clave("lamartina_local", "__merito_ctx__")
             cuando, dato = app._cache[clave]
-            app._cache[clave] = (cuando - app.MERITO_CACHE_TTL_S - 1, dato)
-            app._merito_ctx("lamartina_local", 1)
+            app._cache[clave] = (cuando - rutas.animal.MERITO_CACHE_TTL_S - 1, dato)
+            rutas.animal._merito_ctx("lamartina_local", 1)
             self.assertEqual(len(corridas), 2 * una_lectura)             # vencido: se lee de nuevo
 
     def test_se_cuentan_en_una_fila_por_animal(self):

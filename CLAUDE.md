@@ -5897,3 +5897,13 @@ repetía cada pocos segundos contra una base que ya estaba mal.
   * Las pruebas que buscan funciones o estilos leen `pagina_web.fuente()` (o `pagina_web.unir(...)` con la página ya armada), no
     el archivo suelto: si no, un `assertNotIn` pasa sin mirar nada.
   * Las secciones de `templates/_*.html` siguen con su guion adentro.
+
+## El servidor, por tema (26/12/2026)
+
+  * `app.py` (3.700 líneas; eran 12.600) tiene lo compartido: ingreso y permisos, caché, cálculos de fondo, tambo del pedido y lo
+    que usan varios temas. Las direcciones están en **`rutas/<tema>.py`**, y `app.py` las importa al final.
+  * En `rutas/` lo de `app` se usa como **`nucleo.<nombre>`** (`import app as nucleo`), nunca con `from app import …`: así se ve
+    siempre el valor de ahora. Los cálculos siguen en los módulos de la raíz (`salud.py` calcula, `rutas/salud.py` contesta).
+  * Lo que usa un solo tema va en su archivo; lo que usan dos o más, en `app.py`. En las pruebas, lo mudado es `rutas.<tema>.<nombre>`.
+  * Se movió con un programa, sin cambiar lo que hace: mismas funciones, mismas direcciones y mismos permisos. Donde estas notas
+    dicen que una función está «en `app.py`», buscarla en `rutas/`.

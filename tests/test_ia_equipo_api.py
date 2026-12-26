@@ -13,6 +13,7 @@ import unittest
 from unittest import mock
 
 import app
+import rutas
 import ia_analiticas
 import ia_equipo
 import tambos
@@ -234,7 +235,7 @@ class ProbarLaConexion(BaseEquipo):
         s.close()
         self.clave()
         self.guardar(host="127.0.0.1", puerto=puerto)
-        with mock.patch.object(app, "_IA_EQUIPO_TIMEOUT_S", 8.0):
+        with mock.patch.object(rutas.ia, "_IA_EQUIPO_TIMEOUT_S", 8.0):
             r = self.pedir("post", "/probar")
         v = r.get_json()
         self.assertEqual(r.status_code, 200)
@@ -244,7 +245,7 @@ class ProbarLaConexion(BaseEquipo):
 
     def test_si_no_contesta_a_tiempo(self):
         self.con_jetson({("GET", "/api/v1/estado"): (200, "application/json", b"{}", 3)})
-        with mock.patch.object(app, "_IA_EQUIPO_TIMEOUT_S", 0.4):
+        with mock.patch.object(rutas.ia, "_IA_EQUIPO_TIMEOUT_S", 0.4):
             v = self.pedir("post", "/probar").get_json()
         self.assertFalse(v["conectado"])
         self.assertIn("a tiempo", v["error"])

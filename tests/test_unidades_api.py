@@ -16,6 +16,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import agente
 import auth
@@ -56,7 +57,7 @@ class Base(unittest.TestCase):
                        mock.patch.object(unidades_config, "RUTA", self.config),
                        mock.patch.object(app, "_warmup", lambda *a, **k: None),
                        mock.patch.object(app.db, "run_query", self.base),
-                       mock.patch.object(app, "_ultimo_dia_devolucion", lambda tambo: ULTIMO),
+                       mock.patch.object(rutas.rutina, "_ultimo_dia_devolucion", lambda tambo: ULTIMO),
                        mock.patch.object(tambos, "tipo_sala", lambda tambo: "convencional"),
                        mock.patch.object(sala_convencional, "configuracion",
                                          lambda tambo: {"lados": 2, "puestos_por_lado": 4, "ventana_vivo_min": 15}),
@@ -136,7 +137,7 @@ class Analisis(Base):
     def test_lo_vencido_se_muestra_y_avisa_que_se_actualiza(self):
         c = self.jefe()
         self.calentado(c)
-        with mock.patch.object(app, "UNIDADES_CACHE_TTL_S", 0):
+        with mock.patch.object(rutas.rutina, "UNIDADES_CACHE_TTL_S", 0):
             r = self.pedir(c)
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.get_json()["actualizando"])
@@ -153,7 +154,7 @@ class Analisis(Base):
         self.assertEqual(self.pedir(c).status_code, 200)
 
     def vencido(self):
-        return mock.patch.object(app, "UNIDADES_CACHE_TTL_S", 0)
+        return mock.patch.object(rutas.rutina, "UNIDADES_CACHE_TTL_S", 0)
 
     def sin_actualizar(self, datos):
         return [a for a in datos["avisos"] if "No se pudo actualizar" in a]

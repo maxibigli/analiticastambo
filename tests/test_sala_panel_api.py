@@ -16,6 +16,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import auth
 import calificacion
@@ -153,7 +154,7 @@ class OrdenDelTurno(Base):
         filas = ordenos(TURNO)
         filas[3][hora] = filas[2][hora]                    # dos que entraron en el mismo segundo
         self.base.turno = filas[::-1]
-        self.assertEqual([f[registro] for f in app._traer_turno_sala(TAMBO)["rows"]], [f[registro] for f in filas])
+        self.assertEqual([f[registro] for f in rutas.sala_en_vivo._traer_turno_sala(TAMBO)["rows"]], [f[registro] for f in filas])
 
 
 class Panel(Base):
@@ -219,7 +220,7 @@ class Fallas(Base):
         c = self.entrar()
         self.calentado(c)
         self.base.fallan = {"turno"}
-        with mock.patch.object(app, "SALA_TURNO_TTL_S", 0):
+        with mock.patch.object(rutas.sala_en_vivo, "SALA_TURNO_TTL_S", 0):
             self.pedir(c)
             d = self.pedir(c).get_json()
         self.assertEqual(d["turno"]["ordenos"], 40)
@@ -260,7 +261,7 @@ class LecturaVieja(Base):
         c = self.entrar()
         self.assertNotIn("vencido", self.calentado(c))
         self.envejecer(10)
-        with mock.patch.object(app, "_leer_en_segundo_plano", lambda *a: None):   # la base todavía no contestó
+        with mock.patch.object(rutas.sala_en_vivo, "_leer_en_segundo_plano", lambda *a: None):   # la base todavía no contestó
             d = self.pedir(c).get_json()
         self.assertTrue(d["vencido"])
         leido = datetime.datetime.fromisoformat(d["leido"])
@@ -271,7 +272,7 @@ class LecturaVieja(Base):
         c.get("/api/sala", query_string={"tambo": TAMBO})
         self.assertNotIn("vencido", c.get("/api/sala", query_string={"tambo": TAMBO}).get_json())
         self.envejecer(10)
-        with mock.patch.object(app, "_refresh_sala_async", lambda *a, **k: None):
+        with mock.patch.object(rutas.sala_en_vivo, "_refresh_sala_async", lambda *a, **k: None):
             d = c.get("/api/sala", query_string={"tambo": TAMBO}).get_json()
         self.assertTrue(d["vencido"])
         self.assertIn("leido", d)
@@ -280,7 +281,7 @@ class LecturaVieja(Base):
         c = self.entrar()
         self.calentado(c)
         self.envejecer(2)
-        with mock.patch.object(app, "_leer_en_segundo_plano", lambda *a: None):
+        with mock.patch.object(rutas.sala_en_vivo, "_leer_en_segundo_plano", lambda *a: None):
             self.assertNotIn("vencido", self.pedir(c).get_json())
 
 

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Un cálculo de fondo que falla se dice en la pantalla y queda en el registro: antes quedaba «calculando» para siempre y la
 consulta se repetía en cada intento del navegador."""
+import glob
 import logging
 import os
 import re
@@ -140,8 +141,10 @@ class TestQuedaRegistrado(Base):
             self.assertIn("iniciar_registro_de_errores()", f.read())
 
     def test_ningun_calculo_de_fondo_vuelve_a_descartar_el_error(self):
-        with open("app.py", encoding="utf-8") as f:
-            fuente = f.read()
+        fuente = ""
+        for ruta in ["app.py"] + glob.glob("rutas/*.py"):
+            with open(ruta, encoding="utf-8") as f:
+                fuente += f.read()
         mudos = re.findall(r"except Exception:[^\n]*\n\s+(?:pass|return)\n\s+finally:\n\s+with _cache_lock:\n\s+_refreshing", fuente)
         self.assertEqual(mudos, [])
 

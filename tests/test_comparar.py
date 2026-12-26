@@ -409,6 +409,7 @@ class TestPantalla(unittest.TestCase):
 # Las rutas, con la app de verdad y la base de mentira: ninguna prueba toca un SQL Server.
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app  # noqa: E402
+    import rutas
 
 BASES = {"ponderosa_local": (r"localhost\DELPRO", "DDM"), "san_jose": (r"localhost\DELPRO", "SanJose")}
 ULTIMO = {"ponderosa_local": "2026-11-19", "san_jose": "2026-11-17"}
@@ -443,14 +444,14 @@ class TestRutas(unittest.TestCase):
     def setUp(self):
         carpeta = tempfile.TemporaryDirectory()
         self.addCleanup(carpeta.cleanup)
-        self.calculo = comparar.Calculo(app._comparar_calculo._lectores, en_un_hilo=False)
+        self.calculo = comparar.Calculo(rutas.comparar._comparar_calculo._lectores, en_un_hilo=False)
         lista = [{"id": i, "nombre": n, "produccion": False, "sala": "rotativa"}
                  for i, n in (("ponderosa_local", "Copia"), ("san_jose", "San José"))]
         for parche in (
                 mock.patch.object(comparar, "RUTA_DB", os.path.join(carpeta.name, "comparar.db")),
-                mock.patch.object(app, "_comparar_calculo", self.calculo),
-                mock.patch.object(app, "_comparar_ultimo", {}),
-                mock.patch.object(app, "_comparar_ultimo_hilos", {}),
+                mock.patch.object(rutas.comparar, "_comparar_calculo", self.calculo),
+                mock.patch.object(rutas.comparar, "_comparar_ultimo", {}),
+                mock.patch.object(rutas.comparar, "_comparar_ultimo_hilos", {}),
                 mock.patch.object(app, "_warmup", lambda *a, **k: None),
                 mock.patch.object(app.tambos, "lista", lambda incluir_bajas=False: list(lista)),
                 mock.patch.object(app.tambos, "conexion", lambda t: dict(zip(("server", "database"), BASES[t]))),
@@ -574,11 +575,11 @@ class TestRutas(unittest.TestCase):
             return base_de_mentira(sql, tambo=tambo)
 
         c = self.cliente()
-        with mock.patch.object(app.db, "run_query", ocupada), mock.patch.object(app, "_COMPARAR_ULTIMO_ESPERA_S", 0.1):
+        with mock.patch.object(app.db, "run_query", ocupada), mock.patch.object(rutas.comparar, "_COMPARAR_ULTIMO_ESPERA_S", 0.1):
             r = c.post("/api/comparar/datos", json=self.pedido())
             self.assertEqual((r.status_code, r.get_json()["calculando"]), (202, True))
             suelta.set()
-            for hilo in list(app._comparar_ultimo_hilos.values()):
+            for hilo in list(rutas.comparar._comparar_ultimo_hilos.values()):
                 hilo.join(5)
             r = self.comparar_hasta_el_final(c, self.pedido())
         self.assertEqual(r.status_code, 200)

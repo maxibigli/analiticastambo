@@ -20,6 +20,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 TAMBO = "ponderosa_local"            # rotativa
 CONVENCIONAL = "lamartina_local"
@@ -335,8 +336,8 @@ class UltimaSesionDelOrdeno(Base):
 
     def setUp(self):
         super().setUp()
-        self.guardar("ordeno_inc", {"columns": ["posicion"] + app._INC_COLS, "rows": []})
-        self.guardar("ordeno_alarmas", {"columns": ["visita", "posicion", "rp", "terminado"] + app._ALARMA_COLS, "rows": []})
+        self.guardar("ordeno_inc", {"columns": ["posicion"] + rutas.sala_en_vivo._INC_COLS, "rows": []})
+        self.guardar("ordeno_alarmas", {"columns": ["visita", "posicion", "rp", "terminado"] + rutas.sala_en_vivo._ALARMA_COLS, "rows": []})
 
     def guardar_sesion(self, hace_s):
         self.guardar("ordeno", {"columns": ["momento_ordeno", "posicion", "rp", "visita"],
@@ -570,7 +571,7 @@ class TableroEnPantalla(TableroBase):
         entorno.start()
         self.addCleanup(entorno.stop)
         self.calentados = []
-        self.parchar(app, "_calentar_tablero", lambda tambo, faltan: self.calentados.append(set(faltan)))
+        self.parchar(rutas.dashboard, "_calentar_tablero", lambda tambo, faltan: self.calentados.append(set(faltan)))
         self.parchar(app, "_ultimo_dia_datos", lambda tambo, herd=None, **opciones: ANCLA)
         for nombre in ("_tablero_dias_abiertos", "_tablero_mortandad_terneros"):
             self.parchar(app, nombre, mock.MagicMock(side_effect=AssertionError("la pantalla no puede esperar este cálculo")))
@@ -784,14 +785,14 @@ class TableroCalcula(TableroBase):
                 hilos.append(self)
 
         self.parchar(app.threading, "Thread", Hilo)
-        self.parchar(app, "_calentando_tablero", set())
-        app._calentar_tablero(TAMBO, {"dias_abiertos"})
-        app._calentar_tablero(TAMBO, {"dias_abiertos"})
+        self.parchar(rutas.dashboard, "_calentando_tablero", set())
+        rutas.dashboard._calentar_tablero(TAMBO, {"dias_abiertos"})
+        rutas.dashboard._calentar_tablero(TAMBO, {"dias_abiertos"})
         self.assertEqual(len(hilos), 1, "una sola vez mientras está en marcha")
         self.assertNotIn("días abiertos", self.hechas, "no se espera en el pedido de la pantalla")
         hilos[0].target(*hilos[0].args)
         self.assertIn("días abiertos", self.hechas)
-        self.assertEqual(app._calentando_tablero, set())
+        self.assertEqual(rutas.dashboard._calentando_tablero, set())
 
 
 class AlimentacionDelTablero(TableroBase):

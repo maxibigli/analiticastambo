@@ -24,6 +24,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import calificacion
 import configuracion_tambo
@@ -178,8 +179,9 @@ class ConLaApp(ConArchivoPropio):
         super().setUp()
         self.parchar(app, "_warmup", lambda *a, **k: None)
         for refresco in ("_refresh_async", "_refresh_kpis_async", "_refresh_rutina_async", "_refresh_identificacion_async",
-                         "_refresh_sala_inc_async", "_refresh_sin_id_async", "_refrescar_comida_async"):
+                         "_refresh_sala_inc_async", "_refrescar_comida_async"):
             self.parchar(app, refresco, lambda *a, **k: None)
+        self.parchar(rutas.rutina, "_refresh_sin_id_async", lambda *a, **k: None)
         self.parchar(app.db, "run_query", mock.MagicMock(side_effect=AssertionError("no se esperaba consultar la base")))
         self.parchar(app, "_refreshing", set())
         self.parchar(app, "_fallos", {})

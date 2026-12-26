@@ -24,6 +24,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import alimentacion
 import composicion_leche
@@ -555,7 +556,7 @@ class LaPantallaUsaLoElegido(Parchable):
 class ElTableroDiceDeDondeSalio(vencidos.TableroBase):
     def setUp(self):
         super().setUp()
-        self.parchar(app, "_calentar_tablero", lambda tambo, faltan: None)
+        self.parchar(rutas.dashboard, "_calentar_tablero", lambda tambo, faltan: None)
         self.parchar(app, "_ultimo_dia_datos", lambda tambo, herd=None, **opciones: vencidos.ANCLA)
 
     def detalles(self, resumen):

@@ -22,6 +22,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import auth
 import bitacora
@@ -170,7 +171,7 @@ class TestSoloChecklist(Base):
         """Esa ruta es pública (la usa la pantalla del tambo): por internet pide sesión, y no alcanza con la del check-list."""
         with mock.patch.object(app.voz_stt, "transcribir", return_value="x") as oir, \
              mock.patch.object(app.voz_sintesis, "sintetizar_wav", return_value=b"RIFF"), \
-             mock.patch.object(app, "_ejecutar_comando_voz", return_value="hecho") as hacer:
+             mock.patch.object(rutas.iot, "_ejecutar_comando_voz", return_value="hecho") as hacer:
             r = self.peon().post("/api/iot/pantalla/voz", data=b"wav", headers=TUNEL)
             self.assertEqual(r.status_code, 403)
             oir.assert_not_called()

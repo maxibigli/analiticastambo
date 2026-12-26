@@ -14,6 +14,7 @@ from unittest import mock
 
 import pagina_web
 import app
+import rutas
 import auth
 import bitacora
 import tambos
@@ -134,7 +135,7 @@ class TestProbar(Base):
             self.assertEqual(self.admin.post("/api/vigilat/probar_contacto", json={"persona": malo}).status_code, 400)
 
     def test_la_alarma_solo_acciona_una_salida_del_gateway(self):
-        with mock.patch.object(app, "_vigilat_salidas", return_value=[{"clave": "do_3", "nombre": "Sirena"}]), \
+        with mock.patch.object(rutas.avisos, "_vigilat_salidas", return_value=[{"clave": "do_3", "nombre": "Sirena"}]), \
                 mock.patch.object(vigilat_acciones, "sonar_alarma", return_value=(True, "sonó")) as sonar:
             self.assertEqual(self.admin.post("/api/vigilat/probar_alarma", json={"salida": "do_9"}).status_code, 400)
             r = self.admin.post("/api/vigilat/probar_alarma", json={"salida": "do_3"})

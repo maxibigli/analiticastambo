@@ -22,6 +22,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import auth
 import tambos
@@ -230,7 +231,7 @@ class ElPedido(Base):
         c = self.entrar("jefe")
         self.calentado(c)
         antes = len(self.base.pedidos)
-        with mock.patch.object(app, "_ultimo_dia_devolucion", lambda tambo: ULTIMO):
+        with mock.patch.object(rutas.rutina, "_ultimo_dia_devolucion", lambda tambo: ULTIMO):
             r = c.get("/api/rutina/unidades", query_string={"tambo": TAMBO})
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         self.assertEqual(len(self.base.pedidos), antes)

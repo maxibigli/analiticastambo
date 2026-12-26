@@ -27,6 +27,7 @@ from tests import test_mixerone as de_mixerone
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 TAMBO = "ponderosa_local"
 DIA_1, DIA_2 = datetime.date(2026, 12, 1), datetime.date(2026, 12, 2)
@@ -325,10 +326,10 @@ class LaAplicacionUsaLosPreciosDelMixer(ConApp):
         self.assertTrue(data["diagnostico"]["precios"]["usa_mixer"])
 
     def test_la_conversion_historica_y_la_ficha_del_animal_tambien(self):
-        historica = app._traer_conversion_historica(TAMBO, None, datetime.date(2026, 11, 1))
+        historica = rutas.alimentacion._traer_conversion_historica(TAMBO, None, datetime.date(2026, 11, 1))
         self.assertTrue(historica["costo"])
         self.assertTrue(historica["precios"]["usa_mixer"])
-        costo, _precio_litro, resumen = app._costo_mixer(TAMBO, datetime.date(2026, 11, 1), DIA_2)
+        costo, _precio_litro, resumen = rutas.animal._costo_mixer(TAMBO, datetime.date(2026, 11, 1), DIA_2)
         self.assertTrue(costo)
         self.assertTrue(resumen["usa_mixer"])
 

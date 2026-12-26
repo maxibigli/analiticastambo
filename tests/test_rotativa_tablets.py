@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import auth
 import tambos
@@ -152,7 +153,7 @@ class TestLaTabletAbreSoloLoSuyo(Base):
 
     def test_no_manda_comandos_de_voz_desde_internet(self):
         with mock.patch.object(app.voz_stt, "transcribir", return_value="x") as oir, \
-             mock.patch.object(app, "_ejecutar_comando_voz", return_value="hecho") as hacer:
+             mock.patch.object(rutas.iot, "_ejecutar_comando_voz", return_value="hecho") as hacer:
             r = self.tablet().post("/api/iot/pantalla/voz", data=b"wav", headers=TUNEL)
             self.assertEqual(r.status_code, 403)
             oir.assert_not_called()

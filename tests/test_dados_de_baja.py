@@ -14,6 +14,7 @@ import sqlite3
 import unittest
 
 import app
+import rutas
 import conversion_historica
 import db
 import diagnostico_baja
@@ -212,7 +213,7 @@ class TestAnalisisReproductivo(ConBase):
         self.assertEqual(sum(f["l2"] for f in r), 2)
 
     def test_los_servicios_del_grafico_de_calor(self):
-        r = self.filas(app.sql_servicios_mensuales("2025-01-01", "2025-12-31", [TAMBO]))
+        r = self.filas(rutas.reproduccion.sql_servicios_mensuales("2025-01-01", "2025-12-31", [TAMBO]))
         self.assertEqual([(f["mes"], f["servicios"], f["concepciones"]) for f in r], [("2025-08", 2, 2)])
 
     def test_la_composicion_de_una_fecha_pasada(self):

@@ -18,6 +18,7 @@ from unittest import mock
 
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
+    import rutas
 
 import simulador
 import unidades_config
@@ -99,7 +100,7 @@ class DatosDeCadaPuesto(Base):
                          como_numeros)
 
     def test_alarmas_vencidas_se_vuelven_a_pedir(self):
-        self.sembrar_todo(hace_alarmas=app._VIVO_TTL_S + 1)
+        self.sembrar_todo(hace_alarmas=rutas.sala_en_vivo._VIVO_TTL_S + 1)
         self.ordeno()
         self.assertIn("ordeno_alarmas", self.pedidos)
         self.assertNotIn("ordeno_inc", self.pedidos)

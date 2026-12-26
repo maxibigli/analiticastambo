@@ -213,7 +213,7 @@ class TestEntradas(unittest.TestCase):
         self.assertEqual(r, {"2026-10-25": 47900.0})
 
     def test_fechas_del_comprador_sin_ceros(self):
-        """La Serenísima publica '1/11/2026', sin ceros (ver app._fecha_ar_a_iso)."""
+        """La Serenísima publica '1/11/2026', sin ceros (ver rutas.entregas._fecha_ar_a_iso)."""
         r = bl.litros_comprador_por_dia([{"fecha": "1/11/2026", "litros": 70000},
                                          {"fecha": "9/7/2026", "litros": 5}])
         self.assertEqual(r, {"2026-11-01": 70000.0, "2026-07-09": 5.0})

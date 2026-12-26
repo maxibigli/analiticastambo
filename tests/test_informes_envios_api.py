@@ -4,6 +4,7 @@ Solo administrador. Ninguna prueba manda nada de verdad (canales de mentira), ni
 
     C:\\Python314\\python.exe -m unittest tests.test_informes_envios_api -v
 """
+import glob
 import datetime
 import os
 import re
@@ -401,8 +402,10 @@ class TestArranque(unittest.TestCase):
         self.assertGreater(fuente.index("iniciar_envios_informes()"), fuente.index("from waitress import serve"))
 
     def test_app_no_llama_al_arranque_al_importarse(self):
-        with open("app.py", encoding="utf-8") as f:
-            fuente = f.read()
+        fuente = ""
+        for ruta in ["app.py"] + glob.glob("rutas/*.py"):
+            with open(ruta, encoding="utf-8") as f:
+                fuente += f.read()
         llamadas = [m.start() for m in re.finditer(r"^iniciar_envios_informes\(\)", fuente, re.M)]
         self.assertEqual(llamadas, [])
 
