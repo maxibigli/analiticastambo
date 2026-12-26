@@ -31,12 +31,14 @@
   details.rt-sec > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 </style>
 
+<div id="rt-bloque">
 <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
   <label class="aviso" style="display:flex;align-items:center;gap:5px">Mes
     <input type="month" id="rt-mes" style="padding:6px 8px"></label>
   <button class="secundario" id="rt-guardar">Guardar el mes</button>
   <button class="secundario" id="rt-borrar" hidden>Quitar este mes</button>
   <button class="secundario" id="rt-mixer">Traer de Alimentación</button>
+  <button class="secundario" id="rt-recria">Traer de la recría</button>
   <span class="aviso" id="rt-estado"></span>
 </div>
 <p class="explica" style="margin-top:10px">
@@ -53,6 +55,7 @@
 </div>
 <div id="rt-panel-equilibrio" hidden><div id="rt-equilibrio"></div></div>
 <div id="rt-panel-meses" hidden><div id="rt-meses"></div></div>
+</div>
 
 <script>
 (() => {
@@ -199,8 +202,24 @@
     } catch (e) { estado('Error: ' + e.message); }
   }
 
+  // Lleva al mes las vaquillonas a cargo y lo que cuesta cada una por mes, de la recría GUARDADA (pestaña «Recría»).
+  async function traerRecria() {
+    estado('Leyendo la recría guardada…');
+    try {
+      const r = await pedirJSON(`/api/rentabilidad/recria/para-el-costo?tambo=${encodeURIComponent(tamboActual)}`);
+      if (!r.disponible) { estado(r.motivo); return; }
+      leerForm();
+      datos.recria_cabezas = Math.round(r.recria_cabezas * 10) / 10; datos.recria_mes_cabeza = Math.round(r.recria_mes_cabeza);
+      pintarForm(); await recalcular();
+      estado('Traído de la recría: ' + num(datos.recria_cabezas, 1) + ' cabezas a ' + pesos(datos.recria_mes_cabeza, 0) + ' por mes (revisalo antes de guardar).');
+    } catch (e) { estado('Error: ' + e.message); }
+  }
+
   function cambiarTab(t) {
     document.querySelectorAll('#rent-tabs [data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t ? 'true' : 'false'));
+    const recria = t === 'recria';
+    $('rt-bloque').hidden = recria; $('rc-bloque').hidden = !recria;
+    if (recria) { if (window.recria) window.recria.abrir(); return; }
     ['costo', 'equilibrio', 'meses'].forEach(x => { $('rt-panel-' + x).hidden = x !== t; });
     if (t === 'meses') pintarMeses();
     if (t === 'equilibrio') pintarEquilibrio();
@@ -220,6 +239,7 @@
   $('rt-mes').addEventListener('change', cargarMes);
   $('rt-guardar').addEventListener('click', guardar);
   $('rt-mixer').addEventListener('click', traer);
+  $('rt-recria').addEventListener('click', traerRecria);
   $('rt-borrar').addEventListener('click', async () => {
     if (!confirm(`¿Quitar los datos de ${mesActual()}? No se puede deshacer.`)) return;
     try { await pedirJSON(`/api/rentabilidad/mes/borrar?tambo=${encodeURIComponent(tamboActual)}`,
@@ -231,6 +251,7 @@
     abrir() {
       if (!$('rt-mes').value) { const h = new Date(); h.setMonth(h.getMonth() - 1); $('rt-mes').value = h.toISOString().slice(0, 7); }
       sugerencias = null; cargarMes();
+      if ($('rc-bloque') && !$('rc-bloque').hidden && window.recria) window.recria.abrir();
     },
   };
 })();
