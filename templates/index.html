@@ -7619,7 +7619,7 @@ function pintarRepro(d) {
     const pos = (it.meta / max * 100).toFixed(1);
     const cond = { '>=': '≥', '<=': '≤' }[it.condicion] || it.condicion;
     const una = n => `<div class="vu-linea"><span class="vu-tag">R${n}</span>${vuBarra(it['rango' + n], max, zona)}
-      <span class="vu-val" style="color:${it['cumple' + n] === true ? SERIES[4] : it['cumple' + n] === false ? SERIES[5] : 'var(--muted)'}">${rgValor(it, it['rango' + n])}</span></div>`;
+      <span class="vu-val" style="color:${it['cumple' + n] === true ? 'var(--serie-4)' : it['cumple' + n] === false ? 'var(--serie-5)' : 'var(--muted)'}">${rgValor(it, it['rango' + n])}</span></div>`;
     return `<div class="vu-item"><div class="vu-et">${escHtml(it.label)}<small>meta ${cond} ${escHtml(rgValor(it, it.meta))}</small></div>
       <div class="vu-escala"><div class="vu-marca" style="left:calc(32px + (100% - 116px) * ${(it.meta / max).toFixed(4)})" title="Meta"></div>${una(1)}${una(2)}</div></div>`;
   };
@@ -7686,7 +7686,7 @@ function pintarRepro(d) {
     const dif = it.rango2 - it.rango1;
     if (!dif) return '<span class="aviso">igual que el Rango 1</span>';
     const mejor = (it.condicion === '<=' || it.condicion === '<') ? dif < 0 : dif > 0;
-    return `<span style="color:${mejor ? SERIES[4] : SERIES[5]}">${dif > 0 ? '▲' : '▼'} ${numDe(it, Math.abs(dif))}${unidadDe(it)} contra el Rango 1</span>`;
+    return `<span style="color:${mejor ? 'var(--serie-4)' : 'var(--serie-5)'}">${dif > 0 ? '▲' : '▼'} ${numDe(it, Math.abs(dif))}${unidadDe(it)} contra el Rango 1</span>`;
   };
   const porSeccion = (fn, ancho) => secs.map(s => `<div class="rp-sec-t">${escHtml(s.nombre)}</div>
     <div class="tb-grid" style="${ancho ? 'grid-template-columns:repeat(auto-fill,minmax(' + ancho + 'px,1fr))' : ''}">${s.items.map(x => fn(x.it, s.nombre)).join('')}</div>`).join('');

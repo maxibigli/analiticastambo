@@ -2,6 +2,8 @@
 """Analítica DelPro — aplicación web para consultar la base DDM (SQL Server),
 hacer preguntas en lenguaje natural y generar gráficas y reportes."""
 import json
+import logging
+import logging.handlers
 import math
 import queue
 import re
@@ -327,7 +329,8 @@ def _solo_sus_rebanos(tambo: str) -> bool:
     try:
         filas = db.run_query("SELECT OID FROM Herd", tambo=tambo, validate=False)["rows"]
         return {f[0] for f in filas} <= set(tambos.rebanos_de(tambo))
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_solo_sus_rebanos", exc)
         return False
 
 
@@ -350,6 +353,25 @@ def _motivo_legible_por_el_tunel(respuesta):
     JSON (no trae motivo que salvar) tampoco se toca."""
     if respuesta.status_code in (502, 504) and respuesta.is_json and _pedido_via_tunel():
         respuesta.status_code = 503
+    return respuesta
+
+
+@app.errorhandler(db.pyodbc.Error)
+@app.errorhandler(db.TablaNoDisponibleError)
+def _la_base_fallo(exc):
+    """Un error de la base que ninguna ruta atajó: el motivo en palabras y no la página de error 500, que la pantalla no
+    sabe leer."""
+    _registrar(request.path, exc)
+    texto = f"No se pudo leer: {_motivo_de(exc)}."
+    return (jsonify({"error": texto}) if request.path.startswith("/api/") else texto), 503
+
+
+@app.after_request
+def _registrar_respuesta_con_error(respuesta):
+    """Toda respuesta 5xx queda en el registro (la ruta, sin los parámetros)."""
+    if respuesta.status_code >= 500:
+        ruta = request.url_rule.rule if request.url_rule else "?"
+        _registrar_linea((ruta, respuesta.status_code), f"{request.method} {ruta} contestó {respuesta.status_code}")
     return respuesta
 
 
@@ -668,7 +690,8 @@ def _tiene_bcs_de(tambo: str) -> bool:
     try:
         data = db.run_query("SELECT OBJECT_ID('BcsDailyData') AS oid", tambo=tambo)
         existe = data["rows"][0][0] is not None
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_tiene_bcs_de", exc)
         return False  # ante la duda, se arma la consulta sin BCS: degrada, no rompe. NO se guarda: un corte de la base no tiene que esconder la cámara hasta reiniciar
     with _tiene_bcs_lock:
         _tiene_bcs[tambo] = existe
@@ -679,24 +702,138 @@ def _clave(tambo: str, consulta_id: str) -> str:
     return f"{tambo}:{consulta_id}"
 
 
-# Lo que falla dos veces seguidas no se vuelve a probar desde una pantalla por este rato: el modo televisor pide
+# Lo que falla dos veces seguidas no se vuelve a probar desde una pantalla por un rato: el modo televisor pide
 # el Tablero cada 30 s, y una consulta que siempre vence (o un ingreso que la usina rechaza) se repetiría sin parar.
+# Si lo que falló es la base, la espera arranca en `ESPERA_BASE_S` y se duplica: una base que vuelve se ve enseguida.
 ESPERA_TRAS_FALLO_S = 600
+ESPERA_BASE_S = 60
 _fallos: dict[str, tuple[int, float]] = {}      # clave -> (fallos seguidos, cuándo fue el último)
+_motivos: dict[str, tuple[str, bool]] = {}      # clave -> (el motivo para la pantalla, si falló la base)
+
+# El registro de errores: lo mismo se anota una vez por hora, no en cada intento.
+REPETIR_REGISTRO_S = 3600
+_registrados: dict[tuple, float] = {}
+RUTA_REGISTRO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs_panel", "errores.log")
 
 
-def _anotar_resultado(key: str, anduvo: bool):
+def _registrar(que: str, exc: BaseException):
+    """Anota un error que la pantalla no muestra. Va el tipo, el código de SQL y la línea, NUNCA el texto: puede traer
+    direcciones, usuarios o claves."""
+    que = ":".join(str(que).split(":")[:3])
+    codigos = re.findall(r"\[([0-9A-Z]{5})\]|\((\d+)\)", str(exc)) if isinstance(exc, db.pyodbc.Error) else []
+    codigo = " ".join(dict.fromkeys(a or b for a, b in codigos))
+    _registrar_linea((que, type(exc).__name__, codigo),
+                     f"{que}: {type(exc).__name__} {codigo}".rstrip() + f" en {_donde(exc)}")
+
+
+def _registrar_linea(marca: tuple, texto: str):
+    ahora = time.time()
+    with _cache_lock:
+        if ahora - _registrados.get(marca, 0) < REPETIR_REGISTRO_S:
+            return
+        if len(_registrados) > 2000:
+            _registrados.clear()
+        _registrados[marca] = ahora
+    app.logger.warning("%s", texto)
+
+
+def _donde(exc: BaseException) -> str:
+    """El archivo y la línea de LactIA donde se originó."""
+    lugar, tb = "?", exc.__traceback__
+    while tb:
+        archivo = tb.tb_frame.f_code.co_filename
+        if os.path.dirname(os.path.abspath(archivo)).startswith(os.path.dirname(os.path.abspath(__file__))):
+            lugar = f"{os.path.basename(archivo)}:{tb.tb_lineno}"
+        tb = tb.tb_next
+    return lugar
+
+
+def iniciar_registro_de_errores(ruta: str = RUTA_REGISTRO):
+    """Los avisos y errores de la aplicación quedan además en un archivo de esta PC (fuera de git, hasta 4 MB). Lo arranca
+    `servidor.py`: las pruebas y los diagnósticos no escriben en él."""
+    try:
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        manejador = logging.handlers.RotatingFileHandler(ruta, maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+    except OSError:
+        app.logger.warning("No se pudo abrir el archivo de errores")
+        return None
+    manejador.setLevel(logging.WARNING)
+    manejador.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    app.logger.addHandler(manejador)
+    return manejador
+
+
+def _motivo_de(exc: BaseException) -> str:
+    """Por qué falló, en palabras y sin el texto del error."""
+    if isinstance(exc, db.TablaNoDisponibleError):
+        return "esta base no tiene los datos que hacen falta"
+    texto = str(exc)
+    if isinstance(exc, db.pyodbc.Error):
+        if re.search(r"\b(701|802|8645|8651)\b", texto):
+            return "a la base de datos no le alcanzó la memoria"
+        if re.search(r"\b(18456|4060)\b|28000", texto):
+            return "la base de datos no aceptó el usuario"
+        if "HYT00" in texto:
+            return "la consulta tardó demasiado"
+        if re.search(r"08S?0\d|HYT01", texto):
+            return "la base de datos no contesta"
+        return "la base de datos devolvió un error"
+    return "hubo un error al calcularlo"
+
+
+def _anotar_resultado(key: str, anduvo: bool, exc: BaseException | None = None):
     with _cache_lock:
         if anduvo:
             _fallos.pop(key, None)
+            _motivos.pop(key, None)
         else:
             _fallos[key] = (_fallos.get(key, (0, 0))[0] + 1, time.time())
+            if exc is not None:
+                _motivos[key] = (_motivo_de(exc), isinstance(exc, db.pyodbc.Error))
+    if exc is not None and not anduvo:
+        _registrar(key, exc)
+
+
+def _pausa_tras(veces: int) -> float:
+    """Cuánto se espera después de `veces` fallos seguidos de la base."""
+    return 0 if veces < 2 else min(ESPERA_BASE_S * 2 ** min(veces - 2, 10), ESPERA_TRAS_FALLO_S)
+
+
+def _falta_esperar(key: str) -> float:
+    """Los segundos que faltan para volver a probar `key` (0 = ya se puede). No toma el candado."""
+    veces, ultimo = _fallos.get(key, (0, 0))
+    pausa = _pausa_tras(veces) if _motivos.get(key, ("", False))[1] else ESPERA_TRAS_FALLO_S if veces >= 2 else 0
+    return max(0, pausa - (time.time() - ultimo))
 
 
 def _en_espera(key: str) -> bool:
     with _cache_lock:
-        veces, ultimo = _fallos.get(key, (0, 0))
-    return veces >= 2 and time.time() - ultimo < ESPERA_TRAS_FALLO_S
+        return _falta_esperar(key) > 0
+
+
+def _ocupada(key: str) -> bool:
+    """No hay que arrancar el cálculo de `key`: ya está en marcha o viene fallando. Se llama CON `_cache_lock` tomado."""
+    return key in _refreshing or _falta_esperar(key) > 0
+
+
+def _fallo_de(key: str) -> str | None:
+    """El aviso para la pantalla si `key` falló las últimas veces y todavía no se vuelve a probar."""
+    with _cache_lock:
+        falta = _falta_esperar(key)
+        motivo = _motivos.get(key, ("la lectura falló", False))[0]
+    if not falta:
+        return None
+    minutos = max(1, round(falta / 60))
+    return f"No se pudo leer: {motivo}. Se puede volver a probar en {minutos} minuto{'s' if minutos > 1 else ''}."
+
+
+def _esperando(key: str, mensaje: str, **extra):
+    """La respuesta cuando todavía no hay nada que mostrar: «calculando» (202, el navegador reintenta) o, si el cálculo
+    viene fallando, el error, que corta los reintentos."""
+    fallo = _fallo_de(key)
+    if fallo:
+        return jsonify({"error": fallo}), 503
+    return jsonify({"calentando": True, **extra, "mensaje": mensaje}), 202
 
 
 def _recalcular(key: str, traer):
@@ -712,11 +849,11 @@ def _recalcular(key: str, traer):
         with _cache_lock:
             _errores_tabla.pop(key, None)
     except db.TablaNoDisponibleError as exc:
-        _anotar_resultado(key, False)
+        _anotar_resultado(key, False, exc)
         with _cache_lock:
             _errores_tabla[key] = str(exc)
-    except Exception:  # noqa: BLE001
-        _anotar_resultado(key, False)
+    except Exception as exc:  # noqa: BLE001
+        _anotar_resultado(key, False, exc)
     finally:
         with _cache_lock:
             _refreshing.discard(key)
@@ -743,7 +880,7 @@ def _refresh_async(tambo: str, consulta_id: str, sql=None):
     refresca (ver `_sql_salud`)."""
     key = _clave(tambo, consulta_id)
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -754,13 +891,16 @@ def _refresh_async(tambo: str, consulta_id: str, sql=None):
         except db.TablaNoDisponibleError as exc:
             with _cache_lock:
                 _errores_tabla[key] = str(exc)
+            _anotar_resultado(key, False, exc)
             return
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
             return
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
         _cache_set(key, resultado)
+        _anotar_resultado(key, True)
         with _cache_lock:
             _errores_tabla.pop(key, None)
 
@@ -814,15 +954,17 @@ def _refresh_kpis_async(tambo: str):
     """Recalcula los KPIs en segundo plano (una sola vez a la vez)."""
     key = _clave(tambo, "__kpis__")
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
     def worker():
         try:
             _calcular_kpis(tambo)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -844,13 +986,13 @@ SIN_DIA_COMPLETO = (f"No se encontró ningún día completo en la base (con {res
                     f"con el total del día).")
 
 
-def _sin_fecha_por_defecto(kpis: dict | None, como_seguir: str = ""):
+def _sin_fecha_por_defecto(tambo: str, kpis: dict | None, como_seguir: str = ""):
     """La respuesta de las pantallas que abren en el último día completo, cuando `_kpis` no trae fecha.
 
     Sin indicadores todavía: «calculando» (202, el navegador reintenta). Ya calculados y sin ningún día completo no hay
     nada que esperar: se dice, en vez de quedar «calculando» para siempre."""
     if kpis is None:
-        return jsonify({"calentando": True, "mensaje": "Calculando fecha por defecto…"}), 202
+        return _esperando(_clave(tambo, "__kpis__"), "Calculando fecha por defecto…")
     return jsonify({"error": f"{SIN_DIA_COMPLETO} {como_seguir}".strip()}), 404
 
 
@@ -877,15 +1019,17 @@ def _calcular_resumen_animales(tambo: str) -> dict:
 def _refresh_resumen_animales_async(tambo: str):
     key = _clave(tambo, "__resumen_animales__")
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
     def worker():
         try:
             _calcular_resumen_animales(tambo)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -919,15 +1063,17 @@ def _calcular_resumen_grupo(tambo: str) -> dict:
 def _refresh_resumen_grupo_async(tambo: str):
     key = _clave(tambo, "__resumen_grupo__")
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
     def worker():
         try:
             _calcular_resumen_grupo(tambo)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -941,7 +1087,7 @@ def _refresh_rutina_async(tambo: str, fecha: str):
     depende del tipo de sala del tambo — ver `salas/`."""
     key = _clave(tambo, f"rutina:{fecha}")
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -949,8 +1095,10 @@ def _refresh_rutina_async(tambo: str, fecha: str):
         try:
             _cache_set(key, db.run_query(salas.de(tambo).sql_rutina(fecha), tambo=tambo,
                                           max_rows=rutina.MAX_FILAS_DIA))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -967,7 +1115,7 @@ def _refresh_sin_id_async(tambo: str, fecha: str):
     no se toca acá."""
     key = _clave(tambo, f"sin_id:{fecha}")
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -975,8 +1123,10 @@ def _refresh_sin_id_async(tambo: str, fecha: str):
         try:
             _cache_set(key, db.run_query(rutina.sql_sin_id(fecha), tambo=tambo,
                                           max_rows=rutina.MAX_FILAS_DIA))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -995,15 +1145,17 @@ def _refresh_identificacion_async(tambo: str, desde: str, hasta: str):
     real. Ver `rutina._analizar_sesion` (`identificacion_pct`)."""
     key = _clave(tambo, f"identificacion:{desde}:{hasta}")
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
     def worker():
         try:
             _calcular_identificacion(tambo, desde, hasta)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -1049,15 +1201,18 @@ def _warmup(tambo: str):
     db.py): primero lo que necesita el dashboard, después las consultas pesadas."""
     try:
         _calcular_kpis(tambo)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_warmup", exc)
         pass
     try:
         _calcular_resumen_animales(tambo)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_warmup", exc)
         pass
     try:
         _calcular_resumen_grupo(tambo)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_warmup", exc)
         pass
     prioridad = DASHBOARD_IDS + ["ordeno", "ordeno_vivo"] + \
         [f"tarea:{t}" for t in TAREAS] + [tareas.ID_PODAL] + \
@@ -1070,7 +1225,8 @@ def _warmup(tambo: str):
             # de las IDs son consultas fijas para todos los tambos.
             sql = salas.de(tambo).sql_grupos() if consulta_id == "rutina_grupos" else None
             _run_consulta(consulta_id, tambo, sql)
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("_warmup", exc)
             pass
 
 
@@ -1171,7 +1327,8 @@ def api_tambos():
     for t in lista:
         try:
             t["puestos"] = salas.de(t["id"]).cantidad_puestos(t["id"])
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("api_tambos", exc)
             t["puestos"] = None
         _cfg = configuracion_tambo.config_de(t["id"])
         t["personas"] = _cfg.get("personas")
@@ -1402,7 +1559,8 @@ def _precios_del_tambo(tambo: str) -> dict:
     precio, tc = cfg.get("precio_leche"), cfg.get("tipo_cambio")
     try:
         pr = precios_alimentos.leer(configuracion_tambo.ruta_precios(tambo))
-    except Exception:  # noqa: BLE001 - sin planilla legible, el precio configurado igual alcanza para la leche
+    except Exception as exc:  # noqa: BLE001 - sin planilla legible, el precio configurado igual alcanza para la leche
+        _registrar("_precios_del_tambo", exc)
         if not precio:
             raise
         pr = {"precios": {}, "precio_litro": None}
@@ -1470,7 +1628,8 @@ def _rentabilidad_animal(tambo: str, rp: int, herd=None, info: dict = None) -> d
                               tambo=tambo, max_rows=60)
         ultimo = conciliacion.ultimo_dia_completo(d_dias)
         hasta = (datetime.date.fromisoformat(ultimo["fecha"]) if ultimo["fecha"] else hoy)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_rentabilidad_animal", exc)
         hasta = hoy
 
     dias = db.run_query(rentabilidad.sql_dias(rp, desde, hasta, herd),
@@ -1568,7 +1727,8 @@ def _ultimo_dia_datos(tambo: str, herd=None, *, al_dia: bool = False, consultar:
         # Sin pasar por `_recalcular`: acá hay que esperar el dato aunque otro hilo ya lo esté pidiendo.
         try:
             _cache_set(key, traer())
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("_ultimo_dia_datos", exc)
             pass
         guardado, _ = _cache_get(key, allow_stale=True)
     elif consultar and not fresco:
@@ -1788,6 +1948,7 @@ def _refrescar_comida_async(tambo: str):
             _cache_set(key, alimentacion_dia.desde_el_proveedor(proveedores.de(tambo), datetime.date.today()))
         except Exception as exc:  # noqa: BLE001
             _cache_set(key, {"falta": f"No se pudo leer el mixer: {exc}"})
+            _registrar(key, exc)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -2062,7 +2223,8 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
                                   if dias_parciales else "")
                 try:
                     puestos = salas.de(tambo).cantidad_puestos(tambo)
-                except Exception:  # noqa: BLE001
+                except Exception as exc:  # noqa: BLE001
+                    _registrar("_valores_tablero", exc)
                     puestos = None
                 personas = cfg.get("personas")
                 vacas_por_dia = {s["fecha"]: s["vacas_dia"] for s in ses_full
@@ -2447,7 +2609,8 @@ def api_tablero():
     # permite que el tablero siga sirviendo cuando el servidor no está.
     try:
         tablero.guardar_lecturas(tambo, valores)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_tablero", exc)
         pass            # no poder guardar el histórico no puede romper la respuesta
 
     caida = _base_responde(tambo)
@@ -2463,7 +2626,8 @@ def api_tablero():
     if faltan and not caida:
         try:
             _calentar_tablero(tambo, faltan)
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("api_tablero", exc)
             pass
 
     return jsonify(tablero.armar(valores, config,
@@ -2648,6 +2812,7 @@ def _olvidar_datos_de(tambo: str):
             _errores_tabla.pop(k, None)
         for k in [k for k in _fallos if k.startswith(prefijo)]:
             _fallos.pop(k, None)
+            _motivos.pop(k, None)
     with _tiene_bcs_lock:
         _tiene_bcs.pop(tambo, None)
 
@@ -2950,7 +3115,8 @@ def api_sensehub_cruce():
     try:
         h = db.run_query("SELECT COUNT(*) AS n FROM Herd", tambo=tambo, max_rows=5)
         n_rebanos = h["rows"][0][0] if h["rows"] else 1
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_sensehub_cruce", exc)
         n_rebanos = None
     salida["rebanos_en_la_base"] = n_rebanos
 
@@ -3399,7 +3565,11 @@ def dashboard():
     if not repro_fresca:
         _refresh_async(tambo, "estado_reproductivo")
     if kpis is None or prod is None or repro is None:
-        listos = sum(x is not None for x in (kpis, prod, repro))
+        partes = {"__kpis__": kpis, "produccion_30d": prod, "estado_reproductivo": repro}
+        fallo = next((f for f in (_fallo_de(_clave(tambo, c)) for c, dato in partes.items() if dato is None) if f), None)
+        if fallo:
+            return jsonify({"error": fallo}), 503
+        listos = sum(dato is not None for dato in partes.values())
         return jsonify({
             "calentando": True,
             "progreso": f"{listos}/3",
@@ -3548,7 +3718,8 @@ def api_rentabilidad_sugerencias():
             aviso = alimentacion.avisos_de_plata(ec, data.get("diagnostico")).get("costo_litro")
             if aviso:
                 out["avisos"].append(aviso)
-    except Exception:  # noqa: BLE001 - una sugerencia que no se puede armar no tira la pantalla
+    except Exception as exc:  # noqa: BLE001 - una sugerencia que no se puede armar no tira la pantalla
+        _registrar("api_rentabilidad_sugerencias", exc)
         out["avisos"].append("No se pudo leer lo calculado en Alimentación.")
     return jsonify(out)
 
@@ -3657,14 +3828,16 @@ def api_recria_delpro():
     for nombre, sql, tope in pedidos:
         try:
             resultados[nombre] = db.run_query(sql, tambo=tambo, max_rows=tope)
-        except Exception:  # noqa: BLE001 - un bloque que no se puede leer no tira los demás
+        except Exception as exc:  # noqa: BLE001 - un bloque que no se puede leer no tira los demás
+            _registrar("api_recria_delpro", exc)
             resultados[nombre] = None
             avisos.append({"nacidas": "No se pudieron leer las terneras nacidas.", "camada": "No se pudo medir la mortandad.",
                            "partos": "No se pudo leer la edad al primer parto.", "hoy": "No se pudieron contar las vaquillonas de hoy."}[nombre])
     nacidas, camada, partos, hoy = (resultados[k] for k in ("nacidas", "camada", "partos", "hoy"))
     try:
         gestacion = parametros.valor("dias_gestacion", tambo)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_recria_delpro", exc)
         gestacion = None
     salida = recria_delpro.armar(nacidas, camada, partos, hoy, gestacion, dias_g, serv_m)
     salida["avisos"] = avisos + salida["avisos"]
@@ -3715,7 +3888,7 @@ def api_resumen_animales():
     data, fresh = _cache_get(key, allow_stale=True)
     if data is None:
         _refresh_resumen_animales_async(tambo)
-        return jsonify({"calentando": True, "mensaje": "Calculando composición del rodeo…"}), 202
+        return _esperando(key, "Calculando composición del rodeo…")
     if not fresh:
         _refresh_resumen_animales_async(tambo)
 
@@ -3736,7 +3909,7 @@ def _refresh_duraciones_directo_async(tambo: str):
     Ver `salas.de(tambo).sql_duraciones_dia`."""
     key = _clave(tambo, "resumen_duraciones_directo")
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -3748,7 +3921,9 @@ def _refresh_duraciones_directo_async(tambo: str):
             filas = [{"fecha": r[0], "sesion": r[1], "duracion_min": r[2]} for r in data["rows"]]
             _cache_set(key, sala.armar_duraciones(filas, resumen.PRODUCCION_DIAS))
         except Exception as exc:  # noqa: BLE001
-            _cache_set(key, {"error": str(exc)})
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -3780,7 +3955,7 @@ def api_resumen_duraciones():
         data, fresh = _cache_get(key, allow_stale=True)
         if data is None:
             _refresh_duraciones_directo_async(tambo)
-            return jsonify({"calentando": True, "mensaje": "Calculando duraciones…"}), 202
+            return _esperando(key, "Calculando duraciones…")
         if not fresh:
             _refresh_duraciones_directo_async(tambo)
         if data.get("error"):
@@ -3789,27 +3964,32 @@ def api_resumen_duraciones():
 
     kpis = _kpis(tambo)
     if not kpis or not kpis.get("fecha_dato"):
-        return _sin_fecha_por_defecto(kpis)
+        return _sin_fecha_por_defecto(tambo, kpis)
     fecha_fin = datetime.datetime.strptime(str(kpis["fecha_dato"])[:10], "%Y-%m-%d")
     dias = [(fecha_fin - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
             for i in range(resumen.PRODUCCION_DIAS - 1, -1, -1)]
     grupos = _grupos_de_request(tambo)
     tope = _max_sesiones(tambo)
-    puntos, faltan = [], 0
+    puntos, faltan, fallos, fallo = [], 0, 0, None
     for fecha in dias:
         data, _ = _cache_get(_clave(tambo, f"rutina:{fecha}"), allow_stale=True, ttl=EVOLUCION_TTL_S)
         if data is None:
             _refresh_rutina_async(tambo, fecha)
-            faltan += 1
+            fallo = _fallo_de(_clave(tambo, f"rutina:{fecha}"))
+            fallos += fallo is not None
+            faltan += fallo is None                 # lo que viene fallando no se espera: se preguntaría sin fin
             puntos.append({"fecha": fecha, "duraciones": []})
             continue
         try:
             dia = rutina.analizar_dia(data["columns"], data["rows"], fecha,
                                        grupos, max_sesiones=tope)
             duraciones = [s["duracion_min"] for s in dia["sesiones"]]
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("api_resumen_duraciones", exc)
             duraciones = []
         puntos.append({"fecha": fecha, "duraciones": duraciones})
+    if fallos == len(dias):
+        return jsonify({"error": fallo}), 503
     return jsonify({"puntos": puntos, "calculando": faltan > 0, "max_sesiones": tope})
 
 
@@ -3824,7 +4004,7 @@ def api_resumen_produccion_grupo():
     data, fresh = _cache_get(key, allow_stale=True)
     if data is None:
         _refresh_resumen_grupo_async(tambo)
-        return jsonify({"calentando": True, "mensaje": "Calculando producción por grupo…"}), 202
+        return _esperando(key, "Calculando producción por grupo…")
     if not fresh:
         _refresh_resumen_grupo_async(tambo)
     return jsonify(data)
@@ -3846,7 +4026,7 @@ def _servir_cacheado(tambo: str, consulta_id: str, mensaje: str, sql=None):
             return None, (jsonify({"no_disponible": True,
                                    "mensaje": "Esta sala no tiene los datos necesarios para esta sección."}), 200)
         _refresh_async(tambo, consulta_id, sql)
-        return None, (jsonify({"calentando": True, "mensaje": mensaje}), 202)
+        return None, _esperando(key, mensaje)
     if not fresh:
         _refresh_async(tambo, consulta_id, sql)
     return data, None
@@ -3997,7 +4177,8 @@ def api_salud_rcs_informe():
         precio = pr.get("precio_litro")
         info = {"estimado": pr.get("leche_estimada"), "via": pr.get("leche_via"),
                 "usd_litro": pr.get("leche_usd_litro"), "tipo_cambio": pr.get("tipo_cambio")}
-    except Exception:  # noqa: BLE001 - sin planilla legible no hay pesos, pero el resto sí
+    except Exception as exc:  # noqa: BLE001 - sin planilla legible no hay pesos, pero el resto sí
+        _registrar("api_salud_rcs_informe", exc)
         precio, info = None, None
     return jsonify(salud_rcs_informe.armar(filas, din, desde, hasta, ref_max, precio, precio_info=info))
 
@@ -4436,11 +4617,13 @@ def api_tv_datos():
         abiertas = [{"tarea": f.get("tarea"), "sector": f.get("sector"),
                      "dias": checklist._dias_desde(f["fecha"]) if f.get("fecha") else None}
                     for f in (nov.get("abiertas") or [])]
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_tv_datos", exc)
         abiertas = []
     try:
         bit = bitacora.abiertos_por_puesto(tambo)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_tv_datos", exc)
         bit = {}
 
     return jsonify({
@@ -6264,11 +6447,13 @@ def _ficha_herencia(tambo: str, rp: int) -> dict:
                 prod_anc = {r[idxp["rp"]]: dict(zip(dp["columns"], r)) for r in dp["rows"]}
             arbol = herencia.arbol(pedigri, _historia_madres(tambo), prod_anc,
                                    genetica.buscador(configuracion_tambo.rutas_toros(tambo)))
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_ficha_herencia", exc)
         arbol = None
     try:
         aviso = genetica.resumen(configuracion_tambo.rutas_toros(tambo)).get("aviso_simulado")
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_ficha_herencia", exc)
         aviso = None      # falta el Excel de toros: la ficha se muestra igual
     return {"herencia": arbol, "genetica_aviso": aviso}
 
@@ -6304,6 +6489,7 @@ def _aparte(que: str, calcular, tambo: str, rp: int):
         except Exception as exc:  # noqa: BLE001
             with _cache_lock:
                 _errores_ficha[key] = str(exc)
+            _registrar(key, exc)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -6416,7 +6602,8 @@ def api_animal_historico():
     # Quién es (rodeo, días en leche, estado): va bajo el título cuando se abre desde un listado. Si falla, sale sin eso.
     try:
         quien = filas(db.run_query(historial_animal.sql_quien_es(rp), tambo=tambo))
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_animal_historico", exc)
         quien = []
     return jsonify({"rp": rp, "tratamientos": filas(trat), "produccion": filas(prod),
                     "reproduccion": filas(repro), "controles": filas(ctrl), "animal": quien[0] if quien else None})
@@ -6535,6 +6722,13 @@ def _renguera_a_revisar(tambo: str) -> dict | None:
             "truncated": False, "atendidas": r["atendidas"]}
 
 
+def _sin_lista(key: str) -> dict:
+    """Lo que lleva la tarjeta de una tarea sin datos: «calculando», o por qué no se pudo leer (no un 0, que se leería como
+    «todo bien»)."""
+    fallo = _fallo_de(key)
+    return {"cantidad": 0, "columns": [], "rows": [], "problema": fallo} if fallo else {"calculando": True}
+
+
 @app.get("/api/tareas")
 def api_tareas():
     """Listas de tareas pendientes del rodeo (estilo To-Do de DelPro). Cada
@@ -6551,8 +6745,7 @@ def api_tareas():
         if not fresca:
             _refresh_async(tambo, f"tarea:{tid}")   # vencida o sin calcular: se muestra lo último y se recalcula aparte
         if data is None:
-            salida.append({"id": tid, "titulo": meta["titulo"],
-                           "descripcion": meta["descripcion"], "calculando": True})
+            salida.append({"id": tid, "titulo": meta["titulo"], "descripcion": meta["descripcion"], **_sin_lista(key)})
         else:
             salida.append({
                 "id": tid, "titulo": meta["titulo"], "descripcion": meta["descripcion"],
@@ -6569,7 +6762,7 @@ def api_tareas():
         _refresh_async(tambo, "mantenimiento")
     if data is None:
         salida.append({"id": "mantenimiento", "titulo": "Mantenimiento preventivo",
-                       "descripcion": desc_mant, "calculando": True})
+                       "descripcion": desc_mant, **_sin_lista(key)})
     else:
         idx = {c: i for i, c in enumerate(data["columns"])}
 
@@ -6631,9 +6824,8 @@ def api_ordeno():
     if not fresh:
         _refresh_async(tambo, consulta_id)
     if data is None:
-        return jsonify({"calentando": True,
-                        "mensaje": "Cargando ordeño en vivo…" if vivo
-                        else "Cargando datos del ordeño…"}), 202
+        return _esperando(key, "Cargando ordeño en vivo…" if vivo
+                        else "Cargando datos del ordeño…")
 
     alarmas_sim = None
     if sim:
@@ -6732,7 +6924,8 @@ def _nombres_grupos(tambo: str) -> dict:
         data = _run_consulta("rutina_grupos_nombres", tambo)
         idx = {c: i for i, c in enumerate(data["columns"])}
         return {r[idx["grupo"]]: r[idx["nombre"]] for r in data["rows"] if r[idx["nombre"]]}
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_nombres_grupos", exc)
         return {}
 
 
@@ -6768,7 +6961,8 @@ def _historia_madres(tambo: str) -> dict:
         indice = herencia.indice_madres(data["columns"], data["rows"])
         _cache_set(key, indice)
         return indice
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_historia_madres", exc)
         return cacheado if cacheado is not None else {}
 
 
@@ -6794,7 +6988,8 @@ def _max_sesiones(tambo: str) -> int:
         data = _run_consulta("rutina_ordenos_dia", tambo, salas.de(tambo).sql_ordenos_por_dia())
         if data["rows"] and data["rows"][0][0]:
             return int(data["rows"][0][0])
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_max_sesiones", exc)
         pass
     return rutina.MAX_SESIONES_DEFECTO
 
@@ -6971,7 +7166,8 @@ def api_rutina_camara_stream():
                 cola.put(trozo)
                 if not trozo:
                     break
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("leer_stdout", exc)
             cola.put(b"")
 
     def leer_stderr():
@@ -7074,7 +7270,7 @@ def api_rutina():
     if not fecha:
         kpis = _kpis(tambo)
         if not kpis or not kpis.get("fecha_dato"):
-            return _sin_fecha_por_defecto(kpis, "Elegí una fecha.")
+            return _sin_fecha_por_defecto(tambo, kpis, "Elegí una fecha.")
         fecha = str(kpis["fecha_dato"])[:10]
     try:
         fecha = rutina.validar_fecha(fecha)
@@ -7085,8 +7281,7 @@ def api_rutina():
     data, fresh = _cache_get(key, allow_stale=True)
     if data is None:
         _refresh_rutina_async(tambo, fecha)
-        return jsonify({"calentando": True,
-                        "mensaje": "Calculando rutina de ordeño…"}), 202
+        return _esperando(key, "Calculando rutina de ordeño…")
     if not fresh:
         _refresh_rutina_async(tambo, fecha)
 
@@ -7160,7 +7355,7 @@ def api_rutina_evolucion():
     else:
         kpis = _kpis(tambo)
         if not kpis or not kpis.get("fecha_dato"):
-            return _sin_fecha_por_defecto(kpis, "Elegí la fecha «Hasta» y tocá «Aplicar».")
+            return _sin_fecha_por_defecto(tambo, kpis, "Elegí la fecha «Hasta» y tocá «Aplicar».")
         fecha_fin = datetime.datetime.strptime(str(kpis["fecha_dato"])[:10], "%Y-%m-%d")
 
     desde = request.args.get("desde")
@@ -7191,11 +7386,14 @@ def api_rutina_evolucion():
     # `sql_identificacion` ya trae un renglón por día, así que alcanza con
     # pedirla una vez — ver `_identificacion_pct_de`.
     rango_desde, rango_hasta = (fechas[0], fechas[-1]) if fechas else (None, None)
-    puntos, sesiones_todas, lanzadas, dias_incompletos = [], [], 0, []
+    puntos, sesiones_todas, lanzadas, dias_incompletos, con_fallo = [], [], 0, [], []
     for fecha in fechas:
         data, _ = _cache_get(_clave(tambo, f"rutina:{fecha}"), allow_stale=True, ttl=EVOLUCION_TTL_S)
         if data is None:
-            if lanzadas < 3:  # de a poco: es un solo SQL Express compartido
+            fallo = _fallo_de(_clave(tambo, f"rutina:{fecha}"))
+            if fallo:
+                con_fallo.append(fallo)
+            elif lanzadas < 3:  # de a poco: es un solo SQL Express compartido
                 _refresh_rutina_async(tambo, fecha)
                 lanzadas += 1
             continue
@@ -7207,7 +7405,8 @@ def api_rutina_evolucion():
                                                 max_sesiones=tope, nombres=nombres_grupos,
                                                 umbral_prep_s=umbral_prep_s,
                                                 identificacion_pct=identificacion_pct)
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("api_rutina_evolucion", exc)
             punto = None
         if punto:
             sesiones_todas.extend(punto.pop("detalle_sesiones"))
@@ -7215,11 +7414,14 @@ def api_rutina_evolucion():
 
     listas = sum(1 for f in fechas
                  if _cache_get(_clave(tambo, f"rutina:{f}"), allow_stale=True, ttl=EVOLUCION_TTL_S)[0] is not None)
+    if con_fallo and len(con_fallo) == len(fechas):
+        return jsonify({"error": con_fallo[0]}), 503
+    aviso = " ".join(t for t in (_aviso_rodeos(tambo, grupos), f"{len(con_fallo)} fecha(s) sin leer. {con_fallo[0]}" if con_fallo else None) if t)
     return jsonify({
         "puntos": puntos, "sesiones": sesiones_todas, "desde": fechas[0] if fechas else None,
         "hasta": fechas[-1] if fechas else None, "intervalo_dias": intervalo_dias,
-        "total_puntos": len(fechas), "listas": listas, "calculando": listas < len(fechas),
-        "dias_incompletos": dias_incompletos, "aviso_rodeos": _aviso_rodeos(tambo, grupos),
+        "total_puntos": len(fechas), "listas": listas, "calculando": listas + len(con_fallo) < len(fechas),
+        "dias_incompletos": dias_incompletos, "aviso_rodeos": aviso or None,
     })
 
 
@@ -7229,7 +7431,7 @@ CICLA_CACHE_TTL_S = 600  # 10 min: no tiene sentido reloguear en CICLA en cada p
 def _refresh_cicla_async(desde, hasta):
     key = f"cicla:{desde.isoformat()}:{hasta.isoformat()}"
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -7238,8 +7440,10 @@ def _refresh_cicla_async(desde, hasta):
             usuario, password = cicla.credenciales()
             cargas, incompleto = cicla.obtener_cargas(desde, hasta, usuario, password)
             _cache_set(key, {"cargas": cargas, "incompleto": incompleto})
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -7253,7 +7457,7 @@ INCIDENTES_CACHE_TTL_S = 900  # 15 min: las incidencias del equipo cambian de a 
 def _refresh_incidentes_async(tambo, desde, hasta):
     key = f"{tambo}:incidentes_dia:{desde.isoformat()}:{hasta.isoformat()}"
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -7262,8 +7466,10 @@ def _refresh_incidentes_async(tambo, desde, hasta):
             data = db.run_query(sql_incidentes_diarios(desde.isoformat(), hasta.isoformat()),
                                  tambo=tambo)
             _cache_set(key, data)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -7294,7 +7500,7 @@ def api_ordeno_incidentes_dia():
     data, fresh = _cache_get(key, allow_stale=True, ttl=INCIDENTES_CACHE_TTL_S)
     if data is None:
         _refresh_incidentes_async(tambo, desde, hasta)
-        return jsonify({"calentando": True, "mensaje": "Calculando incidencias del equipo…"}), 202
+        return _esperando(key, "Calculando incidencias del equipo…")
     if not fresh:
         _refresh_incidentes_async(tambo, desde, hasta)
 
@@ -7330,7 +7536,8 @@ def _traer_rendimiento(tambo, desde, hasta) -> dict:
         try:
             ident = db.run_query(sql_ident, tambo=tambo,
                                  max_rows=rutina.RANGO_RENDIMIENTO_MAX_DIAS + 2)
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("_traer_rendimiento", exc)
             ident = None
     return {"visitas": data, "ident": ident}
 
@@ -7338,15 +7545,17 @@ def _traer_rendimiento(tambo, desde, hasta) -> dict:
 def _refresh_rendimiento_async(tambo, desde, hasta):
     key = f"{tambo}:rendimiento:{desde.isoformat()}:{hasta.isoformat()}"
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
     def worker():
         try:
             _cache_set(key, _traer_rendimiento(tambo, desde, hasta))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -7379,7 +7588,7 @@ def api_rutina_rendimiento():
     data, fresh = _cache_get(key, allow_stale=True, ttl=RENDIMIENTO_CACHE_TTL_S)
     if data is None:
         _refresh_rendimiento_async(tambo, desde, hasta)
-        return jsonify({"calentando": True, "mensaje": "Calculando rendimiento de sala…"}), 202
+        return _esperando(key, "Calculando rendimiento de sala…")
     if not fresh:
         _refresh_rendimiento_async(tambo, desde, hasta)
 
@@ -7423,7 +7632,7 @@ def api_rutina_resumen_dia():
     data, fresh = _cache_get(key, allow_stale=True, ttl=RENDIMIENTO_CACHE_TTL_S)
     if data is None:
         _refresh_rendimiento_async(tambo, fecha, fecha)
-        return jsonify({"calentando": True, "mensaje": "Calculando rendimiento de ordeño…"}), 202
+        return _esperando(key, "Calculando rendimiento de ordeño…")
     if not fresh:
         _refresh_rendimiento_async(tambo, fecha, fecha)
 
@@ -7459,7 +7668,8 @@ def _ultimo_dia_devolucion(tambo: str) -> datetime.date:
 
     try:
         fecha = _cache_o_traer(f"{tambo}:devolucion_ultimo_dia", DEVOLUCION_CACHE_TTL_S, traer)["fecha"]
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_ultimo_dia_devolucion", exc)
         fecha = None
     return datetime.date.fromisoformat(str(fecha)[:10]) if fecha else datetime.date.today()
 
@@ -7505,6 +7715,7 @@ def _refrescar_devolucion(tambo: str, lunes: datetime.date, en_uso: set):
             with _cache_lock:
                 if clave not in _cache:
                     _errores_devolucion[clave] = str(exc)
+            _registrar(clave, exc)
         finally:
             with _cache_lock:
                 _refreshing.discard(clave)
@@ -7725,8 +7936,9 @@ def _refrescar_unidades(tambo: str, clave: str, ventana_desde: datetime.date, ha
                     del _cache[k]
                     _errores_unidades.pop(k, None)
                     _fallos.pop(k, None)
+                    _motivos.pop(k, None)
         except Exception as exc:  # noqa: BLE001
-            _anotar_resultado(clave, False)
+            _anotar_resultado(clave, False, exc)
             with _cache_lock:
                 _errores_unidades[clave] = str(exc)
         finally:
@@ -7754,6 +7966,7 @@ def api_rutina_unidades():
     if request.args.get("reintentar"):                    # lo pidió una persona: no espera
         with _cache_lock:
             _fallos.pop(clave, None)
+            _motivos.pop(clave, None)
             _errores_unidades.pop(clave, None)
     datos, fresca = _cache_get(clave, allow_stale=True, ttl=UNIDADES_CACHE_TTL_S)
     esperar = _en_espera(clave)                           # falló dos veces seguidas: no se insiste por un rato
@@ -7851,7 +8064,8 @@ def _refresh_flujos_async(tambo, desde, hasta):
             if getattr(sala, "PUBLICA_UMBRAL_RETIRADA", True):
                 try:
                     cfg = db.run_query(flujos.SQL_CONFIG_RETIRADA, tambo=tambo, max_rows=5)
-                except Exception:  # noqa: BLE001
+                except Exception as exc:  # noqa: BLE001
+                    _registrar("flujos (parte)", exc)
                     cfg = None
             else:
                 cfg = None
@@ -7892,11 +8106,14 @@ def _refresh_flujos_async(tambo, desde, hasta):
                 data["fuera"] = db.run_query(
                     sala.sql_flujos_tiempo_fuera(desde_fuera.isoformat(), h), tambo=tambo,
                     max_rows=flujos.RANGO_FUERA_MAX_DIAS + 2)
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                _registrar("flujos (parte)", exc)
                 data["fuera"] = None
             _cache_set(key, data)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -7933,7 +8150,7 @@ def api_flujos_analisis():
     data, fresh = _cache_get(key, allow_stale=True, ttl=FLUJOS_CACHE_TTL_S)
     if data is None:
         _refresh_flujos_async(tambo, desde, hasta)
-        return jsonify({"calentando": True, "mensaje": "Analizando flujos de ordeño…"}), 202
+        return _esperando(key, "Analizando flujos de ordeño…")
     if not fresh:
         _refresh_flujos_async(tambo, desde, hasta)
 
@@ -7969,6 +8186,7 @@ def _refresh_analisis_async(key, armar):
             _analisis_error.pop(key, None)
         except Exception as exc:  # noqa: BLE001
             _analisis_error[key] = (time.time(), str(exc)[:300])
+            _registrar(key, exc)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -8124,7 +8342,7 @@ def _refresh_proyeccion_async(tambo, desde, hasta):
     seco = parametros.valor("dias_secado", tambo)
     key = _clave_proyeccion(tambo, desde, hasta)
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -8148,8 +8366,10 @@ def _refresh_proyeccion_async(tambo, desde, hasta):
                                           tambo=tambo, max_rows=200),
             }
             _cache_set(key, data)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -8187,7 +8407,7 @@ def api_proyeccion_rebanos():
     data, fresh = _cache_get(key, allow_stale=True, ttl=PROYECCION_CACHE_TTL_S)
     if data is None:
         _refresh_proyeccion_async(tambo, desde, hasta)
-        return jsonify({"calentando": True, "mensaje": "Calculando proyección de rebaños…"}), 202
+        return _esperando(key, "Calculando proyección de rebaños…")
     if not fresh:
         _refresh_proyeccion_async(tambo, desde, hasta)
 
@@ -8229,7 +8449,7 @@ def api_reproduccion_guardar_metas():
 
 def _refresh_repro_async(tambo, rangos, key):
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -8271,8 +8491,10 @@ def _refresh_repro_async(tambo, rangos, key):
                     reproduccion.sql_no_inseminar(herd), tambo=tambo, max_rows=5)
                 data[f"{nombre}:es_actual"] = hasta >= hoy
             _cache_set(key, data)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -8331,7 +8553,7 @@ def api_reproduccion_resultados():
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
     if data is None:
         _refresh_repro_async(tambo, rangos, key)
-        return jsonify({"calentando": True, "mensaje": "Evaluando indicadores reproductivos…"}), 202
+        return _esperando(key, "Evaluando indicadores reproductivos…")
     if not fresh:
         _refresh_repro_async(tambo, rangos, key)
 
@@ -8393,7 +8615,7 @@ def api_reproduccion_preneces():
     if not fresh:
         def worker(k=key):
             with _cache_lock:
-                if k in _refreshing:
+                if _ocupada(k):
                     return
                 _refreshing.add(k)
 
@@ -8405,8 +8627,10 @@ def api_reproduccion_preneces():
                                                       tipo, dim, herd),
                             tambo=tambo, max_rows=100)
                         for dim in ("deo", "mes")})
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    _anotar_resultado(k, False, exc)
+                else:
+                    _anotar_resultado(k, True)
                 finally:
                     with _cache_lock:
                         _refreshing.discard(k)
@@ -8414,7 +8638,7 @@ def api_reproduccion_preneces():
             threading.Thread(target=run, daemon=True).start()
         worker()
     if data is None:
-        return jsonify({"calentando": True, "mensaje": "Calculando indicadores de preñez…"}), 202
+        return _esperando(key, "Calculando indicadores de preñez…")
 
     return jsonify({
         "desde": desde.isoformat(), "hasta": hasta.isoformat(),
@@ -8470,7 +8694,7 @@ def api_reproduccion_performance():
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
     if not fresh:
         with _cache_lock:
-            arrancar = key not in _refreshing
+            arrancar = not _ocupada(key)
             if arrancar:
                 _refreshing.add(key)
 
@@ -8496,8 +8720,10 @@ def api_reproduccion_performance():
                     res["concentracion"] = db.run_query(
                         performance.sql_concentracion(d, h, herd), tambo=tambo, max_rows=20)
                 _cache_set(k, res)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _anotar_resultado(k, False, exc)
+            else:
+                _anotar_resultado(k, True)
             finally:
                 with _cache_lock:
                     _refreshing.discard(k)
@@ -8505,7 +8731,7 @@ def api_reproduccion_performance():
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
     if data is None:
-        return jsonify({"calentando": True, "mensaje": "Calculando performance…"}), 202
+        return _esperando(key, "Calculando performance…")
 
     base = {"desde": desde.isoformat(), "hasta": hasta.isoformat(),
             "reporte": reporte, "rebano": herd}
@@ -8606,7 +8832,7 @@ def api_partos_secados():
     data, fresh = _cache_get(key, allow_stale=True, ttl=PROYECCION_CACHE_TTL_S)
     if not fresh:
         with _cache_lock:
-            arrancar = key not in _refreshing
+            arrancar = not _ocupada(key)
             if arrancar:
                 _refreshing.add(key)
 
@@ -8621,8 +8847,10 @@ def api_partos_secados():
                                              tambo=tambo, max_rows=5),
                     "vo": db.run_query(partos_secados.sql_vo_hoy(herd), tambo=tambo, max_rows=5),
                 })
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _anotar_resultado(k, False, exc)
+            else:
+                _anotar_resultado(k, True)
             finally:
                 with _cache_lock:
                     _refreshing.discard(k)
@@ -8630,7 +8858,7 @@ def api_partos_secados():
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
     if data is None:
-        return jsonify({"calentando": True, "mensaje": "Proyectando partos y secados…"}), 202
+        return _esperando(key, "Proyectando partos y secados…")
 
     resultado = partos_secados.analizar(data["esperados"], data["descarte"], data["vo"],
                                         hoy, meses=meses, descarte_manual=descarte)
@@ -8726,7 +8954,7 @@ def api_tasa_prenez():
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
     if not fresh:
         with _cache_lock:
-            arrancar = key not in _refreshing
+            arrancar = not _ocupada(key)
             if arrancar:
                 _refreshing.add(key)
 
@@ -8744,8 +8972,10 @@ def api_tasa_prenez():
                             tambo=tambo, max_rows=100),
                     }
                 _cache_set(k, salida)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _anotar_resultado(k, False, exc)
+            else:
+                _anotar_resultado(k, True)
             finally:
                 with _cache_lock:
                     _refreshing.discard(k)
@@ -8753,7 +8983,7 @@ def api_tasa_prenez():
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
     if data is None:
-        return jsonify({"calentando": True, "mensaje": "Calculando el embudo reproductivo…"}), 202
+        return _esperando(key, "Calculando el embudo reproductivo…")
 
     return jsonify({
         "desde": desde.isoformat(), "hasta": hasta.isoformat(),
@@ -8800,7 +9030,7 @@ def api_reproduccion_gestacion():
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
     if not fresh:
         with _cache_lock:
-            arrancar = key not in _refreshing
+            arrancar = not _ocupada(key)
             if arrancar:
                 _refreshing.add(key)
 
@@ -8813,8 +9043,10 @@ def api_reproduccion_gestacion():
                     "dist": db.run_query(gestacion.sql_distribucion(d, h, herd),
                                          tambo=tambo, max_rows=300),
                 })
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _anotar_resultado(k, False, exc)
+            else:
+                _anotar_resultado(k, True)
             finally:
                 with _cache_lock:
                     _refreshing.discard(k)
@@ -8822,7 +9054,7 @@ def api_reproduccion_gestacion():
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
     if data is None:
-        return jsonify({"calentando": True, "mensaje": "Analizando gestaciones…"}), 202
+        return _esperando(key, "Analizando gestaciones…")
 
     resultado = gestacion.analizar(data["mes"], data["dist"],
                                    parametros.valor("dias_gestacion", tambo))
@@ -8887,7 +9119,7 @@ def api_reproduccion_ith():
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
     if not fresh:
         with _cache_lock:
-            arrancar = key not in _refreshing
+            arrancar = not _ocupada(key)
             if arrancar:
                 _refreshing.add(key)
 
@@ -8899,8 +9131,10 @@ def api_reproduccion_ith():
                         tambo=tambo, max_rows=100),
                     "diario": clima.ith_diario(desde.isoformat(), hasta.isoformat()),
                 })
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _anotar_resultado(k, False, exc)
+            else:
+                _anotar_resultado(k, True)
             finally:
                 with _cache_lock:
                     _refreshing.discard(k)
@@ -8908,14 +9142,11 @@ def api_reproduccion_ith():
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
     if data is None:
-        return jsonify({"calentando": True, "mensaje": "Trayendo el clima y cruzándolo…"}), 202
+        return _esperando(key, "Trayendo el clima y cruzándolo…")
 
     resultado = clima.armar(data["servicios"], data["diario"], hoy)
     resultado.update({"desde": desde.isoformat(), "hasta": hasta.isoformat(), "rebano": herd})
     return jsonify(resultado)
-
-
-_ins_errores: dict = {}          # clave → texto del último fallo de la lectura de inseminaciones (no se guarda como dato)
 
 
 def _ins_fechas():
@@ -8965,26 +9196,26 @@ def api_reproduccion_inseminacion():
     data, fresh = _cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
     if not fresh:
         with _cache_lock:
-            arrancar = key not in _refreshing
+            arrancar = not _ocupada(key)
             if arrancar:
                 _refreshing.add(key)
-                _ins_errores.pop(key, None)
 
         def run(k=key):
             try:
                 try:
                     cols = db.run_query(inseminacion.SQL_COLUMNAS_SEMEN, tambo=tambo, max_rows=200)
                     opcionales = inseminacion.columnas_opcionales(cols["columns"], cols["rows"])
-                except Exception:  # noqa: BLE001  (sin poder mirar la tabla de semen se sigue sin empresa)
+                except Exception as exc:  # noqa: BLE001  (sin poder mirar la tabla de semen se sigue sin empresa)
+                    _registrar("inseminacion (columnas de semen)", exc)
                     opcionales = {"empresa": None, "sexado": None}
                 lectura = db.run_query(inseminacion.sql_servicios(desde.isoformat(), hasta.isoformat(), herd, opcionales),
                                        tambo=tambo, max_rows=inseminacion.MAX_FILAS)
                 _cache_set(k, {"columns": lectura["columns"], "rows": lectura["rows"], "opcionales": opcionales,
                                "truncado": bool(lectura.get("truncated")), "desde": desde.isoformat(),
                                "hasta": hasta.isoformat()})
+                _anotar_resultado(k, True)
             except Exception as exc:  # noqa: BLE001
-                with _cache_lock:
-                    _ins_errores[k] = str(exc)
+                _anotar_resultado(k, False, exc)
             finally:
                 with _cache_lock:
                     _refreshing.discard(k)
@@ -8992,11 +9223,7 @@ def api_reproduccion_inseminacion():
         if arrancar:
             threading.Thread(target=run, daemon=True).start()
     if data is None:
-        with _cache_lock:
-            error = _ins_errores.get(key)
-        if error:
-            return jsonify({"error": f"No se pudo leer las inseminaciones: {error}"}), 502
-        return jsonify({"calentando": True, "mensaje": "Leyendo las inseminaciones…"}), 202
+        return _esperando(key, "Leyendo las inseminaciones…")
     salida = inseminacion.analizar(data["columns"], data["rows"], data["desde"], data["hasta"], data["opcionales"])
     if data.get("truncado"):
         salida["avisos"].insert(0, f"Había más de {inseminacion.MAX_FILAS} inseminaciones: se leyó solo una parte. Acortá el período.")
@@ -9115,6 +9342,7 @@ def api_reporte_repro():
             except Exception as exc:  # noqa: BLE001
                 with _cache_lock:
                     _rr_errores[k] = str(exc)
+                _registrar(k, exc)
             finally:
                 with _cache_lock:
                     _refreshing.discard(k)
@@ -9162,11 +9390,13 @@ def api_reporte_repro_enviar():
         return jsonify({"error": "No hay ningún canal de alerta configurado y activado (⚙ Configuración › Alertas)."}), 409
     try:
         reporte = _reporte_repro_leer(tambo, dias)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_reporte_repro_enviar", exc)
         return jsonify({"error": reporte_repro_envio.FRASE_ERROR}), 502
     try:
         _enviar_reporte_repro(reporte, tambo)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_reporte_repro_enviar", exc)
         return jsonify({"error": reporte_repro_envio.FRASE_FALLO}), 502
     return jsonify({"ok": True, "canales": _ids_de_canales_disponibles()})
 
@@ -9319,15 +9549,17 @@ def _laser_traer(cx):
 def _refresh_laser_async(tambo, cx):
     key = _clave_laser(tambo, cx)
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
     def worker():
         try:
             _cache_set(key, _laser_traer(cx))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -9401,7 +9633,8 @@ def _cache_o_traer(key: str, ttl: float, traer):
         return data
     try:
         nuevo = traer()
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_cache_o_traer", exc)
         if data is None:
             raise
         return data
@@ -9537,7 +9770,8 @@ def _camion_balance(tambo: str, desde: datetime.date, hasta: datetime.date):
         try:
             entregas = _entregas_laser(tambo, cx)["entregas"]
             return balance_leche.litros_comprador_por_dia(entregas), "la_serenisima", {}
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("_camion_balance", exc)
             return None, None, {}
 
     def traer():
@@ -9760,7 +9994,8 @@ def preguntar():
     analisis = ""
     try:
         analisis = ai.analizar_resultados(pregunta, data["columns"], data["rows"])
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("preguntar", exc)
         pass  # el análisis es opcional; la consulta ya respondió
     return jsonify({
         "titulo": plan.get("titulo", pregunta),
@@ -9871,7 +10106,8 @@ def api_informes_ejecutar():
         r = informes_motor.ejecutar(defn, tambo, hoy=hoy)
     except informes_motor.InformeError as exc:
         return jsonify({"error": str(exc)}), 400
-    except Exception:  # noqa: BLE001  -- el detalle (servidor, usuario) no se le muestra a nadie
+    except Exception as exc:  # noqa: BLE001  -- el detalle (servidor, usuario) no se le muestra a nadie
+        _registrar("api_informes_ejecutar", exc)
         return jsonify({"error": "No se pudo leer la base de datos para este informe."}), 502
     r.pop("sql", None)
     return jsonify(r)
@@ -9916,7 +10152,8 @@ def api_informes_serie():
         r = informes_serie.ejecutar_serie(informe, cuerpo.get("grafico"), tambo, hoy=cuerpo.get("hoy"))
     except (informes_motor.InformeError, informes_serie.SerieError) as exc:
         return jsonify({"error": str(exc)}), 400
-    except Exception:  # noqa: BLE001  -- el detalle (servidor, usuario) no se le muestra a nadie
+    except Exception as exc:  # noqa: BLE001  -- el detalle (servidor, usuario) no se le muestra a nadie
+        _registrar("api_informes_serie", exc)
         return jsonify({"error": "No se pudo leer la base de datos para este gráfico."}), 502
     return jsonify(r)
 
@@ -10014,7 +10251,8 @@ def api_informe_envio_probar(informe_id):
         return jsonify({"error": str(exc)}), 400
     except informes_motor.InformeError as exc:
         return jsonify({"error": str(exc)}), 400
-    except Exception:  # noqa: BLE001  -- el detalle (servidor, usuario) no se le muestra a nadie
+    except Exception as exc:  # noqa: BLE001  -- el detalle (servidor, usuario) no se le muestra a nadie
+        _registrar("api_informe_envio_probar", exc)
         return jsonify({"error": "No se pudo calcular el informe para la prueba."}), 502
     return jsonify(r)
 
@@ -10038,7 +10276,8 @@ def api_informes_describir():
         return jsonify({"error": str(exc)}), 502
     except informes_lenguaje.InformeIAError as exc:
         return jsonify({"error": str(exc)}), 400
-    except Exception:  # noqa: BLE001  -- nada del texto de la excepción llega a la pantalla
+    except Exception as exc:  # noqa: BLE001  -- nada del texto de la excepción llega a la pantalla
+        _registrar("api_informes_describir", exc)
         return jsonify({"error": "No se pudo armar el informe ahora. Probá de nuevo en un rato o armalo a mano."}), 502
     return jsonify(r)
 
@@ -10057,7 +10296,8 @@ def api_informes_delpro_listar():
                         "cuenta": {"completo": 0, "parcial": 0, "no_disponible": 0}, "faltantes": []})
     try:
         r = informes_delpro.listar(datos, solo_tambo=request.args.get("solo_tambo") == "1", rebanos=rebano.por_defecto(tambo))
-    except Exception:  # noqa: BLE001  -- nada del texto de la excepción llega a la pantalla
+    except Exception as exc:  # noqa: BLE001  -- nada del texto de la excepción llega a la pantalla
+        _registrar("api_informes_delpro_listar", exc)
         return jsonify({"error": "No se pudieron leer los informes de DelPro ahora. Probá de nuevo en un rato."}), 502
     r["disponible"] = True
     return jsonify(r)
@@ -10077,7 +10317,8 @@ def api_informes_delpro_traer(oid):
         return jsonify(informes_delpro.traducir_informe(datos, oid, rebanos=rebano.por_defecto(tambo)))
     except informes_delpro.InformeNoEncontrado:
         return jsonify({"error": "Ese informe de DelPro no existe."}), 404
-    except Exception:  # noqa: BLE001  -- un informe raro de DelPro no puede dar un 500 con detalles
+    except Exception as exc:  # noqa: BLE001  -- un informe raro de DelPro no puede dar un 500 con detalles
+        _registrar("api_informes_delpro_traer", exc)
         return jsonify({"error": "No se pudo leer ese informe de DelPro."}), 502
 
 
@@ -10106,7 +10347,8 @@ def api_informes_delpro_traer_varios():
             raise
     try:
         resultado = informes_delpro.traer_varios(datos, oids, guardar, rebanos=rebano.por_defecto(tambo))
-    except Exception:  # noqa: BLE001  -- nada del texto de la excepción llega a la pantalla
+    except Exception as exc:  # noqa: BLE001  -- nada del texto de la excepción llega a la pantalla
+        _registrar("api_informes_delpro_traer_varios", exc)
         return jsonify({"error": "No se pudieron traer los informes de DelPro ahora. Probá de nuevo en un rato."}), 502
     cuenta = lambda e: sum(1 for r in resultado if r["estado"] == e)
     return jsonify({"resultado": resultado, "traidos": cuenta("traido"), "ya_estaban": cuenta("ya_estaba"),
@@ -10222,7 +10464,8 @@ def api_informes_exportar():
         r = informes_motor.ejecutar(defn, tambo, hoy=cuerpo.get("hoy"))
     except informes_motor.InformeError as exc:
         return jsonify({"error": str(exc)}), 400
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_informes_exportar", exc)
         return jsonify({"error": "No se pudo leer la base de datos para este informe."}), 502
     ahora = datetime.datetime.now()
     datos = informes_excel.a_xlsx(r, nombre or "Informe", condiciones=informes_motor.describir_condiciones(defn, con_dia=True, con_limite=True, hoy=cuerpo.get("hoy")), generado=ahora)
@@ -10259,7 +10502,8 @@ def _log_webhook(mensaje: str):
     try:
         with open(_WEBHOOK_LOG, "a", encoding="utf-8") as f:
             f.write(f"{datetime.datetime.now().isoformat(timespec='seconds')} {mensaje}\n")
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_log_webhook", exc)
         pass
 
 
@@ -10637,7 +10881,8 @@ def _lineas_vigilante_retenidos(tambo: str, registrar: bool) -> list:
     try:
         est = vigilante_estado.Estado(vigilante_estado.RUTA_DB)
         lineas = est.tomar_retenidos() if registrar else est.retenidos()
-    except Exception:  # noqa: BLE001 - el vigilante no puede tumbar el mensaje de las 08:00
+    except Exception as exc:  # noqa: BLE001 - el vigilante no puede tumbar el mensaje de las 08:00
+        _registrar("_lineas_vigilante_retenidos", exc)
         return []
     if not lineas:
         return []
@@ -10716,7 +10961,8 @@ def _revisar_alertas_whatsapp():
         texto, html = _construir_mensaje_alertas(tambos.DEFAULT_TAMBO, registrar=True)
         if texto:
             _enviar_resumen_a_canales_activos(texto, html)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("_revisar_alertas_whatsapp", exc)
         pass
 
 
@@ -10757,7 +11003,8 @@ def _bucle_alertas_whatsapp():
             continue
         try:
             _revisar_alertas_whatsapp()
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("_bucle_alertas_whatsapp", exc)
             pass
 
 
@@ -10913,7 +11160,8 @@ def api_vigilat_config():
              for clave, t in vigilat_config.TIPOS.items()}
     try:
         salidas = _vigilat_salidas()
-    except Exception:  # noqa: BLE001 - sin el módulo IoT la pantalla igual abre
+    except Exception as exc:  # noqa: BLE001 - sin el módulo IoT la pantalla igual abre
+        _registrar("api_vigilat_config", exc)
         salidas = []
     return jsonify({"config": cfg, "problema": problema, "tipos": tipos,
                     "canales": vigilat_acciones.disponibles(), "generales": _vigilat_generales(), "salidas": salidas,
@@ -11564,7 +11812,7 @@ def _refresh_sala_async(tambo: str, consulta_id: str, vivo: bool):
     texto fijo como el resto de las consultas cacheadas."""
     key = _clave(tambo, consulta_id)
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -11574,7 +11822,9 @@ def _refresh_sala_async(tambo: str, consulta_id: str, vivo: bool):
                    else sala_convencional.sql_sala_sesion())
             _cache_set(key, db.run_query(sql, tambo=tambo, max_rows=3000))
         except Exception as exc:  # noqa: BLE001
-            _cache_set(key, {"error": str(exc)})
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -11585,7 +11835,7 @@ def _refresh_sala_async(tambo: str, consulta_id: str, vivo: bool):
 def _refresh_sala_inc_async(tambo: str):
     key = _clave(tambo, "sala_inc")
     with _cache_lock:
-        if key in _refreshing:
+        if _ocupada(key):
             return
         _refreshing.add(key)
 
@@ -11593,8 +11843,10 @@ def _refresh_sala_inc_async(tambo: str):
         try:
             _cache_set(key, db.run_query(
                 sala_convencional.sql_sala_incidencias(), tambo=tambo, max_rows=500))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
         finally:
             with _cache_lock:
                 _refreshing.discard(key)
@@ -11681,7 +11933,7 @@ def api_sala():
         data, fresh = _cache_get(key, allow_stale=True, ttl=_VIVO_TTL_S)
         if data is None:
             _refresh_sala_async(tambo, consulta_id, vivo=True)
-            return jsonify({"calentando": True, "mensaje": "Cargando la sala en vivo…"}), 202
+            return _esperando(key, "Cargando la sala en vivo…")
         if not fresh:
             _refresh_sala_async(tambo, consulta_id, vivo=True)
     else:
@@ -11692,12 +11944,13 @@ def api_sala():
         data, fresh = _cache_get(key, allow_stale=True)
         if data is None:
             _refresh_sala_async(tambo, consulta_id, vivo=False)
-            return jsonify({"calentando": True, "mensaje": "Cargando datos de la sala…"}), 202
+            return _esperando(key, "Cargando datos de la sala…")
         if not fresh:
             _refresh_sala_async(tambo, consulta_id, vivo=False)
 
-    if data.get("error"):
-        return jsonify({"error": data["error"]}), 502
+    fallo = _fallo_de(key)
+    if fallo:                      # es una pantalla en vivo: lo último leído no se muestra como si fuera de ahora
+        return jsonify({"error": fallo}), 503
 
     columns = list(data["columns"])
     rows = [list(r) for r in data["rows"]]
@@ -11778,6 +12031,7 @@ def _leer_en_segundo_plano(clave: str, traer):
                 _cache.pop(f"{clave}:error", None)
         except Exception as exc:  # noqa: BLE001
             _cache_set(f"{clave}:error", {"error": str(exc)})
+            _registrar(clave, exc)
         finally:
             with _cache_lock:
                 _refreshing.discard(clave)
@@ -11806,7 +12060,8 @@ def _traer_turno_sala(tambo: str) -> dict:
     for leer in (_nombres_grupos, _grupos_ordene, _max_sesiones):
         try:
             leer(tambo)
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            _registrar("_traer_turno_sala", exc)
             pass
     return datos
 
@@ -11873,7 +12128,8 @@ def api_sala_panel():
     max_sesiones = _max_sesiones(tambo)
     try:
         grupos_ordene = _grupos_ordene(tambo)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _registrar("api_sala_panel", exc)
         grupos_ordene = []
         if marcas is not None:
             avisos.append("No se pudo saber cuáles son los rodeos de ordeñe: las marcas muestran solo las vacas que "

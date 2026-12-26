@@ -5851,3 +5851,19 @@ armador de «📑 Informes») no. Solo administradores.
   * Cada usuario compara solo los tambos que ve, y no ve las comparaciones guardadas que incluyen uno ajeno.
   * Pruebas: `tests/test_comparar.py`, `tests/js/comparar.test.js` y `tests/test_unidades.py` (`TotalesDeLaSala`). Probado
     solo con las copias locales. **Falta actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
+
+## Cálculos de fondo que fallan: se dice en la pantalla y queda en el registro (26/12/2026)
+
+Antes, si la consulta de una pantalla fallaba, el error se descartaba: quedaba «calculando» para siempre y el navegador la
+repetía cada pocos segundos contra una base que ya estaba mal.
+
+  * **Un cálculo de fondo nuevo** arranca solo si `not _ocupada(clave)`, termina con `_anotar_resultado(clave, True)` o
+    `(clave, False, exc)`, y la ruta contesta `_esperando(clave, mensaje)` cuando no hay dato (202, o 503 con el motivo si viene
+    fallando). `tests/test_fallos_de_fondo.py` falla si uno vuelve a descartar el error.
+  * **Tras dos fallos seguidos se espera**: si falló la base, 1, 2, 4, 8 y 10 minutos; si es otra cosa (mixer, usina), 10 minutos
+    de una. Con un dato anterior se sigue mostrando ese, salvo en la sala convencional en vivo, que muestra el error.
+  * **El motivo va en palabras** (`_motivo_de`: no contesta, tardó demasiado, sin memoria…), nunca el texto de la excepción.
+  * **`logs_panel/errores.log`** (fuera de git, hasta 4 MB; lo abre `servidor.py`): tipo, código de SQL y línea, sin el texto del
+    error; lo mismo una vez por hora. Toda respuesta 5xx deja su ruta sin parámetros. **Un `except` que siga de largo tiene que
+    llamar a `_registrar(qué, exc)`.**
+  * Probado con una base de mentira que falla; falta verlo en SERVER-DELPRO (`actualizar.bat` como Administrador).

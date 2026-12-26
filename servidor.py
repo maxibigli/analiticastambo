@@ -62,10 +62,12 @@ if __name__ == "__main__":
 
     from waitress import serve
 
-    from app import app, iniciar_alertas_programadas, iniciar_avisos_iot, iniciar_copia_alertas, iniciar_envios_informes, iniciar_identificacion_ia, iniciar_precalentado, iniciar_reporte_repro, iniciar_vigilante
+    from app import app, iniciar_alertas_programadas, iniciar_avisos_iot, iniciar_copia_alertas, iniciar_envios_informes, iniciar_identificacion_ia, iniciar_precalentado, iniciar_registro_de_errores, iniciar_reporte_repro, iniciar_vigilante
 
     # Los hilos de fondo se arrancan ACA y no al importar `app`: las pruebas, precalentar.py y los diagnósticos también la
     # importan, y no tienen que ir a la base por su cuenta ni mandar avisos.
+    # Primero el archivo de errores (logs_panel/errores.log): lo que falle desde acá queda anotado.
+    iniciar_registro_de_errores()
     iniciar_precalentado()
     # El ciclo de las 8:00/20:00 (alertas y resumen).
     iniciar_alertas_programadas()
