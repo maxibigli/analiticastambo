@@ -154,9 +154,9 @@ class Pantalla(unittest.TestCase):
             datos["kg"] = {2: 14.0, 3: 0.0}.get(puesto, 10.0)
         p = self.pintar(respuesta(sala_pareja(range(1, 12), regla=leche)), 3)
         # Entre el número y su unidad va un espacio que no se corta: en el celular el «%» quedaba solo en otro renglón.
-        self.assertIn("<b>−20</b> · 140 % de lo previsto (se esperaba 100 %)", p["cuerpo"])
-        self.assertIn("<b>−20</b> · ordeños casi sin leche 100 % (se esperaba 0 %)", p["cuerpo"])
-        self.assertIn("100 %<small>100 ordeños</small>", p["detalle"])
+        self.assertIn("<b>−20</b> · 140% de lo previsto (se esperaba 100%)", p["cuerpo"])
+        self.assertIn("<b>−20</b> · ordeños casi sin leche 100% (se esperaba 0%)", p["cuerpo"])
+        self.assertIn("100%<small>100 ordeños</small>", p["detalle"])
         como = p["cuerpo"][p["cuerpo"].index("Cómo se calcula"):]
         filas = {m.group(1): m.group(2) for m in re.finditer(r'<th scope="row">([^<]+)</th>(.*?)</tr>', como, re.S)}
         self.assertIn("más de 2 puntos por encima", filas["Ordeños casi sin leche"])
@@ -243,7 +243,7 @@ class Pantalla(unittest.TestCase):
 
     def test_arriba_el_seguimiento_y_despues_el_mapa_la_unidad_y_el_ranking(self):
         c = self.sesion(con_cambio())["cuerpo"]
-        orden = [c.index(x) for x in ('id="uni-seguimiento"', 'id="uni-mapa"', 'id="uni-detalle"', "<h2>Ranking</h2>",
+        orden = [c.index(x) for x in ('id="uni-seguimiento"', 'id="uni-mapa"', 'id="uni-detalle"', '>Ranking</h2>',
                                       "Cómo se calcula")]
         self.assertEqual(orden, sorted(orden))
 
@@ -255,6 +255,16 @@ class Pantalla(unittest.TestCase):
         self.assertEqual(colores(p["seguimiento"]), {4: 1, 1: 2, 2: 3})
 
     # ------------------------------------------------------------------------------ el selector de unidades y la media del tambo
+    def test_el_selector_va_plegado_y_no_se_cierra_al_tildar(self):
+        abierto = r'<details class="uni-elegir" id="uni-elegir" open>'
+        s = self.sesion(con_cambio())["seguimiento"]
+        self.assertNotRegex(s, abierto)
+        self.assertIn("Elegir unidades (ahora 4, 1 y 2)", s)                 # plegado igual dice cuáles son
+        # Al tildar se redibuja la tarjeta: si estaba abierto, sigue abierto.
+        self.assertRegex(self.sesion(con_cambio(), "document.getElementById('uni-elegir').open = true; tildar(9);")["seguimiento"], abierto)
+        # Sin ninguna tildada se abre solo: es lo que hay que hacer.
+        self.assertRegex(self.sesion(con_cambio(), "tocar('[data-accion]', { accion: 'sin-unidades' });")["seguimiento"], abierto)
+
     def test_se_tilda_una_unidad_y_toma_el_primer_color_libre(self):
         p = self.sesion(con_cambio(), "tildar(9);")
         self.assertEqual(leyenda(p["seguimiento"]), [4, 1, 2, 9])
@@ -341,9 +351,9 @@ class Pantalla(unittest.TestCase):
         p = self.sesion(con_cambio(), seguir(4) + "cambiar('uni-que', { value: 'bloqueos' }); tocar('[data-dia]', { dia: '0' });")
         s = re.sub(r"\s", " ", p["seguimiento"])                              # el espacio de «100 %» no se corta
         # El día 0 la 4 tuvo bloqueos en el 100 % de sus ordeños y las otras diez en ninguno: la media de las 11 es 9,1 %.
-        self.assertIn("Promedio de las unidades</b>: 9,1 %", s)
-        self.assertIn("Unidad del medio</b>: 0 %", s)                       # la mediana sigue ahí, y es otra cosa
-        self.assertIn("Unidad 4</b>: 100 %", s)
+        self.assertIn("Promedio de las unidades</b>: 9,1%", s)
+        self.assertIn("Unidad del medio</b>: 0%", s)                       # la mediana sigue ahí, y es otra cosa
+        self.assertIn("Unidad 4</b>: 100%", s)
 
     def test_el_antes_y_el_despues_incluyen_la_media_del_tambo(self):
         p = self.sesion(con_cambio(), seguir(4) + f"cambiar('uni-cambio', {{ value: '{DIA_DEL_CAMBIO}' }});")
@@ -514,8 +524,8 @@ class Pantalla(unittest.TestCase):
         self.assertIn("Bloqueos", s)
         self.assertIn("Unidad del medio", s)
         self.assertIn("vie 20/11", s)
-        self.assertIn("Unidad 4</b>: 100 %", s)
-        self.assertIn("Unidad del medio</b>: 0 %", s)
+        self.assertIn("Unidad 4</b>: 100%", s)
+        self.assertIn("Unidad del medio</b>: 0%", s)
         # Antes (días 0 a 4): 100 100 100 0 0 = 60 %. Después: 0 %.
         fila = self.filas_de(p["seguimiento"])["4"]
         self.assertIn("60", fila)

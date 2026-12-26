@@ -10,27 +10,29 @@
        para distinguirse entre sí y del naranja del mapa, que acá siempre quiere decir «restó puntos». La 8.ª a la 10.ª
        unidad que se siguen repiten esos colores con trama (punteado en las líneas, rayado en las barras): no hay un octavo
        color que se distinga bien de los otros. La media del tambo no usa ninguno: es del color del texto. */
-    #panel-unidades { --uni-calor: #d95926; --uni-s1: #3987e5; --uni-s2: #199e70; --uni-s3: #c98500; --uni-s4: #d55181;
-      --uni-s5: #0ca30c; --uni-s6: #9085e9; --uni-s7: #e66767; --uni-otros: #8b97a1; --uni-tiempo: #3987e5; }
-    :root[data-theme="light"] #panel-unidades { --uni-calor: #eb6834; --uni-s1: #2a78d6; --uni-s2: #1baf7a;
-      --uni-s3: #eda100; --uni-s4: #e87ba4; --uni-s5: #008300; --uni-s6: #6250d6; --uni-s7: #e34948; --uni-otros: #7a8691; --uni-tiempo: #2a78d6; }
-    #panel-unidades h3 { margin: 16px 0 6px; font-size: 13px; color: var(--text-secondary); }
-    #panel-unidades input[type=date] { padding: 7px 8px; }
-    #panel-unidades select { max-width: 100%; padding: 6px 8px; }
-    #panel-unidades .controls label { min-width: 0; max-width: 100%; }
-    #panel-unidades .uni-aviso { margin-top: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13px;
+    #panel-unidades { --uni-calor: #d95926; --uni-s1: #3987e5; --uni-s2: #9085e9; --uni-s3: #c98500; --uni-s4: #d55181;
+      --uni-s5: #39c2d7; --uni-s6: #199e70; --uni-s7: #e66767; --uni-otros: #8b97a1; --uni-tiempo: #3987e5; }
+    :root[data-theme="light"] #panel-unidades { --uni-calor: #eb6834; --uni-s1: #2a78d6; --uni-s2: #6250d6;
+      --uni-s3: #eda100; --uni-s4: #e87ba4; --uni-s5: #0f2f5c; --uni-s6: #1baf7a; --uni-s7: #e34948; --uni-otros: #7a8691; --uni-tiempo: #2a78d6; }
+    #panel-unidades .rend-g h3 { margin: 22px 0 8px; }
+    #panel-unidades input[type=date] { padding: 7px 8px; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+    #panel-unidades select { max-width: 100%; min-width: 0; }
+    #panel-unidades .uni-pie, #panel-unidades .uni-ultima { margin-top: 26px; }
+    #panel-unidades .uni-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13.5px; color: var(--text-secondary); }
+    #panel-unidades .rend-elegir label, #panel-unidades .controls label { min-width: 0; max-width: 100%; }
+    #panel-unidades .uni-aviso { margin: 0 0 10px; padding: 9px 13px; border-radius: 10px; font-size: 14px;
       background: color-mix(in srgb, var(--warning) 16%, transparent); }
     #panel-unidades .uni-mal { color: var(--critical); }
     #panel-unidades .uni-lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
     #panel-unidades button.uni-fila { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left;
       background: transparent; color: var(--text-primary); border: 1px solid var(--grid); border-radius: 10px;
-      padding: 8px 10px; }
+      padding: 11px 13px; font: inherit; }
     #panel-unidades button.uni-chica { background: transparent; color: var(--text-primary);
       border: 1px solid var(--grid); border-radius: 6px; padding: 3px 9px; font-size: 12.5px;
       font-variant-numeric: tabular-nums; }
     #panel-unidades button[data-unidad][aria-pressed="true"] { border-color: var(--accent);
       box-shadow: 0 0 0 1px var(--accent); }
-    #panel-unidades .uni-nota { flex: 0 0 52px; display: inline-block; text-align: center; font-size: 20px; font-weight: 700;
+    #panel-unidades .uni-nota { flex: 0 0 52px; display: inline-block; text-align: center; font-family: var(--lac-font-display); font-size: 22px; font-weight: 700;
       border-radius: 8px; padding: 4px 0; min-width: 52px; font-variant-numeric: tabular-nums;
       border: 1px solid var(--grid); }
     #panel-unidades .uni-quien { flex: 1 1 auto; min-width: 0; }
@@ -46,7 +48,7 @@
     /* En el celular las tablas se deslizan de costado: la primera columna queda fija, también su encabezado. */
     #panel-unidades .uni-tabla thead th:first-child { left: 0; z-index: 2; }
     #panel-unidades .uni-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    #panel-unidades td small, #panel-unidades th small { display: block; color: var(--muted); font-size: 11px;
+    #panel-unidades td small, #panel-unidades th small { display: block; color: var(--text-secondary); font-size: 12px;
       font-weight: 400; }
     #panel-unidades td small.uni-ojo { color: var(--text-primary); }
     #panel-unidades tr.uni-con-resta th, #panel-unidades tr.uni-con-resta td {
@@ -61,10 +63,9 @@
     #panel-unidades .uni-mapa th.uni-cambio, #panel-unidades .uni-mapa td.uni-cambio {
       border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
     #panel-unidades button.uni-chica[style] { border-left-width: 5px; }
-    /* El selector de unidades: una casilla por unidad (hasta diez tildadas) y la de la media del tambo, que no cuenta. */
-    #panel-unidades .uni-elegir { margin: 10px 0 0; padding: 6px 10px 8px; border: 1px solid var(--grid); border-radius: 8px;
-      min-width: 0; }
-    #panel-unidades .uni-elegir legend { padding: 0 6px; font-size: 13px; color: var(--text-secondary); }
+    /* El selector de unidades: plegado; una casilla por unidad (hasta diez tildadas) y la de la media del tambo, que no cuenta. */
+    #panel-unidades .uni-elegir { margin: 4px 0 14px; }
+    #panel-unidades .uni-elegir > summary { padding: 6px 0; font-size: 14px; font-weight: 600; color: var(--accent); }
     #panel-unidades .uni-opciones { display: flex; flex-wrap: wrap; gap: 6px; }
     #panel-unidades .uni-opcion { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 10px 3px 8px;
       border: 1px solid var(--grid); border-radius: 6px; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums; }
@@ -113,29 +114,20 @@
     #panel-unidades details ul { margin: 8px 0; padding-left: 18px; line-height: 1.5; }
   </style>
 
-  <section class="card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Unidades de ordeño</h2>
-      <span class="aviso">Incidentes, flujos y leche de cada unidad, contra la unidad típica de la sala.</span>
-      <div class="controls" style="margin-left:auto">
-        <label class="aviso">Desde <input type="date" id="uni-desde"></label>
-        <label class="aviso">Hasta <input type="date" id="uni-hasta"></label>
-        <button type="button" class="secundario" id="uni-ver">Ver</button>
-      </div>
+  <div class="rutina-cab">
+    <div class="controls">
+      <label>Desde <input type="date" id="uni-desde"></label>
+      <label>Hasta <input type="date" id="uni-hasta"></label>
+      <button type="button" class="secundario" id="uni-ver">Ver</button>
     </div>
-    <div class="aviso" id="uni-info" role="status" style="margin-top:8px"></div>
-    <div id="uni-avisos"></div>
-  </section>
+    <div class="rend-info" id="uni-info" role="status"></div>
+  </div>
+  <div id="uni-avisos"></div>
 
   <div id="uni-cuerpo"></div>
 
-  <section class="card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <span class="aviso">Cuántos puntos resta cada factor y desde cuándo se carga por tambo en ⚙ Configuración › Ordeño en
-        vivo, junto con los criterios de «Unidades con fallas».</span>
-      <button type="button" class="secundario" data-accion="criterios">⚙ Cambiar los puntos y las tolerancias</button>
-    </div>
-  </section>
+  <p class="uni-pie">Los puntos que resta cada factor y desde cuándo se cargan por tambo.
+    <button type="button" class="secundario" data-accion="criterios">Cambiar los puntos y las tolerancias</button></p>
 </div>
 
 <script>
@@ -180,7 +172,7 @@
   function valor(medida, v, corto) {
     if (v == null) return '—';
     const u = (E.datos.medidas[medida] || {}).unidad || '';
-    if (u === '%') { const t = num(v, Math.abs(v) < 10 ? 1 : 0); return corto ? t : `${t} %`; }
+    if (u === '%') { const t = num(v, Math.abs(v) < 10 ? 1 : 0); return corto ? t : `${t}%`; }
     if (u === 'kg/min') return corto ? num(v, 1) : `${num(v, 2)} kg/min`;
     if (u === 'kg') return corto ? num(v, 1) : `${num(v, 1)} kg`;
     if (u === 's') {
@@ -374,7 +366,7 @@
     $('uni-avisos').innerHTML = avisos.map(a => `<div class="uni-aviso">⚠ ${escHtml(a)}</div>`).join('');
     if (d.problema_sala) { $('uni-cuerpo').innerHTML = ''; return; }
     if (!d.unidades.length) {
-      $('uni-cuerpo').innerHTML = '<section class="card"><span class="aviso">No hay ordeños registrados en esos días.</span></section>';
+      $('uni-cuerpo').innerHTML = '<section class="rend-g"><p class="rend-que">No hay ordeños registrados en esos días.</p></section>';
       return;
     }
     calcularCobertura();
@@ -383,8 +375,7 @@
     if (E.dia != null && !(E.dia < d.dias.length)) E.dia = null;
     // Arriba lo que se sigue de a pocas unidades (con la media del tambo); después el mapa de todas, una sola unidad y recién
     // después el ranking.
-    $('uni-cuerpo').innerHTML = '<section class="card" id="uni-seguimiento"></section>'
-      + '<section class="card" id="uni-mapa"></section><section class="card" id="uni-detalle"></section>'
+    $('uni-cuerpo').innerHTML = '<div id="uni-seguimiento"></div><div id="uni-mapa"></div><div id="uni-detalle"></div>'
       + ranking() + comoSeCalcula();
     pintarTodo();
   }
@@ -430,8 +421,8 @@
       </button></li>`).join('');
     const sueltas = us => `<div class="uni-sueltas">${us.map(u =>
       `<button type="button" class="uni-chica" data-unidad="${u.unidad}">${u.unidad}</button>`).join('')}</div>`;
-    let html = '<section class="card"><h2>Ranking</h2><span class="aviso">De peor a mejor puntaje; 100 es sin nada fuera '
-      + 'de lo normal. Tocá una unidad para ver su detalle.</span>';
+    let html = '<h2 class="tb-tramo">Ranking</h2><section class="rend-g"><p class="rend-que">De peor a mejor puntaje; 100 es sin nada '
+      + 'fuera de lo normal. Tocá una unidad para ver su detalle.</p>';
     if (!conNota.length) {
       html += `<p class="aviso">Ninguna unidad llega a ${d.min_ordenos} ordeños en el período: elegí más días.</p>`;
     }
@@ -485,7 +476,7 @@
       ? `${cuantos(u.ordenos, 'ordeño', 'ordeños')}: sin puntaje (hacen falta ${d.min_ordenos}).`
       : `<span class="uni-nota"${calorNota(u.puntaje)}>${u.puntaje}</span> de 100 · ${cuantos(u.ordenos, 'ordeño', 'ordeños')}`;
 
-    $('uni-detalle').innerHTML = `<h2>Unidad ${u.unidad}${u.puestos.length > 1 ? ` · ${puestosTexto(u)}` : ''}</h2>
+    $('uni-detalle').innerHTML = `<h2 class="tb-tramo">Unidad ${u.unidad}${u.puestos.length > 1 ? `, ${puestosTexto(u)}` : ''}</h2><section class="rend-g">
       ${tusUnidades()}
       <p class="uni-total">${resumen}</p>
       <div id="uni-grafico-unidad"></div>
@@ -495,7 +486,7 @@
         <tbody>${puntuables.map(m => fila(m, true)).join('')}
           <tr class="uni-grupo"><th colspan="${cabecera.length}" scope="colgroup"><span>Se muestra, no resta puntos</span></th></tr>
           ${informativas.map(m => fila(m, false)).join('')}</tbody>
-      </table></div>`;
+      </table></div></section>`;
     pintarGraficoUnidad();
     marcarElegida();
   }
@@ -550,9 +541,9 @@
     const marca = u => estiloDe[u] ? ` style="${borde(estiloDe[u])}"` : '';
     const filas = m.unidades.map((u, i) => [u, i]).filter(([u]) => !E.solo || !lista.length || lista.includes(u));
 
-    $('uni-mapa').innerHTML = `<h2>Día por día</h2>
-      <div class="controls" style="align-items:center">
-        <label class="aviso">Qué mostrar <select id="uni-que">${opcionesDeMedida()}</select></label>
+    $('uni-mapa').innerHTML = `<h2 class="tb-tramo">Día por día</h2><section class="rend-g">
+      <div class="rend-elegir">
+        <label>Qué mostrar <select id="uni-que">${opcionesDeMedida()}</select></label>
         <label class="uni-tilde"><input type="checkbox" id="uni-solo"${E.solo ? ' checked' : ''}>
           Solo las que sigo${lista.length ? ` (${lista.join(', ')})` : ''}</label></div>
       <div class="uni-tabla"><table class="uni-mapa">
@@ -562,7 +553,7 @@
           ${d.dias.map((dia, j) => celda(u, i, dia, j)).join('')}</tr>`).join('')}</tbody>
       </table></div>
       <p class="aviso">${leyenda} «·»: ${vacio}.${delMedio ? '' : ' Cada día se compara contra lo típico del mismo día.'}${
-        cambio >= 0 ? ' La columna con borde es el día del cambio.' : ''}</p>`;
+        cambio >= 0 ? ' La columna con borde es el día del cambio.' : ''}</p></section>`;
     marcarElegida();
   }
 
@@ -801,7 +792,7 @@
   // ---------------------------------------------------------- las unidades que se siguen, a lo largo del tiempo
   // Una casilla por cada unidad de la sala (hasta diez tildadas) y la de la media del tambo, que no cuenta entre las diez.
   // Cada unidad tildada lleva la muestra del color con que se dibuja.
-  function selectorUnidades(siguen) {
+  function selectorUnidades(siguen, ayuda) {
     const estiloDe = Object.fromEntries(siguen.map(s => [s.unidad, s]));
     const llena = siguen.length >= MAX_SIGO;
     const muestra = s => s.trama ? `<i class="uni-sw uni-rayada" style="color:${s.color}"></i>`
@@ -812,14 +803,17 @@
         + `${llena && !s ? ' disabled' : ''}>${s ? muestra(s) : ''}${n}</label>`;
     };
     const todas = E.datos.unidades.map(u => u.unidad).sort((a, b) => a - b);
-    return `<fieldset class="uni-elegir"><legend>Unidades que seguís</legend>
+    const caja = $('uni-elegir'), abierto = !siguen.length || !!(caja && caja.open);      // al tildar se redibuja: no se cierra
+    return `<details class="uni-elegir" id="uni-elegir"${abierto ? ' open' : ''}><summary>Elegir unidades${
+      siguen.length ? ` (ahora ${unir(siguen.map(s => s.unidad))})` : ''}</summary>
+      <p class="rend-que">${ayuda}</p>
       <div class="uni-opciones">
         <label class="uni-opcion"><input type="checkbox" id="uni-media"${E.media ? ' checked' : ''}><i class="uni-media-sw"></i>Promedio de las unidades</label>
         <span class="uni-sep" aria-hidden="true"></span>
         ${todas.map(casilla).join('')}</div>
       <p class="aviso uni-cuenta">${siguen.length} de ${MAX_SIGO} unidades tildadas${llena ? ': destildá una para sumar otra.' : '.'}
         ${siguen.length ? '<button type="button" class="uni-chica" data-accion="sin-unidades">Quitar todas</button>' : ''}
-        ${sinElegir() ? '' : '<button type="button" class="uni-chica" data-accion="peores">Las 3 de peor puntaje</button>'}</p></fieldset>`;
+        ${sinElegir() ? '' : '<button type="button" class="uni-chica" data-accion="peores">Las 3 de peor puntaje</button>'}</p></details>`;
   }
 
   function pintarSeguimiento() {
@@ -833,17 +827,17 @@
     const sala = medida === 'puntaje' ? null : medianaSala();
     const conDato = series.filter(s => s.valores.some(v => v != null)), sinDato = series.filter(s => !conDato.includes(s));
     const dibuja = conDato.length > 0 || !!(media && media.valores.some(v => v != null));
-    const controles = `<div class="controls" style="align-items:center">
-        <label class="aviso">Qué mostrar <select id="uni-que-seg">${opcionesDeMedida()}</select></label>
-        <label class="aviso">Cambiadas el <input type="date" id="uni-cambio" value="${escHtml(E.cambio)}"></label>
+    const controles = `<div class="rend-elegir">
+        <label>Qué mostrar <select id="uni-que-seg">${opcionesDeMedida()}</select></label>
+        <label>Cambiadas el <input type="date" id="uni-cambio" value="${escHtml(E.cambio)}"></label>
         ${E.cambio ? '<button type="button" class="secundario" data-accion="sin-cambio">Quitar</button>' : ''}</div>`;
     const ayuda = (sinElegir() ? `Están tildadas las 3 de peor puntaje del período. Tildá hasta ${MAX_SIGO} unidades para compararlas`
       : `Tildá hasta ${MAX_SIGO} unidades para compararlas`)
       + ', y el promedio de las unidades para ver cómo anda la sala en conjunto: entran todas, no solo las tildadas. '
       + 'Cambiadas el: el día en que se tocó algo, para comparar antes y después.';
-    const cabeza = `<h2>Evolución de las unidades que seguís</h2><p class="aviso">${ayuda}</p>${controles}${selectorUnidades(siguen)}`;
+    const cabeza = `<h2 class="tb-tramo">Evolución de las unidades que seguís</h2><section class="rend-g">${controles}${selectorUnidades(siguen, ayuda)}`;
     if (!series.length && !media) {
-      $('uni-seguimiento').innerHTML = `${cabeza}<p class="aviso">Tildá al menos una unidad, o el promedio de las unidades, para ver el gráfico.</p>`;
+      $('uni-seguimiento').innerHTML = `${cabeza}<p class="aviso">Tildá al menos una unidad, o el promedio de las unidades, para ver el gráfico.</p></section>`;
       return;
     }
 
@@ -895,7 +889,7 @@
         formato: v => medida === 'puntaje' ? entero(v) : valor(medida, v, true), textoDia }) : ''}
       <p class="uni-lectura" role="status">${lectura}</p>
       ${sinDatoTexto}${sinNada}
-      ${comparacion(series, media, sala, cambio)}`;
+      ${comparacion(series, media, sala, cambio)}</section>`;
   }
 
   // Cómo andaba cada unidad (y la sala en conjunto) antes del día del cambio y cómo anda después. Ese día no cuenta en ninguno
@@ -997,7 +991,7 @@
         <td>más de ${cuanto(m, d.medidas[m].tolerancia)} ${sentidos[f.sentidos[m]]}</td>
         <td class="uni-num">${cuanto(m, 3 * d.medidas[m].tolerancia)}</td>
         <td class="uni-num">${f.peso}</td></tr>`).join('');
-    return `<section class="card"><details class="uni-como"><summary>Cómo se calcula y desde cuándo resta</summary>
+    return `<section class="rend-g uni-ultima"><details class="rend-cuenta"><summary>Cómo se calcula y desde cuándo resta</summary>
       <ul>
         <li>Cada unidad se compara con la <b>unidad típica</b> de la sala, vaca por vaca. «Se esperaba» es lo que habrían dado
           en una unidad del medio las mismas vacas que pasaron por esta: así no queda mal por haberle tocado vacas difíciles.</li>
@@ -1006,7 +1000,7 @@
           tolerancia y llega al máximo del factor a 3 veces la tolerancia. La tolerancia es la cargada en ⚙ Configuración ›
           Ordeño en vivo o el doble de lo que varían normalmente las unidades entre sí, la que sea más grande.</li>
         <li>De «Flujo medio y pico bajos» y de «Leche distinta de la prevista» cuenta solo el peor de sus dos datos.
-          Un ordeño <b>casi sin leche</b> es uno en que no salió nada o menos del 20 % de lo previsto para esa vaca; esos no
+          Un ordeño <b>casi sin leche</b> es uno en que no salió nada o menos del 20% de lo previsto para esa vaca; esos no
           entran en «Leche contra lo previsto».</li>
         <li>Lo que pasa o no pasa (un bloqueo, una patada, un ordeño casi sin leche) resta recién si pasó en
           ${d.min_sucesos} ordeños o más: con menos puede ser casualidad.</li>
