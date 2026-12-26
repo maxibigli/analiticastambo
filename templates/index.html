@@ -2198,11 +2198,33 @@
       </section>
     </div>
 
-    <section class="card" id="salud-cond-card">
-      <h2 style="margin:0">Vista del rebaño (conductividad)</h2>
-      <span class="aviso">Conductividad relativa promedio por rodeo · por encima de 115 hay sospecha de mastitis.</span>
-      <div class="chart-box" style="height:320px;margin-top:10px"><canvas id="chart-salud-cond"></canvas></div>
-    </section>
+    <div id="salud-cond-card">
+      <h2 class="tb-tramo">Conductividad de la leche por rodeo</h2>
+      <p class="rend-que" id="cond-info" role="status"></p>
+      <div class="rend-grilla" id="cond-cuerpo" hidden>
+        <section class="rend-g rend-ancho">
+          <h3>Día por día</h3>
+          <p class="rend-que" id="cond-que"></p>
+          <div class="rend-elegir">
+            <label>Mostrar
+              <select id="cond-medida">
+                <option value="pct" selected>ordeños con conductividad alta</option>
+                <option value="prom">conductividad promedio</option>
+              </select></label>
+          </div>
+          <div class="chart-box" style="height:320px"><canvas id="chart-salud-cond"></canvas></div>
+          <details class="explica-det"><summary>Cómo se calcula</summary>
+            <p>Usa la conductividad relativa que DelPro guarda en cada ordeño, de los últimos 30 días. Por encima de
+              <span id="cond-umbral"></span> hay sospecha de mastitis: es una señal para revisar a la vaca, no un diagnóstico.</p>
+            <p>El rodeo es el que tiene hoy cada vaca. Un día con menos del 60% de los ordeños habituales está a medio cargar y no se muestra.</p>
+          </details>
+        </section>
+        <section class="rend-g rend-ancho">
+          <h3 id="cond-tabla-titulo"></h3>
+          <div id="cond-tabla"></div>
+        </section>
+      </div>
+    </div>
 
     {# Qué vacas cayeron y qué tienen en común: ver templates/_caidas.html #}
     {% include '_caidas.html' %}

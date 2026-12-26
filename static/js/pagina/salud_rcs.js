@@ -658,6 +658,8 @@ async function cargarSalud(limpiar = true) {
     window.mapaProblemas?.preparar();
     if (saludTabActual === 'prod') window.caidas?.preparar();
     saludBcs = null;
+    saludCond = null;
+    document.getElementById('cond-cuerpo').hidden = true;
     document.getElementById('bcs-cuerpo').hidden = true;
     condicionEnVivo(saludTabActual === 'bcs');
   }
@@ -679,7 +681,7 @@ async function cargarSalud(limpiar = true) {
     { url: '/api/salud/bcs_vacas', destino: 'bcs-info', pintar: d => {
       bcsD = d; pintarSaludBcs(d);
     } },
-    { url: '/api/salud/conductividad', destino: null, pintar: d => {
+    { url: '/api/salud/conductividad', destino: 'cond-info', pintar: d => {
       condD = d; pintarSaludConductividad(d);
     } },
     { url: '/api/salud/produccion_rodeo', destino: 'salud-prod-cuerpo', pintar: d => {

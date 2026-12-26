@@ -305,30 +305,82 @@ function detenerIotVivo() {
   clearInterval(iotTimer);
 }
 
-function pintarSaludConductividad(d) {
-  const idx = { fecha: d.columns.indexOf('fecha'), grupo: d.columns.indexOf('grupo'),
-                cond: d.columns.indexOf('cond_promedio') };
-  const fechas = [...new Set(d.rows.map(r => String(r[idx.fecha]).slice(0, 10)))].sort();
-  const grupos = [...new Set(d.rows.map(r => r[idx.grupo]))];
-  const porGrupo = {};
-  d.rows.forEach(r => {
-    const g = r[idx.grupo];
-    (porGrupo[g] = porGrupo[g] || {})[String(r[idx.fecha]).slice(0, 10)] = r[idx.cond];
-  });
-  const datasets = grupos.map((g, i) => ({
-    label: g, data: fechas.map(f => porGrupo[g][f] ?? null),
-    borderColor: SERIES[i % SERIES.length], backgroundColor: SERIES[i % SERIES.length],
-    pointRadius: 0, borderWidth: 1.8, tension: .25, spanGaps: true,
-  }));
-  // Línea de referencia del umbral de sospecha.
-  datasets.push({
-    label: `Umbral ${d.umbral}`, data: fechas.map(() => d.umbral),
-    borderColor: css('--critical'), borderDash: [6, 4], borderWidth: 1.4, pointRadius: 0,
-  });
-  chartSaludCond = dibujar('chart-salud-cond', chartSaludCond, {
-    type: 'line', data: { labels: fechas, datasets }, options: baseOpts(true),
-  });
+// Ordeños y ordeños altos por día y rodeo, solo de los días COMPLETOS: el último suele estar a medio cargar, y se descarta
+// con el mismo criterio que la estadística de producción (60% de lo habitual). La usan la pestaña y la tarjeta del Resumen.
+function condPorDia(x) {
+  const ix = Object.fromEntries(x.columns.map((n, k) => [n, k])), dias = {};
+  for (const r of x.rows) {
+    const f = String(r[ix.fecha]).slice(0, 10), n = r[ix.ordenos] || 0, altas = r[ix.vacas_altas] || 0;
+    const d = dias[f] = dias[f] || { n: 0, altas: 0, suma: 0, rodeos: {} };
+    d.n += n; d.altas += altas; d.suma += n * (r[ix.cond_promedio] || 0);
+    d.rodeos[r[ix.grupo]] = { n, altas, suma: n * (r[ix.cond_promedio] || 0) };
+  }
+  const cuentas = Object.values(dias).map(v => v.n).sort((a, b) => a - b);
+  const tipico = cuentas[Math.floor(cuentas.length / 2)] || 0;
+  return { dias, fechas: Object.keys(dias).filter(f => dias[f].n >= tipico * 0.6).sort() };
 }
+
+let saludCond = null;
+const COND_DIAS_BASE = 7, COND_MIN_ORDENOS = 10;      // con menos ordeños, «el rodeo» es una o dos vacas
+
+function pintarSaludConductividad(d) {
+  saludCond = d;
+  const { dias, fechas } = condPorDia(d), cuerpo = document.getElementById('cond-cuerpo');
+  const info = document.getElementById('cond-info');
+  if (!fechas.length) {
+    cuerpo.hidden = true;
+    info.textContent = 'No hay ordeños con conductividad en los últimos 30 días.';
+    return;
+  }
+  cuerpo.hidden = false;                              // antes de dibujar: un gráfico oculto queda de 0x0
+  const ultimo = fechas[fechas.length - 1], hoy = dias[ultimo], previos = fechas.slice(-1 - COND_DIAS_BASE, -1);
+  const rodeos = [...new Set(fechas.flatMap(f => Object.keys(dias[f].rodeos)))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  const pct = v => 100 * v.altas / v.n, medidos = v => v && v.n >= COND_MIN_ORDENOS;
+  info.innerHTML = `<b>${fmt(pct(hoy))}%</b> de los ordeños del ${escHtml(valorTarea(ultimo))} con conductividad de más de ${fmt(d.umbral)}: `
+    + `${fmt(hoy.altas)} de ${fmt(hoy.n)}.`;
+  document.getElementById('cond-umbral').textContent = fmt(d.umbral);
+
+  const promedio = document.getElementById('cond-medida').value === 'prom';
+  document.getElementById('cond-que').textContent = promedio
+    ? `Promedio de cada rodeo. La línea punteada es ${fmt(d.umbral)}.`
+    : `De cada 100 ordeños del rodeo, cuántos pasaron de ${fmt(d.umbral)}.`;
+  const datasets = rodeos.map((g, k) => ({
+    label: g, data: fechas.map(f => { const v = dias[f].rodeos[g]; return medidos(v) ? (promedio ? v.suma / v.n : pct(v)) : null; }),
+    borderColor: SERIES[k % SERIES.length], backgroundColor: SERIES[k % SERIES.length],
+    pointRadius: 0, pointHoverRadius: 4, borderWidth: 2, spanGaps: false,
+  }));
+  if (promedio) datasets.push({
+    label: `Límite ${fmt(d.umbral)}`, data: fechas.map(() => d.umbral),
+    borderColor: css('--critical'), backgroundColor: css('--critical'), borderDash: [6, 4], borderWidth: 1.4, pointRadius: 0,
+  });
+  const o = baseOpts(true);
+  o.interaction = { mode: 'index', intersect: false };
+  o.scales.y.beginAtZero = !promedio;                 // el promedio vive entre 95 y 115: desde cero serían líneas pegadas
+  o.scales.y.ticks = { callback: v => fmt(v) + (promedio ? '' : '%') };
+  o.scales.x.ticks = { maxRotation: 0, autoSkipPadding: 14 };
+  o.plugins.tooltip = { callbacks: {
+    title: t => valorTarea(fechas[t[0].dataIndex]),
+    label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}${promedio ? '' : '%'}`,
+  } };
+  chartSaludCond = dibujar('chart-salud-cond', chartSaludCond, {
+    type: 'line', data: { labels: fechas.map(f => `${f.slice(8, 10)}/${f.slice(5, 7)}`), datasets }, options: o,
+  });
+
+  document.getElementById('cond-tabla-titulo').textContent = `Cada rodeo el ${valorTarea(ultimo)}`;
+  const fila = (nombre, de, clase = '') => {
+    const v = de(dias[ultimo]);
+    const b = previos.map(f => de(dias[f])).filter(Boolean).reduce((s, x) => ({ n: s.n + x.n, altas: s.altas + x.altas }), { n: 0, altas: 0 });
+    const compara = v && medidos(v) && medidos(b), dif = compara ? pct(v) - pct(b) : null;
+    return `<tr${clase}><td>${escHtml(nombre)}</td>` + (v
+      ? `<td>${fmt(v.n)}</td><td>${fmt(v.altas)}</td><td><b>${fmt(pct(v))}%</b></td><td>${b.n ? fmt(pct(b)) + '%' : '—'}</td>
+         <td>${compara ? (dif > 0 ? '+' : '') + fmt(dif) : '—'}</td><td>${fmt(v.suma / v.n)}</td></tr>`
+      : '<td>—</td>'.repeat(6) + '</tr>');
+  };
+  document.getElementById('cond-tabla').innerHTML = `<div class="rend-tabla"><table class="rcs-tabla"><thead><tr><th>Rodeo</th><th>Ordeños</th><th>Altos</th>
+      <th>% altos</th><th>${previos.length === 1 ? 'Día anterior' : `${fmt(previos.length)} días anteriores`}</th><th>Cambio, en puntos</th><th>Promedio</th></tr></thead>
+    <tbody>${rodeos.map(g => fila(g, x => x.rodeos[g])).join('')}${fila('Todo el tambo', x => x, ' class="total"')}</tbody></table></div>`;
+}
+document.getElementById('cond-medida').addEventListener('change', () => { if (saludCond) pintarSaludConductividad(saludCond); });
 
 // --- Indicadores: número grande, sin gráfico ---------------------------
 // Se probaron dos vúmetros gráficos (dial de aguja, barra de LEDs) y la app
@@ -401,22 +453,11 @@ function pintarSaludResumen(d, listos) {
     cartas.push(c);
   }
 
-  // Conductividad: % de ordeños con conductividad relativa > umbral, el último
-  // día COMPLETO (el último suele estar a medio cargar: se descarta con el
-  // mismo criterio que la estadística de producción, 60% de lo habitual).
+  // Conductividad: % de ordeños con conductividad relativa > umbral, el último día completo.
   {
     const c = base('cond', 'Conductividad', 5), x = d.cond;
     if (x && x.rows && x.rows.length) {
-      const ix = Object.fromEntries(x.columns.map((n, k) => [n, k]));
-      const dias = {};
-      for (const r of x.rows) {
-        const f = String(r[ix.fecha]).slice(0, 10);
-        dias[f] = dias[f] || { n: 0, altas: 0 };
-        dias[f].n += r[ix.ordenos] || 0; dias[f].altas += r[ix.vacas_altas] || 0;
-      }
-      const cuentas = Object.values(dias).map(v => v.n).sort((a, b) => a - b);
-      const tipico = cuentas[Math.floor(cuentas.length / 2)] || 0;
-      const fechas = Object.keys(dias).filter(f => dias[f].n >= tipico * 0.6).sort();
+      const { dias, fechas } = condPorDia(x);
       const f = fechas[fechas.length - 1];
       if (f) {
         c.estado = 'ok'; c.pct = pct(dias[f].altas, dias[f].n);

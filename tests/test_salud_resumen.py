@@ -29,7 +29,7 @@ class ElResumen(unittest.TestCase):
     def pintar(self, datos, listos):
         dias = FUENTE.index("const _DIAS_SEM = ")
         return _node(FUENTE[dias:FUENTE.index("\n", dias) + 1] + _funcion("function escHtml(s) {")
-                     + _funcion("function pintarSaludResumen(")
+                     + _funcion("function condPorDia(x) {") + _funcion("function pintarSaludResumen(")
                      + "const salida = {}; const document = { getElementById: () => salida };\n"
                      + f"pintarSaludResumen({json.dumps(datos)}, {json.dumps(listos)}); process.stdout.write(salida.innerHTML);")
 
@@ -103,6 +103,56 @@ class LasListasDeAtencion(unittest.TestCase):
         self.assertEqual(html.count('class="vu sin'), 2)          # Metabólico y «Falta»
         self.assertIn("dato ficticio de prueba", html)
         self.assertIn("Riesgo heredado: 62 de 100", html)
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class Conductividad(unittest.TestCase):
+    MALO = "<img src=x onerror=alert(1)>"
+
+    def pintar(self, rows, medida="pct"):
+        i = FUENTE.index("let saludCond = null")
+        codigo = FUENTE[i:FUENTE.index("document.getElementById('cond-medida').addEventListener", i)]
+        datos = {"columns": ["fecha", "grupo", "cond_promedio", "vacas_altas", "ordenos"], "rows": rows, "umbral": 115}
+        return json.loads(_node("""
+          const nodos = {}, document = { getElementById: id => nodos[id] ??= { innerHTML: '', textContent: '', value: '', hidden: id === 'cond-cuerpo' } };
+          const SERIES = ['#111', '#222'], css = () => '#000', baseOpts = () => ({ plugins: {}, scales: { x: {}, y: {} } });
+          let chartSaludCond = null, grafico = null, oculto = null;
+          const dibujar = (id, antes, cfg) => { oculto = nodos['cond-cuerpo'].hidden; return grafico = cfg; };
+          """ + _funcion("function escHtml(s) {") + _funcion("function fmt(n) {") + _funcion("function valorTarea(v) {")
+          + _funcion("function condPorDia(x) {") + codigo + f"""
+          document.getElementById('cond-medida').value = {json.dumps(medida)}; pintarSaludConductividad({json.dumps(datos)});
+          process.stdout.write(JSON.stringify({{ nodos, oculto, data: grafico && grafico.data }}));"""))
+
+    def filas(self):
+        """Ocho días completos (10 % de ordeños altos, 30 % el último) y uno a medio cargar."""
+        rows = []
+        for d in range(12, 20):
+            rows += [[f"2026-11-{d}", "Rodeo 10", 100.0, 30 if d == 19 else 10, 100], [f"2026-11-{d}", self.MALO, 90.0, 1, 2]]
+        return rows + [["2026-11-20", "Rodeo 10", 150.0, 9, 10]]
+
+    def test_el_ultimo_dia_completo_contra_los_anteriores(self):
+        r = self.pintar(self.filas())
+        self.assertFalse(r["oculto"])
+        self.assertEqual(len(r["data"]["labels"]), 8)                      # el vie 20/11 está a medio cargar
+        self.assertIn("jue 19/11/2026", r["nodos"]["cond-info"]["innerHTML"])
+        tabla = r["nodos"]["cond-tabla"]["innerHTML"]
+        self.assertIn("<b>30%</b></td><td>10%</td>", tabla)
+        self.assertIn("<td>+20</td>", tabla)
+        self.assertNotIn("<img", tabla)
+
+    def test_un_rodeo_con_dos_ordenos_no_se_dibuja_ni_se_compara(self):
+        r = self.pintar(self.filas())
+        malo = next(s for s in r["data"]["datasets"] if s["label"] == self.MALO)
+        self.assertEqual(set(malo["data"]), {None})
+
+    def test_el_limite_solo_va_con_el_promedio(self):
+        self.assertFalse(any("Límite" in s["label"] for s in self.pintar(self.filas())["data"]["datasets"]))
+        self.assertTrue(any(s["label"] == "Límite 115" for s in self.pintar(self.filas(), "prom")["data"]["datasets"]))
+
+    def test_sin_ordenos_lo_dice_y_no_deja_nada_a_la_vista(self):
+        r = self.pintar([])
+        self.assertTrue(r["nodos"]["cond-cuerpo"]["hidden"])
+        self.assertIn("No hay ordeños", r["nodos"]["cond-info"]["textContent"])
 
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
