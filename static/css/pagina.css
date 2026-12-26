@@ -294,20 +294,27 @@
     font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 11.5px;
     background: var(--page); padding: 1px 4px; border-radius: 3px;
   }
-  .tareas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-  .tarea-card {
-    background: var(--page); border: 1px solid var(--border); border-radius: 10px;
-    padding: 14px 16px; cursor: pointer; text-align: left; color: inherit;
-    transition: border-color .15s;
-  }
-  .tarea-card:hover { border-color: var(--accent); }
-  .tarea-card.activa { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .tarea-card .t-titulo { font-size: 13px; color: var(--text-secondary); }
-  .tarea-card .t-num { font-size: 30px; font-weight: 650; margin-top: 4px; }
-  .tarea-card .t-num.cero { color: var(--muted); }
-  .tarea-card .t-calc { font-size: 20px; font-weight: 500; color: var(--muted); margin-top: 8px; }
-  #tareas-detalle { margin-top: 14px; }
-  #tareas-detalle h3 { margin: 0 0 4px; font-size: 15px; }
+  /* Título suelto de una página del diseño nuevo (sin tarjeta alrededor). */
+  .titulo-pagina { margin: 6px 0 0; font-family: var(--lac-font-display); font-size: clamp(28px, 3.4vw, 42px); font-weight: 700;
+    line-height: 1.08; letter-spacing: var(--lac-track-tight); }
+  .bajada-pagina { margin: 8px 0 22px; max-width: 70ch; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
+  .tareas { display: grid; grid-template-columns: minmax(250px, 330px) minmax(0, 1fr); gap: 22px; align-items: start; }
+  .tareas-lista h3 { margin: 18px 12px 4px; font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+  .tarea-fila { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; min-height: 58px; padding: 8px 12px;
+    background: transparent; border: 0; border-radius: 10px; color: var(--text-primary); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  .tarea-fila:hover { background: var(--lac-surface-sunken); }
+  .tarea-fila[aria-pressed="true"] { background: var(--surface-1); box-shadow: inset 4px 0 0 var(--accent); }
+  .tarea-fila:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .tarea-fila small { display: block; font-size: 12.5px; font-weight: 400; color: var(--text-secondary); }
+  .tarea-fila .t-num { font-family: var(--lac-font-display); font-size: 28px; font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .tarea-fila.cero { min-height: 44px; font-weight: 400; color: var(--text-secondary); }
+  .tarea-fila.cero .t-num { font-size: 18px; color: var(--muted); }
+  #tareas-detalle { min-width: 0; padding: 20px 22px; border-radius: 14px; background: var(--surface-1); scroll-margin-top: 12px; }
+  #tareas-detalle:empty { display: none; }
+  #tareas-detalle h2 { margin: 0 0 4px; font-family: var(--lac-font-display); font-size: 23px; font-weight: 700; letter-spacing: var(--lac-track-tight); }
+  #tareas-detalle .tabla-scroll { max-height: 70vh; margin-top: 12px; border: 0; }
+  #tareas-detalle th.num { text-align: right; }
+  @media (max-width: 1000px) { .tareas { grid-template-columns: minmax(0, 1fr); } }
   .badge { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px; }
   .badge.vivo { background: color-mix(in srgb, var(--critical) 18%, transparent); color: var(--critical); }
   .badge.vivo::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--critical); animation: latido 1.4s infinite; }

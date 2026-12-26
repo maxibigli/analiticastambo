@@ -468,15 +468,15 @@ class LaPantallaDeTareas(unittest.TestCase):
     def pintar(self, tarea):
         with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
-        inicio = html.index("function pintarTareas() {")
+        inicio = html.index("const ORDEN_TAREAS")
         codigo = """
             const els = {}, document = { getElementById: id => els[id] ||
-                (els[id] = { innerHTML: '', querySelectorAll: () => [] }) };
-            const fmt = x => String(x), escHtml = s => String(s), mantenimientoItemsHTML = () => '',
+                (els[id] = { innerHTML: '', querySelectorAll: () => [], addEventListener() {} }) };
+            const fmt = x => String(x), escHtml = s => String(s).replace(/</g, '&lt;'), mantenimientoItemsHTML = () => '',
                 esColumnaDeVaca = () => false, enlaceRP = () => '';
         """ + f"let tareaAbierta = 'unidades', tareasData = [{json.dumps(tarea)}];\n"
         codigo += html[inicio:html.index("\n}\n", html.index("function pintarDetalleTarea() {")) + 3]
-        codigo += "pintarTareas(); process.stdout.write(JSON.stringify([els['tareas-grid'].innerHTML, " \
+        codigo += "tareaAbierta = tareasData[0].id; pintarTareas(); process.stdout.write(JSON.stringify([els['tareas-grid'].innerHTML, " \
                   "els['tareas-detalle'].innerHTML]));"
         r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -499,6 +499,19 @@ class LaPantallaDeTareas(unittest.TestCase):
     def test_sin_nada_para_revisar_dice_ninguna_unidad(self):
         _, detalle = self.pintar(self.tarea(cantidad=0, rows=[]))
         self.assertIn("Ninguna unidad", detalle)
+
+    def test_lo_que_esta_en_cero_va_aparte_y_nada_se_interpreta_como_html(self):
+        grilla, _ = self.pintar(self.tarea(cantidad=0, rows=[], titulo="Unidades <b>"))
+        self.assertIn("Al día", grilla)
+        self.assertIn("Unidades &lt;b>", grilla)
+
+    def test_las_fechas_llevan_el_dia_y_las_columnas_su_nombre(self):
+        _, detalle = self.pintar({"id": "unidades2", "titulo": "Celos", "descripcion": "d", "cantidad": 1,
+                                  "columns": ["celo", "horas_desde_el_celo", "ultimo_parto"],
+                                  "rows": [["2026-12-24 06:30", 20, None]]})
+        self.assertIn("jue 24/12/2026 06:30", detalle)
+        self.assertIn("Horas desde el celo", detalle)
+        self.assertIn("—", detalle)
 
     def test_la_rotativa_sigue_diciendo_puesto(self):
         _, detalle = self.pintar(self.tarea(por_unidad=False, columns=self.COLUMNAS,

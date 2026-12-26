@@ -542,11 +542,8 @@ function htmlDia(p) {
     ${lista.length > 1 ? `<div class="pd-dias">${columnas}</div>` : ''}`;
 }
 
-// Primero lo que no puede esperar (leche que no se debe mandar, celos), después el resto.
-const ORDEN_TAREAS = ['retiro_leche', 'celo_sin_inseminar', 'renguera', 'chequeo_prenez', 'para_secar', 'tratamiento_curso', 'para_inseminar'];
 function htmlTareas(d) {
-  const peso = t => { const i = ORDEN_TAREAS.indexOf(t.id); return i < 0 ? ORDEN_TAREAS.length : i; };
-  const lista = (d.tareas || []).filter(t => t.cantidad > 0 || t.problema).sort((a, b) => peso(a) - peso(b));
+  const lista = ordenarTareas((d.tareas || []).filter(t => t.cantidad > 0 || t.problema));
   const faltan = (d.tareas || []).filter(t => t.calculando).length;
   const filas = lista.map(t => {
     const i = (t.columns || []).indexOf('vaca');
@@ -599,7 +596,8 @@ id('pd-tareas').addEventListener('click', e => {
   const b = e.target.closest('[data-tarea]');
   if (!b) return;
   irAPagina('tareas');
-  if (tareaAbierta !== b.dataset.tarea) abrirTarea(b.dataset.tarea);
+  abrirTarea(b.dataset.tarea);
+  window.scrollTo(0, 0);
 });
 
 function pintarFecha() {

@@ -5913,10 +5913,11 @@ repetía cada pocos segundos contra una base que ya estaba mal.
 
 ## Diseño nuevo: menú e Inicio (26/12/2026)
 
-Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú y el Inicio; siguen Tareas y Sala en vivo). Sin consultas ni cálculos nuevos.
+Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú, el Inicio y Tareas; sigue Sala en vivo). Sin consultas ni cálculos nuevos.
 
   * **Colores** en `lactia-tokens.css` (valen para toda la app): fondo celeste grisáceo, tinta marino; el oscuro es azul, no gris.
   * **El número de la vaca va siempre sobre su caravana amarilla** (`.rp-link`, lo que devuelven `enlaceRP` y `botonRP`): no escribir un RP suelto.
   * **Menú** marino en los dos temas. En el celular (hasta 760 px), barra de abajo `#barra-abajo` (Inicio, Tareas, Sala en vivo, Más); el ☰ queda para la tablet.
   * **Inicio** (`_dashboard.html`, clases `pd-`): portada fija (último día completo, «Para resolver», leche por rodeo) y debajo los indicadores que cada tambo personaliza. La página se sigue llamando `dashboard` por dentro.
+  * **Tareas** (`salud_rcs.js`): a la izquierda qué hay para hacer, por urgencia (`ORDEN_TAREAS`, el mismo orden de «Para resolver»), con lo que está en cero aparte; a la derecha la lista abierta, con fechas con día y columnas con nombre (`TITULO_COLUMNA`).
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.

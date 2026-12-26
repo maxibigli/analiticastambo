@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 import dashboard_config as dc
+import pagina_web
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
@@ -61,6 +62,7 @@ global.document = { getElementById: k => (cajas[k] ||= caja()), body: { classLis
 global.window = {};
 global.PAGINAS_VISIBLES = entrada.paginas;
 global.enlaceRP = v => `<a class="rp-link">${v}</a>`;
+global.ordenarTareas = new Function(entrada.orden + '; return ordenarTareas;')();
 global.tamboActual = 'x';
 global.escHtml = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 global.fmt = n => typeof n === 'number' ? n.toLocaleString('es-AR', { maximumFractionDigits: 1 }) : (n ?? '');
@@ -93,6 +95,9 @@ class ElDashboard(unittest.TestCase):
     def setUpClass(cls):
         with open(os.path.join(RAIZ, "templates", "_dashboard.html"), encoding="utf-8") as f:
             cls.js = re.search(r"<script>(.*)</script>", f.read(), re.S).group(1)
+        fuente = pagina_web.fuente()                        # el orden de las tareas lo comparte con la pantalla Tareas
+        i = fuente.index("const ORDEN_TAREAS")
+        cls.orden = fuente[i:fuente.index("\n}\n", i) + 3]
 
     def correr(self, tarjetas, fuentes=None, paginas=("dashboard", "tareas")):
         config = {"tarjetas": tarjetas, "catalogo": dc.catalogo(), "areas": dc.AREAS, "modelos": dc.MODELOS, "nombre": "X"}
@@ -101,7 +106,7 @@ class ElDashboard(unittest.TestCase):
             with open(ruta, "w", encoding="utf-8") as f:
                 f.write(ARNES)
             p = subprocess.run([NODE, ruta], input=json.dumps({"js": self.js, "config": config, "fuentes": fuentes or FUENTES,
-                                                                  "paginas": list(paginas)}),
+                                                                  "paginas": list(paginas), "orden": self.orden}),
                                capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertNotIn("dashboard ", p.stderr, "un lector falló")

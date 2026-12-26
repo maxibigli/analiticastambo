@@ -717,25 +717,51 @@ document.getElementById('salud-solo-cronicas').addEventListener('change', render
 
 let tareasData = [], tareaAbierta = null, tareasTimer = null;
 
+// Primero lo que no puede esperar (leche que no se debe mandar, celos). Lo usa también la portada de Inicio.
+const ORDEN_TAREAS = ['retiro_leche', 'celo_sin_inseminar', 'renguera', 'chequeo_prenez', 'para_secar', 'tratamiento_curso', 'para_inseminar'];
+function ordenarTareas(lista) {
+  const peso = t => { const i = ORDEN_TAREAS.indexOf(t.id); return i < 0 ? ORDEN_TAREAS.length : i; };
+  return [...lista].sort((a, b) => peso(a) - peso(b));
+}
+
+// A la izquierda, qué hay para hacer; lo que está en cero va aparte, al final. A la derecha, la lista abierta.
 function pintarTareas() {
+  const lista = ordenarTareas(tareasData);
+  const hay = t => t.calculando || t.problema || t.cantidad > 0;
+  if (!lista.some(t => t.id === tareaAbierta)) tareaAbierta = (lista.find(t => t.cantidad > 0) || {}).id || null;
+  const fila = t => {
+    const numero = t.calculando ? '…' : t.problema ? '—' : escHtml(fmt(t.cantidad));    // si no se pudo leer, un 0 se leería como «todo bien»
+    return `<button type="button" class="tarea-fila${hay(t) ? '' : ' cero'}" data-id="${escHtml(t.id)}" aria-pressed="${t.id === tareaAbierta}">
+      <span class="t-num">${numero}</span><span>${escHtml(t.titulo)}${t.calculando ? '<small>Leyendo…</small>' : t.problema ? '<small>No se pudo leer</small>' : ''}</span></button>`;
+  };
+  const alDia = lista.filter(t => !hay(t));
   const grid = document.getElementById('tareas-grid');
-  grid.innerHTML = tareasData.map(t => {
-    if (t.calculando) {
-      return `<div class="tarea-card" title="${t.descripcion}"><div class="t-titulo">${t.titulo}</div><div class="t-calc">calculando…</div></div>`;
-    }
-    // Si la lista no se pudo armar (`problema`), un 0 se leería como «todo bien».
-    const cls = t.cantidad === 0 && !t.problema ? 't-num cero' : 't-num';
-    const activa = t.id === tareaAbierta ? ' activa' : '';
-    return `<button class="tarea-card${activa}" data-id="${t.id}" title="${t.descripcion}"><div class="t-titulo">${t.titulo}</div><div class="${cls}">${t.problema ? '—' : t.cantidad}</div></button>`;
-  }).join('');
-  grid.querySelectorAll('.tarea-card[data-id]').forEach(el =>
-    el.addEventListener('click', () => abrirTarea(el.dataset.id)));
+  grid.innerHTML = lista.filter(hay).map(fila).join('') + (alDia.length ? `<h3>Al día</h3>${alDia.map(fila).join('')}` : '');
+  grid.querySelectorAll('.tarea-fila').forEach(el => el.addEventListener('click', () => {
+    abrirTarea(el.dataset.id);
+    // En el celular la lista abierta queda debajo de todas las demás: se la trae a la vista.
+    const detalle = document.getElementById('tareas-detalle');
+    if (window.innerWidth <= 1000) detalle.scrollIntoView({ block: 'start' });
+  }));
   pintarDetalleTarea();
 }
 
 function abrirTarea(id) {
-  tareaAbierta = (tareaAbierta === id) ? null : id;
+  tareaAbierta = id;
   pintarTareas();
+}
+
+const TITULO_COLUMNA = { vaca: 'Vaca', lactancia: 'Lactancia', dias_en_leche: 'Días en leche', celo: 'Celo', horas_desde_el_celo: 'Horas desde el celo',
+  fecha_chequeo: 'Chequeo previsto', dias_atraso: 'Días de atraso', ultimo_parto: 'Último parto', diagnostico: 'Diagnóstico',
+  fin_tratamiento: 'Fin del tratamiento', fin_retiro: 'Fin del retiro', dias_restantes: 'Días que faltan' };
+const tituloColumna = c => TITULO_COLUMNA[c] || String(c).replace(/_/g, ' ').replace(/^./, l => l.toUpperCase());
+
+// «2026-12-24» → «jue 24/12/2026»; con hora, se la agrega. Lo que no es una fecha queda igual.
+function valorTarea(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(typeof v === 'string' ? v : '');
+  if (!m) return v == null || v === '' ? '—' : fmt(v);
+  const dia = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(+m[1], m[2] - 1, +m[3]).getDay()];
+  return `${dia} ${m[3]}/${m[2]}/${m[1]}${m[4] ? ' ' + m[4] : ''}`;
 }
 
 // Las vacas que dejaron de estar pendientes porque DelPro ya tiene la acción (hoy: renguera con un tratamiento de pata cargado).
@@ -752,7 +778,7 @@ function pintarDetalleTarea() {
   const t = tareasData.find(x => x.id === tareaAbierta);
   if (!t || t.calculando) { cont.innerHTML = ''; return; }
   if (t.problema) {
-    cont.innerHTML = `<h3>${t.titulo}</h3><div class="aviso">${escHtml(t.problema)}</div>`;
+    cont.innerHTML = `<h2>${escHtml(t.titulo)}</h2><div class="aviso">${escHtml(t.problema)}</div>`;
     return;
   }
   if (!t.rows.length) {
@@ -760,12 +786,12 @@ function pintarDetalleTarea() {
     const sinLimites = t.id === 'unidades' && t.limites && !t.limites.deslizamientos && !t.limites.bloqueos;
     const vacio = sinLimites ? t.descripcion : (t.id === 'mantenimiento' ? 'Sin contadores en alerta.'
       : t.id === 'unidades' ? (t.por_unidad ? 'Ninguna unidad' : 'Ningún puesto') + ' pasa los límites de falla.'
-      : 'Sin animales en esta tarea.') + ' ✔';
-    cont.innerHTML = `<h3>${t.titulo}</h3><div class="aviso">${vacio}</div>` + atendidasTareaHTML(t);
+      : 'No hay vacas en esta lista.');
+    cont.innerHTML = `<h2>${escHtml(t.titulo)}</h2><div class="aviso">${vacio}</div>` + atendidasTareaHTML(t);
     return;
   }
   if (t.id === 'mantenimiento') {
-    cont.innerHTML = `<h3>${t.titulo} — ${t.cantidad}</h3><div class="aviso">${t.descripcion}</div>` +
+    cont.innerHTML = `<h2>${escHtml(t.titulo)}</h2><div class="aviso">${t.descripcion}</div>` +
       mantenimientoItemsHTML(t.columns, t.rows);
     return;
   }
@@ -787,14 +813,14 @@ function pintarDetalleTarea() {
         <td class="num">${fmt(r[idx.retiradas])}</td>
         <td class="num">${r[idx.prod_relativa_pct] == null ? '—' : r[idx.prod_relativa_pct] + '%'}</td>
       </tr>`).join('') + `</tbody></table>`;
-    cont.innerHTML = `<h3>${t.titulo} — ${t.cantidad}</h3><div class="aviso">${t.descripcion}</div><div class="tabla-scroll">${tabla}</div>`;
+    cont.innerHTML = `<h2>${escHtml(t.titulo)}</h2><div class="aviso">${t.descripcion}</div><div class="tabla-scroll">${tabla}</div>`;
     return;
   }
-  const numCols = t.columns.map((c, i) => t.rows.some(r => typeof r[i] === 'number'));
-  const tabla = '<table><thead><tr>' + t.columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
-    t.rows.map(r => '<tr>' + r.map((v, i) => `<td class="${numCols[i] ? 'num' : ''}">${(esColumnaDeVaca(t.columns[i]) && enlaceRP(v)) || fmt(v)}</td>`).join('') + '</tr>').join('') +
+  const numCols = t.columns.map((c, i) => !esColumnaDeVaca(c) && t.rows.some(r => typeof r[i] === 'number'));
+  const tabla = '<table><thead><tr>' + t.columns.map((c, i) => `<th class="${numCols[i] ? 'num' : ''}">${escHtml(tituloColumna(c))}</th>`).join('') + '</tr></thead><tbody>' +
+    t.rows.map(r => '<tr>' + r.map((v, i) => `<td class="${numCols[i] ? 'num' : ''}">${(esColumnaDeVaca(t.columns[i]) && enlaceRP(v)) || escHtml(valorTarea(v))}</td>`).join('') + '</tr>').join('') +
     '</tbody></table>';
-  cont.innerHTML = `<h3>${t.titulo} — ${t.cantidad}</h3><div class="aviso">${t.descripcion}</div><div class="tabla-scroll">${tabla}</div>` +
+  cont.innerHTML = `<h2>${escHtml(t.titulo)}</h2><div class="aviso">${t.descripcion}</div><div class="tabla-scroll">${tabla}</div>` +
     `<div class="controls" style="margin-top:10px"><button class="secundario" id="btn-csv-tarea">Exportar CSV</button></div>` + atendidasTareaHTML(t);
   document.getElementById('btn-csv-tarea').addEventListener('click', () => exportarCSV(t.columns, t.rows, 'tarea_' + t.id + '.csv'));
 }
