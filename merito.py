@@ -62,6 +62,8 @@ import decimal
 
 import rebano
 
+import comunes
+
 # --- Pesos del índice --------------------------------------------------------
 # A la vista y en un solo lugar, para que el tambo los discuta. Si un eje no se
 # puede medir, su peso se reparte entre los que sí (ver `_combinar`).
@@ -323,15 +325,7 @@ def armar_produccion(data) -> dict:
 
 # --- Cálculo -----------------------------------------------------------------
 
-def _percentil(valor, ordenados: list) -> float:
-    """Posición de `valor` en `ordenados` (ascendente), 0-100. Con menos de dos
-    puntos de comparación devuelve 50: decir "es la mejor" con N=1 es inventar."""
-    n = len(ordenados)
-    if n <= 1:
-        return 50.0
-    menores = sum(1 for v in ordenados if v < valor)
-    iguales = sum(1 for v in ordenados if v == valor)
-    return 100.0 * (menores + (iguales - 1) / 2.0) / (n - 1)
+_percentil = comunes.percentil
 
 
 def _tramo(valor, ideal, malo) -> float:

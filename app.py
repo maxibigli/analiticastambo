@@ -6,14 +6,9 @@ import hashlib
 import json
 import logging
 import logging.handlers
-import math
-import queue
 import re
 import sys
-import shutil
-import socket
 import statistics
-import subprocess
 import threading
 import time
 
@@ -21,11 +16,8 @@ from flask import (Flask, Response, abort, jsonify, make_response, redirect,
                    render_template, request, send_file, send_from_directory, session, url_for)
 from markupsafe import escape
 
-import csv
 import datetime
-import hmac
 import io
-import sqlite3
 import zlib
 
 import os
@@ -40,7 +32,6 @@ import alimentacion_dia
 import auth
 import balance_leche
 import bitacora
-import caidas
 import problemas
 import cache_disco
 import calificacion
@@ -50,63 +41,37 @@ import comparar
 import composicion_leche
 import compresion
 import conciliacion
-import cruce_sensehub
 import conversion_historica
 import config_alertas
 import configuracion_tambo
 import correo
 import db
 import cotizaciones_externas
-import dashboard_config
-import costos_recria
-import costos_tambo
 import despachos_delpro
-import devolucion
-import devolucion_config
 import diagnostico_baja
 import envio_red
 import clima
-import ficha_animal
-import historial_animal
-import flujos
 import genetica
 import herencia
-import inseminacion
 import reporte_repro
 import reporte_repro_envio
 import gestacion
-import ia_analiticas
 import ia_bcs
-import ia_decision
 import ia_peso
 import ia_equipo
-import ia_eventos
 import ia_identificacion
-import iot_analogicas
 import iot_avisos
 import iot_canales
-import iot_conexion
-import iot_ingreso
-import iot_mapa
 import iot_monitoreo
-import iot_ordenes
-import iot_origenes
-import iot_pantalla
-import iot_sensores
-import iot_vumetros
 import lavado_programa
-import voz_comandos
 import voz_sintesis
 import voz_stt
-import veredicto_baja
 import vigilante_estado
-import vigilat_acciones
 import vigilat_config
 import vigilat_estado
 import vigilat_motor
 import laserenisima
 import mantenimiento
-import merito
 import partos_secados
 import performance
 import podal
@@ -115,41 +80,25 @@ import preneces
 import parametros
 import proveedores
 from proveedores import mixerone
-import proyeccion
 import pagina_web
 import pantalla_firmware
 import pantalla_tv
 import rebano
-import recria_delpro
 import rentabilidad
 import tasa_prenez
 import reproduccion
 import resumen
-import salud_rcs_informe
-import produccion
 import rutina
 import sala_convencional
-import sala_panel
 import salas
 import salud
 import sensehub
 import simulador
 import tablero
 import tambos
-import tambos_borrado
 import unidades
 import unidades_config
-import ups_registro
-import informes_catalogo
-import informes_delpro
 import informes_envios
-import informes_excel
-import informes_formula
-import informes_guardados
-import informes_lenguaje
-import informes_motor
-import informes_reglas
-import informes_serie
 import telegram_bot
 import whatsapp
 import whatsapp_ia
@@ -710,6 +659,28 @@ def _ocupada(key: str) -> bool:
     return key in _refreshing or _falta_esperar(key) > 0
 
 
+def _de_fondo(key: str, calcular):
+    """Corre `calcular()` (que deja lo suyo en el caché) en un hilo aparte: una sola vez a la vez por `key`, sin insistir si
+    viene fallando y anotando cómo salió, para que la pantalla diga el motivo."""
+    with _cache_lock:
+        if _ocupada(key):
+            return
+        _refreshing.add(key)
+
+    def worker():
+        try:
+            calcular()
+        except Exception as exc:  # noqa: BLE001
+            _anotar_resultado(key, False, exc)
+        else:
+            _anotar_resultado(key, True)
+        finally:
+            with _cache_lock:
+                _refreshing.discard(key)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
 def _fallo_de(key: str) -> str | None:
     """El aviso para la pantalla si `key` falló las últimas veces y todavía no se vuelve a probar."""
     with _cache_lock:
@@ -924,23 +895,11 @@ def _calcular_kpis(tambo: str) -> dict:
 def _refresh_kpis_async(tambo: str):
     """Recalcula los KPIs en segundo plano (una sola vez a la vez)."""
     key = _clave(tambo, "__kpis__")
-    with _cache_lock:
-        if _ocupada(key):
-            return
-        _refreshing.add(key)
 
-    def worker():
-        try:
-            _calcular_kpis(tambo)
-        except Exception as exc:  # noqa: BLE001
-            _anotar_resultado(key, False, exc)
-        else:
-            _anotar_resultado(key, True)
-        finally:
-            with _cache_lock:
-                _refreshing.discard(key)
+    def calcular():
+        _calcular_kpis(tambo)
 
-    threading.Thread(target=worker, daemon=True).start()
+    _de_fondo(key, calcular)
 
 
 def _kpis(tambo: str) -> dict | None:
@@ -1015,24 +974,12 @@ def _refresh_rutina_async(tambo: str, fecha: str):
     parametrizada por fecha, no vive en el registro fijo _SQL). La consulta
     depende del tipo de sala del tambo — ver `salas/`."""
     key = _clave(tambo, f"rutina:{fecha}")
-    with _cache_lock:
-        if _ocupada(key):
-            return
-        _refreshing.add(key)
 
-    def worker():
-        try:
-            _cache_set(key, db.run_query(salas.de(tambo).sql_rutina(fecha), tambo=tambo,
-                                          max_rows=rutina.MAX_FILAS_DIA))
-        except Exception as exc:  # noqa: BLE001
-            _anotar_resultado(key, False, exc)
-        else:
-            _anotar_resultado(key, True)
-        finally:
-            with _cache_lock:
-                _refreshing.discard(key)
+    def calcular():
+        _cache_set(key, db.run_query(salas.de(tambo).sql_rutina(fecha), tambo=tambo,
+                                      max_rows=rutina.MAX_FILAS_DIA))
 
-    threading.Thread(target=worker, daemon=True).start()
+    _de_fondo(key, calcular)
 
 
 def _refresh_identificacion_async(tambo: str, desde: str, hasta: str):
@@ -1045,23 +992,11 @@ def _refresh_identificacion_async(tambo: str, desde: str, hasta: str):
     con el mismo criterio Number=0 pero sin ese descarte, sale el número
     real. Ver `rutina._analizar_sesion` (`identificacion_pct`)."""
     key = _clave(tambo, f"identificacion:{desde}:{hasta}")
-    with _cache_lock:
-        if _ocupada(key):
-            return
-        _refreshing.add(key)
 
-    def worker():
-        try:
-            _calcular_identificacion(tambo, desde, hasta)
-        except Exception as exc:  # noqa: BLE001
-            _anotar_resultado(key, False, exc)
-        else:
-            _anotar_resultado(key, True)
-        finally:
-            with _cache_lock:
-                _refreshing.discard(key)
+    def calcular():
+        _calcular_identificacion(tambo, desde, hasta)
 
-    threading.Thread(target=worker, daemon=True).start()
+    _de_fondo(key, calcular)
 
 
 def _calcular_identificacion(tambo: str, desde: str, hasta: str) -> dict:
@@ -3636,24 +3571,12 @@ CONVERSION_CACHE_TTL_S = 1800
 
 def _refresh_sala_inc_async(tambo: str):
     key = _clave(tambo, "sala_inc")
-    with _cache_lock:
-        if _ocupada(key):
-            return
-        _refreshing.add(key)
 
-    def worker():
-        try:
-            _cache_set(key, db.run_query(
-                sala_convencional.sql_sala_incidencias(), tambo=tambo, max_rows=500))
-        except Exception as exc:  # noqa: BLE001
-            _anotar_resultado(key, False, exc)
-        else:
-            _anotar_resultado(key, True)
-        finally:
-            with _cache_lock:
-                _refreshing.discard(key)
+    def calcular():
+        _cache_set(key, db.run_query(
+            sala_convencional.sql_sala_incidencias(), tambo=tambo, max_rows=500))
 
-    threading.Thread(target=worker, daemon=True).start()
+    _de_fondo(key, calcular)
 
 
 # Las rutas, por tema. Van al final: usan lo que está definido arriba.

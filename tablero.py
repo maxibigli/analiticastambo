@@ -44,6 +44,8 @@ import os
 import threading
 from html import escape as _esc
 
+import comunes
+
 # Umbrales por tambo. Fuera de git como el resto del estado propio de cada
 # instalación (`metas_reproductivas.json`, `conciliacion_grupos.json`): los
 # umbrales de un tambo no son los de otro, y el del servidor de producción no
@@ -724,11 +726,7 @@ def _antiguedad(iso: str) -> tuple:
 # --- Umbrales guardados por tambo -------------------------------------------
 
 def _leer() -> dict:
-    try:
-        with open(_RUTA, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (FileNotFoundError, ValueError):
-        return {}
+    return comunes.leer_json(_RUTA)
 
 
 def config_de(tambo_id: str) -> dict:

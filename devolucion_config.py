@@ -13,6 +13,8 @@ import os
 import re
 import threading
 
+import comunes
+
 _AQUI = os.path.dirname(os.path.abspath(__file__))
 RUTA = os.path.join(_AQUI, "devolucion_config.json")
 _lock = threading.Lock()
@@ -178,17 +180,7 @@ def _completa(tambo: str, guardado) -> dict:
 
 # --------------------------------------------------------------------------- lectura y escritura
 def _archivo(ruta: str) -> dict:
-    """El archivo entero ({tambo: lo guardado}). Sin archivo, vacío; ilegible, `ArchivoDanado`."""
-    try:
-        with open(ruta, "r", encoding="utf-8") as f:
-            crudo = json.load(f)
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as exc:
-        raise ArchivoDanado(f"No se pudo leer {os.path.basename(ruta)} ({type(exc).__name__}).") from None
-    if not isinstance(crudo, dict):
-        raise ArchivoDanado(f"{os.path.basename(ruta)} no tiene la forma esperada.")
-    return crudo
+    return comunes.leer_json_o_fallar(ruta, ArchivoDanado)
 
 
 def _guardado_de(tambo: str, todo: dict, ruta: str) -> dict:
@@ -209,15 +201,7 @@ def leer(tambo: str, ruta: str | None = None) -> tuple[dict, str | None]:
         return defectos(tambo), f"{exc} Se muestra la configuración de arranque y no se guarda nada encima."
 
 
-def _escribir(ruta: str, todo: dict) -> None:
-    if os.path.exists(ruta):
-        base, ext = os.path.splitext(ruta)
-        with open(ruta, "rb") as origen, open(f"{base}.anterior{ext}", "wb") as copia:
-            copia.write(origen.read())
-    temporal = ruta + ".tmp"
-    with open(temporal, "w", encoding="utf-8") as f:
-        json.dump(todo, f, ensure_ascii=False, indent=1)
-    os.replace(temporal, ruta)
+_escribir = comunes.escribir_json
 
 
 def guardar(tambo: str, cambios: dict, ruta: str | None = None) -> dict:

@@ -81,7 +81,6 @@ VECINDAD_S = 60.0               # el pico se compara con las diferencias de hora
 ESCALAS_PICO_S = (1.0, 2.0, 4.0)   # anchos de ventana con que se busca el pico: con más ruido el pico es más ancho
 VENTANA_MAX_S = 12.0           # hasta dónde se mira alrededor de cada pasada al medir el desvío
 REFERENCIAS = ("corte", "lectura")
-NOMBRE_DE_REFERENCIA = {"corte": "la hora en que la puerta cortó a la vaca", "lectura": "la hora en que el lector identificó a la vaca"}
 MOTIVOS = {                    # por qué un ordeño no se pudo cruzar, listo para mostrarlo
     "pocas_pasadas": "Hubo muy pocas pasadas en ese ordeño para calcular la diferencia de hora entre la cámara y la puerta.",
     "sin_lecturas": "DelPro no tiene lecturas de la puerta de selección en ese horario.",

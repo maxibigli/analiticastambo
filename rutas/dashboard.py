@@ -26,44 +26,20 @@ import app as nucleo
 
 def _refresh_resumen_animales_async(tambo: str):
     key = nucleo._clave(tambo, "__resumen_animales__")
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            nucleo._calcular_resumen_animales(tambo)
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        nucleo._calcular_resumen_animales(tambo)
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 def _refresh_resumen_grupo_async(tambo: str):
     key = nucleo._clave(tambo, "__resumen_grupo__")
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            nucleo._calcular_resumen_grupo(tambo)
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        nucleo._calcular_resumen_grupo(tambo)
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 _calentando_tablero = set()
@@ -301,27 +277,15 @@ def _refresh_duraciones_directo_async(tambo: str):
     reconstruirla desde visitas individuales (`rutina.py`, solo la rotativa).
     Ver `salas.de(tambo).sql_duraciones_dia`."""
     key = nucleo._clave(tambo, "resumen_duraciones_directo")
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            sala = salas.de(tambo)
-            data = db.run_query(sala.sql_duraciones_dia(resumen.PRODUCCION_DIAS),
-                                tambo=tambo, max_rows=500)
-            filas = [{"fecha": r[0], "sesion": r[1], "duracion_min": r[2]} for r in data["rows"]]
-            nucleo._cache_set(key, sala.armar_duraciones(filas, resumen.PRODUCCION_DIAS))
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        sala = salas.de(tambo)
+        data = db.run_query(sala.sql_duraciones_dia(resumen.PRODUCCION_DIAS),
+                            tambo=tambo, max_rows=500)
+        filas = [{"fecha": r[0], "sesion": r[1], "duracion_min": r[2]} for r in data["rows"]]
+        nucleo._cache_set(key, sala.armar_duraciones(filas, resumen.PRODUCCION_DIAS))
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 @nucleo.app.get("/api/resumen/duraciones")

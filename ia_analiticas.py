@@ -29,6 +29,8 @@ from datetime import datetime
 
 import ia_equipo
 
+import comunes
+
 _AQUI = os.path.dirname(os.path.abspath(__file__))
 RUTA = os.path.join(_AQUI, "ia_config.json")
 _lock = threading.RLock()
@@ -213,15 +215,7 @@ def _guardado_de(tambo: str, todo: dict, ruta: str) -> dict:
         raise ArchivoDanado(f"Lo guardado en {os.path.basename(ruta)} para este tambo no es válido: {exc}") from None
 
 
-def _escribir(ruta: str, todo: dict) -> None:
-    if os.path.exists(ruta):
-        base, ext = os.path.splitext(ruta)
-        with open(ruta, "rb") as origen, open(f"{base}.anterior{ext}", "wb") as copia:
-            copia.write(origen.read())
-    temporal = ruta + ".tmp"
-    with open(temporal, "w", encoding="utf-8") as f:
-        json.dump(todo, f, ensure_ascii=False, indent=1)
-    os.replace(temporal, ruta)
+_escribir = comunes.escribir_json
 
 
 def leer(tambo: str, ruta: str | None = None) -> tuple[dict, str | None]:

@@ -5907,3 +5907,6 @@ repetía cada pocos segundos contra una base que ya estaba mal.
   * Lo que usa un solo tema va en su archivo; lo que usan dos o más, en `app.py`. En las pruebas, lo mudado es `rutas.<tema>.<nombre>`.
   * Se movió con un programa, sin cambiar lo que hace: mismas funciones, mismas direcciones y mismos permisos. Donde estas notas
     dicen que una función está «en `app.py`», buscarla en `rutas/`.
+  * **Un cálculo nuevo en segundo plano usa `app._de_fondo(clave, calcular)`** (`nucleo._de_fondo` en `rutas/`): no copiar el
+    bloque de hilo y candados. Unidades, Devolución, Flujos, la ficha y `_refresh_async` siguen con el suyo porque hacen algo distinto.
+  * Leer y escribir configuraciones, números de pantalla, percentiles y fotos: `comunes.py`.

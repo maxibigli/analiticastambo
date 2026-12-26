@@ -40,40 +40,28 @@ def _refresh_proyeccion_async(tambo, desde, hasta):
     gestacion = parametros.valor("dias_gestacion", tambo)
     seco = parametros.valor("dias_secado", tambo)
     key = _clave_proyeccion(tambo, desde, hasta)
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
     # El histórico arranca antes de lo pedido para poder comparar contra el
     # mismo mes del año pasado y para reconstruir el balance hacia atrás.
     ini = proyeccion._sumar_meses(desde, -14)
     fin_hist = proyeccion._mes(datetime.date.today())
 
-    def worker():
-        try:
-            data = {
-                "lact": db.run_query(proyeccion.sql_lactantes_hoy(herd), tambo=tambo, max_rows=5),
-                "partos_reales": db.run_query(proyeccion.sql_partos_reales(ini, fin_hist, herd),
-                                              tambo=tambo, max_rows=200),
-                "partos_prev": db.run_query(proyeccion.sql_partos_previstos(herd, gestacion), tambo=tambo, max_rows=200),
-                "salidas": db.run_query(proyeccion.sql_salidas_reales(ini, fin_hist, herd),
-                                        tambo=tambo, max_rows=200),
-                "kg": db.run_query(proyeccion.sql_kg_por_vaca(ini, fin_hist, herd), tambo=tambo, max_rows=200),
-                "descartadas": db.run_query(proyeccion.sql_preneces_descartadas(herd), tambo=tambo, max_rows=5),
-                "lact_hist": db.run_query(proyeccion.sql_lactantes_historico(ini, fin_hist, herd),
+    def calcular():
+        data = {
+            "lact": db.run_query(proyeccion.sql_lactantes_hoy(herd), tambo=tambo, max_rows=5),
+            "partos_reales": db.run_query(proyeccion.sql_partos_reales(ini, fin_hist, herd),
                                           tambo=tambo, max_rows=200),
-            }
-            nucleo._cache_set(key, data)
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+            "partos_prev": db.run_query(proyeccion.sql_partos_previstos(herd, gestacion), tambo=tambo, max_rows=200),
+            "salidas": db.run_query(proyeccion.sql_salidas_reales(ini, fin_hist, herd),
+                                    tambo=tambo, max_rows=200),
+            "kg": db.run_query(proyeccion.sql_kg_por_vaca(ini, fin_hist, herd), tambo=tambo, max_rows=200),
+            "descartadas": db.run_query(proyeccion.sql_preneces_descartadas(herd), tambo=tambo, max_rows=5),
+            "lact_hist": db.run_query(proyeccion.sql_lactantes_historico(ini, fin_hist, herd),
+                                      tambo=tambo, max_rows=200),
+        }
+        nucleo._cache_set(key, data)
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 @nucleo.app.get("/api/proyeccion/rebanos")
@@ -147,58 +135,46 @@ def api_reproduccion_guardar_metas():
 
 
 def _refresh_repro_async(tambo, rangos, key):
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            hoy = datetime.date.today().isoformat()
-            data = {}
-            for nombre, (desde, hasta, herd) in rangos.items():
-                # Inventario reconstruido a varias fechas del rango y luego
-                # promediado: el inventario de un trimestre es el promedio del
-                # trimestre, no el de un día suelto.
-                data[f"{nombre}:inv"] = db.run_query(
-                    reproduccion.sql_inventario_historico(
-                        reproduccion.fechas_muestra(desde, hasta), herd,
-                        parametros.valor("dias_secado", tambo)),
-                    tambo=tambo, max_rows=40)
-                data[f"{nombre}:prenez"] = db.run_query(
-                    reproduccion.sql_prenez_por_del(desde, hasta, herd), tambo=tambo, max_rows=20)
-                # Ventanas de ciclos, contadas hacia atrás desde el fin del rango.
-                for suf, ciclos in (("c1", 1), ("c3", 3), ("c12", 18)):
-                    data[f"{nombre}:{suf}"] = db.run_query(
-                        reproduccion.sql_servicios_por_ciclo(
-                            hasta, ciclos, herd, parametros.valor("ciclo_celo", tambo)),
-                        tambo=tambo, max_rows=200)
-                data[f"{nombre}:ab3c"] = db.run_query(
-                    reproduccion.sql_abortos(
-                        (datetime.date.fromisoformat(hasta)
-                         - datetime.timedelta(days=3 * reproduccion.CICLO_DIAS)).isoformat(),
-                        hasta, herd), tambo=tambo, max_rows=20)
-                data[f"{nombre}:ab12m"] = db.run_query(
-                    reproduccion.sql_abortos(
-                        (datetime.date.fromisoformat(hasta)
-                         - datetime.timedelta(days=365)).isoformat(),
-                        hasta, herd), tambo=tambo, max_rows=20)
-                # Indicadores del presente: dependen del rebaño, no del rango.
-                data[f"{nombre}:pren"] = db.run_query(
-                    reproduccion.sql_pct_prenadas(herd), tambo=tambo, max_rows=5)
-                data[f"{nombre}:no_insem"] = db.run_query(
-                    reproduccion.sql_no_inseminar(herd), tambo=tambo, max_rows=5)
-                data[f"{nombre}:es_actual"] = hasta >= hoy
-            nucleo._cache_set(key, data)
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        hoy = datetime.date.today().isoformat()
+        data = {}
+        for nombre, (desde, hasta, herd) in rangos.items():
+            # Inventario reconstruido a varias fechas del rango y luego
+            # promediado: el inventario de un trimestre es el promedio del
+            # trimestre, no el de un día suelto.
+            data[f"{nombre}:inv"] = db.run_query(
+                reproduccion.sql_inventario_historico(
+                    reproduccion.fechas_muestra(desde, hasta), herd,
+                    parametros.valor("dias_secado", tambo)),
+                tambo=tambo, max_rows=40)
+            data[f"{nombre}:prenez"] = db.run_query(
+                reproduccion.sql_prenez_por_del(desde, hasta, herd), tambo=tambo, max_rows=20)
+            # Ventanas de ciclos, contadas hacia atrás desde el fin del rango.
+            for suf, ciclos in (("c1", 1), ("c3", 3), ("c12", 18)):
+                data[f"{nombre}:{suf}"] = db.run_query(
+                    reproduccion.sql_servicios_por_ciclo(
+                        hasta, ciclos, herd, parametros.valor("ciclo_celo", tambo)),
+                    tambo=tambo, max_rows=200)
+            data[f"{nombre}:ab3c"] = db.run_query(
+                reproduccion.sql_abortos(
+                    (datetime.date.fromisoformat(hasta)
+                     - datetime.timedelta(days=3 * reproduccion.CICLO_DIAS)).isoformat(),
+                    hasta, herd), tambo=tambo, max_rows=20)
+            data[f"{nombre}:ab12m"] = db.run_query(
+                reproduccion.sql_abortos(
+                    (datetime.date.fromisoformat(hasta)
+                     - datetime.timedelta(days=365)).isoformat(),
+                    hasta, herd), tambo=tambo, max_rows=20)
+            # Indicadores del presente: dependen del rebaño, no del rango.
+            data[f"{nombre}:pren"] = db.run_query(
+                reproduccion.sql_pct_prenadas(herd), tambo=tambo, max_rows=5)
+            data[f"{nombre}:no_insem"] = db.run_query(
+                reproduccion.sql_no_inseminar(herd), tambo=tambo, max_rows=5)
+            data[f"{nombre}:es_actual"] = hasta >= hoy
+        nucleo._cache_set(key, data)
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 @nucleo.app.get("/api/reproduccion/resultados")

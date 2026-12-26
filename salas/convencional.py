@@ -40,7 +40,6 @@ esa referencia cualquier sala daría pésimo. Lo que sí cuesta plata es que un
 lado tarde de más en volver a llenarse: eso es lo que mide
 `_vacio_entre_mangadas`, contra la mediana de la propia sesión.
 """
-import bisect
 import statistics
 
 import resumen
@@ -325,51 +324,6 @@ def _tramos_ocupados(visitas: list) -> list:
         else:
             unidos.append([ini, fin])
     return unidos
-
-
-class _OcupacionLado:
-    """Cuántas vacas tuvo puestas un lado en cada instante, y cuál fue su pico.
-
-    Se arma una sola vez por sesión con los eventos de enganche y retiro, y
-    después se consulta por intervalos. El pico observado hace de CAPACIDAD del
-    lado: no se toma de la configuración a propósito, porque lo que importa es
-    cuántos puestos se usaron de verdad esa sesión (medido el 11/08: 33 y 31 a
-    la mañana contra 30 y 30 en las otras dos, por solapes de un segundo entre
-    el fin de una vaca y el enganche de la siguiente)."""
-
-    def __init__(self, visitas: list):
-        eventos = {}
-        for v in visitas:
-            if v.get("lado") is None or not v["hora_coloc"] or not v["hora_fin"]:
-                continue
-            eventos.setdefault(v["lado"], []).extend(
-                [(v["hora_coloc"], 1), (v["hora_fin"], -1)])
-        self._t, self._n, self.capacidad = {}, {}, {}
-        for lado, evs in eventos.items():
-            evs.sort()
-            tiempos, cuenta, actual = [], [], 0
-            for t, delta in evs:
-                actual += delta
-                tiempos.append(t)
-                cuenta.append(actual)
-            self._t[lado], self._n[lado] = tiempos, cuenta
-            self.capacidad[lado] = max(cuenta) if cuenta else 0
-
-    def rango(self, lado, desde, hasta) -> tuple:
-        """(mínimo, máximo) de vacas puestas en ese lado durante [desde, hasta).
-        (None, None) si no hay datos de ese lado."""
-        tiempos = self._t.get(lado)
-        if not tiempos:
-            return None, None
-        i = bisect.bisect_right(tiempos, desde) - 1
-        actual = self._n[lado][i] if i >= 0 else 0
-        mn = mx = actual
-        j = bisect.bisect_right(tiempos, desde)
-        while j < len(tiempos) and tiempos[j] < hasta:
-            mn = min(mn, self._n[lado][j])
-            mx = max(mx, self._n[lado][j])
-            j += 1
-        return mn, mx
 
 
 def _vacios_por_lado(visitas: list) -> dict:

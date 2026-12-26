@@ -114,15 +114,6 @@ def ventanas(desde: str, hasta: str, dimension: str, ciclo_dias: int) -> list:
     return out
 
 
-def _cond_tipo(tipo: str, alias: str = "ae") -> str:
-    """Vaca = ya parió (lactancia >= 1). Novilla = todavía no."""
-    if tipo == TIPO_VACA:
-        return f"{alias}.LactationNumber >= 1"
-    if tipo == TIPO_NOVILLA:
-        return f"{alias}.LactationNumber = 0"
-    return "1 = 1"
-
-
 def sql_embudo(ventanas_lista: list, tipo: str, pev: int,
                edad_novilla: int = 447, herd=None) -> str:
     """El embudo de TODAS las ventanas, en una sola consulta.

@@ -29,6 +29,8 @@ import os
 import re
 import threading
 
+import comunes
+
 RUTA = os.path.join(os.path.dirname(__file__), "costos_tambos.json")
 _lock = threading.Lock()
 
@@ -84,22 +86,7 @@ def datos_de_fabrica() -> dict:
 # Validar lo que llega de la pantalla
 # --------------------------------------------------------------------------------------------------------------------
 def _numero(valor, clave):
-    tope, rotulo = NUMEROS[clave]
-    if valor is None or valor == "":
-        return 0.0
-    if isinstance(valor, bool):
-        raise ValueError(f"{rotulo}: tiene que ser un número.")
-    try:
-        n = float(str(valor).replace(",", "."))
-    except (TypeError, ValueError):
-        raise ValueError(f"{rotulo}: tiene que ser un número.") from None
-    if n != n or n in (float("inf"), float("-inf")):
-        raise ValueError(f"{rotulo}: tiene que ser un número.")
-    if n < 0:
-        raise ValueError(f"{rotulo}: no puede ser negativo.")
-    if n > tope:
-        raise ValueError(f"{rotulo}: es demasiado grande.")
-    return n
+    return comunes.numero_de_pantalla(valor, *NUMEROS[clave])
 
 
 def _bien(b, i):

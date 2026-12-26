@@ -305,7 +305,6 @@ document.getElementById('diag-copiar').addEventListener('click', async () => {
 
 let ordenoData = null, ordenoTimer = null, ordenoReintento = null;
 let ordenoVista = 'rotativa';       // 'rotativa' (gráfica) | 'tabla'
-const INC_UMBRAL_ROJO = 3;   // incidencias por puesto para marcar en rojo
 const ORDENO_REFRESCO_MS = 25000;   // sesión completa
 const VIVO_REFRESCO_MS = 8000;      // en vivo / rotativa: más ágil
 
@@ -318,15 +317,6 @@ function reprogramarRefrescoOrdeno() {
   clearInterval(ordenoTimer);
   const ms = (esGrafica() || modoVivo() || modoSim()) ? VIVO_REFRESCO_MS : ORDENO_REFRESCO_MS;
   refrescoSinSolape(cargarOrdeno, ms, id => { ordenoTimer = id; });
-}
-
-// Color del puesto según estado (prioridad: sin permiso > apartar > tratamiento > ordeñando).
-function colorEstado(fila, idx) {
-  if (!fila) return { fill: 'transparent', stroke: 'var(--muted)', dash: true };
-  if (fila[idx.permiso] === 'NO ordeñar') return { fill: 'var(--critical)', stroke: 'var(--critical)' };
-  if (fila[idx.apartar] === 'Apartar') return { fill: 'var(--violeta)', stroke: 'var(--violeta)' };
-  if (fila[idx.tratamiento] === 'Sí') return { fill: 'var(--warning)', stroke: 'var(--warning)' };
-  return { fill: 'var(--accent)', stroke: 'var(--accent)' };
 }
 
 function rangoRotativa() {

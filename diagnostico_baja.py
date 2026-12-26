@@ -74,7 +74,6 @@ def _z(valor, serie):
 
 
 LIMITE = 12          # filas por lista
-UMBRAL_GRUPO = 0.0   # se muestran todos los grupos, ordenados por aporte a la caída
 
 
 # --------------------------------------------------------------------------- consultas

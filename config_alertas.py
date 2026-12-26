@@ -8,6 +8,8 @@ import os
 import re
 import threading
 
+import comunes
+
 _RUTA = os.path.join(os.path.dirname(__file__), "alertas_canales.json")
 CANALES = ("whatsapp", "telegram", "correo")
 MAX_HORARIOS = 5
@@ -15,11 +17,7 @@ _lock = threading.Lock()
 
 
 def _leer() -> dict:
-    try:
-        with open(_RUTA, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (FileNotFoundError, ValueError):
-        return {}
+    return comunes.leer_json(_RUTA)
 
 
 def estado() -> dict:

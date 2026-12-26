@@ -41,13 +41,14 @@ nadie cargó); lo que sí hace lo que se ve mal en un lugar es abrir una falla.
 from __future__ import annotations
 
 import datetime
-import json
 import os
 import secrets
 import sqlite3
 import threading
 import uuid
 from html import escape as _esc
+
+import comunes
 
 _DIR = os.path.dirname(__file__)
 _DB_PATH = os.path.join(_DIR, "checklist.db")
@@ -380,33 +381,11 @@ def guardar_corrida(tambo: str, momento: str, sesion, usuario: str, fecha: str,
 
 
 def validar_foto(nombre: str, tipo: str, datos: bytes) -> str:
-    """Devuelve la extensión a usar, o levanta ValueError. El archivo no se
-    guarda con el nombre que mandó el cliente: se genera uno propio (ver
-    `_escribir_foto`), así que no hay forma de escribir fuera de DIR_FOTOS."""
-    if not datos:
-        raise ValueError(f"La foto {nombre} llegó vacía")
-    if len(datos) > MAX_BYTES_FOTO:
-        raise ValueError(f"La foto {nombre} pesa {len(datos) // 1024} KB, el máximo son "
-                         f"{MAX_BYTES_FOTO // 1024} KB")
-    ext = TIPOS_FOTO.get((tipo or "").split(";")[0].strip().lower())
-    if not ext:
-        raise ValueError(f"La foto {nombre} no es una imagen soportada ({tipo})")
-    return ext
+    return comunes.extension_de_foto(nombre, tipo, datos, TIPOS_FOTO, MAX_BYTES_FOTO)
 
 
 def _escribir_foto(nombre_con_ext: str, datos: bytes) -> str:
-    """Guarda la foto EN DISCO y devuelve su ruta relativa. Al disco y no
-    adentro de SQLite: unos pocos MB por día de blobs hacen crecer la base y el
-    backup se vuelve impracticable, y encima cada lectura del panel se lleva la
-    imagen puesta. Se reparte por año/mes para que ninguna carpeta junte miles
-    de archivos."""
-    hoy = datetime.date.today()
-    sub = os.path.join(f"{hoy.year:04d}", f"{hoy.month:02d}")
-    os.makedirs(os.path.join(DIR_FOTOS, sub), exist_ok=True)
-    ruta_rel = os.path.join(sub, nombre_con_ext).replace("\\", "/")
-    with open(os.path.join(DIR_FOTOS, ruta_rel), "wb") as f:
-        f.write(datos)
-    return ruta_rel
+    return comunes.guardar_foto(DIR_FOTOS, nombre_con_ext, datos)
 
 
 def nombre_de_foto(ext: str) -> str:

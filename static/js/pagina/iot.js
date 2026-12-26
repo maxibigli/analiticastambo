@@ -346,10 +346,6 @@ function vumetroHTML(key, { valor, unidad, label, sub, target, disabled }) {
   </div>`;
 }
 
-function pintarVumetros(contId, specs) {
-  document.getElementById(contId).innerHTML = specs.map(s => vumetroHTML(s.key, s)).join('');
-}
-
 // Resumen de Salud: una tarjeta por sección con SU porcentaje, que abre la
 // pestaña de esa sección. `d` trae lo que ya cargó cada sección (null si no
 // llegó) y `listos[i]` dice si esa sección TERMINÓ (ver el orden de SECCIONES

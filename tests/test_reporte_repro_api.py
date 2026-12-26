@@ -14,6 +14,7 @@ from unittest import mock
 import app
 import auth
 import reporte_repro_envio
+import rutas
 import tambos
 
 TAMBO = "lamartina_local"
@@ -43,8 +44,9 @@ class Base(unittest.TestCase):
             parche.start()
             self.addCleanup(parche.stop)
         with app._cache_lock:
-            for k in [k for k in app._cache if "reporte_repro" in k]:
-                app._cache.pop(k)
+            for guardado in (app._cache, rutas.reproduccion._rr_errores):      # lo que dejó otra prueba
+                for k in [k for k in guardado if "reporte_repro" in k]:
+                    guardado.pop(k)
         auth._intentos_fallidos.clear()
         self.addCleanup(self.esperar_hilos)
         self.admin = self.cliente("admin")

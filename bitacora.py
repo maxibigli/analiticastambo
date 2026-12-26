@@ -30,6 +30,8 @@ import sqlite3
 import threading
 import uuid
 
+import comunes
+
 _DIR = os.path.dirname(__file__)
 _DB_PATH = os.path.join(_DIR, "bitacora.db")
 DIR_FOTOS = os.path.join(_DIR, "bitacora_fotos")
@@ -235,28 +237,11 @@ def registros(tambo: str, desde: str, hasta: str) -> list:
 
 
 def validar_foto(nombre: str, tipo: str, datos: bytes) -> str:
-    """Devuelve la extensión a usar, o levanta ValueError. Mismo criterio que
-    checklist.validar_foto: el archivo no se guarda con el nombre que mandó
-    el cliente, así que no hay forma de escribir fuera de DIR_FOTOS."""
-    if not datos:
-        raise ValueError(f"La foto {nombre} llegó vacía")
-    if len(datos) > MAX_BYTES_FOTO:
-        raise ValueError(f"La foto {nombre} pesa {len(datos) // 1024} KB, el máximo son "
-                         f"{MAX_BYTES_FOTO // 1024} KB")
-    ext = TIPOS_FOTO.get((tipo or "").split(";")[0].strip().lower())
-    if not ext:
-        raise ValueError(f"La foto {nombre} no es una imagen soportada ({tipo})")
-    return ext
+    return comunes.extension_de_foto(nombre, tipo, datos, TIPOS_FOTO, MAX_BYTES_FOTO)
 
 
 def _escribir_foto(nombre_con_ext: str, datos: bytes) -> str:
-    hoy = datetime.date.today()
-    sub = os.path.join(f"{hoy.year:04d}", f"{hoy.month:02d}")
-    os.makedirs(os.path.join(DIR_FOTOS, sub), exist_ok=True)
-    ruta_rel = os.path.join(sub, nombre_con_ext).replace("\\", "/")
-    with open(os.path.join(DIR_FOTOS, ruta_rel), "wb") as f:
-        f.write(datos)
-    return ruta_rel
+    return comunes.guardar_foto(DIR_FOTOS, nombre_con_ext, datos)
 
 
 def nombre_de_foto(ext: str) -> str:

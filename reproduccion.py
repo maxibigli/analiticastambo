@@ -56,6 +56,8 @@ import threading
 
 import rebano
 
+import comunes
+
 # --- Catálogo ----------------------------------------------------------------
 # Estructura: (seccion, subseccion, clave, etiqueta, meta_defecto, condicion,
 #             unidad, decimales, confianza)
@@ -145,11 +147,7 @@ _lock = threading.Lock()
 
 
 def _leer() -> dict:
-    try:
-        with open(_RUTA, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (FileNotFoundError, ValueError):
-        return {}
+    return comunes.leer_json(_RUTA)
 
 
 def metas() -> list:

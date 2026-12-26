@@ -9,18 +9,6 @@ const CONFIANZA = {
   sin_datos: { icono: '○', texto: 'No se puede calcular con los datos que hay en la base.' },
 };
 
-function celdaValor(valor, cumple, unidad, dec, confianza) {
-  if (valor == null) {
-    const c = CONFIANZA[confianza] || CONFIANZA.media;
-    return `<td class="num" title="${c.texto}"><span class="aviso">— ${c.icono}</span></td>`;
-  }
-  const txt = valor.toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + (unidad === '%' ? ' %' : '');
-  const sem = cumple === true ? '<span style="color:var(--good)">▲</span>'
-            : cumple === false ? '<span style="color:var(--critical)">▼</span>' : '';
-  const c = CONFIANZA[confianza] || CONFIANZA.media;
-  return `<td class="num" title="${c.texto}">${txt} ${sem} <span class="aviso">${c.icono}</span></td>`;
-}
-
 // Resultados contra los objetivos, en gráficos. Cada indicador con meta se mide por su DISTANCIA A LA META
 // (en % de la meta, positivo = del lado bueno, sea un objetivo de "al menos" o de "como máximo"): así indicadores
 // con otras unidades se leen en el mismo eje y el cero es siempre la meta. Rango 1 va más claro, Rango 2 más fuerte.

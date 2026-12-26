@@ -234,25 +234,13 @@ INCIDENTES_CACHE_TTL_S = 900  # 15 min: las incidencias del equipo cambian de a 
 
 def _refresh_incidentes_async(tambo, desde, hasta):
     key = f"{tambo}:incidentes_dia:{desde.isoformat()}:{hasta.isoformat()}"
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            data = db.run_query(sql_incidentes_diarios(desde.isoformat(), hasta.isoformat()),
-                                 tambo=tambo)
-            nucleo._cache_set(key, data)
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        data = db.run_query(sql_incidentes_diarios(desde.isoformat(), hasta.isoformat()),
+                             tambo=tambo)
+        nucleo._cache_set(key, data)
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 @nucleo.app.get("/api/ordeno/incidentes_dia")
@@ -304,25 +292,13 @@ def _refresh_sala_async(tambo: str, consulta_id: str, vivo: bool):
     `_SQL` porque la consulta depende de tambo/ventana configurada, no es un
     texto fijo como el resto de las consultas cacheadas."""
     key = nucleo._clave(tambo, consulta_id)
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            sql = (sala_convencional.sql_sala_vivo(tambo) if vivo
-                   else sala_convencional.sql_sala_sesion())
-            nucleo._cache_set(key, db.run_query(sql, tambo=tambo, max_rows=3000))
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        sql = (sala_convencional.sql_sala_vivo(tambo) if vivo
+               else sala_convencional.sql_sala_sesion())
+        nucleo._cache_set(key, db.run_query(sql, tambo=tambo, max_rows=3000))
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 def _incidencias_de_la_unidad(tambo: str, cfg: dict, incidencias: dict) -> dict:

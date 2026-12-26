@@ -44,7 +44,6 @@ import datetime
 
 MIN_REF = 10            # vacas sanas mínimas en una celda para usarla como referencia
 MIN_MUESTRAS = 30       # por debajo de esto un promedio o una tasa es poco confiable
-MIN_PUNTO = 10          # vacas mínimas para mostrar el promedio de un rodeo en un control
 BANDA_ALTA = 4          # banda de RCS desde la que una vaca es "alta" (> 300.000)
 DIAS_DEFECTO = 90
 

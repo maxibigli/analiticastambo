@@ -43,6 +43,8 @@ import unicodedata
 
 import rebano
 
+import comunes
+
 # --- Lado DelPro -------------------------------------------------------------
 
 
@@ -160,11 +162,7 @@ UMBRAL_CABEZAS = 10     # ...o esta cantidad absoluta, lo que sea más permisivo
 
 
 def _leer() -> dict:
-    try:
-        with open(_RUTA, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (FileNotFoundError, ValueError):
-        return {}
+    return comunes.leer_json(_RUTA)
 
 
 def mapeo_de(tambo: str) -> dict:
@@ -297,11 +295,6 @@ def lote_de_grupo(tambo: str) -> dict:
     """{oid_grupo: nombre_de_lote}. Es la puerta de entrada para las pantallas
     de costo: con esto saben a qué lote imputarle cada animal."""
     return {oid: e["lote"] for e in mapeo_de(tambo)["lotes"] for oid in e["grupos"]}
-
-
-def grupos_de_lote(tambo: str) -> dict:
-    """{nombre_de_lote: [oid_grupo, ...]}."""
-    return {e["lote"]: list(e["grupos"]) for e in mapeo_de(tambo)["lotes"]}
 
 
 # --- Sugerencias -------------------------------------------------------------

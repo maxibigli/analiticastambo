@@ -21,7 +21,6 @@ from alimentacion import FRACCION_VACAS_COMPLETAS
 PRODUCCION_DIAS = 7          # días a graficar
 PRODUCCION_MARGEN_DIAS = 12  # se piden de más por si algún día queda incompleto
 GRUPO_DIAS = 30
-GRUPOS_TOP_N = 6             # grupos más numerosos a graficar (evita saturar el gráfico)
 VACAS_MIN_DIA = 50           # por debajo de esto, el día se considera incompleto (copia parcial)
 DIAS_VENTANA_COMPLETOS = 60  # hasta dónde se mira para saber qué días están completos
 

@@ -48,7 +48,6 @@ ROLES_DE_TABLET = (ROL_TABLET,)
 # pero un usuario guardado con ellos sigue entrando y se lo trata como «revision» (ver `_con_niveles_vigentes`).
 ROLES_ANTIGUOS_DE_TABLET = ("palco", "puesto")
 ROL_SUPERADMIN = "superadmin"
-ROLES_DE_ADMINISTRADOR = ("admin", ROL_SUPERADMIN)
 ROLES = ("admin", "operario", ROL_CHECKLIST, ROL_TABLET, ROL_SUPERADMIN)
 # Cómo se llaman en pantalla, del que menos puede al que más.
 NIVELES = ((ROL_CHECKLIST, "Solo check-list"), (ROL_TABLET, "Tablet: revisión"), ("operario", "Operario"),
@@ -315,10 +314,6 @@ def tambos_de(usuario: str):
     """Los tambos de un usuario guardado (None = todos); ninguno si no existe."""
     datos = _leer_usuarios().get(usuario)
     return _tambos_guardados(datos) if datos else []
-
-
-def hay_usuarios() -> bool:
-    return bool(_leer_usuarios())
 
 
 def verificar(usuario: str, password: str):

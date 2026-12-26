@@ -17,7 +17,6 @@ La etiqueta es lo que midió la cámara de DelPro, no la verdad: si esa cámara 
 planilla trae también las columnas para que una persona entrenada califique una muestra aparte.
 """
 import datetime
-import re
 
 import db
 import ia_eventos
@@ -31,7 +30,6 @@ TOLERANCIA_MAX = 14
 MAX_FILAS_DELPRO = 50000
 LOTE_DE_VACAS = 300
 FORMATO_DELPRO = "%Y-%m-%d %H:%M:%S"
-_RE_FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 class DelProError(Exception):

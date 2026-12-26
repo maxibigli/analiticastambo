@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """LactIA — rutas de «entregas». Lo compartido está en `app` y se usa como `nucleo.…`."""
 import datetime
-import threading
 
 from flask import jsonify, request
 import auth
@@ -16,25 +15,13 @@ import app as nucleo
 
 def _refresh_cicla_async(desde, hasta):
     key = f"cicla:{desde.isoformat()}:{hasta.isoformat()}"
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            usuario, password = cicla.credenciales()
-            cargas, incompleto = cicla.obtener_cargas(desde, hasta, usuario, password)
-            nucleo._cache_set(key, {"cargas": cargas, "incompleto": incompleto})
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        usuario, password = cicla.credenciales()
+        cargas, incompleto = cicla.obtener_cargas(desde, hasta, usuario, password)
+        nucleo._cache_set(key, {"cargas": cargas, "incompleto": incompleto})
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 ORIGENES_CARGAS = {"cicla": "Caudalímetro (CICLA / Milky)", "delpro": "DelPro (despachos)"}
@@ -141,23 +128,11 @@ def _fecha_ar_a_iso(txt):
 
 def _refresh_laser_async(tambo, cx):
     key = nucleo._clave_laser(tambo, cx)
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            nucleo._cache_set(key, nucleo._laser_traer(cx))
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        nucleo._cache_set(key, nucleo._laser_traer(cx))
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 @nucleo.app.get("/api/laser/entregas")

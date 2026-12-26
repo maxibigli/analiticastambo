@@ -29,6 +29,8 @@ import re
 import threading
 import urllib.parse
 
+import comunes
+
 _RUTA = os.path.join(os.path.dirname(__file__), "configuracion_tambos.json")
 _lock = threading.Lock()
 
@@ -273,11 +275,7 @@ ARCHIVOS_PRECIOS = ("Precios_alimentos.xlsx",)
 
 
 def _leer() -> dict:
-    try:
-        with open(_RUTA, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (FileNotFoundError, ValueError):
-        return {}
+    return comunes.leer_json(_RUTA)
 
 
 def guardada(tambo_id: str) -> dict:

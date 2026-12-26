@@ -62,6 +62,8 @@ import time
 import requests
 from bs4 import BeautifulSoup
 
+import comunes
+
 _RE_PAGINA = re.compile(r"Page\$(\d+)")
 
 BASE = "http://cicla.sisclac.com"
@@ -128,17 +130,7 @@ def _campos_ocultos(form) -> dict:
     return d
 
 
-def _num(txt):
-    """'20.374' o '8,19' (formato AR) -> float. Vacío -> None."""
-    if txt is None:
-        return None
-    txt = txt.strip().replace(".", "").replace(",", ".")
-    if not txt:
-        return None
-    try:
-        return float(txt)
-    except ValueError:
-        return None
+_num = comunes.numero_argentino
 
 
 def _iniciar_sesion(usuario: str, password: str) -> requests.Session:

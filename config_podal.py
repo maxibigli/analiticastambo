@@ -50,7 +50,3 @@ def config_de(tambo_id: str) -> dict:
         "fuente_marcha": fuente_marcha,
         "tolerancia_seg": TOLERANCIA_SEG_DEFECTO,
     }
-
-
-def tambos_configurables() -> list:
-    return list(PODAL_TAMBOS)

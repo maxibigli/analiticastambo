@@ -47,6 +47,8 @@ import os
 import threading
 import unicodedata
 
+import comunes
+
 _DIR = os.path.dirname(__file__)
 
 # Catálogos que se leen y se combinan, en orden. Todos opcionales: falta uno y
@@ -163,17 +165,7 @@ def _norm(texto) -> str:
     return " ".join(s.lower().split())
 
 
-def _percentil(valor, ordenados: list) -> float:
-    """Posición de `valor` dentro de `ordenados` (ascendente), 0-100.
-    Con un solo toro no hay ranking posible y devuelve 50 (el medio): decir
-    "es el peor" o "el mejor" con N=1 sería inventar."""
-    n = len(ordenados)
-    if n <= 1:
-        return 50.0
-    menores = sum(1 for v in ordenados if v < valor)
-    iguales = sum(1 for v in ordenados if v == valor)
-    # Percentil medio del empate, para que dos toros idénticos den lo mismo.
-    return 100.0 * (menores + (iguales - 1) / 2.0) / (n - 1)
+_percentil = comunes.percentil
 
 
 def _leer_excel(ruta: str) -> dict:

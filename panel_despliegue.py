@@ -49,7 +49,6 @@ except ImportError:  # solo existe en Windows; el panel no tiene sentido en otro
 
 CARPETA = os.path.dirname(os.path.abspath(__file__))
 RUTA_AJUSTES = os.path.join(CARPETA, "panel_despliegue.json")
-CARPETA_LOGS = os.path.join(CARPETA, "logs_panel")
 
 CREATE_NO_WINDOW = 0x08000000
 DETACHED_PROCESS = 0x00000008

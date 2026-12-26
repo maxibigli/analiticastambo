@@ -30,6 +30,8 @@ import threading
 import requests
 from bs4 import BeautifulSoup
 
+import comunes
+
 BASE = "https://www.pmpl-laserenisima.com.ar"
 LOGIN_URL = BASE + "/pages/publico/login2.aspx"
 # Los tambos de `tambos.py` cuyo número ya se conoce (La Ponderosa, en vivo y en la copia local): andan sin cargar nada.
@@ -93,17 +95,7 @@ def _campos_ocultos(form) -> dict:
     return d
 
 
-def _num(txt):
-    """'3,73' (formato AR) -> float. Vacío -> None."""
-    if txt is None:
-        return None
-    txt = txt.strip().replace(".", "").replace(",", ".")
-    if not txt:
-        return None
-    try:
-        return float(txt)
-    except ValueError:
-        return None
+_num = comunes.numero_argentino
 
 
 def _iniciar_sesion(usuario: str, password: str) -> requests.Session:

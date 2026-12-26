@@ -160,22 +160,6 @@ def parse_animal(payload: dict) -> dict:
     }
 
 
-def parse_lactancia(payload: dict) -> dict:
-    """La parte reproductiva de la ficha (viene en otra respuesta)."""
-    r = _result(payload)
-    return {
-        "estado": r.get("lactationStatus"),
-        "dias_en_leche": r.get("dim"),
-        "lactancia": r.get("lactationNumber"),
-        "n_servicio": r.get("breedingNumber"),
-        "resultado_tacto": r.get("pregnancyCheckResult"),
-        "inicio": _epoch(r.get("startDate")),
-        "servicio": _epoch(r.get("breedingDate")),
-        "secado": _epoch(r.get("dryOffDate")),
-        "parto_esperado": _epoch(r.get("expectedCalvingDate")),
-    }
-
-
 def parse_alertas(payload: dict) -> list:
     """Alertas del tambo. `entityType` dice de qué es cada una: "Cow" son las
     de salud (`Distress`) y "Tag" las del collar (`Maintenance`). El RP viene

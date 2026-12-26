@@ -33,6 +33,8 @@ Sin esto, una madre con cinco lactancias parece peor que una con una sola
 solo por haber vivido más, y la longevidad es una virtud, no un defecto:
 estaríamos penalizando a las hijas de las mejores vacas del rodeo.
 """
+
+import comunes
 # Reparto entre las dos ramas. Suman 1. Si falta una, la otra se lleva todo
 # (ver `de()`): "sin dato" no es riesgo cero.
 PESO_PADRE = 0.5
@@ -157,13 +159,7 @@ def armar_historia(partes: dict) -> dict:
     return {"columns": ["rp", "anios", "mastitis", "metritis", "dias_ult_mastitis", "dias_ult_metritis"], "rows": rows}
 
 
-def _percentil(valor, ordenados: list) -> float:
-    n = len(ordenados)
-    if n <= 1:
-        return 50.0
-    menores = sum(1 for v in ordenados if v < valor)
-    iguales = sum(1 for v in ordenados if v == valor)
-    return 100.0 * (menores + (iguales - 1) / 2.0) / (n - 1)
+_percentil = comunes.percentil
 
 
 def indice_madres(columns, rows) -> dict:

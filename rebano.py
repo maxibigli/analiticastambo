@@ -244,17 +244,3 @@ def listar(data) -> list:
     out.append({"herd": TODOS, "nombre": "Todos los rebaños",
                 "animales": total, "es_el_tambo": False})
     return out
-
-
-SQL_REBANOS = """
-    SELECT g.Herd AS rebano,
-           COUNT(DISTINCT b.OID) AS activos,
-           MIN(ag.Name) AS un_grupo,
-           CASE WHEN g.Herd = """ + SUB_HERD + """ THEN 1 ELSE 0 END AS es_el_tambo
-    FROM AnimalGroup g
-    JOIN AbstractGroup ag ON ag.OID = g.OID AND ag.GCRecord IS NULL
-    LEFT JOIN BasicAnimal b ON b.[Group] = g.OID AND b.GCRecord IS NULL
-                           AND b.ExitDate IS NULL AND b.Number > 0
-    GROUP BY g.Herd
-    ORDER BY activos DESC
-"""

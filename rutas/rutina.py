@@ -36,24 +36,12 @@ def _refresh_sin_id_async(tambo: str, fecha: str):
     propia causa sin confirmar para el mismo % de identificación faltante y
     no se toca acá."""
     key = nucleo._clave(tambo, f"sin_id:{fecha}")
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            nucleo._cache_set(key, db.run_query(rutina.sql_sin_id(fecha), tambo=tambo,
-                                          max_rows=rutina.MAX_FILAS_DIA))
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        nucleo._cache_set(key, db.run_query(rutina.sql_sin_id(fecha), tambo=tambo,
+                                      max_rows=rutina.MAX_FILAS_DIA))
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 @nucleo.app.get("/api/rutina/calificacion")
@@ -450,23 +438,11 @@ def api_rutina_evolucion():
 
 def _refresh_rendimiento_async(tambo, desde, hasta):
     key = f"{tambo}:rendimiento:{desde.isoformat()}:{hasta.isoformat()}"
-    with nucleo._cache_lock:
-        if nucleo._ocupada(key):
-            return
-        nucleo._refreshing.add(key)
 
-    def worker():
-        try:
-            nucleo._cache_set(key, nucleo._traer_rendimiento(tambo, desde, hasta))
-        except Exception as exc:  # noqa: BLE001
-            nucleo._anotar_resultado(key, False, exc)
-        else:
-            nucleo._anotar_resultado(key, True)
-        finally:
-            with nucleo._cache_lock:
-                nucleo._refreshing.discard(key)
+    def calcular():
+        nucleo._cache_set(key, nucleo._traer_rendimiento(tambo, desde, hasta))
 
-    threading.Thread(target=worker, daemon=True).start()
+    nucleo._de_fondo(key, calcular)
 
 
 @nucleo.app.get("/api/rutina/rendimiento")
