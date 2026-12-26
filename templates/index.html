@@ -51,7 +51,7 @@
 <div class="app-shell">
   <nav class="sidebar" id="sidebar" aria-label="Menú principal">
     <div class="sidebar-brand"><img src="/static/img/logo.svg" alt="">LactIA</div>
-    {% if 'dashboard' in paginas_visibles %}<button class="nav-item" data-pagina="dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-dashboard"/></svg><span>Dashboard</span></button>{% endif %}
+    {% if 'dashboard' in paginas_visibles %}<button class="nav-item" data-pagina="dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-dashboard"/></svg><span>Inicio</span></button>{% endif %}
     {% if 'consultas' in paginas_visibles %}<button class="nav-item" data-pagina="consultas"><svg class="nav-ico" aria-hidden="true"><use href="#i-consultas"/></svg><span>Consultas e IA</span></button>{% endif %}
     {% if 'informes' in paginas_visibles %}<button class="nav-item" data-pagina="informes"><svg class="nav-ico" aria-hidden="true"><use href="#i-informes"/></svg><span>Informes</span></button>{% endif %}
     {% if 'comparar' in paginas_visibles %}<button class="nav-item" data-pagina="comparar"><svg class="nav-ico" aria-hidden="true"><use href="#i-comparar"/></svg><span>Comparar tambos</span></button>{% endif %}
@@ -81,6 +81,13 @@
     {% if 'configuracion' in paginas_visibles %}<button class="nav-item" data-pagina="configuracion"><svg class="nav-ico" aria-hidden="true"><use href="#i-configuracion"/></svg><span>Configuración</span></button>{% endif %}
   </nav>
   <div class="sidebar-fondo" id="sidebar-fondo"></div>
+  {# Celular: lo de todos los días, abajo. `data-ir` es la página; las dos salas se resuelven en irAPagina. #}
+  <div class="barra-abajo" id="barra-abajo" role="navigation" aria-label="Accesos rápidos">
+    {% if 'dashboard' in paginas_visibles %}<button type="button" data-ir="dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-dashboard"/></svg>Inicio</button>{% endif %}
+    {% if 'tareas' in paginas_visibles %}<button type="button" data-ir="tareas"><svg class="nav-ico" aria-hidden="true"><use href="#i-tareas"/></svg>Tareas</button>{% endif %}
+    {% if 'ordeno' in paginas_visibles %}<button type="button" data-ir="ordeno"><svg class="nav-ico" aria-hidden="true"><use href="#i-ordeno"/></svg>Sala en vivo</button>{% endif %}
+    <button type="button" data-mas><svg class="nav-ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Más</button>
+  </div>
   <div class="main-area">
     <header>
       <button class="hamburguesa" id="btn-hamburguesa" aria-label="Abrir menú">☰</button>

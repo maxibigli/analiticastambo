@@ -5910,3 +5910,13 @@ repetía cada pocos segundos contra una base que ya estaba mal.
   * **Un cálculo nuevo en segundo plano usa `app._de_fondo(clave, calcular)`** (`nucleo._de_fondo` en `rutas/`): no copiar el
     bloque de hilo y candados. Unidades, Devolución, Flujos, la ficha y `_refresh_async` siguen con el suyo porque hacen algo distinto.
   * Leer y escribir configuraciones, números de pantalla, percentiles y fotos: `comunes.py`.
+
+## Diseño nuevo: menú e Inicio (26/12/2026)
+
+Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú y el Inicio; siguen Tareas y Sala en vivo). Sin consultas ni cálculos nuevos.
+
+  * **Colores** en `lactia-tokens.css` (valen para toda la app): fondo celeste grisáceo, tinta marino; el oscuro es azul, no gris.
+  * **El número de la vaca va siempre sobre su caravana amarilla** (`.rp-link`, lo que devuelven `enlaceRP` y `botonRP`): no escribir un RP suelto.
+  * **Menú** marino en los dos temas. En el celular (hasta 760 px), barra de abajo `#barra-abajo` (Inicio, Tareas, Sala en vivo, Más); el ☰ queda para la tablet.
+  * **Inicio** (`_dashboard.html`, clases `pd-`): portada fija (último día completo, «Para resolver», leche por rodeo) y debajo los indicadores que cada tambo personaliza. La página se sigue llamando `dashboard` por dentro.
+  * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.

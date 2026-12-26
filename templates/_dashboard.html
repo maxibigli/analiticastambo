@@ -15,13 +15,11 @@
 
   .db-kpi, .db-panel {
     position: relative; min-width: 0; border: 1px solid var(--border); border-radius: var(--lac-radius-card);
-    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 7%, var(--surface-1)), var(--surface-1) 55%);
-    box-shadow: var(--lac-shadow-sm); }
+    background: var(--surface-1); }
   .db-kpi { padding: var(--lac-space-4); display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
   .db-panel { padding: var(--lac-space-5); display: flex; flex-direction: column; }
-  .db-titulo { color: var(--text-secondary); font-size: var(--lac-size-2xs); font-weight: var(--lac-weight-strong);
-    text-transform: uppercase; letter-spacing: var(--lac-track-eyebrow); }
-  .db-panel h2 { margin: 0; font-size: var(--lac-size-lg); font-family: var(--lac-font-display); color: var(--accent);
+  .db-titulo { color: var(--text-secondary); font-size: var(--lac-size-sm); font-weight: 500; }
+  .db-panel h2 { margin: 0; font-size: var(--lac-size-lg); font-family: var(--lac-font-display); color: var(--text-primary);
     font-weight: var(--lac-weight-strong); letter-spacing: var(--lac-track-tight); }
   .db-sub { color: var(--muted); font-size: var(--lac-size-xs); margin-top: 2px; }
   .db-valor { font-family: var(--lac-font-display); font-size: var(--lac-size-2xl); font-weight: var(--lac-weight-strong);
@@ -29,7 +27,7 @@
   .db-valor small { font-size: .5em; font-weight: 500; opacity: .7; margin-left: 4px; }
   .db-delta { display: inline-block; font-size: var(--lac-size-xs); font-weight: var(--lac-weight-strong); padding: 2px 8px;
     border-radius: 99px; background: color-mix(in srgb, currentColor 14%, transparent); }
-  .db-sube { color: var(--good); } .db-baja { color: var(--critical); } .db-igual { color: var(--muted); }
+  .db-sube { color: var(--lac-ok-fg); } .db-baja { color: var(--lac-danger-soft-fg); } .db-igual { color: var(--muted); }
   .db-spark { width: 100%; height: 34px; display: block; margin-top: auto; }
   .db-anillo-fila { display: flex; align-items: center; gap: var(--lac-space-3); }
   .db-anillo { width: 74px; height: 74px; flex-shrink: 0; transform: rotate(-90deg); }
@@ -42,6 +40,41 @@
   .db-scroll th:first-child, .db-scroll td:first-child { text-align: left; }
   .db-scroll th { position: sticky; top: 0; background: var(--surface-1); color: var(--text-secondary); }
   .db-nada { color: var(--muted); font-size: var(--lac-size-xs); margin: auto 0; padding: var(--lac-space-4) 0; }
+
+  /* La portada: qué pasó el último día completo y qué hay que resolver. Siempre igual, en todos los tambos. */
+  .pd-dia { margin: 6px 0 26px; }
+  .pd-dia h1 { margin: 0; max-width: 20ch; font-family: var(--lac-font-display); font-size: clamp(32px, 4.6vw, 56px); font-weight: 700;
+    line-height: 1.04; letter-spacing: var(--lac-track-tight); text-wrap: balance; }
+  .pd-dia > p { margin: 10px 0 0; max-width: 66ch; font-size: 16px; line-height: 1.5; color: var(--text-secondary); }
+  .pd-dias { position: relative; display: flex; align-items: flex-end; gap: clamp(6px, 1.4vw, 18px); height: 190px; margin-top: 22px; }
+  .pd-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; text-align: center;
+    font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .pd-col b { font-weight: 500; }
+  .pd-col i { display: block; margin: 4px 0 6px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 38%, var(--surface-1)); }
+  .pd-col.hoy { color: var(--text-primary); } .pd-col.hoy b { font-weight: 700; } .pd-col.hoy i { background: var(--accent); }
+  .pd-dos { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-bottom: 34px; }
+  .pd-dos.una { grid-template-columns: minmax(0, 1fr); }
+  @media (max-width: 1000px) { .pd-dos { grid-template-columns: minmax(0, 1fr); } }
+  .pd-panel { min-width: 0; padding: 20px 22px; border-radius: 14px; background: var(--surface-1); }
+  .pd-panel[hidden] { display: none; }
+  .pd-panel h2, .db-barra h2 { margin: 0; font-family: var(--lac-font-display); font-size: 21px; font-weight: 700; letter-spacing: var(--lac-track-tight);
+    color: var(--text-primary); }
+  .pd-pend { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 2px 12px; padding: 14px 0; border-top: 1px solid var(--border); }
+  .pd-pend:first-of-type { border-top: 0; }
+  @media (max-width: 520px) { .pd-col { font-size: 11.5px; } .pd-pend { grid-template-columns: 44px minmax(0, 1fr); } }
+  .pd-n { font-family: var(--lac-font-display); font-size: 29px; font-weight: 700; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .pd-pend button { padding: 3px 0; background: none; border: 0; color: var(--text-primary); font: inherit; font-weight: 600; text-align: left; }
+  .pd-pend button:hover { text-decoration: underline; }
+  .pd-pend button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pd-cars { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; color: var(--text-secondary); font-size: 13px; }
+  .pd-cars .rp-link { font-size: 15px; }
+  .pd-panel table { width: 100%; margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .pd-panel th, .pd-panel td { padding: 9px 0; text-align: right; }
+  .pd-panel th { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+  .pd-panel td { border-top: 1px solid var(--border); }
+  .pd-panel th:first-child, .pd-panel td:first-child { padding-right: 10px; text-align: left; }
+  .pd-via { height: 6px; max-width: 200px; margin-top: 5px; border-radius: 3px; background: var(--lac-accent-soft); }
+  .pd-via i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 
   .db-editor { position: fixed; top: 0; right: 0; bottom: 0; width: min(430px, 100vw); z-index: 60; display: flex;
     flex-direction: column; background: var(--surface-1); border-left: 1px solid var(--border); box-shadow: -14px 0 40px rgba(0,0,0,.35); }
@@ -65,15 +98,22 @@
   @media (min-width: 1100px) { body.db-editando main { padding-right: 450px; } }
 </style>
 
+<section class="pd-dia" id="pd-dia" aria-live="polite"></section>
+<div class="pd-dos" id="pd-dos">
+  <section class="pd-panel" id="pd-tareas" hidden></section>
+  <section class="pd-panel" id="pd-rodeos"></section>
+</div>
+
 <div class="db-barra">
+  <h2>Indicadores del tambo</h2>
   <div class="aviso" id="db-fecha"></div>
-  <button type="button" id="db-personalizar">⚙ Personalizar</button>
+  <button type="button" class="secundario" id="db-personalizar">⚙ Personalizar</button>
 </div>
 <div class="aviso" id="db-estado"></div>
 <section class="db-kpis" id="db-kpis"></section>
 <section class="db-grilla" id="db-grilla"></section>
 
-<aside class="db-editor" id="db-editor" hidden aria-label="Personalizar el Dashboard">
+<aside class="db-editor" id="db-editor" hidden aria-label="Personalizar los indicadores de Inicio">
   <header>
     <h3 id="db-editor-titulo">Personalizar</h3>
     <button type="button" id="db-cerrar" aria-label="Cerrar sin guardar">✕</button>
@@ -104,7 +144,7 @@ const FUENTES = {
   base: '/api/dashboard', prod: '/api/resumen/produccion', animales: '/api/resumen/animales',
   duraciones: '/api/resumen/duraciones', grupos: '/api/resumen/produccion_grupo', tablero: '/api/tablero',
   embudo: '/api/reproduccion/tasa_prenez', partos: '/api/reproduccion/partos_secados',
-  analisis: '/api/produccion/analisis?dias=30', rcs: '/api/salud/rcs_historico',
+  analisis: '/api/produccion/analisis?dias=30', rcs: '/api/salud/rcs_historico', tareas: '/api/tareas',
 };
 
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -466,6 +506,102 @@ function pintarTarjeta(item) {
   }
 }
 
+// ---------------------------------------------------------------- portada
+// Las mismas fuentes que las tarjetas: acá no se calcula ningún dato que no esté ya en otra pantalla.
+const DIAS_LARGOS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function fechaLarga(s) {
+  const d = new Date(String(s).slice(0, 10) + 'T12:00:00');
+  return `${DIAS_LARGOS[d.getDay()]} ${d.getDate()} de ${MESES_LARGOS[d.getMonth()]}`;
+}
+const media = v => { const x = v.filter(n => n != null && isFinite(n)); return x.length ? suma(x, n => n) / x.length : null; };
+const veTareas = () => typeof PAGINAS_VISIBLES !== 'undefined' && PAGINAS_VISIBLES.includes('tareas');
+const estadoDe = (f, que) => !datos[f] || datos[f].estado === 'pidiendo' ? (datos[f] && datos[f].mensaje) || `Leyendo ${que}…`
+  : datos[f].estado === 'error' ? `No se pudo leer ${que}: ${datos[f].mensaje}` : '';
+
+// «1.240 kg más (2,1 %) que el promedio de los 6 días anteriores». Menos de 0,5 % es ruido: «parecido».
+function comparacion(valor, previos) {
+  const m = media(previos);
+  if (!m || valor == null) return '';
+  const p = 100 * (valor - m) / m, cuantos = previos.length === 1 ? 'el día anterior' : `el promedio de los ${previos.length} días anteriores`;
+  if (Math.abs(p) < 0.5) return `Parecido a ${cuantos}.`;
+  return `${fmt(Math.abs(Math.round(valor - m)))} kg ${p > 0 ? 'más' : 'menos'} (${fmt(r1(Math.abs(p)))} %) que ${cuantos}.`;
+}
+
+function htmlDia(p) {
+  const lista = dias(p), u = ultimo(p);
+  if (!u.fecha || u.kg_total == null) return '<h1>Todavía no hay un día completo de ordeño</h1><p>Aparece acá apenas la base de este tambo tenga uno.</p>';
+  const previos = lista.filter(d => d.fecha < u.fecha).map(d => d.kg_total);
+  const frase = [comparacion(u.kg_total, previos),
+    u.vacas_ordenadas ? `${fmt(u.vacas_ordenadas)} vacas ordeñadas, a ${fmt(u.promedio_kg)} kg cada una.` : '',
+    u.kg_desconocida > 0 ? `Aparte hay ${fmt(Math.round(u.kg_desconocida))} kg sin vaca identificada.` : ''].filter(Boolean).join(' ');
+  const max = Math.max(1, ...lista.map(d => d.kg_total || 0));
+  const columnas = lista.map(d => `<div class="pd-col${d.fecha === u.fecha ? ' hoy' : ''}"><b>${esc(d.kg_total == null ? '—' : fmt(Math.round(d.kg_total)))}</b>
+    <i style="height:${Math.round(130 * (d.kg_total || 0) / max)}px"></i>${esc(fechaCorta(d.fecha))}</div>`).join('');
+  return `<h1>${esc(fmt(Math.round(u.kg_total)))} kg de leche el ${esc(fechaLarga(u.fecha))}</h1><p>${esc(frase)}</p>
+    ${lista.length > 1 ? `<div class="pd-dias">${columnas}</div>` : ''}`;
+}
+
+// Primero lo que no puede esperar (leche que no se debe mandar, celos), después el resto.
+const ORDEN_TAREAS = ['retiro_leche', 'celo_sin_inseminar', 'renguera', 'chequeo_prenez', 'para_secar', 'tratamiento_curso', 'para_inseminar'];
+function htmlTareas(d) {
+  const peso = t => { const i = ORDEN_TAREAS.indexOf(t.id); return i < 0 ? ORDEN_TAREAS.length : i; };
+  const lista = (d.tareas || []).filter(t => t.cantidad > 0 || t.problema).sort((a, b) => peso(a) - peso(b));
+  const faltan = (d.tareas || []).filter(t => t.calculando).length;
+  const filas = lista.map(t => {
+    const i = (t.columns || []).indexOf('vaca');
+    const vacas = i < 0 ? [] : t.rows.map(r => enlaceRP(r[i])).filter(Boolean);
+    const detalle = t.problema ? `No se pudo leer: ${esc(t.problema)}`
+      : vacas.slice(0, 5).join('') + (vacas.length > 5 ? `<span>y ${esc(fmt(t.cantidad - 5))} más</span>` : '');
+    return `<div class="pd-pend"><span class="pd-n">${t.problema ? '—' : esc(fmt(t.cantidad))}</span>
+      <button type="button" data-tarea="${esc(t.id)}">${esc(t.titulo)}</button>${detalle ? `<div class="pd-cars">${detalle}</div>` : ''}</div>`;
+  }).join('');
+  return (filas || (faltan ? '' : '<div class="db-nada">No hay nada pendiente.</div>'))
+    + (faltan ? `<div class="db-nada">Leyendo ${faltan === 1 ? 'una lista más' : `${fmt(faltan)} listas más`}…</div>` : '');
+}
+
+function htmlRodeos(g) {
+  const { fechas, series } = porRodeo(g);
+  const u = fechas.length - 1;
+  const filas = series.map(s => ({ nombre: s.nombre, kg: s.datos[u], antes: media(s.datos.slice(Math.max(0, u - 7), u)) }))
+    .filter(f => f.kg != null).sort((a, b) => b.kg - a.kg);
+  if (!filas.length) return '<div class="db-nada">Sin datos de producción por rodeo.</div>';
+  const max = Math.max(...filas.map(f => f.kg));
+  return `<div class="db-sub">${esc(fechaLarga(fechas[u]))}, contra los 7 días anteriores</div>
+    <table><thead><tr><th>Rodeo</th><th>kg por vaca</th><th>Diferencia</th></tr></thead><tbody>${filas.map(f => {
+      const dif = f.antes == null ? null : r1(f.kg - f.antes);
+      return `<tr><td>${esc(f.nombre)}<div class="pd-via"><i style="width:${Math.round(100 * f.kg / max)}%"></i></div></td><td>${esc(fmt(r1(f.kg)))}</td>
+        <td class="${dif > 0 ? 'db-sube' : dif < 0 ? 'db-baja' : ''}">${dif == null ? '—' : esc((dif > 0 ? '+' : dif < 0 ? '−' : '') + fmt(Math.abs(dif)))}</td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+function pintarPortada(fuente) {
+  const poner = (caja, f, que, html, antes) => {
+    if (fuente && fuente !== f) return;
+    let cuerpo = estadoDe(f, que);
+    if (cuerpo) cuerpo = `<p class="db-nada">${esc(cuerpo)}</p>`;
+    else {
+      try { cuerpo = html(datos[f].d); } catch (e) {
+        console.error('dashboard portada', f, e);
+        cuerpo = '<p class="db-nada">No se pudo armar con los datos recibidos.</p>';
+      }
+    }
+    id(caja).innerHTML = antes + cuerpo;
+  };
+  poner('pd-dia', 'prod', 'la producción', htmlDia, '');
+  poner('pd-rodeos', 'grupos', 'la producción por rodeo', htmlRodeos, '<h2>Leche por vaca en cada rodeo</h2>');
+  id('pd-tareas').hidden = !veTareas();
+  id('pd-dos').className = veTareas() ? 'pd-dos' : 'pd-dos una';
+  if (veTareas()) poner('pd-tareas', 'tareas', 'las tareas', htmlTareas, '<h2>Para resolver</h2>');
+}
+
+id('pd-tareas').addEventListener('click', e => {
+  const b = e.target.closest('[data-tarea]');
+  if (!b) return;
+  irAPagina('tareas');
+  if (tareaAbierta !== b.dataset.tarea) abrirTarea(b.dataset.tarea);
+});
+
 function pintarFecha() {
   const k = ((datos.base || {}).d || {}).kpis || {}, u = ((datos.prod || {}).d || {}).ayer || {};
   const f = u.fecha || k.fecha_dato;
@@ -482,6 +618,7 @@ function armar() {
   id('db-estado').textContent = vivas.length ? '' : 'No hay nada elegido para mostrar: tocá «⚙ Personalizar».';
   vivas.forEach(pintarTarjeta);
   pedirFuentes();
+  pintarPortada();
   pintarFecha();
 }
 
@@ -489,6 +626,8 @@ function armar() {
 function pedirFuentes() {
   const usadas = new Set(tarjetas.filter(t => definicion(t.clave)).map(t => definicion(t.clave).fuente));
   if (tarjetas.length) usadas.add('base');       // la fecha de arriba
+  usadas.add('prod').add('grupos');              // la portada
+  if (veTareas()) usadas.add('tareas');
   usadas.forEach(f => { if (!datos[f]) pedir(f, vuelta, 0); });
 }
 
@@ -508,6 +647,7 @@ async function pedir(fuente, mia, intento) {
     } else datos[fuente] = { estado: 'error', mensaje: e.message };
   }
   tarjetas.forEach(t => { const def = definicion(t.clave); if (def && def.fuente === fuente) pintarTarjeta(t); });
+  pintarPortada(fuente);
   pintarFecha();
 }
 
@@ -518,6 +658,7 @@ function limpiar() {
   cerrarEditor(false);
   Object.values(charts).forEach(c => c.destroy());
   charts = {}; datos = {}; config = null; tarjetas = [];
+  id('pd-dia').innerHTML = id('pd-tareas').innerHTML = id('pd-rodeos').innerHTML = '';
   id('db-kpis').innerHTML = id('db-grilla').innerHTML = id('db-fecha').innerHTML = id('db-estado').textContent = '';
 }
 
@@ -532,7 +673,7 @@ async function cargar() {
     tarjetas = c.tarjetas.map(t => ({ ...t }));
     armar();
   } catch (e) {
-    if (mia === vuelta) id('db-estado').textContent = 'Error cargando el dashboard: ' + e.message;
+    if (mia === vuelta) id('db-estado').textContent = 'No se pudo cargar Inicio: ' + e.message;
   }
 }
 

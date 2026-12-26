@@ -246,7 +246,7 @@ const NOMBRE_PROCESO = [
   [/\/api\/cicla/, 'CICLA (caudalímetro)'],
   [/\/api\/entregas/, 'Comparación con el comprador'],
   [/\/api\/laser/, 'La Serenísima'],
-  [/\/api\/dashboard|\/api\/resumen/, 'Dashboard'],
+  [/\/api\/dashboard|\/api\/resumen/, 'Inicio'],
   [/\/api\/tareas/, 'Tareas'],
   [/\/api\/iot/, 'Monitoreo IoT'],
   [/\/api\/pantalla/, 'Pantalla táctil'],

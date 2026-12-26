@@ -135,6 +135,10 @@
     Object.keys(items).forEach(p => {   // «dónde estoy» también para el lector de pantalla
       if (p === act) items[p].setAttribute('aria-current', 'page'); else items[p].removeAttribute('aria-current');
     });
+    document.querySelectorAll('#barra-abajo [data-ir]').forEach(b => {
+      const aca = b.dataset.ir === act || (b.dataset.ir === 'ordeno' && act === 'sala_cms');
+      if (aca) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
     aplicarGrupos();
     Object.keys(subs).forEach(p => {
       const barra = BARRAS[p] && document.getElementById(BARRAS[p]);
@@ -222,9 +226,15 @@ window.addEventListener('hashchange', () => {
   irAPagina(location.hash.slice(1));
   if (listadoEn && listadoEn.pagina === paginaActual) { window.scrollTo(0, listadoEn.y); listadoEn = null; }
 });
-document.getElementById('btn-hamburguesa').addEventListener('click', () => {
+function alternarMenuMovil() {
   document.getElementById('sidebar').classList.toggle('abierta');
   document.getElementById('sidebar-fondo').classList.toggle('abierta');
+}
+document.getElementById('btn-hamburguesa').addEventListener('click', alternarMenuMovil);
+document.getElementById('barra-abajo').addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  if (b.dataset.ir) { irAPagina(b.dataset.ir); window.scrollTo(0, 0); } else alternarMenuMovil();
 });
 document.getElementById('sidebar-fondo').addEventListener('click', cerrarMenuMovil);
 

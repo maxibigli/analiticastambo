@@ -121,9 +121,19 @@
   button.secundario { background: transparent; color: var(--text-primary); border: 1px solid var(--baseline); }
   button:disabled { opacity: .5; cursor: default; }
   /* El número de la vaca que abre su ficha (enlace en los listados, botón en las pantallas en vivo). */
-  a.rp-link, button.rp-link { color: var(--accent); font-weight: 600; text-decoration: none; }
-  a.rp-link:hover, button.rp-link:hover { text-decoration: underline; }
-  button.rp-link { background: none; border: 0; padding: 0; margin: 0; font-size: inherit; line-height: inherit; }
+  /* Va escrito sobre su caravana: amarilla, con el agujero arriba, igual en los dos temas y en toda la app. */
+  a.rp-link, button.rp-link {
+    display: inline-block; position: relative; padding: 7px 7px 2px; margin: 0; border: 0; border-radius: 3px 3px 6px 6px;
+    background: var(--lac-caravana); box-shadow: inset 0 -2px 0 var(--lac-caravana-borde); color: var(--lac-caravana-fg);
+    font-family: var(--lac-font-display); font-size: inherit; font-weight: 700; line-height: 1.15; text-align: center;
+    text-decoration: none; font-variant-numeric: tabular-nums;
+  }
+  a.rp-link::before, button.rp-link::before {
+    content: ''; position: absolute; top: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%;
+    background: var(--lac-caravana-fg);
+  }
+  a.rp-link:hover, button.rp-link:hover { filter: brightness(1.07); }
+  a.rp-link:focus-visible, button.rp-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #estado { color: var(--text-secondary); font-size: 13px; min-height: 18px; margin-top: 8px; }
   #estado.error { color: var(--critical); }
   .analisis {
@@ -874,33 +884,29 @@
   /* Sistema: shell + sidebar + topbar */
   .app-shell { display: flex; min-height: 100vh; align-items: stretch; }
   /* Menú lateral en ÁRBOL, REHECHO el 07/12/2026 (pedido: «más moderno y más entendible», y que siga el tema oscuro o claro).
-     Tres niveles que se leen de un vistazo: SECCIÓN (rótulo chico en mayúsculas, plegable) > PÁGINA (ícono de línea + nombre) >
+     Tres niveles que se leen de un vistazo: SECCIÓN (rótulo chico, plegable) > PÁGINA (ícono de línea + nombre) >
      PESTAÑA (lista con una guía vertical, solo debajo de la página abierta). «Dónde estoy» se marca en los tres: el rótulo de la
      sección toma el color de acento, la página va en una píldora suave con su ícono en acento y la pestaña con una marca sobre la
-     guía. SIGUE EL TEMA de la app (botón ☀️/🌙 del encabezado): en CLARO conserva lo pedido el 06/11/2026 (fondo blanco, texto
-     azul); en OSCURO usa la misma superficie y el mismo borde que las tarjetas, con el azul aclarado. TODO color sale de las
+     guía. Desde el 26/12/2026 (diseño nuevo aprobado por el tambo) es AZUL MARINO EN LOS DOS TEMAS, con la página abierta en el
+     azul DeLaval; en oscuro solo baja un tono. TODO color sale de las
      variables `--side-*`: una regla con un color escrito se vería bien en un tema y mal en el otro. `tests/test_menu_lateral_tema.py`
      mide los contrastes (WCAG: 4,5:1 el texto, 3:1 los íconos). Los íconos son SVG propios (`_menu_iconos.html`), no emojis: los
      emojis cambian de aspecto según el sistema y no toman el color del tema. Sticky para que siga a la vista aunque la página
      sea larga (con los submenús abiertos el árbol es alto). */
   .sidebar {
-    --side-bg: #ffffff; --side-fg: #0a56a8; --side-fg-fuerte: #064a94;
-    --side-tenue: #48698c;               /* rótulos de sección */
-    --side-icono: #4d7fb3;               /* íconos en reposo */
-    --side-acento: var(--lac-accent);    /* dónde estoy: ícono de la página, rótulo de la sección y marca de la pestaña */
-    --side-hover: #e8f2fc; --side-activo: #d6e8fa; --side-linea: #d3e1ef;
-    --side-logo: none;
+    --side-bg: var(--lac-blue-800); --side-fg: #d3e3ee; --side-fg-fuerte: #ffffff;
+    --side-tenue: #8fb0c4;               /* rótulos de sección */
+    --side-icono: #8fb0c4;               /* íconos en reposo */
+    --side-acento: var(--lac-blue-200);    /* dónde estoy: ícono de la página, rótulo de la sección y marca de la pestaña */
+    --side-hover: #0b3a55; --side-activo: var(--lac-blue-500); --side-linea: #1f4a63;
+    --side-logo: brightness(1.9);        /* el trazo del logo es azul oscuro: sin aclararlo se pierde sobre el marino */
     flex: 0 0 268px; width: 268px; background: var(--side-bg); border-right: 1px solid var(--side-linea);
     display: flex; flex-direction: column; gap: 2px; padding: 14px 10px 24px;
     position: sticky; top: 0; height: 100vh; align-self: flex-start; overflow-y: auto;
     scrollbar-width: thin; scrollbar-color: var(--side-linea) transparent;
   }
   :root[data-theme="dark"] .sidebar {
-    --side-bg: var(--lac-surface); --side-fg: #78b8f0; --side-fg-fuerte: #bcddfa; --side-tenue: var(--lac-fg-muted);
-    --side-icono: #6fa3cf;
-    --side-hover: #0f2637; --side-activo: var(--lac-accent-soft); --side-linea: var(--lac-border);
-    /* El trazo del logo (#1c5cb8) queda en 2,7:1 sobre el fondo oscuro; aclarado llega a 4,4:1. */
-    --side-logo: brightness(1.35);
+    --side-bg: var(--lac-blue-900); --side-hover: #0a2f45; --side-linea: #17405a;
   }
   .sidebar-brand {
     display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; white-space: nowrap;
@@ -931,12 +937,11 @@
     transition: transform var(--lac-dur-base) var(--lac-ease);
   }
   .nav-item.abierto .nav-chev { transform: rotate(180deg); }
-  /* SECCIÓN: rótulo chico en mayúsculas, sin líneas (el aire entre secciones alcanza). Se pliega tocándolo. */
+  /* SECCIÓN: rótulo chico, sin líneas (el aire entre secciones alcanza). Se pliega tocándolo. */
   .nav-grupo-tit {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 16px;
     padding: 6px 10px; background: transparent; border: none; border-radius: 6px; color: var(--side-tenue);
-    font: inherit; font-family: var(--lac-font-display); font-size: 12px; font-weight: 700;
-    letter-spacing: var(--lac-track-eyebrow); text-transform: uppercase; text-align: left; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer;
     transition: color var(--lac-dur-fast) var(--lac-ease);
   }
   .nav-grupo-tit:hover { color: var(--side-fg-fuerte); }
@@ -977,11 +982,30 @@
     .sidebar {
       position: fixed; left: 0; top: 0; bottom: 0; height: auto; width: min(300px, 86vw); z-index: 41;
       transform: translateX(-100%);
-      transition: transform .2s ease; box-shadow: 2px 0 16px rgba(0,0,0,.3);
+      transition: transform .2s ease;
     }
-    .sidebar.abierta { transform: translateX(0); }
+    .sidebar.abierta { transform: translateX(0); box-shadow: 2px 0 16px rgba(0,0,0,.3); }
     .sidebar-fondo.abierta { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 40; }
     .hamburguesa { display: inline-block; }
+  }
+  /* CELULAR: lo de todos los días queda abajo, al alcance del pulgar; «Más» abre el menú entero (reemplaza al ☰). */
+  .barra-abajo { display: none; }
+  @media (max-width: 760px) {
+    .hamburguesa, #ia-estado { display: none; }
+    header { padding: 10px 14px; }
+    .barra-abajo {
+      display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 39; background: var(--lac-blue-800);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .barra-abajo button {
+      flex: 1; min-width: 0; min-height: 58px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 3px; background: transparent; border: 0; border-radius: 0; color: #d3e3ee;
+      font: inherit; font-size: 12px;
+    }
+    .barra-abajo button[aria-current="page"] { background: var(--lac-blue-500); color: #ffffff; }
+    .barra-abajo button:focus-visible { outline: 2px solid var(--lac-blue-200); outline-offset: -3px; }
+    .barra-abajo .nav-ico { color: inherit; }
+    main { padding: 16px 14px 90px; }
   }
   /* ¿Por qué cambió la producción? (Consultas e IA) */
   .diag-veredicto { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--baseline); border-radius: 10px; background: var(--page); }
@@ -1015,7 +1039,7 @@
     font-size: 12.5px; line-height: 1.45; }
   @media (max-width: 600px) { .diag-causa { grid-template-columns: 1fr; } }
   @media print {
-    .sidebar, .sidebar-fondo, .hamburguesa, header .controls, .controles-consulta, #ia-card, button { display: none !important; }
+    .sidebar, .sidebar-fondo, .barra-abajo, .hamburguesa, header .controls, .controles-consulta, #ia-card, button { display: none !important; }
     /* Los <details> cerrados se imprimen cerrados, salvo las causas descartadas y el informe de texto, que se abren. */
     details:not(.diag-descartadas):not(.diag-informe-det) { display: none !important; }
     .diag-informe-det > pre { white-space: pre-wrap; overflow: visible; font-size: 10.5px; }

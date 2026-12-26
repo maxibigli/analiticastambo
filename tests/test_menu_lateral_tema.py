@@ -1,11 +1,7 @@
 """El menú lateral de `templates/index.html`: un árbol claro, con íconos propios, que sigue el tema de la app (07/12/2026).
 
-Hasta el 07/12 el menú era blanco con texto azul EN LOS DOS TEMAS (pedido del 06/11/2026): con la pantalla en oscuro quedaba un
-bloque blanco al lado de las tarjetas y los gráficos oscuros, y estaba armado con emojis (que cambian de aspecto según el
-sistema), líneas sueltas entre página y página y un tamaño distinto para cada nivel. Se rehizo («más moderno y más entendible»):
-SECCIÓN (rótulo chico en mayúsculas) > PÁGINA (ícono de línea + nombre) > PESTAÑA (lista con una guía vertical). Estas pruebas
-cuidan:
-  * que el tema oscuro tenga colores propios para el menú, y que el claro siga siendo blanco con texto azul;
+SECCIÓN (rótulo chico) > PÁGINA (ícono de línea + nombre) > PESTAÑA (lista con una guía vertical). Desde el 26/12/2026 (diseño
+nuevo aprobado por el tambo) es azul marino en los dos temas, con la página abierta en el azul DeLaval. Estas pruebas cuidan:
   * que todo se lea en los dos temas (contraste WCAG CALCULADO, no a ojo): 4,5:1 el texto y los rótulos, 3:1 los íconos y la marca
     de «dónde estoy», y que el logo no se pierda sobre el fondo oscuro;
   * que ninguna regla del menú escriba un color a mano (todo sale de las variables `--side-*`: un color escrito a mano se ve bien en
@@ -35,8 +31,6 @@ import auth
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 HEX = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
-VARIABLES_DEL_OSCURO = ("--side-bg", "--side-fg", "--side-fg-fuerte", "--side-tenue", "--side-icono",
-                        "--side-hover", "--side-activo", "--side-linea")
 SELECTOR_DEL_MENU = re.compile(r"\.sidebar(?!-fondo)|\.nav-(?:item|grupo|sub|chev|ico)")
 OSCURO_DEL_MENU = ':root[data-theme="dark"] .sidebar {'
 BOTON_DEL_MENU = re.compile(r'<button class="nav-item" data-pagina="(\w+)">(.*?)</button>')
@@ -149,31 +143,26 @@ def aclarar(hexa: str, factor: float) -> str:
 
 
 class TestMenuSigueElTema(unittest.TestCase):
-    def test_el_oscuro_tiene_colores_propios_para_el_menu(self):
-        oscuro = variables(cuerpo(estilo_index(), OSCURO_DEL_MENU))
-        for n in VARIABLES_DEL_OSCURO:
-            self.assertIn(n, oscuro, "el tema oscuro no redefine " + n)
+    def test_el_menu_es_azul_marino_en_los_dos_temas(self):
+        """Diseño aprobado el 26/12/2026. En oscuro baja un tono, para despegarse del fondo de la página."""
+        for tema in ("claro", "oscuro"):
+            fondo = menu(tema)["--side-bg"]
+            r, g, b = canales(fondo)
+            self.assertLess(luminancia(fondo), 0.05, "%s: %s" % (tema, fondo))
+            self.assertTrue(b > r and b > g, "%s: %s no es azul" % (tema, fondo))
+        self.assertLess(luminancia(menu("oscuro")["--side-bg"]), luminancia(menu("claro")["--side-bg"]))
 
-    def test_en_oscuro_el_menu_es_oscuro(self):
-        fondo = menu("oscuro")["--side-bg"]
-        self.assertLess(luminancia(fondo), 0.05, "el fondo del menú en oscuro es claro: " + fondo)
-
-    def test_en_claro_el_menu_sigue_siendo_blanco_con_texto_azul(self):
-        m = menu("claro")
-        self.assertEqual(m["--side-bg"].lower(), "#ffffff")
-        for n in ("--side-fg", "--side-fg-fuerte"):
-            r, g, b = canales(m[n])
-            self.assertTrue(b > r + 60 and b > g, "%s ya no es azul: %s" % (n, m[n]))
-
-    def test_en_oscuro_el_texto_tambien_es_azul(self):
-        r, g, b = canales(menu("oscuro")["--side-fg"])
-        self.assertTrue(b > r + 60 and b > g, "el texto del menú en oscuro ya no es azul")
+    def test_la_pagina_abierta_va_en_el_azul_de_la_marca(self):
+        for tema in ("claro", "oscuro"):
+            self.assertEqual(menu(tema)["--side-activo"].lower(), "#0072ce")
 
     def test_el_texto_se_lee_en_los_dos_temas(self):
         for tema in ("claro", "oscuro"):
             m = menu(tema)
-            for texto in ("--side-fg", "--side-fg-fuerte"):
-                for fondo in ("--side-bg", "--side-hover", "--side-activo"):
+            # La página abierta y la que tiene el mouse se escriben con el tono fuerte.
+            for texto, fondos in (("--side-fg", ("--side-bg", "--side-hover")),
+                                  ("--side-fg-fuerte", ("--side-bg", "--side-hover", "--side-activo"))):
+                for fondo in fondos:
                     with self.subTest(tema=tema, texto=texto, fondo=fondo):
                         c = contraste(m[texto], m[fondo])
                         self.assertGreaterEqual(c, 4.5, "%s sobre %s da %.2f:1 en %s" % (m[texto], m[fondo], c, tema))
@@ -207,16 +196,27 @@ class TestMenuSigueElTema(unittest.TestCase):
                 self.assertNotEqual(m["--side-activo"].lower(), m["--side-bg"].lower(), "la página activa no se nota en " + tema)
                 self.assertNotEqual(m["--side-activo"].lower(), m["--side-hover"].lower(), "activa y mouse son iguales en " + tema)
 
-    def test_el_logo_se_ve_sobre_el_fondo_oscuro(self):
-        """El trazo del logo es azul oscuro: sin aclararlo se pierde sobre el fondo oscuro (3:1 es lo que se pide a un gráfico)."""
+    def test_el_logo_se_ve_sobre_el_marino(self):
+        """El trazo del logo es azul oscuro: sin aclararlo se pierde (3:1 es lo que se pide a un gráfico)."""
         trazo = re.search(r'stroke="(#[0-9a-fA-F]{6})"', leer("static", "img", "logo.svg")).group(1)
-        claro, oscuro = menu("claro"), menu("oscuro")
-        self.assertEqual(claro["--side-logo"], "none")
-        self.assertGreaterEqual(contraste(trazo, claro["--side-bg"]), 3.0)
-        m = re.fullmatch(r"brightness\(([\d.]+)\)", oscuro["--side-logo"])
-        self.assertIsNotNone(m, "en oscuro el logo tiene que aclararse: " + oscuro["--side-logo"])
-        c = contraste(aclarar(trazo, float(m.group(1))), oscuro["--side-bg"])
-        self.assertGreaterEqual(c, 3.0, "el logo sobre el fondo oscuro da %.2f:1" % c)
+        for tema in ("claro", "oscuro"):
+            m = menu(tema)
+            f = re.fullmatch(r"brightness\(([\d.]+)\)", m["--side-logo"])
+            self.assertIsNotNone(f, m["--side-logo"])
+            self.assertGreaterEqual(contraste(aclarar(trazo, float(f.group(1))), m["--side-bg"]), 3.0)
+
+    def test_la_caravana_se_lee(self):
+        for tema in ("claro", "oscuro"):
+            t = tokens(tema)
+            self.assertGreaterEqual(contraste(t["--lac-caravana-fg"], t["--lac-caravana"]), 7)
+
+    def test_los_textos_de_la_pagina_se_leen_en_los_dos_temas(self):
+        for tema in ("claro", "oscuro"):
+            t = tokens(tema)
+            for texto in ("--lac-fg", "--lac-fg-muted", "--lac-fg-subtle"):
+                for fondo in ("--lac-bg", "--lac-surface"):
+                    with self.subTest(tema=tema, texto=texto, fondo=fondo):
+                        self.assertGreaterEqual(contraste(valor(t[texto], t), valor(t[fondo], t)), 4.5)
 
 
 class TestSinColoresAMano(unittest.TestCase):
@@ -261,6 +261,23 @@ class TestSinColoresAMano(unittest.TestCase):
                 self.assertRegex(regla[0], r"background:\s*transparent", clase + " no anula el fondo del botón global")
                 self.assertRegex(regla[0], r"border:\s*none", clase + " no anula el borde del botón global")
                 self.assertRegex(regla[0], r"color:\s*var\(--side-", clase + " no anula la letra blanca del botón global")
+
+
+class TestBarraDeAbajo(unittest.TestCase):
+    """En el celular, lo de todos los días va abajo y «Más» abre el menú entero."""
+
+    def test_cada_acceso_lleva_su_permiso_y_solo_se_ve_en_el_celular(self):
+        f = fuente_index()
+        barra = f[f.index('id="barra-abajo"'):]
+        barra = barra[:barra.index("</div>")]
+        for pagina in ("dashboard", "tareas", "ordeno"):
+            self.assertRegex(barra, r"\{%% if '%s' in paginas_visibles %%\}<button type=\"button\" data-ir=\"%s\">" % (pagina, pagina))
+        self.assertIn("data-mas", barra)
+        css = estilo_index()
+        self.assertIn(".barra-abajo { display: none; }", css)
+        self.assertLess(css.index(".barra-abajo { display: none; }"), css.index("@media (max-width: 760px) {\n    .hamburguesa, #ia-estado { display: none; }"))
+        impresion = css[css.index("@media print"):]
+        self.assertIn(".barra-abajo", impresion[:impresion.index("}")])
 
 
 class TestIconosDelMenu(unittest.TestCase):
