@@ -33,159 +33,104 @@ async function seccionSalud(url, destino, pintar) {
   }
 }
 
+// «19 de 200 vacas con alguna señal»: la lista que sigue está recortada al tope de ⚙ Configuración.
+function resumenAtencion(d) {
+  const muestra = (d.vacas || []).length;
+  if (d.con_alerta == null || !d.evaluadas) return '';
+  return `<p class="rend-que"><b>${fmt(d.con_alerta)}</b> de ${fmt(d.evaluadas)} vacas con alguna señal.${
+    d.con_alerta > muestra ? ` Se muestran las ${fmt(muestra)} de índice más alto.` : ''}</p>`;
+}
+
 function pintarSaludAtencion(d) {
   const cont = document.getElementById('salud-atencion-cuerpo');
   const vacas = d.vacas || [];
   if (!vacas.length) {
-    cont.innerHTML = `<div class="aviso" style="margin-top:10px">Ninguna vaca supera los umbrales de atención. ✔</div>`;
+    cont.innerHTML = '<p class="rend-que">Ninguna vaca supera los umbrales de atención.</p>';
     return;
   }
-  cont.innerHTML = `<div class="tabla-scroll" style="max-height:420px;margin-top:12px"><table>
-    <thead><tr><th>Vaca</th><th>Rodeo</th><th>DEL</th><th>L</th><th>Índice</th>
-      <th>Motivo</th><th>Leche %</th><th>Tendencia</th><th>Cond.</th><th>Últ. ordeño</th></tr></thead>
+  const hora = t => {
+    const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d:\d\d)/.exec(t || '');
+    return m ? `${_DIAS_SEM[new Date(+m[1], m[2] - 1, +m[3]).getDay()]} ${m[3]}/${m[2]} ${m[4]}` : (t || '—');
+  };
+  const pct = v => v == null ? '—' : fmt(v) + '%';
+  cont.innerHTML = resumenAtencion(d) + `<div class="rend-tabla"><table class="aten-tabla">
+    <thead><tr><th>Vaca</th><th>Índice</th><th>Motivo</th><th>Rodeo</th><th>DEL</th><th>Lactancia</th>
+      <th>Leche contra lo esperado</th><th>Contra sus 7 días previos</th><th>Conductividad</th><th>Último ordeño</th></tr></thead>
     <tbody>` + vacas.map(v => `<tr>
-      <td>${enlaceRP(v.rp) ?? fmt(v.rp)}</td><td>${v.grupo || '—'}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
-      <td style="font-weight:700;color:${v.score >= 4 ? 'var(--critical)' : 'var(--warning)'}">${v.score}</td>
-      <td>${v.motivos.join(' · ')}</td>
-      <td>${v.pct_esperado == null ? '—' : v.pct_esperado + '%'}</td>
-      <td>${v.caida_pct == null ? '—' : v.caida_pct + '%'}</td>
-      <td>${v.conductividad == null ? '—' : v.conductividad}</td>
-      <td>${v.ultimo_ordeno || '—'}</td>
+      <td>${enlaceRP(v.rp) ?? escHtml(fmt(v.rp))}</td>
+      <td style="font-weight:700;color:${v.score >= 4 ? 'var(--critical)' : 'var(--warning)'}">${fmt(v.score)}</td>
+      <td>${escHtml(v.motivos.join(', '))}</td>
+      <td>${escHtml(v.grupo || '—')}</td><td>${fmt(v.del)}</td><td>${fmt(v.lactancia)}</td>
+      <td>${pct(v.pct_esperado)}</td><td>${pct(v.caida_pct)}</td>
+      <td>${v.conductividad == null ? '—' : fmt(v.conductividad)}</td>
+      <td>${escHtml(hora(v.ultimo_ordeno))}</td>
     </tr>`).join('') + `</tbody></table></div>`;
 }
-
-const SIS_CLASE = { UBRE: 'sis-ubre', 'METABÓLICO': 'sis-metabolico', GENERAL: 'sis-general' };
 
 function pintarSaludAtencionV2(d) {
   const cont = document.getElementById('salud-atencion2-cuerpo');
   const vacas = d.vacas || [];
-  const notaSala = d.incluye_alarmas_equipo === false
-    ? `<div class="aviso" style="margin-bottom:10px">Esta sala no tiene alarma de bajo rendimiento ni de conductividad del equipo (propias del controlador de la rotativa) — el resto de las señales (caída de leche, conductividad, condición corporal) sí está incluido.</div>`
-    : '';
-  // Genética: contexto, no evidencia de hoy. Si hay datos ficticios en juego,
-  // se avisa FUERTE — nadie puede descartar una vaca por un número inventado.
   const gen = d.genetica || {};
-  const notaGen = gen.aviso_simulado
-    ? `<div class="aviso" style="margin-bottom:10px;border-left:3px solid var(--critical);padding-left:8px">
-         <b>⚠ ${gen.aviso_simulado}</b></div>`
-    : (gen.error ? `<div class="aviso" style="margin-bottom:10px">Riesgo genético no disponible: ${gen.error}</div>` : '');
+  const aviso = t => `<p class="rend-que">${t}</p>`;
+  // Con datos genéticos ficticios se avisa FUERTE: nadie puede descartar una vaca por un número inventado.
+  const notas = (gen.aviso_simulado
+      ? `<p class="rend-que" style="color:var(--critical)"><b>${escHtml(gen.aviso_simulado)}</b></p>`
+      : gen.error ? aviso(`Riesgo heredado no disponible: ${escHtml(gen.error)}`) : '')
+    + (d.incluye_alarmas_equipo === false
+      ? aviso('Esta sala no tiene las alarmas del equipo de la rotativa: el índice usa las demás señales.') : '');
   if (!vacas.length) {
-    cont.innerHTML = notaSala + notaGen + `<div class="aviso" style="margin-top:10px">Ninguna vaca supera los umbrales del índice experimental. ✔</div>`;
+    cont.innerHTML = notas + aviso('Ninguna vaca supera los umbrales del índice experimental.');
     return;
   }
-  const EXPLIC = {
-    'b-ubre': 'UBRE (riesgo de mastitis): combina alarma de conductividad del equipo, pico de conductividad y caída de leche. 0 a 10 — más alto, más evidencia.',
-    'b-metab': 'METABÓLICO (riesgo post-parto, ej. metritis): combina caída de condición corporal (BCS) y caída de leche. 0 a 10.',
-    'b-sist': 'GENERAL: combina caída de leche contra el propio historial de la vaca y ordeños faltantes en los últimos 3 días. 0 a 10.',
-  };
-  // --- Vúmetros -------------------------------------------------------------
-  // Una fila por parámetro que el índice analiza, con la evidencia 0-1 que
-  // aportó y el valor crudo que la produjo. Los que no tienen dato se dibujan
-  // rayados y atenuados: "sin dato" NO es evidencia cero.
-  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const vuFila = (label, ev, texto, extra) => {
+  const NOMBRE = { UBRE: 'Ubre', 'METABÓLICO': 'Metabólico', GENERAL: 'General' };
+  // Una fila por señal, con la evidencia 0-1 que aportó. Sin dato va rayada: NO es evidencia cero.
+  const fila = (label, ev, texto, valor, cls = '') => {
     const pct = ev == null ? 0 : Math.max(0, Math.min(100, ev * 100));
-    const cls = 'vu' + (ev == null ? ' sin' : '') + (extra && extra.cls ? ' ' + extra.cls : '');
-    const val = ev == null ? '—' : (extra && extra.crudo ? extra.crudo : Math.round(pct) + '%');
-    return `<div class="${cls}" title="${esc(texto || '')}">
-      <div>
-        <div class="vu-lab"><b>${esc(label)}</b></div>
+    return `<div class="vu${ev == null ? ' sin' : ''} ${cls}">
+      <div><div class="vu-lab"><b>${escHtml(label)}</b></div>
         <div class="vu-pista"><div class="vu-fill" style="width:${pct}%"></div></div>
-      </div>
-      <div class="vu-val">${esc(val)}</div>
+        ${texto ? `<div class="aten2-nota">${escHtml(texto)}</div>` : ''}</div>
+      <div class="vu-val">${ev == null ? '—' : escHtml(valor ?? Math.round(pct) + '%')}</div>
     </div>`;
   };
-  // Sistemas (0-10): el que define el score va remarcado, los otros atenuados.
-  const vuSistema = (nombre, valor, cls, esTop) => vuFila(nombre,
-    valor == null ? null : valor / 10, EXPLIC[cls],
-    { cls: 'vu-sis' + (esTop ? ' top' : ''), crudo: valor == null ? '—' : valor + ' / 10' });
-  const desglose = v => {
-    const ps = v.parametros || [];
-    const sis = [
-      vuSistema('UBRE', v.S_ubre, 'b-ubre', v.sistema === 'UBRE'),
-      vuSistema('METABÓLICO', v.S_metab, 'b-metab', v.sistema === 'METABÓLICO'),
-      vuSistema('GENERAL', v.S_sist, 'b-sist', v.sistema === 'GENERAL'),
-    ].join('');
-    const filas = ps.map(p => {
-      // A qué sistema alimenta y con qué peso, para que se vea la composición.
-      const pesos = Object.entries(p.sistemas || {})
-        .map(([s, w]) => `${s} ×${w}`).join(' · ');
-      const detalle = [p.texto, pesos && ('Alimenta: ' + pesos),
-        p.via && 'Se combina primero en "Evidencia de leche"',
-        p.contexto && 'CONTEXTO: no suma al score, solo desempata el orden',
-        p.simulado && '⚠ DATO FICTICIO de prueba'].filter(Boolean).join(' — ');
-      return vuFila(p.label, p.evidencia, detalle, {
-        cls: (p.via ? 'vu-sub' : '') + (p.contexto ? ' ctx' : ''),
-      });
-    }).join('');
-    return `<div class="aten2-vu">
-      <div class="aten2-vu-tit"><span>Sistemas</span><span>0 – 10</span></div>${sis}
-      <div class="aten2-vu-tit" style="margin-top:9px"><span>Qué se analizó</span><span>evidencia</span></div>${filas}
-      ${herenciaDetalle(v)}
-    </div>`;
-  };
-  // Detalle de las dos ramas heredadas, en un desplegable para no estirar la
-  // tarjeta: rasgo por rasgo del padre (con el valor crudo que reconoce el
-  // asesor genético) y la historia clínica real de la madre.
-  const herenciaDetalle = v => {
+  // El detalle de las dos ramas heredadas: rasgo por rasgo del padre y la historia clínica de la madre.
+  const herencia = v => {
+    const rasgo = (label, texto, pct) => `<div class="her-fila"><div class="her-lab">${escHtml(label)}</div>
+      <div class="her-txt">${escHtml(texto)}</div>
+      ${pct == null ? '' : `<div class="vu-pista her-mini"><div class="vu-fill" style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>`}</div>`;
+    const riesgo = r => r == null ? 'sin dato' : `${Math.round(r)} de 100`;
     const dp = v.detalle_padre || [], dm = v.detalle_madre || [];
-    if (!dp.length && !dm.length) return '';
-    const fila = (label, texto, pct) => `<div class="her-fila">
-        <div class="her-lab">${esc(label)}</div>
-        <div class="her-txt">${esc(texto)}</div>
-        ${pct == null ? '' : `<div class="vu-pista her-mini"><div class="vu-fill" style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>`}
-      </div>`;
-    const bloquePadre = dp.length ? `
-      <div class="her-tit">Padre ${esc(v.padre || '')} — índice genético del catálogo
-        ${v.genetica_simulada ? '<b style="color:var(--critical)">⚠ FICTICIO</b>' : ''}</div>
-      ${dp.map(p => fila(p.label, `${p.valor} (${p.direccion})`, p.percentil)).join('')}` : '';
-    const bloqueMadre = dm.length ? `
-      <div class="her-tit" style="margin-top:7px">Madre ${v.madre ? 'RP ' + esc(v.madre) : ''} — enfermedades reales de este tambo</div>
-      ${dm.map(p => fila(p.label, p.texto, p.percentil)).join('')}` : '';
-    return `<details class="her-det">
-      <summary>Ver de dónde sale el riesgo heredado</summary>
-      ${bloquePadre}${bloqueMadre}
-      <div class="her-nota">Las dos mitades no son el mismo tipo de dato: el padre es
-        valor genético estimado sobre muchas hijas; la madre es lo que efectivamente le pasó a
-        UNA vaca, que mezcla genética con ambiente. Los percentiles son relativos a este tambo
-        y a este catálogo, no valores absolutos. No suma al score: solo desempata el orden.</div>
-    </details>`;
-  };
-  // El riesgo genético NO suma al score: solo puede adelantar la vaca en la
-  // lista hasta `gen.peso` puntos (ver PESO_GENETICA en salud.py).
-  const TIP_GEN = `Riesgo HEREDADO, 0-100: mitad del PADRE (índice genético del catálogo de `
-    + `${gen.toros || '—'} toros) y mitad de la MADRE (sus enfermedades reales por año, medidas acá). `
-    + `100 = el peor. No es una probabilidad de enfermarse, y las dos mitades no son el mismo tipo `
-    + `de dato: el padre es valor genético estimado, la madre es lo que efectivamente le pasó. `
-    + `No suma al score — solo desempata el orden hasta ${gen.peso ?? 0} puntos.`;
-  const chipGen = v => {
     if (v.riesgo_genetico == null) {
-      return `<span class="aten2-gen sin" title="Sin padre en el catálogo de toros y sin historia clínica de la madre. Sin dato NO es riesgo cero.">her —</span>`;
+      return '<h4>Riesgo heredado</h4><div class="aten2-nota">Sin dato: ni el padre está en el catálogo de toros ni la madre tiene historia clínica. No quiere decir que no haya riesgo.</div>';
     }
-    const sim = v.genetica_simulada ? ' ⚠' : '';
-    // Si falta una rama se marca con ½, para no leer "solo padre" como padre+madre.
-    const parcial = v.ramas_herencia && v.ramas_herencia !== 'padre+madre' ? ' ½' : '';
-    const det = [v.padre && 'Padre: ' + v.padre + (v.riesgo_padre != null ? ' (' + Math.round(v.riesgo_padre) + ')' : ' — sin catálogo'),
-                 v.madre && 'Madre RP ' + v.madre + (v.riesgo_madre != null ? ' (' + Math.round(v.riesgo_madre) + ')' : ' — sin historia'),
-                 v.ramas_herencia && 'Calculado con: ' + v.ramas_herencia,
-                 v.genetica_simulada && '⚠ el lado del padre es DATO FICTICIO de prueba'].filter(Boolean).join(' · ');
-    return `<span class="aten2-gen" title="${esc(TIP_GEN + ' · ' + det)}">her ${Math.round(v.riesgo_genetico)}${parcial}${sim}</span>`;
+    return `<h4>Riesgo heredado: ${Math.round(v.riesgo_genetico)} de 100</h4>
+      <div class="aten2-nota">100 es el peor. No suma al índice: solo desempata el orden.${
+        v.genetica_simulada ? ' <b style="color:var(--critical)">El lado del padre es un dato ficticio de prueba.</b>' : ''}</div>
+      <div class="aten2-nota">Padre ${escHtml(v.padre || 'sin cargar')}: ${riesgo(v.riesgo_padre)}</div>
+      ${dp.map(p => rasgo(p.label, `${p.valor} (${p.direccion})`, p.percentil)).join('')}
+      <div class="aten2-nota">Madre ${escHtml(v.madre || 'sin cargar')}: ${riesgo(v.riesgo_madre)}</div>
+      ${dm.map(p => rasgo(p.label, p.texto, p.percentil)).join('')}`;
   };
-  cont.innerHTML = notaSala + notaGen + `<div class="aten2-grid">` + vacas.map(v => {
-    const cls = SIS_CLASE[v.sistema] || '';
-    return `<div class="aten2-card ${cls}">
+  const desglose = v => `<details class="explica-det aten2-det"><summary>De dónde sale</summary>
+      <h4>Sistemas, de 0 a 10</h4>
+      ${[['UBRE', v.S_ubre], ['METABÓLICO', v.S_metab], ['GENERAL', v.S_sist]].map(([s, n]) =>
+        fila(NOMBRE[s], n == null ? null : n / 10, '', n == null ? null : fmt(n), v.sistema === s ? 'top' : '')).join('')}
+      <h4>Evidencia de cada señal</h4>
+      ${(v.parametros || []).map(p => fila(p.label, p.evidencia,
+        [p.texto, p.contexto && 'no suma al índice', p.simulado && 'dato ficticio de prueba'].filter(Boolean).join('; '),
+        null, p.via ? 'vu-sub' : '')).join('')}
+      ${herencia(v)}
+    </details>`;
+  cont.innerHTML = notas + resumenAtencion(d) + `<div class="aten2-grid">` + vacas.map(v => `<article class="aten2-card">
       <div class="aten2-cab">
-        <div><div class="aten2-rp">Vaca ${enlaceRP(v.rp) ?? fmt(v.rp)}</div>
-          <div class="aten2-meta">${v.grupo || '—'} · DEL ${fmt(v.del)} · L${fmt(v.lactancia)}</div></div>
-        <div class="aten2-score" title="Score del sistema con más evidencia (remarcado abajo). Se lista a partir de 2.0.">${v.score}</div>
+        <div class="aten2-rp">${enlaceRP(v.rp) ?? escHtml(fmt(v.rp))}</div>
+        <div class="aten2-score">${fmt(v.score)}</div>
       </div>
-      <span class="aten2-sis" title="${EXPLIC[cls] || ''}">${v.sistema}</span>
-      ${chipGen(v)}
-      <ul class="aten2-motivos">${v.motivos.map(m => `<li>${m.texto}</li>`).join('')}</ul>
+      <div class="aten2-meta">${escHtml(v.grupo || '—')}, ${fmt(v.del)} DEL, lactancia ${fmt(v.lactancia)}</div>
+      <div class="aten2-sis">${escHtml(NOMBRE[v.sistema] || v.sistema)}</div>
+      <ul class="aten2-motivos">${v.motivos.map(m => `<li>${escHtml(m.texto)}</li>`).join('')}</ul>
       ${desglose(v)}
-    </div>`;
-  }).join('') + `</div>`;
+    </article>`).join('') + `</div>`;
 }
 
 function pintarSaludRcsGrupo(d) {

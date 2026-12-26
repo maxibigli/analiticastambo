@@ -2109,69 +2109,41 @@
     {# Las vacas con problemas de todas las pestañas, cruzadas: ver templates/_problemas.html #}
     {% include '_problemas.html' %}
 
-    <section class="card" id="salud-atencion-card">
-      <h2 style="margin:0">Atención vacas</h2>
-      <span class="aviso">⚠ Índice <b>propio</b>, no es el score del add-on Chi: ese se calcula
-        dentro de su programa y no queda guardado en la base. Usa las mismas señales
-        (caída de leche, conductividad, tendencia), pero sus valores no son comparables.</span>
-      <div id="salud-atencion-cuerpo"></div>
-    </section>
+    <div id="salud-atencion-card">
+      <h2 class="tb-tramo">Atención vacas</h2>
+      <section class="rend-g">
+        <p class="rend-que">Qué vacas mirar primero, por caída de leche, conductividad y tendencia.</p>
+        <div id="salud-atencion-cuerpo"></div>
+        <details class="explica-det"><summary>Cómo se calcula</summary>
+          <p>Es un índice propio de LactIA, de 0 a 10. Usa las mismas señales que el complemento Chi de DelPro, pero los
+            valores no se pueden comparar: el de Chi se calcula dentro de su programa y no queda guardado en la base.</p>
+        </details>
+      </section>
+    </div>
 
-    <section class="card" id="salud-atencion2-card">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <h2 style="margin:0">Atención vacas <span class="chip ambar" style="cursor:help" title="Compara cada vaca contra SU PROPIO historial de los últimos 3 días vs. una referencia de 3 días previa (con 4 días de hueco). Combina caída de leche, alarma de bajo rendimiento, producción vs. esperada, conductividad, sangre en leche, tendencia de condición corporal y ordeños faltados en 3 sistemas (UBRE / METABÓLICO / GENERAL); el score final es el sistema más alto. En el backtest contra 647 diagnósticos reales todavía no superó al índice clásico — por eso es experimental, se muestra en paralelo para validar en el campo.">EXPERIMENTAL ❓</span></h2>
-      </div>
-      <p class="explica">
-        <b>Qué muestra.</b> A qué vacas mirar HOY. No busca "vacas con números malos": busca vacas que
-        <b>cambiaron respecto de sí mismas</b> — una vaca que baja de 17 a 12 litros importa aunque 12
-        litros sea normal para el rodeo, y una que siempre dio 12 no aparece. Por eso cada vaca se compara
-        contra su propio historial y no contra un promedio general.
-        <br><b>Las dos ventanas.</b> Se toman los <b>últimos 3 días</b> (lo que está pasando) y se comparan
-        contra <b>3 días de referencia, dejando 4 días de hueco en el medio</b>. El hueco es a propósito: si
-        la referencia fuera pegada a hoy, el propio arranque de la enfermedad ya la habría contaminado y la
-        vaca parecería normal.
-        <br><b>Cómo se combina.</b> Cada señal aporta una <b>evidencia de 0 a 1</b>, y las señales se agrupan
-        en tres sistemas —<b>UBRE</b> (mastitis), <b>METABÓLICO</b> (posparto, ej. metritis) y
-        <b>GENERAL</b>— con los pesos que muestra cada vúmetro. Dentro de cada sistema no se suman: se
-        combinan de forma que <b>dos señales flojas no equivalen a una fuerte</b>. El score de la vaca es el
-        del <b>peor sistema</b>, no el promedio: una vaca con la ubre comprometida no se "diluye" porque el
-        resto esté bien. Se lista a partir de 2,0.
-      </p>
-      <details class="explica-det">
-        <summary>Qué se analiza exactamente, señal por señal (y qué NO hace este índice)</summary>
-        <p class="explica" style="margin-top:8px">
-          <b>Señales de leche</b> (se combinan primero entre sí, y ese resultado va a los tres sistemas):
-          <br>· <b>Caída de leche</b> — kg por ordeño de los últimos 3 días contra su propia referencia.
-          <br>· <b>Alarma de bajo rendimiento</b> — la bandera que levanta el propio controlador de la
-          rotativa (<code>LowYieldAlarm</code>). No existe en sala convencional.
-          <br>· <b>Por debajo de lo esperado</b> — producción real contra la que DelPro espera para su curva
-          de lactancia, comparado a su vez con cuánto se desviaba antes.
-          <br><b>Señales de ubre:</b> · <b>Conductividad</b> — pico de los últimos 3 días, contra el umbral
-          general y contra su propio pico habitual (se usa el MÁXIMO, no el promedio: el promedio no
-          discrimina). · <b>Alarma de conductividad del equipo</b> (<code>ConductivityAlarm</code>).
-          <br><b>Señal metabólica:</b> · <b>Condición corporal</b> — puntos de BCS perdidos en 2 y 4 semanas.
-          Requiere cámara BCS instalada.
-          <br><b>Señal general:</b> · <b>Ordeños perdidos</b> — cuántas veces faltó a la sala contra su
-          propio normal (no contra un número fijo: este tambo ordeña 3 veces por día, otro puede ordeñar 2).
-          <br><b>Riesgo heredado (contexto, NO suma al score):</b> mitad del <b>padre</b> —índice genético
-          del catálogo de toros— y mitad de la <b>madre</b> —sus enfermedades reales por año, medidas en
-          este tambo, normalizadas por los años que vivió para no castigar a las hijas de las vacas más
-          longevas—. Solo puede <b>desempatar el orden</b> hasta 0,3 puntos: nunca mete a una vaca en la
-          lista, ni cambia su score. Es deliberado: la heredabilidad de estos rasgos es baja y la genética
-          no cambia día a día, así que si pesara más las mismas vacas encabezarían la lista para siempre.
-          <br><b>Cómo leer los vúmetros.</b> Barra más larga = más evidencia. Las <b>rayadas y atenuadas
-          son "sin dato"</b>, que NO es lo mismo que evidencia cero: cuando falta una señal se excluye del
-          cálculo y el peso se reparte entre las demás, nunca se cuenta como si hubiera dado bien. Una barra
-          vacía pero no rayada sí significa "se midió y dio cero".
-          <br><b>Lo que este índice NO hace.</b> No diagnostica: dice dónde mirar, no qué tiene la vaca.
-          No reemplaza al índice clásico de arriba — en el backtest contra <b>568 casos de mastitis y 79 de
-          metritis</b> reales de este tambo, con la misma tasa de falsos positivos, <b>todavía no lo
-          supera</b>, y por eso los dos se muestran en paralelo en vez de reemplazarlo. Y no es una
-          probabilidad de enfermarse: es una prioridad de revisión.
-        </p>
-      </details>
+    <div id="salud-atencion2-card">
+      <h2 class="tb-tramo">Atención vacas (experimental)</h2>
+      <p class="rend-que">Qué vacas cambiaron respecto de sí mismas en los últimos 3 días, y en qué sistema. Está a prueba:
+        contra los diagnósticos reales todavía no supera al índice de «Atención vacas».</p>
       <div id="salud-atencion2-cuerpo"></div>
-    </section>
+      <details class="explica-det"><summary>Cómo se calcula</summary>
+        <p>Compara los últimos 3 días de cada vaca contra 3 días de referencia, con 4 días de hueco en el medio. El hueco es a
+          propósito: si la referencia estuviera pegada, el arranque de la enfermedad ya la habría cambiado.</p>
+        <p>Cada señal aporta una evidencia de 0 a 100% y alimenta tres sistemas: ubre (mastitis), metabólico (posparto, como
+          la metritis) y general. Dos señales flojas no equivalen a una fuerte. El índice de la vaca es el de su peor sistema,
+          no el promedio, y se lista a partir de 2.</p>
+        <p><b>Leche:</b> caída contra su propia referencia, alarma de bajo rendimiento de la rotativa y producción por debajo de
+          la que espera DelPro. <b>Ubre:</b> pico de conductividad y alarma de conductividad del equipo. <b>Metabólico:</b>
+          puntos de condición corporal perdidos en 2 y 4 semanas (con cámara BCS). <b>General:</b> ordeños a los que faltó
+          contra lo que es normal para ella.</p>
+        <p><b>Riesgo heredado:</b> mitad del padre (índice genético del catálogo de toros) y mitad de la madre (sus enfermedades
+          por año de vida). Son datos distintos y no suman al índice: solo desempatan el orden, hasta 0,3 puntos.</p>
+        <p>Una barra rayada es «sin dato»: esa señal queda afuera y su peso se reparte entre las demás. Una barra vacía sin
+          rayas se midió y dio cero.</p>
+        <p>No diagnostica ni es una probabilidad de enfermarse: es un orden para revisar. Se probó contra 568 casos reales de
+          mastitis y 79 de metritis.</p>
+      </details>
+    </div>
 
     <section class="card" id="salud-bcs-card">
       <h2 style="margin:0">Condición corporal (BCS)</h2>

@@ -502,30 +502,31 @@
   .iot-estado-texto { font-size: 22px; font-weight: 800; }
   .iot-estado-desde { font-size: 12.5px; color: var(--text-secondary); }
   /* Atención vacas v2 (experimental) */
-  .aten2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
-  .aten2-card { background: var(--page); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; border-top: 3px solid var(--muted); }
-  .aten2-card.sis-ubre { border-top-color: var(--critical); }
-  .aten2-card.sis-metabolico { border-top-color: var(--warning); }
-  .aten2-card.sis-general { border-top-color: var(--accent); }
-  .aten2-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .aten2-rp { font-size: 18px; font-weight: 750; }
+  .aten2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; align-items: start; }
+  .aten2-card { min-width: 0; padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; }
+  .aten2-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    font-family: var(--lac-font-display); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .aten2-rp a.rp-link { font-weight: inherit; }
-  .aten2-score { font-size: 20px; font-weight: 800; }
-  .aten2-card.sis-ubre .aten2-score { color: var(--critical); }
-  .aten2-card.sis-metabolico .aten2-score { color: var(--warning); }
-  .aten2-card.sis-general .aten2-score { color: var(--accent); }
-  .aten2-meta { font-size: 11.5px; color: var(--text-secondary); margin-top: 1px; }
-  .aten2-sis { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
-    padding: 2px 8px; border-radius: 20px; margin-top: 8px; }
-  .aten2-card.sis-ubre .aten2-sis { background: color-mix(in srgb, var(--critical) 18%, transparent); color: var(--critical); }
-  .aten2-card.sis-metabolico .aten2-sis { background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning); }
-  .aten2-card.sis-general .aten2-sis { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-  /* Riesgo genético del padre: contexto al lado del sistema, deliberadamente
-     discreto — no suma al score, solo desempata el orden (ver PESO_GENETICA). */
-  .aten2-gen { display: inline-block; font-size: 10.5px; font-weight: 600; cursor: help;
-    padding: 2px 7px; border-radius: 20px; margin: 8px 0 0 5px;
-    background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--text-secondary); }
-  .aten2-gen.sin { opacity: .6; font-weight: 500; }
+  .aten2-meta { font-size: 13px; color: var(--text-secondary); }
+  .aten2-sis { margin-top: 10px; font-size: 14.5px; font-weight: 600; }
+  .aten2-nota { font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); }
+  .aten2-det.explica-det { margin: 12px 0 0; }
+  .aten2-det.explica-det > summary { padding: 4px 0; border-left: 0; font-size: 13px; }
+  .aten2-det h4 { margin: 14px 0 8px; font-size: 13.5px; font-weight: 700; }
+  .aten2-card .vu { grid-template-columns: minmax(0, 1fr) 44px; align-items: start; margin-bottom: 9px; }
+  .aten2-card .vu-lab { white-space: normal; }
+  .aten2-card .vu-lab b { font-size: 13px; font-weight: 500; }
+  .aten2-card .vu.top .vu-lab b, .aten2-card .vu.top .vu-val { font-weight: 700; color: var(--text-primary); }
+  .aten2-card .vu-val { font-size: 13px; }
+  .aten2-card .vu-pista { margin-top: 3px; }
+  .aten2-card .vu-fill { background: var(--accent); }   /* evidencia, no estado: sin semáforo */
+  .aten2-card .her-fila, .aten2-card .her-txt { font-size: 12.5px; }
+  #salud-atencion2-card > .explica-det { margin: 14px 0 0; }
+  #salud-atencion2-card > .explica-det > summary { padding: 4px 0; border-left: 0; font-size: 13px; }
+  #salud-atencion2-card > .explica-det p { margin: 6px 0; max-width: 85ch; font-size: 13px; line-height: 1.5; }
+  .aten-tabla td:nth-child(3) { min-width: 190px; }
+  .aten-tabla th:first-child, .aten-tabla td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface-1); }
+  .aten-tabla td:nth-child(4), .aten-tabla td:last-child { white-space: nowrap; }
   /* --- Vúmetros del desglose del score --------------------------------------
      Una fila por parámetro analizado: etiqueta, barra segmentada (estilo VU) y
      el valor crudo. La barra se pinta hasta la evidencia 0-1 con un degradado
@@ -739,10 +740,9 @@
     padding-top: 6px; border-top: 1px dashed var(--border); }
   .ped-prod { font-size: 10.5px; color: var(--text-secondary); }
   .ped-prod b { color: var(--text-primary); }
-  .aten2-motivos { list-style: none; margin: 9px 0 0; padding: 0; font-size: 12.5px; color: var(--text-secondary); }
+  .aten2-motivos { list-style: none; margin: 2px 0 0; padding: 0; font-size: 13.5px; color: var(--text-secondary); }
   .aten2-motivos li { position: relative; padding-left: 13px; margin-top: 4px; }
   .aten2-motivos li::before { content: '•'; position: absolute; left: 1px; color: var(--text-secondary); }
-  /* (las barras planas de sistema se reemplazaron por los vúmetros .vu-sis) */
   .trat-box { margin-top: 7px; padding: 7px 9px; border-radius: 8px; background: color-mix(in srgb, var(--warning) 14%, transparent); border-left: 3px solid var(--warning); }
   .trat-titulo { font-size: 12.5px; font-weight: 700; color: var(--warning); }
   .trat-det { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
