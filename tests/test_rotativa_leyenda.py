@@ -25,7 +25,8 @@ SIN_NOVEDAD = {"permiso": "OK", "tratamiento": "No", "apartar": "", "a_cond": 0,
                "a_retirada": 0, "a_baja": 0, "real_kg": 12, "esperada_kg": 12}
 # Puestos de ejemplo por cada renglón de la leyenda: lo que cambia respecto de una vaca sin novedades (None = puesto vacío).
 PUESTOS = {
-    "ordeñando": [{}],
+    "ordeñando": [{"real_kg": None}],
+    "terminó": [{}],
     "alarma o sin permiso": [{"permiso": "NO ordeñar"}, {"a_sangre": 1}, {"a_cond": 1}, {"a_baja": 1},
                              {"a_retirada": 1, "a_sangre": 1}],
     "retirada prematura": [{"a_retirada": 1}, {"a_retirada": 1, "tratamiento": "Sí"}],

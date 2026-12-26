@@ -121,7 +121,7 @@ class LosEnlaces(unittest.TestCase):
                  "console.log(JSON.stringify(cont.innerHTML));")
         self.assertIn('data-p="1"', r)
         self.assertIn(">1835</button>", r)
-        self.assertIn("<td>sin ID</td>", r)
+        self.assertIn("<span>sin ID</span>", r)
 
     def test_las_pantallas_en_vivo_escuchan_los_numeros_de_sus_listas(self):
         rotativa = re.search(r"^hvEnlazar\('#rotativa [^\n]*", WEB, re.M).group(0)

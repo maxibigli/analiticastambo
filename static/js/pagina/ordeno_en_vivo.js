@@ -42,7 +42,7 @@ async function cargarUnidadesRotativa() {
 // El dibujo de la rueda y la tarjeta de cada puesto están en static/js/rotativa_dibujo.js (los comparten las tablets).
 pintarLeyendaRotativa();
 
-// Panel central estilo DeLaval con pestañas Alarmas / Ordeño / Tratar.
+// «Para mirar ahora»: la lista de al lado de la rueda, con pestañas Alarmas / Tratar / Ordeño.
 let panelTab = 'alarmas';
 
 function pintarPanelAlarmas(porPuesto, idx, N) {
@@ -52,7 +52,8 @@ function pintarPanelAlarmas(porPuesto, idx, N) {
   const alarmas = [];
   for (let p = 1; p <= N; p++) {
     const f = porPuesto[p]; if (!f) continue;
-    alarmasDe(f, idx).forEach(a => alarmas.push({ p, rp: f[idx.rp], a }));
+    const de = alarmasDe(f, idx);
+    if (de.length) alarmas.push({ p, rp: f[idx.rp], de });
   }
   // Ordeño (todas las vacas de la plataforma, con producción)
   const ordeno = [];
@@ -70,24 +71,25 @@ function pintarPanelAlarmas(porPuesto, idx, N) {
   }
   tratar.sort((a, b) => ordenAviso[a.av.accion] - ordenAviso[b.av.accion] || a.p - b.p);
 
+  // Un renglón: la caravana (abre la ficha), qué pasa y en qué puesto está.
+  const renglon = (x, que) => `<li>${x.rp === 0 ? '<span>sin ID</span>' : (botonRP(x.rp, x.p) ?? `<span>${escHtml(fmt(x.rp))}</span>`)}` +
+    `<span>${que}</span><span class="pa-puesto">Puesto ${x.p}</span></li>`;
   let cuerpo;
   if (panelTab === 'tratar') {
     cuerpo = tratar.length
-      ? `<div class="pa-scroll"><table><thead><tr><th>Plaza</th><th>Animal</th><th>Aviso</th></tr></thead><tbody>` +
+      ? `<div class="pa-scroll"><ul class="pa-lista">` +
         tratar.map(x => {
           const detalle = [x.av.diag, x.av.trat].filter(y => y).map(escHtml).join(' | ');
-          return `<tr><td class="pa-plaza">${x.p}</td><td>${x.rp === 0 ? 'sin ID' : (botonRP(x.rp, x.p) ?? fmt(x.rp))}</td>` +
-            `<td><span class="pa-aviso-${x.av.clase}">${x.av.accion}</span>${detalle ? ' | ' + detalle : ''}</td></tr>`;
-        }).join('') + `</tbody></table></div>`
+          return renglon(x, `<span class="pa-aviso-${x.av.clase}">${x.av.accion}</span>${detalle ? '<br>' + detalle : ''}`);
+        }).join('') + `</ul></div>`
       : `<div class="pa-vacio">Ninguna vaca de la plataforma para tratar, revisar o liberar. ✔</div>`;
   } else if (panelTab === 'alarmas') {
     cuerpo = alarmas.length
-      ? `<div class="pa-scroll"><table><thead><tr><th>Plaza</th><th>Animal</th><th>Alarma</th></tr></thead><tbody>` +
-        alarmas.map(x => `<tr><td class="pa-plaza">${x.p}</td><td>${x.rp === 0 ? 'sin ID' : (botonRP(x.rp, x.p) ?? fmt(x.rp))}</td><td class="pa-alarma">${x.a}</td></tr>`).join('') +
-        `</tbody></table></div>`
+      ? `<div class="pa-scroll"><ul class="pa-lista">` + alarmas.map(x => renglon(x, x.de.map(escHtml).join('<br>'))).join('') +
+        `</ul></div>`
       : `<div class="pa-vacio">Sin alarmas en la plataforma. ✔</div>`;
   } else {
-    cuerpo = `<div class="pa-scroll"><table><thead><tr><th>Plaza</th><th>Animal</th><th>Producción</th></tr></thead><tbody>` +
+    cuerpo = `<div class="pa-scroll"><table><thead><tr><th>Puesto</th><th>Vaca</th><th>Producción</th></tr></thead><tbody>` +
       ordeno.map(x => {
         const kg = x.kg != null ? fmt(x.kg) + ' kg' : '—';
         const pct = x.pct != null ? ` · ${x.pct}%` : '';
@@ -99,13 +101,26 @@ function pintarPanelAlarmas(porPuesto, idx, N) {
   const tab = (id, txt, n) =>
     `<button class="pa-tab${panelTab === id ? ' activa' : ''}" data-tab="${id}">${txt}${n != null ? ' (' + n + ')' : ''}</button>`;
   cont.innerHTML = `<div class="panel-alarmas">
-    <div class="pa-tabs">${tab('alarmas', 'Alarmas', alarmas.length)}${tab('ordeno', 'Ordeño', ordeno.length)}${idx.aviso_accion !== undefined ? tab('tratar', 'Tratar', tratar.length) : ''}</div>
+    <div class="pa-tabs">${tab('alarmas', 'Alarmas', alarmas.length)}${idx.aviso_accion !== undefined ? tab('tratar', 'Tratar', tratar.length) : ''}${tab('ordeno', 'Ordeño', ordeno.length)}</div>
     ${cuerpo}
   </div>`;
   cont.querySelectorAll('.pa-tab').forEach(b => b.addEventListener('click', () => {
     panelTab = b.dataset.tab;
     pintarPanelAlarmas(porPuesto, idx, N);
   }));
+}
+
+// Las cifras de arriba de la rueda: lo que se sabe de las vacas que están en la plataforma. La leche del ordeño entero y las
+// vacas por hora no están: no vienen con el ordeño en vivo de la rotativa.
+function pintarMarcha(porPuesto, idx, N) {
+  const cont = document.getElementById('ordeno-marcha');
+  const vacas = Object.values(porPuesto).filter(f => f[idx.posicion] >= 1 && f[idx.posicion] <= N);
+  const cifra = (n, que) => `<div><b>${n}</b><span>${que}</span></div>`;
+  const cuantas = si => vacas.filter(si).length;
+  cont.innerHTML = cifra(`${vacas.length} de ${N}`, 'puestos con vaca') +
+    cifra(cuantas(f => alarmasDe(f, idx).length), 'con alarma') +
+    (idx.aviso_accion !== undefined ? cifra(cuantas(f => avisoDe(f, idx)), 'para tratar, revisar o liberar') : '') +
+    cifra(cuantas(f => f[idx.rp] === 0), 'sin identificar');
 }
 
 function renderRotativa() {
@@ -116,6 +131,7 @@ function renderRotativa() {
   ordenoData.rows.forEach(r => { porPuesto[r[idx.posicion]] = r; });
   const N = 80, [desde, hasta] = rangoRotativa();
   pintarResumenIncidencias(porPuesto, idx, N);
+  pintarMarcha(porPuesto, idx, N);
   pintarPanelAlarmas(porPuesto, idx, N);
   cont.innerHTML = dibujoRueda(porPuesto, idx, [desde, hasta], puestosAMirar(rotUnidades));
   renderRotativaDetalle(porPuesto, idx, desde, hasta);
@@ -182,7 +198,7 @@ function actualizarInfoOrdeno() {
   const cuenta = `${ordenoData.rows ? ordenoData.rows.length : 0} vacas`;
   let texto;
   if (ordenoData.simulacion) {
-    texto = `🎬 Simulación con vacas reales del último ordeño · ${cuenta} en la plataforma`;
+    texto = `Simulación con vacas reales del último ordeño · ${cuenta} en la plataforma`;
   } else if (ordenoData.modo === 'vivo') {
     texto = ordenoData.ordenando
       ? `Girando ahora · ${cuenta} en la plataforma`
@@ -192,6 +208,8 @@ function actualizarInfoOrdeno() {
     texto = cab + cuenta;
   }
   document.getElementById('ordeno-info').textContent = texto;
+  document.getElementById('ordeno-titulo').textContent = ordenoData.simulacion ? 'Ordeño simulado'
+    : ordenoData.ordenando ? 'Ordeño en marcha' : 'Último ordeño';
 }
 
 function renderOrdeno() {

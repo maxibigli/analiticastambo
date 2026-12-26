@@ -24,8 +24,8 @@ NODE = shutil.which("node") or next((n for n in (r"C:\Program Files\nodejs\node.
 
 AZUL = "#0072ce"
 CENTRO = 440                 # centro del dibujo
-R_BARRA = 368                # radio donde arranca la barra de kg de cada puesto
-LARGO_BARRA = 34             # largo de la barra: 125 % de lo esperado
+R_ADENTRO, R_AFUERA = 250, 396   # los radios de cada puesto: vacío y lleno (llegó a lo esperado)
+CELESTE = "#4fc3e8"
 COLUMNAS = ["posicion", "rp", "permiso", "tratamiento", "apartar", "conductividad", "visita", "real_kg", "esperada_kg", "a_baja",
             "a_cond", "a_sangre", "a_retirada", "aviso_accion", "aviso_diag", "aviso_trat", "aviso_fin_retiro"]
 
@@ -72,19 +72,15 @@ def texto(elemento) -> str:
     return "".join(elemento.itertext())
 
 
-def largo(linea) -> float:
-    return math.hypot(float(linea.get("x2")) - float(linea.get("x1")), float(linea.get("y2")) - float(linea.get("y1")))
-
-
-def radio_medio(linea) -> float:
-    return math.hypot((float(linea.get("x1")) + float(linea.get("x2"))) / 2 - CENTRO,
-                      (float(linea.get("y1")) + float(linea.get("y2"))) / 2 - CENTRO)
+def radio_de_afuera(cunia) -> float:
+    x, y = re.match(r"M ([\d.]+) ([\d.]+)", cunia.get("d")).groups()
+    return math.hypot(float(x) - CENTRO, float(y) - CENTRO)
 
 
 class Pantalla(unittest.TestCase):
     """Arma la página de mentira y corre las funciones reales de la rueda."""
 
-    def correr(self, vacas, terminadas=(), ordenando=True, tema="dark", despues=""):
+    def correr(self, vacas, terminadas=(), ordenando=True, tema="dark", despues="", sala=None):
         html = leer()
         for marca in ("function paletaRueda(", "function centroRueda("):
             self.assertTrue(marca in compartido(), f"falta el dibujo nuevo de la rueda ({marca})")
@@ -96,7 +92,7 @@ class Pantalla(unittest.TestCase):
             "  addEventListener(ev, fn) { this.handlers[ev] = fn; } });",
             "const raizDoc = { attrs: {}, getAttribute(n) { return this.attrs[n] ?? null; },",
             "  setAttribute(n, v) { this.attrs[n] = v; } };",
-            f"raizDoc.attrs['data-theme'] = {json.dumps(tema)};",
+            f"raizDoc.attrs['data-theme'] = {json.dumps(tema)}; raizDoc.attrs['data-sala'] = {json.dumps(sala)};",
             "const document = { documentElement: raizDoc, getElementById: id => els[id] || (els[id] = elemento()) };",
             "document.getElementById('rot-desde').value = '60';",
             "document.getElementById('rot-hasta').value = '70';",
@@ -108,6 +104,7 @@ class Pantalla(unittest.TestCase):
             compartido(), compartido("unidades_dibujo.js"), "let rotUnidades = null;",
             funcion(html, "function renderRotativa("),
             "function pintarPanelAlarmas() {}",
+            funcion(html, "function pintarMarcha("),
             "pintarLeyendaRotativa();",
             "renderRotativa();",
             despues,
@@ -125,6 +122,9 @@ class Pantalla(unittest.TestCase):
     def plazas(self, raiz):
         return {int(p.get("data-puesto")): p for p in clase(raiz, "path", "plaza")}
 
+    def llenados(self, raiz):
+        return {int(p.get("data-puesto")): p for p in clase(raiz, "path", "llenado")}
+
     def barras(self, raiz):
         return {int(g.get("data-puesto")): g for g in clase(raiz, "g", "medidor")}
 
@@ -139,8 +139,12 @@ class Colores(Pantalla):
 
     def test_el_puesto_vacio_sigue_el_tema_de_la_aplicacion(self):
         # En Node no hay matchMedia: si el color saliera del tema del sistema operativo, esto ni correría.
-        self.assertEqual(self.plazas(self.rueda([], tema="light"))[5].get("fill"), "#e6f1fb")
-        self.assertEqual(self.plazas(self.rueda([], tema="dark"))[5].get("fill"), "#1a2a38")
+        self.assertEqual(self.plazas(self.rueda([], tema="light"))[5].get("fill"), "#cddeea")
+        self.assertEqual(self.plazas(self.rueda([], tema="dark"))[5].get("fill"), "#0b3a55")
+
+    def test_en_la_web_la_sala_va_siempre_oscura(self):
+        self.assertEqual(self.plazas(self.rueda([], tema="light", sala="oscura"))[5].get("fill"), "#0b3a55")
+        self.assertRegex(leer(), r'<html lang="es" data-theme="dark" data-sala="oscura">')
 
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
@@ -152,7 +156,7 @@ class Numeros(Pantalla):
         self.assertEqual([texto(t) for t in numeros], [str(10000 + p) for p in range(1, 81)])
         for p, t in enumerate(numeros, start=1):
             with self.subTest(puesto=p):
-                self.assertEqual(t.get("font-size"), "18")
+                self.assertEqual(t.get("font-size"), "20")
                 giro = float(re.match(r"rotate\((-?[\d.]+) ", t.get("transform")).group(1))
                 angulo = 63 + (p - 1) * 4.5
                 self.assertAlmostEqual(math.sin(math.radians(giro - angulo)), 0, places=3, msg="no va a lo largo del radio")
@@ -160,39 +164,55 @@ class Numeros(Pantalla):
 
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
-class Barras(Pantalla):
+class Llenado(Pantalla):
 
-    def test_solo_hay_barra_y_kg_cuando_el_ordeno_esta_registrado(self):
+    def test_solo_hay_kg_cuando_el_ordeno_esta_registrado(self):
         barras = self.barras(self.rueda([vaca(5, 3456, real=18.3, esp=19.5), vaca(6, 3457, esp=21.0)]))
         self.assertEqual(sorted(barras), [5])
         self.assertEqual(texto(barras[5]), "18,3")
 
-    def test_la_barra_llega_al_125_por_ciento_y_la_raya_marca_lo_esperado(self):
-        barras = self.barras(self.rueda([vaca(1, 1, real=10, esp=20), vaca(2, 2, real=20, esp=20), vaca(3, 3, real=40, esp=20)]))
-        largos = {p: largo(clase(g, "line", "valor")[0]) for p, g in barras.items()}
-        self.assertAlmostEqual(largos[1], LARGO_BARRA * 0.4, delta=0.1)
-        self.assertAlmostEqual(largos[2], LARGO_BARRA * 0.8, delta=0.1)
-        self.assertAlmostEqual(largos[3], LARGO_BARRA, delta=0.1)
-        for p, g in barras.items():
-            with self.subTest(puesto=p):
-                self.assertAlmostEqual(radio_medio(clase(g, "line", "raya")[0]), R_BARRA + LARGO_BARRA * 0.8, delta=0.1)
+    def test_mientras_se_ordena_el_puesto_va_entero(self):
+        raiz = self.rueda([vaca(6, 3457, esp=21.0)])
+        self.assertEqual((self.llenados(raiz), self.plazas(raiz)[6].get("fill")), ({}, AZUL))
 
-    def _color(self, barra):
-        return clase(barra, "line", "valor")[0].get("stroke"), barra.find("text").get("fill")
+    def test_se_llena_segun_los_kg_contra_lo_esperado_y_no_se_pasa(self):
+        raiz = self.rueda([vaca(1, 1, real=10, esp=20), vaca(2, 2, real=20, esp=20), vaca(3, 3, real=40, esp=20)])
+        llenados = self.llenados(raiz)
+        self.assertAlmostEqual(radio_de_afuera(llenados[1]), (R_ADENTRO + R_AFUERA) / 2, delta=0.1)
+        self.assertAlmostEqual(radio_de_afuera(llenados[2]), R_AFUERA, delta=0.1)
+        self.assertAlmostEqual(radio_de_afuera(llenados[3]), R_AFUERA, delta=0.1)
+        self.assertEqual(self.plazas(raiz)[1].get("fill"), "#0b3a55")            # lo que faltó queda como un puesto vacío
+
+    def test_lo_escrito_sobre_un_puesto_a_medio_llenar_lleva_borde(self):
+        numeros = clase(self.rueda([vaca(1, 1, real=10, esp=20), vaca(2, 2, real=20, esp=20)]), "text", "rp-plaza")
+        self.assertEqual([n.get("paint-order") for n in numeros], ["stroke", None])
+
+    def test_sin_ningun_kilo_no_se_llena_nada(self):
+        self.assertEqual(self.llenados(self.rueda([vaca(1, 1, real=0, esp=20)])), {})
+
+    def _color(self, raiz, p):
+        return self.llenados(raiz)[p].get("fill"), self.barras(raiz)[p].find("text").get("fill")
 
     def test_en_rojo_solo_la_baja_que_marca_delpro_mientras_se_ordena(self):
-        barras = self.barras(self.rueda([vaca(1, 1, real=15, esp=20, a_baja=1), vaca(2, 2, real=8, esp=20)], tema="light"))
-        self.assertEqual(self._color(barras[1]), ("#c62828", "#c62828"))
-        self.assertEqual(self._color(barras[2]), (AZUL, "var(--text-primary)"))
+        raiz = self.rueda([vaca(1, 1, real=15, esp=20, a_baja=1), vaca(2, 2, real=8, esp=20)], tema="light")
+        self.assertEqual(self._color(raiz, 1), ("#c62828", "#c62828"))
+        self.assertEqual(self._color(raiz, 2), (CELESTE, "var(--text-primary)"))
 
     def test_con_el_ordeno_terminado_tambien_va_en_rojo_abajo_del_80_por_ciento(self):
-        barras = self.barras(self.rueda([vaca(2, 2, real=8, esp=20)], ordenando=False, tema="light"))
-        self.assertEqual(self._color(barras[2]), ("#c62828", "#c62828"))
+        raiz = self.rueda([vaca(2, 2, real=8, esp=20)], ordenando=False, tema="light")
+        self.assertEqual(self._color(raiz, 2), ("#c62828", "#c62828"))
 
-    def test_sin_produccion_esperada_va_el_numero_solo(self):
-        barra = self.barras(self.rueda([vaca(5, 3456, real=18.3)]))[5]
-        self.assertEqual(texto(barra), "18,3")
-        self.assertEqual(list(barra.iter("line")), [])
+    def test_sin_produccion_esperada_va_entero_con_el_numero(self):
+        raiz = self.rueda([vaca(5, 3456, real=18.3)])
+        self.assertEqual(texto(self.barras(raiz)[5]), "18,3")
+        self.assertEqual((self.llenados(raiz), self.plazas(raiz)[5].get("fill")), ({}, CELESTE))
+
+    def test_las_cifras_de_arriba_cuentan_lo_que_hay_en_la_plataforma(self):
+        r = self.correr([vaca(1, 0), vaca(2, 5, a_sangre=1, a_cond=1), vaca(3, 6, aviso_accion="Tratar")],
+                        despues="els['ordeno-tabla'] = els['ordeno-marcha'];")
+        self.assertEqual(re.findall(r"<b>(.*?)</b><span>(.*?)</span>", r["tabla"]), [
+            ("3 de 80", "puestos con vaca"), ("1", "con alarma"), ("1", "para tratar, revisar o liberar"),
+            ("1", "sin identificar")])
 
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
@@ -269,8 +289,8 @@ class Tema(Pantalla):
             boton,
             "els['btn-tema'].handlers.click();",
         ]))
-        self.assertEqual(self.plazas(ET.fromstring(r["svg"]))[5].get("fill"), "#e6f1fb")
-        self.assertIn("background:#e6f1fb", r["leyenda"])
+        self.assertEqual(self.plazas(ET.fromstring(r["svg"]))[5].get("fill"), "#cddeea")
+        self.assertIn("background:#cddeea", r["leyenda"])
 
     def test_la_tabla_no_muestra_el_numero_de_visita(self):
         html = leer()

@@ -68,11 +68,15 @@ function puestoSala(p, f, idx, panel) {
   const [fondo, letra] = estado === 'sinid' ? ['var(--sinid)', '#17181a'] : paletaRueda().plaza[estado];
   const rp = f ? (f[idx.rp] ? String(f[idx.rp]) : '?') : '';
   const cifras = rp.length > 4 ? `; --digitos: ${rp.length}` : '';
+  // Se llena desde abajo según los kg contra lo esperado; entero mientras no haya con qué comparar (o si llegó).
+  const kgs = f && f[idx.produccion_kg], esp = f && f[idx.rp] ? f[idx.esperada_kg] : null;
+  const parte = kgs != null && esp > 0 ? Math.max(0, Math.round(100 * kgs / esp)) : 100, aMedias = parte < 100;
+  const llenado = aMedias ? `; --lleno: ${parte}%; --resto: ${paletaRueda().plaza.vacia[0]}` : '';
   const titila = f && !f[idx.rp] ? ' titila' : '';
   const kg = f && f[idx.produccion_kg] != null ? fmt(f[idx.produccion_kg]) : '';
   const etiqueta = f ? 'button' : 'div';
-  return `<${etiqueta}${f ? ' type="button"' : ''} class="puesto-sala ${estado}${titila}" data-puesto="${p}"` +
-    `${f ? ` data-p="${p}"` : ''} style="--fondo: ${fondo}; --letra: ${letra}${cifras}" title="${tituloPlaza(p, f, idx)}">` +
+  return `<${etiqueta}${f ? ' type="button"' : ''} class="puesto-sala ${estado}${titila}${aMedias ? ' a-medias' : ''}" data-puesto="${p}"` +
+    `${f ? ` data-p="${p}"` : ''} style="--fondo: ${fondo}; --letra: ${aMedias ? '#fff' : letra}${cifras}${llenado}" title="${tituloPlaza(p, f, idx)}">` +
     `<span class="ps-marcas">${insigniasPuesto(p, f, idx, panel)}</span><span class="ps-rp">${escHtml(rp)}</span>` +
     `<span class="ps-kg">${kg}</span><span class="ps-num">${p}</span></${etiqueta}>`;
 }
@@ -134,7 +138,8 @@ function leyendaSala() {
   return LEYENDA_SALA.map(([clave, texto]) =>
     `<span class="sc-ley"><i class="${clave}" style="background:${color(clave)}"></i>${texto}</span>`).join('') +
     MARCAS_SALA.map(([clase, sigla, texto]) => `<span class="sc-ley"><span class="insignia ${clase}"` +
-      `${clase === 'aviso tratar' ? ` style="background:${AVISO_COLOR.Tratar}"` : ''}>${sigla}</span>${texto}</span>`).join('');
+      `${clase === 'aviso tratar' ? ` style="background:${AVISO_COLOR.Tratar}"` : ''}>${sigla}</span>${texto}</span>`).join('') +
+    '<span class="sc-ley">el puesto se llena hasta lo esperado</span>';
 }
 
 // --- Cómo va el ordeño --------------------------------------------------------

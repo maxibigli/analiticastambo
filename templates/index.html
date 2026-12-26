@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-theme="dark">
+<html lang="es" data-theme="dark" data-sala="oscura">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1321,45 +1321,48 @@
   </div>
 
   <div class="page" id="page-ordeno" hidden>
-  <section class="card" id="ordeno-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Ordeño en la rotativa</h2>
+  {# La sala va siempre oscura, en los dos temas (.sala-oscura en pagina.css, data-sala en <html>). #}
+  <section id="ordeno-card">
+    <div class="sala-cab">
+      <h1 class="titulo-pagina" id="ordeno-titulo">Ordeño en la rotativa</h1>
       <span id="ordeno-badge" class="badge historico">—</span>
-      <span id="ordeno-info" class="aviso"></span>
-      <div class="segmentado" style="margin-left:auto">
-        <button id="vista-rotativa" class="seg activa">Rotativa</button>
-        <button id="vista-tabla" class="seg">Tabla</button>
-      </div>
-      <label class="aviso" style="display:flex;align-items:center;gap:6px" title="Vacas reales del último ordeño subiendo a la plataforma (no toca la base). Para probar la pantalla cuando no hay ordeño en curso.">
-        <input type="checkbox" id="ordeno-sim"> 🎬 Simulación
-      </label>
-      <button class="secundario" id="ordeno-refrescar">Actualizar</button>
-    </div>
-
-    <!-- Vista gráfica: simulación de la rotativa -->
-    <div id="rotativa-wrap">
-      <div class="controls" style="margin-top:12px">
-        <label class="aviso">Ver puestos
-          <input type="number" id="rot-desde" min="1" max="80" value="60" style="width:56px">
-          a
-          <input type="number" id="rot-hasta" min="1" max="80" value="70" style="width:56px">
+      <div class="sala-mandos">
+        <div class="segmentado">
+          <button id="vista-rotativa" class="seg activa">Rotativa</button>
+          <button id="vista-tabla" class="seg">Tabla</button>
+        </div>
+        <label class="aviso" title="Vacas reales del último ordeño subiendo a la plataforma (no toca la base). Para probar la pantalla cuando no hay ordeño en curso.">
+          <input type="checkbox" id="ordeno-sim"> Simulación
         </label>
-        <!-- La llena pintarLeyendaRotativa() con los mismos colores que pintan cada puesto. -->
-        <span class="aviso" style="margin-left:8px" id="rot-leyenda"></span>
+        <button class="secundario" id="ordeno-refrescar">Actualizar</button>
       </div>
-      <div id="rotativa-resumen" class="resumen-inc"></div>
-      <div class="rotativa-layout">
-        <div id="rotativa"></div>
+    </div>
+    <p class="bajada-pagina" id="ordeno-info"></p>
+
+    <!-- Vista gráfica: la rotativa -->
+    <div id="rotativa-wrap">
+      <div id="ordeno-marcha" class="sala-marcha"></div>
+      <div class="sala-oscura rotativa-layout">
+        <div class="rotativa-rueda">
+          <div id="rotativa"></div>
+          <!-- La llena pintarLeyendaRotativa() con los mismos colores que pintan cada puesto. -->
+          <div class="aviso" id="rot-leyenda"></div>
+          <div id="rotativa-resumen" class="resumen-inc"></div>
+        </div>
         <div class="rotativa-col">
+          <h2>Para mirar ahora</h2>
           <div id="panel-alarmas"></div>
+          <h2><label>Puestos
+            <input type="number" id="rot-desde" min="1" max="80" value="60" aria-label="Desde el puesto"> a
+            <input type="number" id="rot-hasta" min="1" max="80" value="70" aria-label="Hasta el puesto"></label></h2>
           <div id="rotativa-detalle"></div>
         </div>
       </div>
     </div>
 
     <!-- Vista tabla -->
-    <div id="tabla-wrap" hidden>
-      <div class="controls" style="margin-top:12px">
+    <div id="tabla-wrap" class="card" hidden>
+      <div class="controls">
         <label class="aviso" style="display:flex;align-items:center;gap:6px">
           <input type="checkbox" id="ordeno-vivo"> En vivo (girando ahora)
         </label>
@@ -1414,26 +1417,23 @@
   </div>
 
   <div class="page" id="page-sala_cms" hidden>
-  <section class="card" id="sala-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🐟 Sala en vivo</h2>
+  <section id="sala-card">
+    <div class="sala-cab">
+      <h1 class="titulo-pagina" id="sala-titulo">Sala en vivo</h1>
       <span id="sala-badge" class="badge historico">—</span>
-      <span id="sala-info" class="aviso"></span>
-      <div class="segmentado" style="margin-left:auto">
-        <button id="sala-vista-grafica" class="seg activa">Sala</button>
-        <button id="sala-vista-tabla" class="seg">Tabla</button>
+      <div class="sala-mandos">
+        <div class="segmentado">
+          <button id="sala-vista-grafica" class="seg activa">Sala</button>
+          <button id="sala-vista-tabla" class="seg">Tabla</button>
+        </div>
+        <label class="aviso" title="Marcado: la última vaca de cada puesto dentro de la ventana configurada. Sin marcar: el último ordeño completo.">
+          <input type="checkbox" id="sala-vivo" checked> En vivo
+        </label>
+        <button class="secundario" id="sala-config-toggle">⚙ Configurar</button>
+        <button class="secundario" id="sala-refrescar">Actualizar</button>
       </div>
-      <label class="aviso" style="display:flex;align-items:center;gap:6px">
-        <input type="checkbox" id="sala-vivo" checked> En vivo
-      </label>
-      <button class="secundario" id="sala-config-toggle">⚙ Configurar</button>
-      <button class="secundario" id="sala-refrescar">Actualizar</button>
     </div>
-
-    <p class="explica" style="margin-top:10px">
-      Cada puesto muestra la vaca que está ordeñando y sus avisos: tocalo para ver su ficha. <b>«En vivo»</b> muestra la
-      última vaca de cada puesto dentro de la ventana configurada; sin esa marca, el último ordeño completo.
-    </p>
+    <p class="bajada-pagina" id="sala-info"></p>
 
     <div id="sala-config" hidden style="margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:8px">
       <div class="controls">
@@ -1459,13 +1459,20 @@
     <div id="sala-cifras" style="margin-top:12px"></div>
     <div id="sala-rodeos" style="margin-top:10px"></div>
 
-    <div id="sala-grafica-wrap">
-      <div id="sala-grafica" style="margin-top:12px"></div>
-      <div id="sala-leyenda" class="sc-leyenda" style="margin-top:8px"></div>
+    <div class="sala-oscura" style="margin-top:18px">
+      <div id="sala-grafica-wrap">
+        <div id="sala-grafica"></div>
+        <div id="sala-leyenda" class="sc-leyenda" style="margin:12px 0 22px"></div>
+      </div>
+      <div id="sala-lateral">
+        <h2>Para mirar ahora</h2>
+        <div id="sala-pestanias"></div>
+        <div id="sala-lista" class="sc-lista"></div>
+      </div>
     </div>
 
-    <div id="sala-tabla-wrap" hidden>
-      <div class="controls" style="margin-top:12px">
+    <div id="sala-tabla-wrap" class="card" hidden>
+      <div class="controls">
         <label class="aviso" style="display:flex;align-items:center;gap:6px">
           <input type="checkbox" id="sala-alertas"> Solo con alerta
         </label>
@@ -1473,12 +1480,6 @@
       </div>
       <div class="tabla-scroll" style="max-height:440px;margin-top:12px"><table id="sala-tabla"></table></div>
     </div>
-  </section>
-
-  <section class="card" id="sala-lateral">
-    <h2>Para atender</h2>
-    <div id="sala-pestanias"></div>
-    <div id="sala-lista" class="sc-lista"></div>
   </section>
 
   <section class="card" id="sala-rutina-card">

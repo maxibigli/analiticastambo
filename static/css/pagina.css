@@ -358,15 +358,39 @@
   .mant-barra > div.ambar { background: var(--warning); }
   .mant-barra > div.critico { background: var(--critical); }
   .mant-vacio { color: var(--text-secondary); font-size: 13px; margin-top: 10px; }
-  .rotativa-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
+  /* --- Sala en vivo (rotativa y convencional): el panel va SIEMPRE oscuro, en los dos temas ---
+     Los nombres de color de la página se vuelven a definir acá adentro: todo lo que se dibuja en el panel los usa. */
+  .sala-oscura { color-scheme: dark; --surface-1: #001b2b; --page: #001b2b; --text-primary: #fff; --text-secondary: #a5c6da;
+    --muted: #a5c6da; --grid: #17405a; --border: #17405a; --baseline: #2a5876; --accent: #4fc3e8; --critical: #ff7a78;
+    --warning: #ffcb2e; --good: #4fd0a5; --violeta: #b9a8ff;
+    background: #00263a; color: var(--text-primary); border-radius: 18px; padding: 22px; }
+  .sala-oscura h2 { margin: 0 0 10px; font-family: var(--lac-font-display); font-size: 19px; font-weight: 650; }
+  .sala-oscura .panel-alarmas .pa-tab.activa, .sala-oscura .sc-tabs button.sc-tab.activa { background: #0072ce; border-color: #0072ce; color: #fff; }
+  .sala-cab { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+  .sala-cab .titulo-pagina { margin: 0; }
+  .sala-mandos { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-left: auto; }
+  .sala-mandos label { display: flex; align-items: center; gap: 6px; }
+  #ordeno-info, #sala-info { margin-bottom: 14px; }
+  .sala-marcha { display: flex; flex-wrap: wrap; gap: 10px 34px; margin-bottom: 18px; }
+  .sala-marcha b { display: block; font-family: var(--lac-font-display); font-size: 30px; font-weight: 700; line-height: 1.1;
+    font-variant-numeric: tabular-nums; }
+  .sala-marcha span { font-size: 13.5px; color: var(--text-secondary); }
+  @media (max-width: 760px) {
+    .sala-oscura { margin-left: -14px; margin-right: -14px; padding: 18px 14px; border-radius: 0; }
+    .sala-mandos { margin-left: 0; }
+  }
+  .rotativa-layout { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
   /* La rueda se lleva el ancho (los números se tienen que leer de lejos); el panel de al lado, lo que sobra. */
-  /* Sin tope fijo de ancho: toma todo lo que deja el panel, que así queda contra el borde derecho (con el tope de
-     880 px, en un monitor ancho quedaba la rueda chica y un hueco a la derecha; 15/12/2026). */
-  #rotativa { flex: 999 1 560px; min-width: 0; display: flex; justify-content: center; }
+  .rotativa-rueda { flex: 999 1 560px; min-width: 0; }
+  #rotativa { display: flex; justify-content: center; }
   /* Tan grande como permita el alto de la pantalla para verla entera; nunca más chica que los 742 px de antes. */
   #rotativa svg { max-width: max(742px, calc(100vh - 24px)); width: 100%; height: auto; }
+  @media (max-width: 760px) { .rotativa-rueda { flex: 1 1 100%; } }
+  #rot-leyenda { text-align: center; line-height: 1.9; }
+  .rotativa-col input[type="number"] { width: 60px; }
   #rotativa .puesto-foco { cursor: pointer; }
   .rotativa-col { flex: 1 1 320px; min-width: 250px; max-width: 460px; display: flex; flex-direction: column; gap: 10px; }
+  @media (max-width: 760px) { .rotativa-col { max-width: none; } }
   #rotativa-detalle { display: flex; flex-direction: column; gap: 7px; }
 
   #panel-alarmas:empty { display: none; }
@@ -383,7 +407,12 @@
   .panel-alarmas td { padding: 5px 10px; border-bottom: 1px solid var(--grid); }
   .panel-alarmas .pa-plaza { font-weight: 700; text-align: center; }
   .panel-alarmas .pa-alarma { color: var(--critical); font-weight: 600; }
-  .panel-alarmas .pa-scroll { max-height: 220px; overflow: auto; }
+  .panel-alarmas .pa-lista { list-style: none; margin: 0; padding: 0 12px; }
+  .panel-alarmas .pa-lista li { display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+    padding: 9px 0; border-top: 1px solid var(--grid); font-size: 14px; }
+  .panel-alarmas .pa-lista li:first-child { border-top: 0; }
+  .panel-alarmas .pa-lista .pa-puesto { font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+  .panel-alarmas .pa-scroll { max-height: 380px; overflow: auto; }
   .puesto-card {
     display: grid; grid-template-columns: 34px 1fr; gap: 2px 9px; align-items: center;
     background: var(--page); border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px;

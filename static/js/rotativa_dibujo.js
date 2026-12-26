@@ -45,26 +45,29 @@ function alarmasDe(f, idx) {
   return a;
 }
 
-// Colores de la rueda: azul DeLaval para lo que anda bien y los de DelPro para lo que hay que mirar. Siguen el tema de la
-// aplicación (el botón de arriba, data-theme), no el del sistema operativo. Cada plaza es [fondo, texto].
+// Colores de la rueda: azul DeLaval para lo que anda bien y los de DelPro para lo que hay que mirar. En la web la sala va
+// siempre oscura (data-sala="oscura" en <html>); las tablets siguen el tema de la aplicación (data-theme), no el del
+// sistema operativo. Cada plaza es [fondo, texto].
 // La leyenda de arriba de la rotativa sale de estos mismos colores (pintarLeyendaRotativa): cambiando uno acá,
 // cambia en los dos lados.
 const PALETAS_RUEDA = {
   claro: {
-    plaza: { ok: ['#0072ce', '#fff'], alarma: ['#c62828', '#fff'], retirada: ['#ef6c00', '#17181a'],
-      atencion: ['#f6bf26', '#17181a'], vacia: ['#e6f1fb', '#5b6f82'] },
+    plaza: { ok: ['#0072ce', '#fff'], listo: ['#4fc3e8', '#17181a'], alarma: ['#c62828', '#fff'],
+      retirada: ['#ef6c00', '#17181a'], atencion: ['#f6bf26', '#17181a'], vacia: ['#cddeea', '#4b6475'] },
     barra: '#0072ce', via: '#d6ecfa', baja: '#c62828', viaBaja: '#f7d4d3', raya: '#17181a', foco: '#003c5c', titulo: '#005596'
   },
   oscuro: {
-    plaza: { ok: ['#0072ce', '#fff'], alarma: ['#c62828', '#fff'], retirada: ['#ef6c00', '#17181a'],
-      atencion: ['#f6bf26', '#17181a'], vacia: ['#1a2a38', '#8aa0b3'] },
-    barra: '#2e96e0', via: '#0c2e45', baja: '#e5534b', viaBaja: '#3f1219', raya: '#fff', foco: '#a9dcf2', titulo: '#4fc3e8'
+    plaza: { ok: ['#0072ce', '#fff'], listo: ['#4fc3e8', '#17181a'], alarma: ['#d93a3f', '#fff'],
+      retirada: ['#ef6c00', '#17181a'], atencion: ['#ffcb2e', '#17181a'], vacia: ['#0b3a55', '#a5c6da'] },
+    barra: '#2e96e0', via: '#0b3a55', baja: '#ff7a78', viaBaja: '#3f1219', raya: '#fff', foco: '#a9dcf2', titulo: '#4fc3e8'
   }
 };
 function paletaRueda() {
-  return document.documentElement.getAttribute('data-theme') === 'light' ? PALETAS_RUEDA.claro : PALETAS_RUEDA.oscuro;
+  const raiz = document.documentElement;
+  return raiz.getAttribute('data-theme') === 'light' && raiz.getAttribute('data-sala') !== 'oscura'
+    ? PALETAS_RUEDA.claro : PALETAS_RUEDA.oscuro;
 }
-const LEYENDA_PLAZA = [['ok', 'ordeñando'], ['alarma', 'alarma o sin permiso'], ['retirada', 'retirada prematura'],
+const LEYENDA_PLAZA = [['ok', 'ordeñando'], ['listo', 'terminó'], ['alarma', 'alarma o sin permiso'], ['retirada', 'retirada prematura'],
   ['atencion', 'tratamiento o apartar'], ['vacia', 'vacío']];
 // Color de la plaza estilo DeLaval (prioridad: alarma > equipo > atención > OK > vacía).
 // Usa la MISMA lógica que el panel (alarmasDe) para que sean consistentes.
@@ -77,7 +80,7 @@ function colorPlaza(f, idx) {
   if (al.length && !soloRetirada) return de('alarma');
   if (f[idx.a_retirada]) return de('retirada');                                    // equipo
   if (f[idx.tratamiento] === 'Sí' || f[idx.apartar] === 'Apartar') return de('atencion');
-  return de('ok');
+  return de(f[idx.real_kg] != null ? 'listo' : 'ok');                              // con los kg guardados, terminó
 }
 function pintarLeyendaRotativa() {
   const plaza = paletaRueda().plaza;
@@ -85,7 +88,7 @@ function pintarLeyendaRotativa() {
   document.getElementById('rot-leyenda').innerHTML = LEYENDA_PLAZA.map(([clave, texto]) =>
     `<span class="leyenda-punto" style="background:${plaza[clave][0]}` +
     `${clave === 'vacia' ? ';box-shadow:0 0 0 1px var(--muted)' : ''}"></span>${texto}`).join(' · ') +
-    ' · 🔧 unidad a mirar';
+    ' · 🔧 unidad a mirar · el puesto se llena hasta lo esperado';
 }
 
 // Aviso de tratamiento como lo muestra D+ Advisor: Tratar / Revisar / Liberar.
@@ -100,9 +103,12 @@ function avisoDe(f, idx) {
 }
 
 // --- El dibujo de la rueda ---------------------------------------------------
-// Cada puesto es una cuña con el RP a lo largo del radio; afuera, la barra con los kg cuando DelPro ya registró ese
-// ordeño (la raya es lo esperado y la barra llena es el 125 %); en el centro, las últimas vacas que terminaron.
-const RUEDA = { tam: 880, ri: 250, ro: 362, barra: 34, tope: 1.25 };
+// Cada puesto es una cuña con el RP a lo largo del radio. DelPro guarda los kg recién cuando la vaca termina: hasta ahí la
+// cuña va entera; después se llena desde adentro según los kg contra lo esperado (llena = llegó), con los kg afuera. En
+// el centro, las últimas vacas que terminaron (ahí la barra llena es el 125 % y la raya, lo esperado).
+const RUEDA = { tam: 880, ri: 250, ro: 396, tope: 1.25 };
+// Lo escrito sobre una cuña a medio llenar cae sobre dos colores: va blanco con borde oscuro.
+const LETRA_CON_BORDE = 'stroke="#00131f" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke"';
 
 function puntoRueda(a, r) {
   return [+(RUEDA.tam / 2 + r * Math.cos(a)).toFixed(2), +(RUEDA.tam / 2 + r * Math.sin(a)).toFixed(2)];
@@ -122,25 +128,19 @@ function textoRadial(a, r, texto, atributos, haciaAfuera) {
   return `<text x="${x}" y="${y}" transform="rotate(${giro} ${x} ${y})" text-anchor="${ancla}" dominant-baseline="central" ${atributos} style="pointer-events:none">${texto}</text>`;
 }
 
-// La barra de afuera de un puesto: solo cuando DelPro ya guardó el ordeño de esa vaca.
-function barraRueda(p, a, f, idx, pal) {
+// Qué parte del puesto se llena (0 a 1), o null si va entero: todavía no hay kg, o no hay con qué compararlos.
+function llenadoPuesto(f, idx) {
+  const kg = f && f[idx.real_kg], esp = f && f[idx.esperada_kg];
+  return kg == null || !(esp > 0) ? null : Math.max(0, Math.min(kg / esp, 1));
+}
+
+// Los kg de un puesto, por afuera: solo cuando DelPro ya guardó el ordeño de esa vaca.
+function kgRueda(p, a, f, idx, pal) {
   const kg = f[idx.real_kg];
   if (kg == null) return '';
-  const esp = f[idx.esperada_kg], bp = bajaProduccion(f, idx), baja = !!(bp && bp.baja);
-  const r0 = RUEDA.ro + 6, fin = r0 + RUEDA.barra;
-  const linea = (nombre, [x1, y1], [x2, y2], color, ancho) =>
-    `<line class="${nombre}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${ancho}"/>`;
-  let dibujo = '';
-  if (esp > 0) {
-    const largo = RUEDA.barra * Math.max(0, Math.min(kg / esp, RUEDA.tope)) / RUEDA.tope;
-    const [mx, my] = puntoRueda(a, r0 + RUEDA.barra / RUEDA.tope);
-    const dx = -8 * Math.sin(a), dy = 8 * Math.cos(a);                              // perpendicular al radio
-    dibujo += linea('via', puntoRueda(a, r0), puntoRueda(a, fin), baja ? pal.viaBaja : pal.via, 12) +
-      linea('valor', puntoRueda(a, r0), puntoRueda(a, r0 + largo), baja ? pal.baja : pal.barra, 12) +
-      linea('raya', [(mx - dx).toFixed(2), (my - dy).toFixed(2)], [(mx + dx).toFixed(2), (my + dy).toFixed(2)], pal.raya, 2);
-  }
-  dibujo += textoRadial(a, fin + 4, fmt(kg),
-    `font-size="13" font-weight="750" fill="${baja ? pal.baja : 'var(--text-primary)'}"`, true);
+  const bp = bajaProduccion(f, idx), baja = !!(bp && bp.baja);
+  const dibujo = textoRadial(a, RUEDA.ro + 6, fmt(kg),
+    `font-size="14" font-weight="750" fill="${baja ? pal.baja : 'var(--text-primary)'}"`, true);
   return `<g class="medidor" data-puesto="${p}" style="pointer-events:none">${dibujo}</g>`;
 }
 
@@ -216,22 +216,27 @@ function dibujoRueda(porPuesto, idx, foco, aMirar) {
   for (let p = 1; p <= N; p++) {
     const a = ang(p), a1 = a - halfW, a2 = a + halfW;
     const fila = porPuesto[p], c = colorPlaza(fila, idx), unidad = aMirar && aMirar[p];
+    const parte = llenadoPuesto(fila, idx), aMedias = parte != null && parte < 1;
+    const letra = aMedias ? `fill="#fff" ${LETRA_CON_BORDE}` : `fill="${c.txt}"`;
     const titulo = tituloPlaza(p, fila, idx) + (unidad ? '\n' + lineaUnidad(unidad) : '');
     // Cuña (sector anular). Solo las que tienen vaca abren el histórico (data-p).
-    svg += `<path class="plaza" data-puesto="${p}" ${fila ? `data-p="${p}"` : ''} d="${cuniaRueda(a1, a2, RUEDA.ri, RUEDA.ro)}" fill="${c.fill}"><title>${titulo}</title></path>`;
+    svg += `<path class="plaza" data-puesto="${p}" ${fila ? `data-p="${p}"` : ''} d="${cuniaRueda(a1, a2, RUEDA.ri, RUEDA.ro)}" fill="${parte == null ? c.fill : pal.plaza.vacia[0]}"><title>${titulo}</title></path>`;
+    if (parte > 0) {
+      svg += `<path class="llenado" data-puesto="${p}" d="${cuniaRueda(a1, a2, RUEDA.ri, RUEDA.ri + parte * (RUEDA.ro - RUEDA.ri))}" fill="${c.fill}" style="pointer-events:none"/>`;
+    }
     // Foco: una banda por dentro de los puestos que se detallan al costado.
     if (p >= desde && p <= hasta) {
       svg += `<path class="foco" data-puesto="${p}" d="${cuniaRueda(a1, a2, RUEDA.ri - 7, RUEDA.ri - 3)}" fill="${pal.foco}"/>`;
     }
     // Número del puesto (chico, en el borde interno).
     const [nx, ny] = puntoRueda(a, RUEDA.ri + 10);
-    svg += `<text x="${nx}" y="${ny + 3.5}" text-anchor="middle" font-size="10" font-weight="600" fill="${c.txt}" opacity="0.85" style="pointer-events:none">${p}</text>`;
+    svg += `<text x="${nx}" y="${ny + 3.5}" text-anchor="middle" font-size="11" font-weight="600" ${letra} style="pointer-events:none">${p}</text>`;
     // La unidad que falla se marca tenga o no una vaca ahora.
     if (unidad) svg += marcaUnidad(a, unidad);
     if (!fila) continue;
     // RP de la vaca, grande y a lo largo del puesto.
-    svg += textoRadial(a, 325, fila[idx.rp] === 0 ? '?' : fila[idx.rp],
-      `class="rp-plaza" font-size="18" font-weight="750" fill="${c.txt}"`);
+    svg += textoRadial(a, 342, fila[idx.rp] === 0 ? '?' : fila[idx.rp],
+      `class="rp-plaza" font-size="20" font-weight="750" ${letra}`);
     // Marca Tratar / Revisar / Liberar (D+ Advisor): círculo con inicial, junto al borde interno.
     const av = avisoDe(fila, idx);
     if (av) {
@@ -239,7 +244,7 @@ function dibujoRueda(porPuesto, idx, foco, aMirar) {
       svg += `<circle data-p="${p}" cx="${mx}" cy="${my}" r="8.5" fill="${AVISO_COLOR[av.accion] || '#888'}" stroke="#fff" stroke-width="1.5"><title>${av.accion}${av.diag ? ' | ' + escHtml(av.diag) : ''}${av.trat ? ' | ' + escHtml(av.trat) : ''}</title></circle>` +
         `<text x="${mx}" y="${my + 4}" text-anchor="middle" font-size="11" font-weight="800" fill="#111" style="pointer-events:none">${av.accion[0]}</text>`;
     }
-    svg += barraRueda(p, a, fila, idx, pal);
+    svg += kgRueda(p, a, fila, idx, pal);
   }
   svg += centroRueda(desde, hasta, pal);
   return `<svg viewBox="0 0 ${RUEDA.tam} ${RUEDA.tam}" style="font-variant-numeric: tabular-nums">${svg}</svg>`;

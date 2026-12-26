@@ -37,6 +37,7 @@ function limpiarSala() {
   badge.className = 'badge historico';
   badge.textContent = '—';
   document.getElementById('sala-info').textContent = '';
+  document.getElementById('sala-titulo').textContent = 'Sala en vivo';
   renderSala();
 }
 
@@ -90,6 +91,7 @@ async function cargarSala() {
     const d = salaData;
     badge.className = d.en_vivo ? 'badge vivo' : 'badge historico';
     badge.textContent = d.en_vivo ? 'EN VIVO' : d.modo === 'vivo' ? 'Sin ordeño ahora' : 'Último ordeño';
+    document.getElementById('sala-titulo').textContent = d.ordenando ? 'Ordeño en marcha' : 'Último ordeño';
     info.textContent = (d.momento ? `${d.momento} (${d.hace}) · ` : '') + `${d.vacas} vacas`;
   } else if (!salaData) {
     badge.textContent = 'cargando…';

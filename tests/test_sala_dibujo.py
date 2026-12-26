@@ -191,6 +191,15 @@ class LaEspina(Dibujo):
         self.assertEqual(clases, {1: "ok", 2: "alarma", 3: "retirada", 4: "atencion", 5: "alarma", 6: "ok", 7: "alarma",
                                   8: "sinid"})
 
+    def test_el_puesto_se_llena_segun_los_kg_contra_lo_esperado(self):
+        p = self.puestos(self.correr("dibujoSala(d, p)", d=grilla([
+            vaca(1, 11, kg=7.5), vaca(2, 12, kg=15.0), vaca(3, 13, kg=None), vaca(4, 0, kg=5.0)])))
+        self.assertIn("--lleno: 50%", p[1])
+        self.assertIn("a-medias", p[1])
+        for n in (2, 3, 4):                       # llegó, todavía sin kg, y sin identificar (no hay esperado)
+            with self.subTest(puesto=n):
+                self.assertNotIn("--lleno", p[n])
+
     def test_las_marcas_de_cada_puesto(self):
         vacas = [vaca(1, 111, permiso="NO ordeñar", descartar=1, aviso_accion="Tratar", dur_seg=500),
                  vaca(2, 112, dur_seg=500, terminado=0),                   # sin retiro real no es lerda
