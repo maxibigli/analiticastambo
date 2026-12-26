@@ -1,40 +1,21 @@
 {# Salud del rodeo › «Caídas de producción» (15/12/2026): qué vacas cayeron y qué tienen en común. Pide
    /api/salud/caidas (ver caidas.py) y define `window.caidas`; usa los globales de index.html al dibujar. #}
 <style>
-  .cd-controles { display: flex; flex-wrap: wrap; gap: var(--lac-space-3); margin: var(--lac-space-3) 0; align-items: center; }
-  .cd-grupo { display: inline-flex; border: 1px solid var(--border); border-radius: var(--lac-radius-control); overflow: hidden; }
-  .cd-grupo button { background: transparent; color: var(--text-secondary); border: 0; border-radius: 0; padding: 7px 12px; font-size: var(--lac-size-xs); }
-  .cd-grupo button[aria-pressed="true"] { background: var(--accent); color: #fff; }
-  .cd-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--lac-space-3); margin-top: var(--lac-space-3); }
-  .cd-kpi, .cd-panel { min-width: 0; border: 2px solid transparent; border-radius: 16px; box-shadow: var(--lac-shadow-sm);
-    background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box,
-      linear-gradient(135deg, color-mix(in srgb, var(--accent), var(--lac-blue-300) 70%), var(--accent) 45%,
-        color-mix(in srgb, var(--accent) 25%, transparent)) border-box; }
-  .cd-kpi { padding: var(--lac-space-3) var(--lac-space-4); }
-  .cd-kpi span { display: block; font-size: var(--lac-size-xs); color: var(--muted); }
-  .cd-valor { font-family: var(--lac-font-display); font-size: var(--lac-size-2xl); font-weight: var(--lac-weight-strong); font-variant-numeric: tabular-nums; }
-  .cd-panel { padding: var(--lac-space-4); margin-top: var(--lac-space-4); }
-  .cd-panel h3 { margin: 0 0 var(--lac-space-3); font-family: var(--lac-font-display); font-size: var(--lac-size-lg); color: var(--accent); }
-  .cd-comun { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--lac-space-3); }
-  .cd-hallazgo { display: flex; flex-direction: column; align-items: stretch; gap: 5px; text-align: left; font: inherit; cursor: pointer;
-    background: transparent; color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--lac-radius-control); padding: var(--lac-space-3); }
+  .cd-comun { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .cd-hallazgo { display: flex; flex-direction: column; gap: 6px; height: auto; padding: 12px 14px; text-align: left; font: inherit; white-space: normal; cursor: pointer;
+    background: transparent; color: var(--text-primary); border: 1px solid var(--border); border-radius: 10px; }
   .cd-hallazgo:hover, .cd-hallazgo:focus-visible { border-color: var(--accent); }
-  .cd-hallazgo b { font-size: var(--lac-size-md); }
-  .cd-hallazgo span { font-size: var(--lac-size-xs); color: var(--muted); }
-  .cd-hallazgo .cd-barra { display: block; height: 7px; border-radius: 4px; background: var(--grid); overflow: hidden; }
-  .cd-barra i { display: block; height: 100%; background: var(--critical); }
-  .cd-caja { position: relative; margin-top: var(--lac-space-3); }
-  .cd-selector { font: inherit; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--lac-radius-control); padding: 6px 10px; max-width: 100%; }
-  .cd-cruce td.cd-celda { text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; }
-  .cd-cruce td.cd-celda small { display: block; color: var(--muted); }
-  .cd-chip { background: var(--accent); color: #fff; border: 0; border-radius: 999px; padding: 4px 12px; font-size: var(--lac-size-xs); }
+  .cd-hallazgo b { font-size: 15px; }
+  .cd-hallazgo span { font-size: 13px; line-height: 1.35; color: var(--text-secondary); }
+  .cd-hallazgo .cd-barra { display: block; height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+  .cd-barra i { display: block; height: 100%; background: var(--accent); }
+  .cd-celda button { width: 100%; height: auto; min-height: 40px; padding: 4px 8px; border: 0; background: transparent; color: inherit; font: inherit; text-align: right; cursor: pointer; }
 </style>
 
-<section class="card" id="salud-caidas-card">
-  <h2 style="margin:0">Caídas de producción</h2>
-  <span class="aviso">Cada vaca contra sí misma, y qué tienen en común las que cayeron.</span>
+<div id="salud-caidas-card">
+  <h2 class="tb-tramo">Vacas que bajaron la producción</h2>
   <div id="caidas-cuerpo"></div>
-</section>
+</div>
 
 <script>
 (() => {
@@ -44,7 +25,7 @@
   const num = (v, dec = 1) => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: dec });
   const pct = (c, n) => n ? Math.round(1000 * c / n) / 10 : 0;
   const boton = (que, valor, texto) =>
-    `<button type="button" data-cd="${escHtml(que)}" data-v="${escHtml(valor)}" aria-pressed="${vista[que] === valor}">${escHtml(texto)}</button>`;
+    `<button type="button" data-cd="${escHtml(que)}" data-v="${escHtml(valor)}" class="lac-segment__item" aria-pressed="${vista[que] === valor}">${escHtml(texto)}</button>`;
   const titulo = clave => (datos.dimensiones.find(d => d.clave === clave) || {}).titulo || clave;
 
   // [categoría, [vacas, caídas]] de una dimensión, en un orden que se lea.
@@ -69,15 +50,14 @@
 
   function resumen() {
     const r = datos.resumen;
-    const kpi = (rotulo, valor, detalle, color) => `<div class="cd-kpi"><span>${escHtml(rotulo)}</span>
-      <div class="cd-valor" style="color:${escHtml(color || 'var(--text-primary)')}">${escHtml(valor)}</div><span>${escHtml(detalle)}</span></div>`;
+    const cifra = (rotulo, valor, detalle) => `<section><h3>${escHtml(rotulo)}</h3><p><b>${escHtml(valor)}</b><span>${escHtml(detalle)}</span></p></section>`;
     const general = r.cambio_general <= -3
-      ? 'Cayó el conjunto: mirá también causas de todo el tambo (calor, comida, rutina).'
-      : 'Todas las vacas evaluadas, las que cayeron y las que no.';
-    return `<div class="cd-kpis">
-      ${kpi('Vacas en caída', `${num(r.caidas)} de ${num(r.evaluadas)}`, `${num(pct(r.caidas, r.evaluadas))}% de las evaluadas`, r.caidas ? 'var(--critical)' : '')}
-      ${kpi('Leche que dejaron de dar', `${num(r.kg_perdidos, 0)} kg/día`, 'Sumando las que están en caída')}
-      ${kpi('El conjunto', `${r.cambio_general > 0 ? '+' : ''}${num(r.cambio_general)}%`, general)}
+      ? 'Bajó el conjunto: mirá también causas de todo el tambo (calor, comida, rutina).'
+      : 'Todas las vacas evaluadas, las que bajaron y las que no.';
+    return `<div class="rcs-cifras">
+      ${cifra('Vacas en caída', `${num(r.caidas)} de ${num(r.evaluadas)}`, `${num(pct(r.caidas, r.evaluadas))}% de las evaluadas`)}
+      ${cifra('Leche que dejaron de dar', `${num(r.kg_perdidos, 0)} kg/día`, 'Sumando las que están en caída')}
+      ${cifra('El conjunto', `${r.cambio_general > 0 ? '+' : ''}${num(r.cambio_general)}%`, general)}
     </div>`;
   }
 
@@ -87,20 +67,23 @@
       <button type="button" class="cd-hallazgo" data-cd="filtro" data-dim="${escHtml(h.dimension)}" data-cat="${escHtml(h.categoria)}">
         <span>${escHtml(h.titulo)}</span><b>${escHtml(h.categoria)}</b>
         <span class="cd-barra"><i style="width:${escHtml(Math.min(100, h.pct))}%"></i></span>
-        <span>cayó el ${escHtml(h.pct)}% (${escHtml(h.caidas)} de ${escHtml(h.n)}) contra el ${escHtml(h.pct_resto)}% del resto</span>
+        <span>cayó el ${escHtml(num(h.pct))}% (${escHtml(h.caidas)} de ${escHtml(h.n)}) contra el ${escHtml(num(h.pct_resto))}% del resto</span>
       </button>`).join('')}</div>
-      <div class="aviso" style="margin-top:10px">Coincidir no es ser la causa: es por dónde empezar a mirar. Tocá una para ver esas vacas.</div>`
-      : '<div class="aviso">Ninguna característica se destaca: las caídas están repartidas parejo. Probá cruzar dos cosas abajo o cambiar los días.</div>';
-    return `<div class="cd-panel"><h3>Qué tienen en común las que cayeron</h3>${cuerpo}</div>`;
+`
+      : '<p class="rend-que">Nada se destaca: las caídas están repartidas parejo. Probá cruzar dos cosas abajo o cambiar los días.</p>';
+    return `<section class="rend-g rend-ancho"><h3>Qué tienen en común</h3>
+      ${lista.length ? '<p class="rend-que">Coincidir no es ser la causa: es por dónde empezar a mirar. Tocá una para ver esas vacas.</p>' : ''}${cuerpo}</section>`;
   }
 
-  const selector = (id, elegido) => `<select class="cd-selector" id="${escHtml(id)}">${datos.dimensiones.map(d =>
+  const selector = (id, elegido) => `<select id="${escHtml(id)}">${datos.dimensiones.map(d =>
     `<option value="${escHtml(d.clave)}"${d.clave === elegido ? ' selected' : ''}>${escHtml(d.titulo)}</option>`).join('')}</select>`;
 
   function comparar() {
     const alto = Math.max(160, filasDe(vista.dim).length * 34 + 60);
-    return `<div class="cd-panel"><h3>Comparar por</h3>${selector('caidas-dim', vista.dim)}
-      <div class="cd-caja" style="height:${escHtml(alto)}px"><canvas id="chart-caidas"></canvas></div></div>`;
+    return `<section class="rend-g rend-ancho"><h3>Qué grupo bajó más</h3>
+      <p class="rend-que">De cada 100 vacas del grupo, cuántas bajaron. Tocá una barra para ver esas vacas.</p>
+      <div class="rend-elegir"><label>Comparar por ${selector('caidas-dim', vista.dim)}</label></div>
+      <div class="chart-box" style="height:${escHtml(alto)}px"><canvas id="chart-caidas"></canvas></div></section>`;
   }
 
   function cruce() {
@@ -112,17 +95,17 @@
     });
     const celda = (a, b) => {
       const [n, c] = celdas.get(JSON.stringify([a, b])) || [0, 0];
-      if (n < 5) return '<td style="text-align:center;color:var(--muted)">—</td>';
+      if (n < 5) return '<td>—</td>';
       const p = pct(c, n);
-      return `<td class="cd-celda" data-cd="cruce" data-a="${escHtml(a)}" data-b="${escHtml(b)}"
-        style="background:color-mix(in srgb, var(--critical) ${escHtml(Math.min(60, Math.round(p * 1.6)))}%, transparent)">${escHtml(num(p, 0))}%<small>${escHtml(c)} de ${escHtml(n)}</small></td>`;
+      return `<td class="cd-celda" style="background:color-mix(in srgb, var(--accent) ${escHtml(Math.min(45, Math.round(p * 1.2)))}%, transparent)"><button
+        type="button" data-cd="cruce" data-a="${escHtml(a)}" data-b="${escHtml(b)}">${escHtml(num(p, 0))}%<small>${escHtml(c)} de ${escHtml(n)}</small></button></td>`;
     };
-    return `<div class="cd-panel"><h3>Cruzar dos cosas</h3>
-      <div class="cd-controles">${selector('caidas-a', vista.a)} <span class="aviso">por</span> ${selector('caidas-b', vista.b)}</div>
-      <div class="tabla-scroll" style="max-height:420px"><table class="cd-cruce"><thead><tr><th>${escHtml(titulo(vista.a))}</th>
+    return `<section class="rend-g rend-ancho"><h3>Cruzar dos cosas</h3>
+      <p class="rend-que">Porcentaje de vacas en caída de cada cruce. Con menos de 5 vacas no se muestra.</p>
+      <div class="rend-elegir"><label>Filas ${selector('caidas-a', vista.a)}</label><label>Columnas ${selector('caidas-b', vista.b)}</label></div>
+      <div class="rcs-lista"><table class="rcs-tabla"><thead><tr><th>${escHtml(titulo(vista.a))}</th>
         ${columnas.map(b => `<th>${escHtml(b)}</th>`).join('')}</tr></thead>
-        <tbody>${filasDe(vista.a).map(([a]) => `<tr><td><b>${escHtml(a)}</b></td>${columnas.map(b => celda(a, b)).join('')}</tr>`).join('')}</tbody></table></div>
-      <div class="aviso">Porcentaje de vacas en caída de cada cruce (con menos de 5 vacas no se muestra).</div></div>`;
+        <tbody>${filasDe(vista.a).map(([a]) => `<tr><td><b>${escHtml(a)}</b></td>${columnas.map(b => celda(a, b)).join('')}</tr>`).join('')}</tbody></table></div></section>`;
   }
 
   // Lo que se le nota a cada vaca, para leer la lista sin abrir la ficha.
@@ -134,53 +117,57 @@
     if (f.tratamiento !== 'Sin diagnóstico') s.push(f.tratamiento);
     if (f.celo === 'En celo o inseminada') s.push(f.celo);
     if (f.cambio_rodeo === 'Cambió de rodeo') s.push(f.cambio_rodeo);
-    return s.join(' · ') || '—';
+    return s.join(', ') || '—';
   }
 
   function lista() {
     const filtros = Object.entries(vista.filtro);
     const vacas = datos.vacas.filter(v => v.cayo && filtros.every(([k, c]) => v.f[k] === c));
-    const chips = filtros.map(([k, c]) => `<button type="button" class="cd-chip" data-cd="quitar" data-dim="${escHtml(k)}">${escHtml(titulo(k))}: ${escHtml(c)} ✕</button>`).join('');
+    const chips = filtros.map(([k, c]) => `<button type="button" class="secundario" data-cd="quitar" data-dim="${escHtml(k)}">Quitar ${escHtml(titulo(k))}: ${escHtml(c)}</button>`).join('');
     const filas = vacas.slice(0, 300).map(v => `<tr>
-      <td>${enlaceRP(v.rp) ?? escHtml(v.rp)}</td><td>${escHtml(v.f.rodeo)}</td><td>${escHtml(v.f.del)}</td><td>${escHtml(v.f.lactancia)}</td>
-      <td>${escHtml(v.f.reproductivo)}</td><td class="num">${escHtml(num(v.antes))}</td><td class="num">${escHtml(num(v.ahora))}</td>
-      <td class="num" style="color:var(--critical);font-weight:700">−${escHtml(num(v.caida))}%</td><td>${escHtml(senales(v.f))}</td></tr>`).join('');
-    return `<div class="cd-panel"><h3>Las vacas en caída (${escHtml(num(vacas.length))})</h3>
-      <div class="cd-controles">${chips}</div>
-      <div class="tabla-scroll" style="max-height:420px"><table><thead><tr><th>Vaca</th><th>Rodeo</th><th>DEL</th><th>Lact.</th><th>Estado</th>
-        <th>Kg antes</th><th>Kg ahora</th><th>Caída</th><th>Qué se le nota</th></tr></thead><tbody>${filas}</tbody></table></div>
-      ${vacas.length > 300 ? '<div class="aviso">Se muestran las 300 que más cayeron.</div>' : ''}</div>`;
+      <td>${enlaceRP(v.rp) ?? escHtml(v.rp)}</td><td><b>−${escHtml(num(v.caida))}%</b></td><td>${escHtml(num(v.antes))}</td><td>${escHtml(num(v.ahora))}</td>
+      <td>${escHtml(v.f.rodeo)}</td><td>${escHtml(v.f.del)}</td><td>${escHtml(v.f.lactancia)}</td><td>${escHtml(v.f.reproductivo)}</td>
+      <td class="texto">${escHtml(senales(v.f))}</td></tr>`).join('');
+    return `<section class="rend-g rend-ancho"><h3 id="caidas-lista">Las vacas en caída: ${escHtml(num(vacas.length))}</h3>
+      ${chips ? `<div class="rend-elegir">${chips}</div>` : ''}
+      <div class="rcs-lista"><table class="rcs-tabla"><thead><tr><th>Vaca</th><th>Caída</th><th>Kg por día antes</th><th>Kg por día ahora</th>
+        <th>Rodeo</th><th>DEL</th><th>Lactancia</th><th>Estado</th><th class="texto">Qué se le nota</th></tr></thead><tbody>${filas}</tbody></table></div>
+      ${vacas.length > 300 ? '<p class="rend-que">Se muestran las 300 que más bajaron.</p>' : ''}</section>`;
   }
 
   function dibujarComparacion() {
-    const filas = filasDe(vista.dim), promedio = pct(datos.resumen.caidas, datos.resumen.evaluadas);
+    const filas = filasDe(vista.dim);
     const o = baseOpts(false);
     o.indexAxis = 'y';
     o.scales = { x: { beginAtZero: true, grid: { color: css('--grid') }, border: { display: false },
-                      title: { display: true, text: '% de vacas en caída' } },
+                      ticks: { callback: v => num(v) + '%' } },
                  y: { grid: { display: false }, border: { color: css('--baseline') } } };
     o.plugins.tooltip = { callbacks: { label: it => ` ${num(it.parsed.x)}% (${filas[it.dataIndex][1][1]} de ${filas[it.dataIndex][1][0]} vacas)` } };
     o.onClick = (e, puntos) => { if (puntos.length) filtrar(vista.dim, filas[puntos[0].index][0]); };
     grafico = dibujar('chart-caidas', grafico, { type: 'bar', options: o, data: {
       labels: filas.map(f => f[0]),
       datasets: [{ label: '% en caída', data: filas.map(f => pct(f[1][1], f[1][0])), borderRadius: 4, maxBarThickness: 22,
-        backgroundColor: filas.map(f => pct(f[1][1], f[1][0]) > promedio * 1.25 ? css('--critical') : css('--accent')) }] } });
+        backgroundColor: css('--accent') }] } });
   }
 
   function filtrar(clave, categoria) {
     vista.filtro = { [clave]: categoria };
     render();
+    aLaLista();
   }
+
+  // La lista está al pie: al filtrar hay que llevar hasta ahí, si no parece que no pasó nada.
+  const aLaLista = () => document.getElementById('caidas-lista')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
 
   function render() {
     const cont = document.getElementById('caidas-cuerpo');
     if (!datos) return;
-    const controles = `<div class="cd-controles">
-      <span class="aviso">Comparar los últimos</span><span class="cd-grupo">${boton('dias', 1, '1 día')}${boton('dias', 3, '3 días')}${boton('dias', 7, '7 días')}</span>
-      <span class="aviso">y contar como caída desde</span><span class="cd-grupo">${boton('umbral', 10, '10%')}${boton('umbral', 15, '15%')}${boton('umbral', 20, '20%')}${boton('umbral', 30, '30%')}</span>
+    const controles = `<div class="rend-elegir">
+      <span>Comparar</span><span class="lac-segment">${boton('dias', 1, '1 día')}${boton('dias', 3, '3 días')}${boton('dias', 7, '7 días')}</span>
+      <span>Bajó al menos</span><span class="lac-segment">${boton('umbral', 10, '10%')}${boton('umbral', 15, '15%')}${boton('umbral', 20, '20%')}${boton('umbral', 30, '30%')}</span>
     </div>`;
     if (datos.sin_datos) {
-      cont.innerHTML = controles + `<div class="aviso">${escHtml(datos.sin_datos)}</div>`;
+      cont.innerHTML = controles + `<p class="rend-que">${escHtml(datos.sin_datos)}</p>`;
     } else {
       const claves = datos.dimensiones.map(d => d.clave);
       const valida = (x, preferida) => claves.includes(x) ? x : claves.includes(preferida) ? preferida : claves[0];
@@ -188,8 +175,8 @@
       vista.a = valida(vista.a, 'rodeo');
       vista.b = valida(vista.b, 'del');
       cont.innerHTML = controles
-        + `<div class="aviso">Promedio de cada vaca ${escHtml(datos.periodos.recientes)} contra el suyo ${escHtml(datos.periodos.previos)}.</div>`
-        + resumen() + comun() + (claves.length ? comparar() + cruce() : '') + lista();
+        + `<p class="rend-que">El promedio de cada vaca ${escHtml(datos.periodos.recientes)} contra el suyo ${escHtml(datos.periodos.previos)}.</p>`
+        + resumen() + '<div class="rend-grilla">' + comun() + (claves.length ? comparar() + cruce() : '') + lista() + '</div>';
       if (claves.length) dibujarComparacion();
     }
     cont.onclick = e => {
@@ -198,7 +185,7 @@
       const d = b.dataset;
       if (d.cd === 'filtro') filtrar(d.dim, d.cat);
       else if (d.cd === 'quitar') { delete vista.filtro[d.dim]; render(); }
-      else if (d.cd === 'cruce') { vista.filtro = { [vista.a]: d.a, [vista.b]: d.b }; render(); }
+      else if (d.cd === 'cruce') { vista.filtro = { [vista.a]: d.a, [vista.b]: d.b }; render(); aLaLista(); }
       else { vista[d.cd] = Number(d.v); vista.filtro = {}; cargar(); }
     };
     cont.onchange = e => {
@@ -220,8 +207,8 @@
   function preparar(aviso) {
     if (datos) return render();
     const cont = document.getElementById('caidas-cuerpo');
-    cont.innerHTML = `${aviso ? `<div class="aviso">${escHtml(aviso)}</div>` : ''}
-      <div class="cd-controles"><button type="button" class="cd-chip" data-cd="calcular">Calcular caídas</button></div>`;
+    cont.innerHTML = `<p class="rend-que">${escHtml(aviso || 'Compara cada vaca con lo que venía dando y busca qué tienen en común las que bajaron. La cuenta puede tardar unos minutos.')}</p>
+      <button type="button" data-cd="calcular">Calcular caídas</button>`;
     cont.onclick = e => { if (e.target.closest('[data-cd]')) { esperas = 0; cargar(); } };
   }
 
@@ -229,17 +216,19 @@
     const este = ++pedido;          // si entretanto se pide otra cosa (otro tambo, otros días), esta respuesta no se pinta
     clearTimeout(reintento);
     const cont = document.getElementById('caidas-cuerpo');
-    if (!datos) cont.innerHTML = '<div class="aviso">Cargando…</div>';
+    datos = null;                   // con otros días, lo que estaba a la vista ya no es lo elegido
+    cont.onclick = null;
+    cont.innerHTML = '<p class="rend-que" role="status">Calculando…</p>';
     try {
       const d = await pedirJSON(`/api/salud/caidas?tambo=${encodeURIComponent(tamboActual)}&dias=${vista.dias}&umbral=${vista.umbral}`);
       if (este !== pedido) return;
-      if (d.no_disponible) { datos = null; cont.innerHTML = `<div class="aviso">${escHtml(d.mensaje)}</div>`; return; }
+      if (d.no_disponible) { datos = null; cont.innerHTML = `<p class="rend-que">${escHtml(d.mensaje)}</p>`; return; }
       datos = d;
       esperas = 0;
       render();
     } catch (e) {
       if (este !== pedido) return;
-      cont.innerHTML = `<div class="aviso">${escHtml(e.calentando ? e.message : 'Error: ' + e.message)}</div>`;
+      cont.innerHTML = `<p class="rend-que">${escHtml(e.calentando ? e.message : 'Error: ' + e.message)}</p>`;
       if (e.calentando && ++esperas < MAX_ESPERAS) reintento = setTimeout(() => cargar(), 8000);
       else preparar(e.calentando ? 'La base no terminó de calcularlo. Probá más tarde.' : 'Error: ' + e.message);
     }

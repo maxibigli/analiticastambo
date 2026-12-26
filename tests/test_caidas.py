@@ -210,9 +210,9 @@ class LaPantalla(unittest.TestCase):
             const elegir = (id, value) => el('caidas-cuerpo').onchange({ target: { id, value } });
         """ + script + f"""
             caidas.pintar({json.dumps(caidas.analizar(COLUMNAS, filas))});
-            {pasos}
+            (async () => {{ {pasos}
             process.stdout.write(JSON.stringify({{ html: el('caidas-cuerpo').innerHTML,
-              grafico: graficos['chart-caidas'] || null }}));
+              grafico: graficos['chart-caidas'] || null }})); }})();
         """
         r = subprocess.run([NODE, "-"], input=codigo, capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -256,6 +256,14 @@ class LaPantalla(unittest.TestCase):
 
     def test_no_se_calcula_sola(self):
         p = self.pintar([], "caidas.olvidar(); caidas.preparar();")     # sin `pedirJSON`: si pidiera, fallaría
+        self.assertIn("Calcular caídas", p["html"])
+
+    def test_con_otros_dias_no_queda_a_la_vista_lo_anterior(self):
+        """Si la cuenta nueva falla, no se muestran los números viejos como si fueran de los días elegidos."""
+        previo = "globalThis.tamboActual = 'a'; globalThis.pedirJSON = async () => { throw new Error('falló'); }; "
+        p = self.pintar(self.FILAS, previo + "tocar({ cd: 'dias', v: '7' }); await new Promise(r => setTimeout(r, 5));")
+        self.assertNotIn("20 de 200", p["html"])
+        self.assertIn("falló", p["html"])
         self.assertIn("Calcular caídas", p["html"])
 
     def test_sin_datos_lo_dice(self):

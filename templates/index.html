@@ -2229,14 +2229,13 @@
     {# Qué vacas cayeron y qué tienen en común: ver templates/_caidas.html #}
     {% include '_caidas.html' %}
 
-    <section class="card" id="salud-prod-card">
+    <div id="salud-prod-card">
       {# Plegada: la pestaña mira las caídas; lo general queda a un toque. #}
-      <details id="salud-prod-detalle">
-        <summary style="cursor:pointer"><h2 style="margin:0;display:inline">Producción general por rodeo</h2></summary>
-        <span class="aviso">Kg por ordeño y conductividad de cada rodeo, con la variación contra el período anterior.</span>
+      <details id="salud-prod-detalle" class="rend-cuenta" style="margin-top:28px">
+        <summary>Producción general por rodeo</summary>
         <div id="salud-prod-cuerpo"></div>
       </details>
-    </section>
+    </div>
     {# Los gráficos de esta tarjeta: ver templates/_prod_rodeo.html #}
     {% include '_prod_rodeo.html' %}
 
