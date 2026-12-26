@@ -3,10 +3,10 @@
 <style>
   #salud-mapa-card .mp-controles { display: flex; flex-wrap: wrap; gap: var(--lac-space-2); margin: var(--lac-space-3) 0; align-items: center; }
   .mp-chip { display: inline-flex; gap: 8px; align-items: center; background: transparent; color: var(--text-primary); border: 1px solid var(--border);
-    border-radius: 999px; padding: 6px 12px; font-size: var(--lac-size-xs); }
+    border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13.5px; }
   .mp-chip b { font-variant-numeric: tabular-nums; font-size: var(--lac-size-md); }
   .mp-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .mp-mapa { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto; }
+  .mp-mapa { display: block; width: 100%; max-width: 680px; height: auto; margin: 14px auto 0; }
   .mp-vaca { cursor: pointer; fill: var(--accent); }
   .mp-vaca.n2 { fill: var(--warning); }
   .mp-vaca.n3 { fill: var(--critical); }
@@ -17,19 +17,22 @@
   .mp-rotulo.elegido { fill: var(--accent); }
   .mp-leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 12px; }
   .mp-panel { margin-top: var(--lac-space-4); }
-  .mp-panel h3 { margin: 0 0 var(--lac-space-2); font-family: var(--lac-font-display); font-size: var(--lac-size-lg); color: var(--accent); }
+  .mp-panel h3 { margin: 0 0 10px; }
   .mp-juntos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--lac-space-3); }
   .mp-junto { display: flex; flex-direction: column; gap: 4px; text-align: left; background: transparent; color: var(--text-primary);
     border: 1px solid var(--border); border-radius: var(--lac-radius-control); padding: var(--lac-space-3); }
   .mp-junto:hover, .mp-junto:focus-visible { border-color: var(--accent); }
-  .mp-junto span { font-size: var(--lac-size-xs); color: var(--muted); }
+  .mp-junto { font: inherit; }
+  .mp-junto span { font-size: 13.5px; color: var(--text-secondary); }
 </style>
 
-<section class="card" id="salud-mapa-card">
-  <h2 style="margin:0">Mapa de problemas</h2>
-  <span class="aviso">Cada punto es una vaca, puesta entre los problemas que tiene: cuanto más comparte, más al medio.</span>
-  <div id="mapa-cuerpo"></div>
-</section>
+<div id="salud-mapa-card">
+  <h2 class="tb-tramo">Mapa de problemas</h2>
+  <section class="rend-g">
+    <p class="rend-que">Cada punto es una vaca, puesta entre los problemas que tiene: cuanto más comparte, más al medio.</p>
+    <div id="mapa-cuerpo"></div>
+  </section>
+</div>
 
 <script>
 (() => {
@@ -138,7 +141,7 @@
       <div class="mp-controles">${chips}</div>
       <div class="aviso">Elegí uno o varios problemas para ver qué vacas los tienen a la vez.
         ${faltan.length ? `Sin datos para mirar: ${escHtml(faltan.join(', '))}.` : ''} Diagnósticos y celo todavía no entran.</div>
-      ${mapa()}${juntos()}${lista()}`;
+      ${juntos()}${mapa()}${lista()}`;
     cont.onclick = e => {
       const b = e.target.closest('[data-mp]');
       if (!b) return;

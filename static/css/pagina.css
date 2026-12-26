@@ -754,8 +754,8 @@
   .rutina-cab { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; margin: 4px 0 14px; }
   .rutina-cab p { flex: 1 1 240px; margin: 0; font-size: 15px; color: var(--text-secondary); }
   @media (max-width: 760px) {
-    #rutina-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-    #rutina-tabs > * { flex: none; }
+    #rutina-tabs, #salud-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    #rutina-tabs > *, #salud-tabs > * { flex: none; }
   }
   .rutina-sesiones { display: flex; flex-direction: column; gap: 10px; }
   .rutina-sesion-fila {
@@ -936,26 +936,22 @@
   }
   .cam-modal-jog { width: 200px; max-width: 50vw; }
   /* Salud del rodeo > Resumen: una tarjeta por sección, que abre su pestaña */
-  .salud-res-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .salud-res-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
   .salud-res-grid[hidden] { display: none; }   /* si no, el display de arriba la deja a la vista en las otras pestañas */
   .salud-res-card {
     display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left;
     padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--border);
-    border-radius: 12px; color: var(--text-primary); font: inherit; cursor: pointer;
-    transition: border-color .15s, transform .15s;
+    border-radius: 14px; color: var(--text-primary); font: inherit; cursor: pointer; transition: border-color .15s;
   }
-  .salud-res-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .salud-res-card:hover { border-color: var(--accent); }
   .salud-res-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .salud-res-card.fijo { cursor: default; }
-  .salud-res-card.fijo:hover { border-color: var(--border); transform: none; }
-  .salud-res-card.nd { cursor: default; opacity: .55; }
-  .salud-res-card.nd:hover { border-color: var(--border); transform: none; }
-  .salud-res-titulo { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); }
+  .salud-res-faltan { grid-column: 1 / -1; margin: 2px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
+  .salud-res-titulo { font-family: var(--lac-font-display); font-size: 16px; font-weight: 700; }
   .salud-res-valor { font-family: var(--lac-font-display); font-size: 34px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
   .salud-res-barra { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
   .salud-res-barra > i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
-  .salud-res-sub { font-size: 12.5px; color: var(--text-secondary); line-height: 1.35; }
-  .salud-res-ver { margin-top: auto; font-size: 12.5px; color: var(--accent); font-weight: 600; }
+  .salud-res-sub { font-size: 13.5px; color: var(--text-secondary); line-height: 1.35; }
+  .salud-res-ver { margin-top: auto; font-size: 13.5px; color: var(--accent); font-weight: 600; }
   /* Sistema: shell + sidebar + topbar */
   .app-shell { display: flex; min-height: 100vh; align-items: stretch; }
   /* Menú lateral en ÁRBOL, REHECHO el 07/12/2026 (pedido: «más moderno y más entendible», y que siga el tema oscuro o claro).

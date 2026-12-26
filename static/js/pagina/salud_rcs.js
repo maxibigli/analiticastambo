@@ -654,6 +654,7 @@ function pintarRcsProd(aD, aH, bD, bH, hayB) {
 
 async function cargarSalud(limpiar = true) {
   clearTimeout(saludReintento);
+  const tambo = tamboActual;
   if (limpiar) {
     // Cambio de tambo o "Actualizar": el RCS histórico del tambo anterior no sirve.
     saludRcsHist = null;
@@ -666,7 +667,7 @@ async function cargarSalud(limpiar = true) {
     if (saludTabActual === 'prod') window.caidas?.preparar();
   }
   const estado = document.getElementById('salud-estado');
-  estado.textContent = 'Cargando…';
+  if (limpiar) estado.textContent = 'Leyendo…';
   let atencionD = null, atencion2D = null, rcsGrupoD = null, bcsD = null,
       podalEstadoD = null, podalVacasD = null, condD = null, prodD = null;
   const SECCIONES = [
@@ -703,11 +704,12 @@ async function cargarSalud(limpiar = true) {
     }
   }
   const listos = await Promise.all(SECCIONES.map(s => seccionSalud(s.url, s.destino, s.pintar)));
+  if (tambo !== tamboActual) return;             // se cambió de tambo: el resumen lo pinta la carga del nuevo
   pintarSaludResumen({ atencion: atencionD, atencion2: atencion2D, rcsGrupo: rcsGrupoD, bcs: bcsD,
                        cond: condD, prod: prodD, podalEstado: podalEstadoD, podalVacas: podalVacasD }, listos);
   const faltan = listos.filter(x => !x).length;
   estado.textContent = faltan
-    ? `Calculando ${faltan} sección(es)… (la base de esta PC es lenta, se reintenta sola)`
+    ? `Leyendo la base: ${faltan === 1 ? 'falta 1 sección' : `faltan ${faltan} secciones`}. Se completa sola.`
     : '';
   if (faltan) saludReintento = setTimeout(() => cargarSalud(false), 8000);
 }

@@ -359,6 +359,7 @@ function pintarSaludResumen(d, listos) {
   const fmt1 = n => (Math.round(n * 10) / 10).toLocaleString('es-AR');
   const pct = (a, b) => b ? 100 * a / b : null;
   const cartas = [];
+  const dia = iso => `${_DIAS_SEM[new Date(iso + 'T00:00:00').getDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
   const base = (tab, titulo, i) => ({ tab, titulo, estado: listos[i] ? 'nd' : 'calc' });
 
   // Atención (clásico y experimental): vacas con alguna señal / vacas evaluadas.
@@ -419,7 +420,7 @@ function pintarSaludResumen(d, listos) {
       const f = fechas[fechas.length - 1];
       if (f) {
         c.estado = 'ok'; c.pct = pct(dias[f].altas, dias[f].n);
-        c.sub = `de los ordeños del ${f.split('-').reverse().join('/')} con conductividad > ${x.umbral ?? 115}`;
+        c.sub = `de los ordeños del ${dia(f)} con conductividad > ${x.umbral ?? 115}`;
       }
     }
     cartas.push(c);
@@ -431,7 +432,6 @@ function pintarSaludResumen(d, listos) {
   {
     const c = base('prod', 'Producción de leche', 6), x = d.prod;
     if (x && x.rodeos) {
-      const dia = iso => `${_DIAS_SEM[new Date(iso + 'T00:00:00').getDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
       const [ultima, previa] = [...new Set(x.rodeos.flatMap(r => (r.filas || []).map(f => f.fecha)).filter(Boolean))].sort().reverse();
       let kg = 0, n = 0, kgPrevia = 0, nPrevia = 0;
       for (const r of x.rodeos) {
@@ -457,28 +457,28 @@ function pintarSaludResumen(d, listos) {
     if (d.podalEstado && d.podalEstado.habilitado) {
       const n = (d.podalVacas || []).length;
       c.estado = 'ok'; c.valorTxt = String(n); c.sinBarra = true; c.sub = 'vacas con alerta (la cámara no informa el total evaluado)';
-    } else if (d.podalEstado) { c.estado = 'nd'; c.sub = 'cámaras de la rotativa (a instalar)'; }
+    } else if (d.podalEstado) { c.estado = 'nd'; c.sub = 'faltan las cámaras de la rotativa'; }
     cartas.push(c);
   }
   // Placeholders: sensores todavía no conectados en este tambo.
-  cartas.push({ tab: null, titulo: 'Rumia', estado: 'nd', sub: 'collar DeLaval (a conectar)' });
-  cartas.push({ tab: null, titulo: 'Ingesta', estado: 'nd', sub: 'collar DeLaval (a conectar)' });
+  cartas.push({ tab: null, titulo: 'Rumia', estado: 'nd', sub: 'falta conectar el collar DeLaval' });
+  cartas.push({ tab: null, titulo: 'Ingesta', estado: 'nd', sub: 'falta conectar el collar DeLaval' });
 
-  document.getElementById('salud-resumen-card').innerHTML = cartas.map(c => {
-    const nd = c.estado === 'nd' || !c.tab;
-    const valor = c.estado === 'ok' ? (c.valorTxt ?? (c.pct == null ? '—' : fmt1(c.pct) + '%'))
-                : c.estado === 'calc' ? '…' : '—';
-    const sub = c.estado === 'calc' ? 'calculando…' : (c.sub || 'sin datos');
+  // Lo que no hay en este tambo va en un renglón, no en tarjetas vacías.
+  const falta = c => c.estado === 'nd' || !c.tab;
+  const sin = cartas.filter(falta);
+  document.getElementById('salud-resumen-card').innerHTML = cartas.filter(c => !falta(c)).map(c => {
+    const valor = c.estado === 'ok' ? (c.valorTxt ?? (c.pct == null ? '—' : fmt1(c.pct) + '%')) : '…';
+    const sub = c.estado === 'calc' ? 'Leyendo…' : (c.sub || 'sin datos');
     const barra = (c.estado === 'ok' && c.pct != null && !c.sinBarra)
       ? `<span class="salud-res-barra"><i style="width:${Math.min(100, Math.max(0, c.pct))}%"></i></span>` : '';
-    const ver = nd ? '' : '<span class="salud-res-ver">Ver detalle ›</span>';
-    const attrs = nd ? '' : ` data-tab="${c.tab}"`;
-    return `<${nd ? 'div' : 'button type="button"'} class="salud-res-card${nd ? ' nd' : ''}"${attrs}>
+    return `<button type="button" class="salud-res-card" data-tab="${c.tab}">
       <span class="salud-res-titulo">${escHtml(c.titulo)}</span>
-      <span class="salud-res-valor">${valor}</span>${barra}
-      <span class="salud-res-sub">${escHtml(sub)}</span>${ver}
-    </${nd ? 'div' : 'button'}>`;
-  }).join('');
+      <span class="salud-res-valor">${escHtml(valor)}</span>${barra}
+      <span class="salud-res-sub">${escHtml(sub)}</span><span class="salud-res-ver">Ver detalle</span>
+    </button>`;
+  }).join('') + (sin.length ? `<p class="salud-res-faltan">Sin datos en este tambo: ${
+    escHtml(sin.map(c => c.titulo + (c.sub ? ` (${c.sub})` : '')).join(', '))}.</p>` : '');
 }
 
 document.getElementById('salud-resumen-card')?.addEventListener('click', ev => {

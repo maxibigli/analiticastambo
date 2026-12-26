@@ -8,8 +8,10 @@ const milesRCS = n => n == null ? '—' : Math.round(n).toLocaleString('es-AR');
 
 // Pinta una sección; si el backend responde 202 (calculando) reintenta sola.
 async function seccionSalud(url, destino, pintar) {
+  const tambo = tamboActual;
   try {
-    const d = await pedirJSON(url + '?tambo=' + encodeURIComponent(tamboActual));
+    const d = await pedirJSON(url + '?tambo=' + encodeURIComponent(tambo));
+    if (tambo !== tamboActual) return true;      // se cambió de tambo mientras leía: esto es del otro
     if (d.no_disponible) {
       // Estructural (p.ej. esta sala no tiene la tabla que hace falta): no
       // es un error real ni "todavía calculando", no tiene sentido reintentar.
@@ -20,6 +22,7 @@ async function seccionSalud(url, destino, pintar) {
     pintar(d);
     return true;
   } catch (e) {
+    if (tambo !== tamboActual) return true;
     const cont = destino && document.getElementById(destino);
     if (e.calentando) {
       if (cont) cont.innerHTML = `<div class="aviso" style="margin-top:10px">${e.message}</div>`;
