@@ -161,29 +161,28 @@ function pintarTablero() {
       ? `<div style="padding:6px 0"><span class="chip rojo">Sin conexión</span>
          <b style="color:var(--critical)">${escHtml(d.base_caida)}</b></div>` : '') +
     `${r.con_dato} de ${r.total} indicadores con dato` +
-    (r.viejos ? ` · <b>${r.viejos} de la última lectura</b>` : '') +
-    (r.calculando ? ` · <b>${r.calculando} calculándose</b> (abrí su pantalla o esperá el refresco)` : '') +
-    ` · al hacer clic se abre el detalle desde el <b>${d.historico.desde}</b>.`;
+    (r.viejos ? `, <b>${r.viejos} de la última lectura</b>` : '') + '.' +
+    (r.calculando ? ` <b>${r.calculando} calculándose</b>: aparecen solos.` : '') +
+    ` Al tocar uno se abre su detalle desde el ${escHtml(opDia(d.historico.desde).replace('-', '/'))}.`;
 
   document.getElementById('tab-resumen').innerHTML = [
-    ['En verde', r.en_verde, 'var(--good)'],
-    ['En naranja', r.en_naranja, 'var(--warning)'],
-    ['En rojo', r.en_rojo, 'var(--critical)'],
-    ['Sin dato', r.total - r.con_dato, 'var(--muted)'],
-  ].map(([l, v, c]) => `<div class="tb-res" style="--e:${c}">
-      <div class="tb-grupo-tag">${l}</div><b>${escHtml(v)}</b></div>`).join('');
+    ['fuera de rango', r.en_rojo, 'var(--critical)'],
+    ['en atención', r.en_naranja, 'var(--warning)'],
+    ['en rango', r.en_verde, 'var(--good)'],
+    ['sin dato', r.total - r.con_dato, 'var(--muted)'],
+  ].map(([l, v, c]) => `<div><b>${escHtml(v)}</b><span class="tb-punto" style="--e:${c}">${l}</span></div>`).join('');
 
-  // Se siguen agrupando por área (doce tarjetas sueltas no se leen, agrupadas
-  // sí) pero TODAS en una sola grilla, no una por grupo: separadas, un grupo
-  // chico (ej. Alimentación con 1 sola tarjeta) dejaba el resto de la fila
-  // vacío en una pantalla ancha. `Object.entries` conserva el orden en que
-  // aparece cada grupo por primera vez en `d.tarjetas`, así que el orden de
-  // lectura no cambia — solo se empaquetan sin cortar por sección.
+  // Por urgencia: primero lo que hay que mirar (rojo y después ámbar), después lo que está bien y al final lo que no
+  // tiene color. Adentro de cada tramo se conserva el orden por área; el área la dice cada tarjeta.
   const grupos = {};
   (d.tarjetas || []).forEach(t => { (grupos[t.grupo] = grupos[t.grupo] || []).push(t); });
   const todas = Object.values(grupos).flat();
   document.getElementById('tab-grupos').innerHTML =
-    `<div class="tb-grid">${todas.map(tarjetaTablero).join('')}</div>`;
+    [['Para mirar ahora', ['mal', 'atencion']], ['En rango', ['bien']], ['Sin límites o sin dato', ['sin_dato']]]
+      .map(([titulo, niveles]) => [titulo, niveles.flatMap(n => todas.filter(t => nivelTablero(t) === n))])
+      .filter(([, lista]) => lista.length)
+      .map(([titulo, lista]) => `<h2 class="tb-tramo">${titulo}</h2>
+        <div class="tb-grid">${lista.map(tarjetaTablero).join('')}</div>`).join('');
 
   document.querySelectorAll('#tab-grupos .tb-card').forEach(el => {
     el.addEventListener('click', () => saltarDesdeTablero(el.dataset.pagina, el.dataset.tab, el.dataset.ancla));
@@ -193,6 +192,7 @@ function pintarTablero() {
 // Texto de la etiqueta de estado de cada tarjeta. El estado se dice con palabras
 // además del color, para que no dependa de distinguir verde de naranja.
 const ETIQUETA_NIVEL = { bien: 'En rango', atencion: 'Atención', mal: 'Fuera de rango' };
+const nivelTablero = t => t.valor != null && ETIQUETA_NIVEL[t.nivel] ? t.nivel : 'sin_dato';
 
 function tarjetaTablero(t) {
   const hayValor = t.valor != null;
@@ -205,7 +205,7 @@ function tarjetaTablero(t) {
   const marca = t.posicion == null ? '' :
     `<div class="tb-avance"><span style="width:${Math.min(100, Math.max(8, t.posicion * 100)).toFixed(1)}%"></span>
      <i style="left:33.3%"></i><i style="left:66.6%"></i></div>
-     <div class="tb-lims"><span>verde ${escHtml(t.verde)}</span><span>rojo ${escHtml(t.rojo)}</span></div>`;
+     <div class="tb-lims"><span>verde ${escHtml(Number(t.verde).toLocaleString('es-AR'))}</span><span>rojo ${escHtml(Number(t.rojo).toLocaleString('es-AR'))}</span></div>`;
   // Las tarjetas que cuentan por colores (alarmas IoT) muestran los tres contadores, aunque alguno sea 0.
   const contadores = (hayValor && t.conteo)
     ? `<div class="tb-conteo">${[['rojo', '--critical', 'rojo'], ['amarillo', '--warning', 'amarillo'], ['verde', '--good', 'verde'],
@@ -236,7 +236,7 @@ function tarjetaTablero(t) {
     ${hayValor && t.aviso ? `<div class="tb-aviso">⚠ ${escHtml(t.aviso)}</div>` : ''}
     ${marca}
     ${leido}
-    <div class="tb-ir">Ver ${escHtml(t.destino)} →</div>
+    <div class="tb-ir">Ver ${escHtml(t.destino)}</div>
   </button>`;
 }
 

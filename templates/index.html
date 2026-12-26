@@ -1295,15 +1295,19 @@
   </div>
 
   <div class="page" id="page-tablero" hidden>
-    <div class="tb-barra">
-      <div class="aviso" id="tab-info"></div>
-      <button id="tab-refrescar">Actualizar</button>
+    <div class="sala-cab">
+      <h1 class="titulo-pagina">Tablero de Diagnóstico</h1>
+      <div class="sala-mandos"><button class="secundario" id="tab-refrescar">Actualizar</button></div>
     </div>
+    <div class="bajada-pagina" id="tab-info"></div>
+    <div class="sala-marcha" id="tab-resumen"></div>
+    <div id="tab-grupos"></div>
     <details class="explica-det">
       <summary>Cómo se lee este tablero</summary>
     <p class="explica">
       <b>Qué es.</b> Una portada con los números que la aplicación ya calcula en sus distintas
-      pantallas, pintados de verde a rojo según los límites que fijaste. Hacé clic en cualquier
+      pantallas, pintados de verde a rojo según los límites que fijaste. <b>Primero va lo que está fuera
+      de rango.</b> Hacé clic en cualquier
       tarjeta para ir al detalle, con <b>el último mes ya seleccionado</b>.
       <br><b>No calcula nada nuevo.</b> Cada tarjeta lee el mismo dato que su pantalla de origen, así
       que nunca vas a ver dos números distintos de lo mismo. Por eso, un indicador cuya pantalla
@@ -1316,8 +1320,6 @@
       vienen cargados son un punto de partida, no una recomendación técnica.
     </p>
     </details>
-    <section class="kpis" id="tab-resumen"></section>
-    <div id="tab-grupos" style="margin-top:var(--lac-space-4)"></div>
   </div>
 
   <div class="page" id="page-ordeno" hidden>

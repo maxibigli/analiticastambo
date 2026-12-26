@@ -611,7 +611,7 @@
      de azul, títulos en azul y la misma tipografía, con marco azul degradado. El
      verde, el ámbar y el rojo quedan SOLO para el estado: etiqueta con texto (no
      depende de distinguir colores) y barra. `--e` es el color del estado. */
-  .tb-card, .tb-res { border: 2px solid transparent; border-radius: 16px; box-shadow: var(--lac-shadow-sm);
+  .tb-card { border: 2px solid transparent; border-radius: 16px; box-shadow: var(--lac-shadow-sm);
     background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box,
       linear-gradient(135deg, color-mix(in srgb, var(--accent), var(--lac-blue-300) 70%), var(--accent) 45%,
         color-mix(in srgb, var(--accent) 25%, transparent)) border-box; }
@@ -625,8 +625,7 @@
   .tb-card:hover { transform: translateY(-2px); box-shadow: var(--lac-shadow-lg); }
   .tb-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .tb-card.sin { opacity: .72; }
-  .tb-grupo-tag { color: var(--text-secondary); font-size: var(--lac-size-2xs); font-weight: var(--lac-weight-strong);
-    text-transform: uppercase; letter-spacing: var(--lac-track-eyebrow); margin-bottom: 6px; padding-right: 96px; }
+  .tb-grupo-tag { color: var(--text-secondary); font-size: var(--lac-size-xs); margin-bottom: 6px; padding-right: 104px; }
   .tb-nom { font-family: var(--lac-font-display); font-size: var(--lac-size-md); font-weight: var(--lac-weight-strong);
     color: var(--accent); line-height: var(--lac-leading-snug); min-height: 41px; }
   .tb-val { font-family: var(--lac-font-display); font-size: var(--lac-size-3xl); font-weight: var(--lac-weight-strong);
@@ -655,9 +654,8 @@
   .tb-avance i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--surface-1); }
   .tb-lims { display: flex; justify-content: space-between; font-size: 11px;
     color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
-  .tb-ir { font-size: 11px; color: var(--accent); margin-top: 8px; opacity: 0;
-    transition: opacity .12s ease; }
-  .tb-card:hover .tb-ir, .tb-card:focus-visible .tb-ir { opacity: 1; }
+  .tb-ir { font-size: 12.5px; font-weight: 600; color: var(--accent); margin-top: 8px; }
+  .tb-card:hover .tb-ir { text-decoration: underline; }
   /* Etiqueta de estado, arriba a la derecha, en la misma línea que el grupo. */
   .tb-chip { position: absolute; top: 12px; right: 12px; font-size: 11px; font-weight: var(--lac-weight-strong);
     padding: 2px 9px; border-radius: 99px; line-height: 1.3; white-space: nowrap;
@@ -674,14 +672,9 @@
   .tb-leido { font-size: 11px; color: var(--muted); margin-top: auto; padding-top: 8px; }
   .tb-leido::before { content: ''; display: block; border-top: 1px solid var(--border); margin-bottom: 7px; }
   .tb-leido.viejo { color: var(--lac-warn-fg); }
-  /* Los cuatro totales de arriba. */
-  .tb-res { --e: var(--muted); padding: var(--lac-space-3) var(--lac-space-4); }
-  .tb-res::after { content: ''; display: block; height: 6px; margin-top: 8px; border-radius: 99px; background: var(--e); }
-  .tb-res .tb-grupo-tag { padding-right: 0; margin: 0; }
-  .tb-res b { display: block; font-family: var(--lac-font-display); font-size: var(--lac-size-2xl);
-    font-weight: var(--lac-weight-strong); font-variant-numeric: tabular-nums; margin-top: 4px; }
-  .tb-barra { display: flex; align-items: center; gap: var(--lac-space-3); flex-wrap: wrap; margin-bottom: var(--lac-space-3); }
-  .tb-barra .aviso { flex: 1 1 260px; margin: 0; }
+  /* Los totales de arriba (`.sala-marcha`) llevan el color en un punto, no en el número. */
+  .tb-punto::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--e); }
+  .tb-tramo { margin: 26px 0 12px; font-family: var(--lac-font-display); font-size: 20px; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
 
   /* --- Línea de tiempo de la vida del animal -----------------------------
      Posicionamiento absoluto sobre un contenedor relativo: el eje X es el

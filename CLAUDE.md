@@ -5913,7 +5913,7 @@ repetía cada pocos segundos contra una base que ya estaba mal.
 
 ## Diseño nuevo: menú e Inicio (26/12/2026)
 
-Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú, el Inicio, Tareas y Sala en vivo). Sin consultas ni cálculos nuevos.
+Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú, el Inicio, Tareas, Sala en vivo y el Tablero de Diagnóstico). Sin consultas ni cálculos nuevos.
 
   * **Colores** en `lactia-tokens.css` (valen para toda la app): fondo celeste grisáceo, tinta marino; el oscuro es azul, no gris.
   * **El número de la vaca va siempre sobre su caravana amarilla** (`.rp-link`, lo que devuelven `enlaceRP` y `botonRP`): no escribir un RP suelto.
@@ -5922,4 +5922,5 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
   * **Tareas** (`salud_rcs.js`): a la izquierda qué hay para hacer, por urgencia (`ORDEN_TAREAS`, el mismo orden de «Para resolver»), con lo que está en cero aparte; a la derecha la lista abierta, con fechas con día y columnas con nombre (`TITULO_COLUMNA`).
   * **Sala en vivo** (rotativa y convencional): el panel va siempre oscuro (`.sala-oscura`, que redefine adentro los nombres de color; `data-sala="oscura"` en `<html>` para los dibujos). Las tablets comparten el dibujo y siguen su tema.
     Cada puesto **se llena según los kg contra lo esperado** cuando DelPro guarda el ordeño (la vaca terminó); hasta ahí va entero, porque la base no tiene la leche en curso. En la rotativa no están la leche total, las vacas por hora ni la hora de fin de la muestra: piden una consulta nueva.
+  * **Tablero de Diagnóstico** (`tablero.js`): por urgencia —«Para mirar ahora» (rojo y después ámbar), «En rango» y «Sin límites o sin dato»— y no por área; adentro de cada tramo sigue el orden de siempre. Se mantiene el marco azul con barra que eligió el tambo.
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.
