@@ -76,7 +76,7 @@ async function cargarGruposRutina() {
     cont.innerHTML = rutinaGruposDisponibles.map(g => `
       <label class="aviso" style="display:flex;align-items:center;gap:5px">
         <input type="checkbox" data-grupo="${g.grupo}" ${(!marcados || marcados.includes(g.grupo)) ? 'checked' : ''}>
-        ${g.nombre || 'Grupo ' + g.grupo} (${g.cantidad})
+        ${escHtml(g.nombre || 'Grupo ' + g.grupo)} (${g.cantidad})
       </label>`).join('');
   } catch (e) {
     if (tambo === tamboActual) cont.innerHTML = `<span class="aviso">Error cargando grupos: ${e.message}</span>`;
@@ -123,9 +123,10 @@ async function cargarRutina(fecha) {
     rutinaSesionIdx = Math.min(rutinaSesionIdx, Math.max(0, d.sesiones.length - 1));
     pintarRutinaSesiones();
     pintarRutinaSesion();
+    const dia = opDia(d.fecha).replace('-', '/');
     info.textContent = (d.sesiones.length
-      ? `${d.sesiones.length} sesión(es) el ${d.fecha}`
-      : `Sin ordeños registrados el ${d.fecha}.`)
+      ? `${d.sesiones.length} ${d.sesiones.length === 1 ? 'ordeño' : 'ordeños'} el ${dia}.`
+      : `Sin ordeños registrados el ${dia}.`)
       + (d.incompleto ? ' ⚠ Día con muchísimo movimiento: el análisis puede estar incompleto.' : '')
       + (d.aviso_rodeos ? ' ⚠ ' + d.aviso_rodeos : '');
     // "Sin identificar" sale de una consulta aparte que se calienta en
@@ -196,45 +197,43 @@ function statsRutinaFila(s) {
   const sinId = sinIdentificarDe(s).length;
   let html = '';
   if (prep && prep.valor != null) {
-    html += `<div class="rs-stat"><b style="color:${colorScore(prep.valor)}">${prep.valor}%</b>colocación</div>`;
+    html += `<div class="rs-stat"><b>${prep.valor}%</b><span class="tb-punto" style="--e:${colorScore(prep.valor)}">colocación</span></div>`;
   }
   if (ident && ident.valor != null) {
-    html += `<div class="rs-stat"><b style="color:${colorScore(ident.valor)}">${ident.valor}%</b>identificación</div>`;
+    html += `<div class="rs-stat"><b>${ident.valor}%</b><span class="tb-punto" style="--e:${colorScore(ident.valor)}">identificación</span></div>`;
   }
-  html += `<div class="rs-stat"><b style="color:${lerdas ? 'var(--critical)' : 'var(--good)'}">${lerdas}</b>retiro(s) lento(s)</div>`;
-  html += `<div class="rs-stat"><b style="color:${sinId ? 'var(--sinid)' : 'var(--good)'}">${sinId}</b>sin identificar</div>`;
+  html += `<div class="rs-stat"><b>${lerdas}</b><span class="tb-punto" style="--e:${lerdas ? 'var(--critical)' : 'var(--good)'}">${lerdas === 1 ? 'retiro lento' : 'retiros lentos'}</span></div>`;
+  html += `<div class="rs-stat"><b>${sinId}</b><span class="tb-punto" style="--e:${sinId ? 'var(--sinid)' : 'var(--good)'}">sin identificar</span></div>`;
   return html;
 }
 
 function pintarRutinaSesiones() {
   const cont = document.getElementById('rutina-sesiones');
   if (!rutinaData || !rutinaData.sesiones.length) { cont.innerHTML = ''; return; }
-  const hora = iso => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  const hora = iso => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   cont.innerHTML = rutinaData.sesiones.map((s, i) => {
     const activa = i === rutinaSesionIdx;
     const grupitos = s.grupos.filter((g, gi) => s.grupos.findIndex(g2 => g2.grupo === g.grupo) === gi)
-      .map(g => `<span><i style="background:${g.color}"></i>${g.nombre || 'Grupo ' + (g.grupo ?? '—')}</span>`).join('');
+      .map(g => `<span><i style="background:${g.color}"></i>${escHtml(g.nombre || 'Grupo ' + (g.grupo ?? '—'))}</span>`).join('');
     return `
-    <button class="rutina-sesion-fila${activa ? ' activa' : ''}" data-i="${i}">
+    <button class="rutina-sesion-fila${activa ? ' activa' : ''}" data-i="${i}" aria-pressed="${activa}">
       <div>
-        <div class="rs-score" style="color:${colorScore(s.score)}">${textoScore(s.score)}</div>
-        <div class="rs-hora">${hora(s.inicio)}–${hora(s.fin)}<br>${s.vacas} vacas</div>
+        <div class="rs-hora">${hora(s.inicio)} a ${hora(s.fin)}</div>
+        <div class="rs-score">${textoScore(s.score)}</div>
+        <div class="rs-vacas"><span class="tb-punto" style="--e:${colorScore(s.score)}">${s.vacas} vacas</span></div>
       </div>
       <div class="rs-mid">
         ${rutinaTiraSVG(s)}
         <div class="rs-tira-leyenda">${grupitos}</div>
       </div>
-      <div class="rs-stats">
-        ${statsRutinaFila(s)}
-        <div class="rs-chevron">${activa ? 'Detalle abierto ▾' : 'Ver detalle ›'}</div>
-      </div>
+      <div class="rs-stats">${statsRutinaFila(s)}</div>
     </button>`;
   }).join('');
   cont.querySelectorAll('.rutina-sesion-fila').forEach(b => b.addEventListener('click', () => {
     rutinaSesionIdx = Number(b.dataset.i);
     pintarRutinaSesiones();
     pintarRutinaSesion();
-    document.getElementById('rutina-chart').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('rutina-cuerpo').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
   // Click en la tira mini -> el popover de cámaras directo, SIN esperar a
   // abrir el detalle de esa sesión (pedido del tambo: elegir la cámara desde
@@ -266,24 +265,21 @@ function pintarRutinaSesion() {
   // CLAUDE.md) -- sigue calculándose (el editor de pesos en ⚙ Configurar
   // análisis lo puede reactivar sin tocar código) pero no se muestra acá,
   // para que la lista coincida con los componentes que el tambo definió.
-  const barras = s.detalle.filter(d => d.peso > 0).map(d => `
+  const fila = (d, info) => `
     <div class="rm-fila">
-      <div class="rm-cab"><span>${d.label} <span style="opacity:.6">(${d.peso}%)</span></span><span class="rm-val" style="color:${colorScore(d.valor)}">${d.valor == null ? 'sin datos' : d.valor + '%'}</span></div>
+      <div class="rm-cab"><span>${escHtml(d.label)} <small>pesa ${d.peso}%</small></span><b>${d.valor == null ? 'sin datos' : d.valor + '%'}</b></div>
       <div class="rm-barra"><div style="width:${d.valor == null ? 0 : d.valor}%;background:${colorScore(d.valor)}"></div></div>
-    </div>`).join('');
+      ${info ? `<div class="rm-info">${escHtml(d.info)}</div>` : ''}
+    </div>`;
+  const barras = s.detalle.filter(d => d.peso > 0).map(d => fila(d)).join('');
   // "Evaluación de Incidentes": análisis APARTE del de manejo, sobre lo que
   // registra la máquina en cada ordeño (recolocaciones/deslizamientos/
   // bloqueos/retiradas forzadas/patadas) — ver rutina.componente_incidentes.
   const incidentes = s.incidentes || { score: null, detalle: [] };
-  const barrasIncidentes = incidentes.detalle.map(d => `
-    <div class="rm-fila">
-      <div class="rm-cab"><span>${d.label} <span style="opacity:.6">(${d.peso}%)</span></span><span class="rm-val" style="color:${colorScore(d.valor)}">${d.valor == null ? 'sin datos' : d.valor + '%'}</span></div>
-      <div class="rm-barra"><div style="width:${d.valor == null ? 0 : d.valor}%;background:${colorScore(d.valor)}"></div></div>
-      <div class="aviso" style="font-size:11px;margin-top:2px;opacity:.8">${d.info}</div>
-    </div>`).join('');
+  const barrasIncidentes = incidentes.detalle.map(d => fila(d, true)).join('');
   const hallazgos = s.hallazgos.length
-    ? '<ul class="rutina-hallazgos">' + s.hallazgos.map(h => `<li>${h.texto}</li>`).join('') + '</ul>'
-    : '<div class="aviso">Sin hallazgos relevantes en esta sesión.</div>';
+    ? '<ul class="rutina-hallazgos">' + s.hallazgos.map(h => `<li>${escHtml(h.texto)}</li>`).join('') + '</ul>'
+    : '<p class="rm-info">Nada fuera de lo común en este ordeño.</p>';
   // Listado COMPLETO (no los 5 de hallazgos) de vacas sin identificar, para
   // poder investigar de verdad qué está fallando -- puesto y hora exacta de
   // cada una, ordenadas por hora. Cada fila abre el popover de cámaras (ver
@@ -291,47 +287,47 @@ function pintarRutinaSesion() {
   const sinIdentificar = sinIdentificarDe(s);
   const listaSinId = sinIdentificar.map(r => `
     <button type="button" class="rutina-sinid-fila" data-hora="${r.hora}">
-      <span>Puesto ${r.puesto}</span><span>${new Date(r.hora).toLocaleTimeString('es-AR')}</span>
+      <span>Puesto ${r.puesto}</span><span>${new Date(r.hora).toLocaleTimeString('es-AR', { hourCycle: 'h23' })}</span>
     </button>`).join('');
+  const hora = iso => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const nota = v => `<div class="rutina-score-nota">${textoScore(v, true)}</div>
+    <div class="rutina-raya" style="background:${colorScore(v)}"></div>`;
+  // Primero qué mirar y por qué dio esa nota; el gráfico vaca por vaca, que es para buscar un caso, va al final.
   cuerpo.innerHTML = `
-    <div style="flex-basis:100%;display:flex;align-items:center;gap:8px;margin-bottom:2px">
-      <label class="aviso" style="display:flex;align-items:center;gap:8px">🔍 Zoom
-        <input type="range" id="rutina-zoom" min="1" max="15" step="0.5" value="${rutinaZoom}" style="width:160px">
-        <span id="rutina-zoom-val">${rutinaZoom}×</span>
-      </label>
-      <button class="secundario" id="rutina-zoom-reset" style="margin-left:6px">Restablecer</button>
-    </div>
-    <div id="rutina-chart"></div>
+    <h2 class="tb-tramo">Ordeño de ${hora(s.inicio)} a ${hora(s.fin)}</h2>
     <div class="rutina-panel">
-      <div class="rutina-panel-col">
-        <div>
-          <div class="aviso">Puntaje de la sesión</div>
-          <div class="rutina-score-nota" style="color:${colorScore(s.score)}">${textoScore(s.score, true)}</div>
-          <div class="aviso">${s.duracion_min} min · ${s.vacas} vacas</div>
-          ${s.score == null ? `<div class="aviso" style="margin-top:6px">Esta sala no registra
-            lo suficiente como para calificar la rutina: mirá el detalle de abajo para ver qué
-            componente no se pudo evaluar y por qué.</div>` : ''}
-        </div>
-        <div class="rutina-medidor">${barras}</div>
-      </div>
-      <div class="rutina-panel-col">
-        <div>
-          <div class="aviso">Evaluación de Incidentes</div>
-          <div class="rutina-score-nota" style="color:${colorScore(incidentes.score)}">${textoScore(incidentes.score, true)}</div>
-          <div class="aviso">Lo que registra la máquina en cada ordeño, aparte del manejo del corral.</div>
-        </div>
-        <div class="rutina-medidor">${barrasIncidentes}</div>
-      </div>
-      ${sinIdentificar.length ? `
-      <div class="rutina-panel-col">
-        <div class="aviso" style="margin-bottom:4px">Sin identificar (${sinIdentificar.length}) —
-          click en una fila para ver la cámara de ese momento</div>
-        <div class="rutina-sinid-lista">${listaSinId}</div>
-      </div>` : ''}
-      <div class="rutina-panel-col">
-        <div class="aviso" style="margin-bottom:4px">Hallazgos</div>
+      <section>
+        <h3>Qué conviene mirar</h3>
         ${hallazgos}
+        ${sinIdentificar.length ? `
+        <h3 style="margin-top:20px">Sin identificar (${sinIdentificar.length})</h3>
+        <p class="rm-info">Tocá una para ver la cámara de ese momento.</p>
+        <div class="rutina-sinid-lista">${listaSinId}</div>` : ''}
+      </section>
+      <section>
+        <h3>Manejo</h3>
+        ${nota(s.score)}
+        <p class="rm-info">${s.score == null ? `Esta sala no registra lo suficiente como para calificar la rutina:
+          abajo se ve qué componente no se pudo evaluar.` : `${s.duracion_min} min, ${s.vacas} vacas.`}</p>
+        <div class="rutina-medidor">${barras}</div>
+      </section>
+      <section>
+        <h3>Incidentes de la máquina</h3>
+        ${nota(incidentes.score)}
+        <p class="rm-info">Lo que registra la máquina en cada ordeño. No entra en la nota de manejo.</p>
+        <div class="rutina-medidor">${barrasIncidentes}</div>
+      </section>
+    </div>
+    <div class="rutina-vacas">
+      <div class="rutina-vacas-cab">
+        <h3>Vaca por vaca</h3>
+        <label class="aviso">Zoom
+          <input type="range" id="rutina-zoom" min="1" max="15" step="0.5" value="${rutinaZoom}">
+          <span id="rutina-zoom-val">${rutinaZoom}×</span>
+        </label>
+        <button class="secundario" id="rutina-zoom-reset">Restablecer</button>
       </div>
+      <div id="rutina-chart"></div>
     </div>`;
   document.getElementById('rutina-zoom').addEventListener('input', (e) => {
     rutinaZoom = Number(e.target.value);

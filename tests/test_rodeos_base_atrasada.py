@@ -226,6 +226,7 @@ class LaPlantilla(unittest.TestCase):
         let tamboActual = 'x', rutinaData = null, rutinaSesionIdx = 0, evolucionTimer = null, chartEvolucion = null;
         const EVOLUCION_SERIES = [], SERIES = [], EVOLUCION_PX_POR_PUNTO = 26;
         const nada = () => null;
+        const opDia = iso => 'dom 04/10';
         const paramsRutinaConfig = () => '', cargarRutinaCamaras = nada, pintarRutinaSesiones = nada,
           pintarRutinaSesion = nada, pintarRendimiento = nada, pintarRendimientoLinea = nada, dibujar = nada, css = nada;
         let respuesta;
@@ -256,9 +257,9 @@ class LaPlantilla(unittest.TestCase):
                            encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         rutina_con, evolucion_con, rutina_sin, evolucion_sin = json.loads(r.stdout)
-        self.assertEqual(rutina_con, "1 sesión(es) el 2026-10-04 ⚠ No hay rodeos.")
+        self.assertEqual(rutina_con, "1 ordeño el dom 04/10. ⚠ No hay rodeos.")
         self.assertEqual(evolucion_con, "0 de 1 fechas con datos (día por día). ⚠ No hay rodeos.")
-        self.assertEqual(rutina_sin, "1 sesión(es) el 2026-10-04")
+        self.assertEqual(rutina_sin, "1 ordeño el dom 04/10.")
         self.assertEqual(evolucion_sin, "0 de 1 fechas con datos (día por día).")
 
 

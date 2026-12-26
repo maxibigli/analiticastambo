@@ -749,52 +749,56 @@
   .trat-det b { color: var(--text-primary); }
   .trat-drogas { font-size: 13px; margin-top: 3px; }
   .trat-drogas b { color: var(--warning); }
-  /* Rutina de ordeño: resumen rápido por sesión, arriba del detalle */
+  /* Rutina de ordeño: un renglón por ordeño y, abajo, el que está elegido. Los números van en tinta; el estado, en un
+     punto o en la barra (el ámbar no se lee como letra sobre blanco). */
+  .rutina-cab { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .rutina-cab p { flex: 1 1 240px; margin: 0; font-size: 15px; color: var(--text-secondary); }
+  @media (max-width: 760px) {
+    #rutina-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    #rutina-tabs > * { flex: none; }
+  }
   .rutina-sesiones { display: flex; flex-direction: column; gap: 10px; }
   .rutina-sesion-fila {
-    display: grid; grid-template-columns: 96px 1fr auto; gap: 16px; align-items: center;
-    background: var(--page); border: 1px solid var(--baseline); border-radius: 10px;
-    padding: 12px 14px; cursor: pointer; text-align: left; color: var(--text-primary);
+    display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; gap: 22px; align-items: center;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 18px; cursor: pointer; text-align: left; color: var(--text-primary);
     width: 100%; font: inherit;
   }
   .rutina-sesion-fila:hover { border-color: var(--accent); }
   .rutina-sesion-fila.activa { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .rutina-sesion-fila .rs-score { font-size: 24px; font-weight: 750; line-height: 1; }
-  .rutina-sesion-fila .rs-score small { font-size: .55em; font-weight: 600; opacity: .7; }
-  .rutina-sesion-fila .rs-hora { font-size: 11.5px; color: var(--text-secondary); margin-top: 4px; line-height: 1.4; }
+  .rs-hora { font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .rs-score { font-family: var(--lac-font-display); font-size: 34px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .rs-vacas { font-size: 13px; color: var(--text-secondary); }
   .rs-mid { min-width: 0; }
-  .rs-tira { width: 100%; height: 30px; display: block; border-radius: 5px; overflow: hidden; cursor: crosshair; }
-  .rs-tira-leyenda { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
-  .rs-tira-leyenda span { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-secondary); }
-  .rs-tira-leyenda i { width: 7px; height: 7px; border-radius: 2px; flex: none; }
-  .rs-stats { display: flex; flex-direction: column; gap: 6px; text-align: right; min-width: 150px; }
-  .rs-stat { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
-  .rs-stat b { font-weight: 700; margin-right: 4px; }
-  .rs-chevron { font-size: 11px; color: var(--accent); font-weight: 600; margin-top: 2px; }
-  @media (max-width: 640px) {
-    .rutina-sesion-fila { grid-template-columns: 1fr; }
-    .rs-stats { flex-direction: row; flex-wrap: wrap; text-align: left; }
-  }
-  .rutina-score-nota { font-size: 40px; font-weight: 750; }
-  .rutina-layout { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; margin-top: 14px; }
-  /* Gráfico a todo el ancho arriba, panel de 4 columnas abajo (a pedido del
-     tambo, 09/09/2026) -- antes el panel quedaba angosto al costado, sin
-     aprovechar el ancho de la pantalla. `flex: 1 1 100%` fuerza a cada uno a
-     ocupar toda la fila, así el panel cae solo a la línea de abajo gracias
-     al `flex-wrap: wrap` de arriba, sin necesitar `flex-direction: column`. */
-  #rutina-chart { flex: 1 1 100%; min-width: 0; overflow-x: auto; }
+  .rs-tira { width: 100%; height: 34px; display: block; border-radius: 6px; overflow: hidden; cursor: crosshair; }
+  .rs-tira-leyenda { display: flex; gap: 4px 12px; flex-wrap: wrap; margin-top: 7px; }
+  .rs-tira-leyenda span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-secondary); }
+  .rs-tira-leyenda i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+  .rs-stats { display: grid; grid-template-columns: auto auto; gap: 8px 22px; }
+  .rs-stat { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
+  .rs-stat b { display: block; font-size: 17px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) { .rutina-sesion-fila { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+  #rutina-cuerpo { scroll-margin-top: 12px; }
+  .rutina-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 26px 34px; }
+  .rutina-panel h3, .rutina-vacas h3 { margin: 0 0 8px; font-family: var(--lac-font-display); font-size: 16px; font-weight: 700; color: var(--text-primary); }
+  .rutina-score-nota { font-family: var(--lac-font-display); font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .rutina-raya { width: 56px; height: 5px; margin: 5px 0 9px; border-radius: 99px; }
+  .rutina-medidor { display: flex; flex-direction: column; gap: 13px; margin-top: 14px; }
+  .rm-cab { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; margin-bottom: 5px; }
+  .rm-cab small { font-size: 12px; color: var(--text-secondary); }
+  .rm-cab b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rm-barra { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 14%, var(--surface-1)); overflow: hidden; }
+  .rm-barra > div { height: 100%; border-radius: 99px; }
+  .rm-info { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+  .rutina-hallazgos { margin: 0; padding: 0; font-size: 14px; line-height: 1.45; }
+  .rutina-hallazgos li { list-style: none; padding: 9px 0; border-top: 1px solid var(--border); }
+  .rutina-hallazgos li:first-child { border-top: 0; padding-top: 0; }
+  .rutina-vacas { margin-top: 28px; padding: 16px 18px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; }
+  .rutina-vacas-cab { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 10px; }
+  .rutina-vacas-cab h3 { margin: 0; flex: 1 1 160px; }
+  .rutina-vacas-cab label { display: flex; align-items: center; gap: 8px; }
+  #rutina-chart { min-width: 0; overflow-x: auto; }
   #rutina-chart svg { display: block; }
-  .rutina-panel { flex: 1 1 100%; display: flex; flex-direction: row; flex-wrap: wrap; gap: 18px; }
-  .rutina-panel-col { flex: 1 1 220px; min-width: 200px; display: flex; flex-direction: column; gap: 12px; }
-  .rutina-medidor { display: flex; flex-direction: column; gap: 8px; }
-  .rm-fila { }
-  .rm-cab { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 3px; }
-  .rm-cab .rm-val { font-weight: 700; }
-  .rm-barra { height: 7px; border-radius: 4px; background: var(--grid); overflow: hidden; }
-  .rm-barra > div { height: 100%; border-radius: 4px; }
-  .rutina-hallazgos { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-secondary); }
-  .rutina-hallazgos li { list-style: none; padding-left: 16px; position: relative; }
-  .rutina-hallazgos li::before { content: '•'; position: absolute; left: 2px; color: var(--warning); }
   /* Titila el marcador de "sin identificar" en el gráfico de rutina (mismo
      @keyframes latido que ya usa el badge "vivo" de Ordeño en vivo) -- en un
      gráfico denso, quieto se pierde entre los rojos de "lejos del objetivo". */
@@ -806,10 +810,10 @@
   .rutina-sinid-lista { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
   .rutina-sinid-fila {
     display: flex; justify-content: space-between; gap: 10px; width: 100%;
-    background: transparent; border: none; border-radius: 6px; padding: 5px 6px;
-    font: inherit; font-size: 12px; color: var(--text-secondary); text-align: left; cursor: pointer;
+    background: transparent; border: none; border-radius: 6px; padding: 9px 6px;
+    font: inherit; font-size: 13.5px; color: var(--text-secondary); text-align: left; cursor: pointer;
   }
-  .rutina-sinid-fila:hover { background: var(--page); color: var(--text-primary); }
+  .rutina-sinid-fila:hover { background: var(--surface-1); color: var(--text-primary); }
   .rutina-leyenda { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
   .rutina-leyenda span.pt { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
   .rutina-tooltip {

@@ -358,7 +358,7 @@ function renderRutinaChart(s) {
   for (let t = t0; t <= fin; t += pasoMs) {
     const xx = x(t);
     grid += `<line x1="${xx.toFixed(1)}" y1="${margenSup}" x2="${xx.toFixed(1)}" y2="${(alto - margenInf).toFixed(1)}" stroke="var(--grid)" stroke-width="1"/>`;
-    grid += `<text x="${xx.toFixed(1)}" y="${(alto - margenInf + 13).toFixed(1)}" font-size="9" fill="var(--muted)" text-anchor="middle">${new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</text>`;
+    grid += `<text x="${xx.toFixed(1)}" y="${(alto - margenInf + 13).toFixed(1)}" font-size="9" fill="var(--muted)" text-anchor="middle">${new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</text>`;
   }
   let ejey = '';
   const pasoEje = puestos > 40 ? 8 : 4;
@@ -440,7 +440,7 @@ function renderRutinaChart(s) {
   });
 
   const leyendaGrupos = s.grupos.filter((g, i) => s.grupos.findIndex(g2 => g2.grupo === g.grupo) === i)
-    .map(g => `<span><span class="pt" style="background:${g.color}"></span>${g.nombre || 'Grupo ' + (g.grupo ?? '—')}</span>`).join('');
+    .map(g => `<span><span class="pt" style="background:${g.color}"></span>${escHtml(g.nombre || 'Grupo ' + (g.grupo ?? '—'))}</span>`).join('');
   const haySinId = sinIdentificarDe(s).length > 0;
 
   cont.innerHTML = `

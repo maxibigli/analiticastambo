@@ -41,6 +41,8 @@ function activarTabRutina(tab) {
   if (!RUTINA_TABS[tab] || !barra.querySelector(`[data-tab="${tab}"]`)) tab = 'rutina';
   barra.querySelectorAll('[data-tab]').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
+  // En el celular la barra es una sola línea que se desliza: la pestaña abierta queda a la vista.
+  barra.scrollLeft = barra.querySelector(`[data-tab="${tab}"]`).offsetLeft - barra.offsetLeft - 16;
   Object.entries(RUTINA_TABS).forEach(([clave, ids]) => ids.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.hidden = clave !== tab;

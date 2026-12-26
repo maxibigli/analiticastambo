@@ -1491,6 +1491,7 @@
   </div>
 
   <div class="page" id="page-rutina" hidden>
+  <h1 class="titulo-pagina" style="margin-bottom:14px">Rutina de ordeño</h1>
   {# Menú secundario horizontal, mismo patrón que #config-tabs y #repro-tabs.
      Cada pestaña lleva SU propio permiso: el operario tiene 'rendimiento'
      pero no 'flujos' ni 'evolucion', así que ve dos pestañas y no cuatro.
@@ -1498,28 +1499,27 @@
      — una barra de una sola opción no significa nada. #}
   {% if 'rendimiento' in paginas_visibles or 'flujos' in paginas_visibles or 'evolucion' in paginas_visibles or 'devolucion' in paginas_visibles or 'unidades' in paginas_visibles %}
   <div class="lac-segment" id="rutina-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
-    <button class="lac-segment__item" data-tab="rutina" aria-pressed="true">⏱️ Análisis de Rutina</button>
-    {% if 'rendimiento' in paginas_visibles %}<button class="lac-segment__item" data-tab="rendimiento" aria-pressed="false">⚡ Rendimiento Sala</button>{% endif %}
-    {% if 'flujos' in paginas_visibles %}<button class="lac-segment__item" data-tab="flujos" aria-pressed="false">💧 Flujos de ordeño</button>{% endif %}
-    {% if 'flujos' in paginas_visibles %}<button class="lac-segment__item" data-tab="rodeos" aria-pressed="false">🐄 Rodeos por día</button>{% endif %}
-    {% if 'evolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="evolucion" aria-pressed="false">📈 Evolución</button>{% endif %}
-    {% if 'devolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="devolucion" aria-pressed="false">📅 Devolución semanal</button>{% endif %}
-    {% if 'unidades' in paginas_visibles %}<button class="lac-segment__item" data-tab="unidades" aria-pressed="false">🔧 Unidades</button>{% endif %}
+    <button class="lac-segment__item" data-tab="rutina" aria-pressed="true">Análisis de Rutina</button>
+    {% if 'rendimiento' in paginas_visibles %}<button class="lac-segment__item" data-tab="rendimiento" aria-pressed="false">Rendimiento Sala</button>{% endif %}
+    {% if 'flujos' in paginas_visibles %}<button class="lac-segment__item" data-tab="flujos" aria-pressed="false">Flujos de ordeño</button>{% endif %}
+    {% if 'flujos' in paginas_visibles %}<button class="lac-segment__item" data-tab="rodeos" aria-pressed="false">Rodeos por día</button>{% endif %}
+    {% if 'evolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="evolucion" aria-pressed="false">Evolución</button>{% endif %}
+    {% if 'devolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="devolucion" aria-pressed="false">Devolución semanal</button>{% endif %}
+    {% if 'unidades' in paginas_visibles %}<button class="lac-segment__item" data-tab="unidades" aria-pressed="false">Unidades</button>{% endif %}
   </div>
   {% endif %}
-  <section class="card" id="rutina-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Rutina de ordeño</h2>
-      <span class="aviso">Identificación → colocación de pezonera → retiro, por sesión.</span>
-      <div class="controls" style="margin-left:auto">
-        <button class="secundario" id="rutina-config-toggle">⚙ Configurar análisis</button>
-        <button class="secundario" id="rutina-dia-ant" title="Día anterior">◀</button>
-        <input type="date" id="rutina-fecha" style="padding:7px 8px">
-        <button class="secundario" id="rutina-dia-sig" title="Día siguiente">▶</button>
+  <section id="rutina-card">
+    <div class="rutina-cab">
+      <div class="controls">
+        <button class="secundario" id="rutina-dia-ant" title="Día anterior" aria-label="Día anterior">◀</button>
+        <input type="date" id="rutina-fecha" aria-label="Día" style="padding:7px 8px">
+        <button class="secundario" id="rutina-dia-sig" title="Día siguiente" aria-label="Día siguiente">▶</button>
       </div>
+      <p id="rutina-info"></p>
+      <button class="secundario" id="rutina-config-toggle">Elegir rodeos</button>
     </div>
-    <div id="rutina-config-panel" hidden style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:9px">
-      <div class="aviso" style="margin-bottom:6px">Grupos a incluir en el análisis</div>
+    <div id="rutina-config-panel" hidden style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:9px;margin-bottom:14px">
+      <div class="aviso" style="margin-bottom:6px">Rodeos que entran en el análisis</div>
       <div id="rutina-grupos-check" style="display:flex;flex-wrap:wrap;gap:12px"></div>
       <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
         <button class="secundario" id="rutina-config-aplicar">Aplicar</button>
@@ -1534,9 +1534,8 @@
         {% endif %}
       </div>
     </div>
-    <div id="rutina-info" class="aviso" style="margin-top:8px"></div>
-    <div class="rutina-sesiones" id="rutina-sesiones" style="margin-top:10px"></div>
-    <div class="rutina-layout" id="rutina-cuerpo"></div>
+    <div class="rutina-sesiones" id="rutina-sesiones"></div>
+    <div id="rutina-cuerpo"></div>
   </section>
   <div class="rutina-tooltip" id="rutina-tooltip"></div>
   <div class="cam-popover" id="cam-popover" hidden></div>
