@@ -12,6 +12,8 @@ no lo acepta, la prueba falla. Al final hay una pasada de punta a punta con un s
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_ia_equipo_js -v
 """
+import pagina_web
+import io
 import datetime
 import json
 import os
@@ -1552,7 +1554,7 @@ class ElGuion(unittest.TestCase):
     def test_las_funciones_de_index_que_usa_existen(self):
         usa = set(re.findall(r"\b(pedirJSON|escHtml|tamboActual|tambosInfo)\b", guion()))
         self.assertEqual(usa, {"pedirJSON", "escHtml", "tamboActual", "tambosInfo"})
-        with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             index = f.read()
         for patron in (r"async function pedirJSON\(", r"function escHtml\(", r"\b(let|const|var) tambosInfo\b", r"\b(let|const|var) tamboActual\b"):
             with self.subTest(patron=patron):
@@ -1596,7 +1598,7 @@ class LaPagina(BaseEquipo):
     def test_la_pagina_incluye_la_tarjeta_y_su_guion_ya_sin_marcas_de_jinja(self):
         r = self.admin.get(f"/?tambo={TAMBO}")
         self.assertEqual(r.status_code, 200)
-        pagina = r.get_data(as_text=True)
+        pagina = pagina_web.unir(r.get_data(as_text=True))
         self.assertEqual(pagina.count('id="config-ia-equipo-card"'), 1)
         self.assertRegex(pagina, r'<section class="card" id="config-ia-equipo-card" hidden>')
         self.assertIn("window.cargarIaEquipo = cargar;", pagina)
@@ -1608,10 +1610,10 @@ class LaPagina(BaseEquipo):
     def test_el_operario_no_recibe_la_tarjeta_ni_su_guion_ni_la_solapa(self):
         """La página del operario solo trae la referencia que el manejador de solapas hace por nombre (`getElementById`): ni la tarjeta, ni el
         código que habla con las rutas de administrador, ni el botón de la solapa «🧠 IA»."""
-        admin = self.admin.get(f"/?tambo={TAMBO}").get_data(as_text=True)
+        admin = pagina_web.unir(self.admin.get(f"/?tambo={TAMBO}").get_data(as_text=True))
         operario = self.operario.get(f"/?tambo={TAMBO}")
         self.assertEqual(operario.status_code, 200)
-        operario = operario.get_data(as_text=True)
+        operario = pagina_web.unir(operario.get_data(as_text=True))
         self.assertIn('data-tab="ia_analiticas"', admin)
         self.assertEqual(admin.count("window.cargarIaEquipo = cargar;"), 1)
         for lo_que_no_tiene in ('id="config-ia-equipo-card"', "window.cargarIaEquipo = cargar;", 'data-tab="ia_analiticas"', 'id="iaeq-cuerpo"',
@@ -1619,7 +1621,7 @@ class LaPagina(BaseEquipo):
             self.assertNotIn(lo_que_no_tiene, operario, lo_que_no_tiene)
 
     def test_se_incluye_justo_donde_se_incluye_la_tarjeta_de_la_ia(self):
-        with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             index = f.read()
         self.assertIn("{% include '_ia_config.html' %}{% include '_ia_equipo.html' %}", index)
 

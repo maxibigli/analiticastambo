@@ -10,6 +10,7 @@ import subprocess
 import unittest
 from unittest import mock
 
+import pagina_web
 import app
 import auth
 import informes_catalogo
@@ -663,8 +664,8 @@ class TestMenu(unittest.TestCase):
 
     def test_la_entrada_del_menu_solo_para_el_administrador(self):
         with mock.patch.object(app, "_tambo_del_request", lambda: "ponderosa"):
-            admin = cliente("admin").get("/").get_data(as_text=True)
-            operario = cliente("operario").get("/").get_data(as_text=True)
+            admin = pagina_web.unir(cliente("admin").get("/").get_data(as_text=True))
+            operario = pagina_web.unir(cliente("operario").get("/").get_data(as_text=True))
         self.assertIn('data-pagina="informes"', admin)
         self.assertIn('id="page-informes"', admin)
         self.assertNotIn('data-pagina="informes"', operario)

@@ -7,6 +7,8 @@ solo para una base que no la tenga.
 
 Las consultas se corren SIN reescribirlas contra una base SQLite; solo se traduce lo propio de T-SQL (`a_sqlite`).
 """
+import pagina_web
+import io
 import json
 import os
 import re
@@ -284,7 +286,7 @@ class LaPantalla(unittest.TestCase):
     """La tarjeta de «Condición corporal» con el JavaScript real de la plantilla."""
 
     def pintar(self, respuesta, escrito=None, extra="null"):
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         funciones = html[html.index("let saludBcs = null"):html.index("document.getElementById('bcs-aplicar')")]
         with open(os.path.join(app.app.root_path, "static", "js", "enlace_ficha.js"), encoding="utf-8") as f:

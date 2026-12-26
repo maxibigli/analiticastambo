@@ -6,6 +6,8 @@ acá, la pantalla: el JavaScript REAL de templates/index.html con Node, sobre un
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_ordeno_vivo_config -v
 """
+import pagina_web
+import io
 import json
 import os
 import re
@@ -18,7 +20,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def pagina() -> str:
-    with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
+    with io.StringIO(pagina_web.fuente()) as f:
         return f.read()
 
 

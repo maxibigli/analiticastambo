@@ -10,6 +10,7 @@ sobre un DOM, un servidor y unos temporizadores de mentira.
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_sala_tablet -v
 """
+import pagina_web
 import html
 import json
 import os
@@ -198,7 +199,7 @@ class ElPanelDeUsuarios(SalaConvencional):
         self.assertTrue(all("/sala/revision?tambo=" in e["url"] for e in enlaces), enlaces)
 
     def test_la_ayuda_dice_que_sirve_para_las_dos_salas(self):
-        pagina = self.jefe().get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.jefe().get("/").get_data(as_text=True))
         ayuda = re.search(r"<b>Tablet: revisión</b>.*?</p>", pagina, re.S).group(0)
         self.assertNotIn("solo sala rotativa", ayuda)
         self.assertIn("convencional", ayuda)
@@ -363,7 +364,7 @@ class Funcionando(unittest.TestCase):
 
 class ElGuion(unittest.TestCase):
     def test_escribe_los_numeros_los_textos_y_las_fechas_igual_que_la_web(self):
-        web, tablet = _leer("templates", "index.html"), _leer("static", "js", "sala_tablet.js")
+        web, tablet = pagina_web.fuente(), _leer("static", "js", "sala_tablet.js")
         sin_comentarios = lambda texto: re.sub(r"^\s*//.*\n", "", texto, flags=re.M)
         for cabecera in ("function fmt(", "function escHtml(", "function isoLocal(", "function menosDias("):
             with self.subTest(funcion=cabecera):

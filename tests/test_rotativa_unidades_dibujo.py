@@ -8,6 +8,7 @@ El JavaScript REAL se ejecuta con Node sobre un DOM, un servidor y unos temporiz
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_rotativa_unidades_dibujo -v
 """
+import pagina_web
 import json
 import os
 import re
@@ -388,7 +389,7 @@ class LaWebDeLaRotativa(unittest.TestCase):
     VACAS = [rueda.vaca(5, 3456), rueda.vaca(7, 3458)]
 
     def correr(self, pasos, de_unidades=(), vacas=None, incidencias=None):
-        html = leer("templates", "index.html")
+        html = pagina_web.fuente()
         bloque = re.search(r"^// --- Unidades con fallas \(rotativa\).*?^// --- Fin de las unidades con fallas \(rotativa\)\n",
                            html, re.M | re.S)
         self.assertIsNotNone(bloque, "falta el bloque de las unidades de la rotativa en la web")
@@ -516,7 +517,7 @@ class LaWebDeLaRotativa(unittest.TestCase):
 
 class LaPaginaDeLaWeb(unittest.TestCase):
     def test_tiene_la_parte_de_unidades_y_la_pide_al_cargar_el_ordeno(self):
-        html = leer("templates", "index.html")
+        html = pagina_web.fuente()
         self.assertIn('id="rot-unidades-card"', html)
         self.assertIn('<div id="rot-unidades" class="sc-lista">', html)
         # Una sola sección: las alarmas críticas y las unidades a mirar ya no son dos tarjetas.

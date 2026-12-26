@@ -14,6 +14,8 @@ import shutil
 import subprocess
 import unittest
 
+import pagina_web
+
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node") or next((n for n in (r"C:\Program Files\nodejs\node.exe", "/usr/bin/node") if os.path.exists(n)), None)
 
@@ -34,11 +36,8 @@ PUESTOS = {
 
 def leer() -> str:
     """El dibujo compartido seguido de la página, como los junta el navegador."""
-    partes = []
-    for ruta in (("static", "js", "rotativa_dibujo.js"), ("templates", "index.html")):
-        with open(os.path.join(RAIZ, *ruta), encoding="utf-8") as f:
-            partes.append(f.read())
-    return "\n".join(partes)
+    with open(os.path.join(RAIZ, "static", "js", "rotativa_dibujo.js"), encoding="utf-8") as f:
+        return f.read() + "\n" + pagina_web.fuente()
 
 
 def funcion(html: str, cabecera: str) -> str:

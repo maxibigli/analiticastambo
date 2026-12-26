@@ -8,6 +8,8 @@ base de producción) y La Serenísima es de mentira.
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_composicion_leche -v
 """
+import pagina_web
+import io
 import datetime
 import json
 import os
@@ -324,7 +326,7 @@ class LaConfiguracion(unittest.TestCase):
     def test_la_pantalla_de_configuracion_la_ofrece_y_la_guarda(self):
         opciones = [o["id"] for o in app.CATALOGOS_CONFIGURACION.get("solidos_fuente", [])]
         self.assertEqual(opciones, ["control", "usina", "manual"])
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         for campo in ("fuente", "grasa", "proteina", "lactosa"):
             with self.subTest(campo=campo):
@@ -337,7 +339,7 @@ class ElTextoDeLaPantalla(unittest.TestCase):
     """El texto «Grasa, proteína y lactosa — …» de Eficiencia de conversión, con el JavaScript real de la plantilla."""
 
     def texto(self, fuentes, vacas_por_fuente, composicion):
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         codigo = "const escHtml = s => String(s), fmt = x => String(x), opDia = x => x;\n"
         codigo += html[html.index("function fmtDec(v, dec) {"):html.index("async function cargarConversionHistorica()")]
@@ -363,7 +365,7 @@ class ElTextoDeLaPantalla(unittest.TestCase):
                 self.assertIn("el mismo para todas las vacas", self.texto([fuente], {fuente: 36}, composicion))
 
     def aviso_sin_lactosa(self, vacas_por_fuente):
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         inicio = html.index("document.getElementById('cv-energia').innerHTML")
         codigo = f"""
@@ -388,7 +390,7 @@ class ElTextoDeLaPantalla(unittest.TestCase):
 class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
     def test_al_cambiar_de_tambo_se_pide_de_nuevo_la_pestana_que_esta_a_la_vista(self):
         """Si no, quedan a la vista los números del tambo anterior con el nombre del nuevo arriba."""
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         inicio = html.index("sel.onchange = () => {\n      tamboActual = sel.value;")
         cambiar = html[inicio:html.index("\n    };\n", inicio) + 8]
@@ -414,7 +416,7 @@ class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
 
     def test_lo_que_alimentacion_tenia_cargado_se_vuelve_a_pedir(self):
         """Si se queda con lo leído antes, se elige otra fuente (u otra cuenta del mixer) y la pantalla sigue igual."""
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         inicio = html.index("document.getElementById('config-guardar').addEventListener")
         guardar = html[inicio:html.index("\n});\n", inicio) + 5]
@@ -437,7 +439,7 @@ class LoQueQuedaCargadoEnAlimentacion(unittest.TestCase):
 
     def test_al_volver_a_alimentacion_se_pide_la_pestana_que_esta_a_la_vista(self):
         """La pestaña quedó a la vista con lo de antes: tocarla de nuevo la pide solo si no hay nada guardado."""
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         inicio = html.index("function irAPagina(id) {")
         ir = html[inicio:html.index("\n}\n", inicio) + 3]

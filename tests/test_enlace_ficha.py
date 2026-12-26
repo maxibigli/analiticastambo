@@ -9,6 +9,7 @@ lo puede haber tenido más de un animal: la ficha es de UNO solo, el que sigue e
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_enlace_ficha -v
 """
+import pagina_web
 import json
 import re
 import sqlite3
@@ -22,7 +23,7 @@ from tests.test_sala_dibujo import FORMATO, NODE, leer
 from tests.test_sala_ficha import PAGINA
 
 ENLACE = leer("static", "js", "enlace_ficha.js")
-WEB = leer("templates", "index.html")
+WEB = pagina_web.fuente()
 
 
 def funcion(html: str, cabecera: str) -> str:

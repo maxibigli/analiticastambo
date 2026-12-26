@@ -5,6 +5,8 @@ está en la plantilla, con un documento y un servidor de mentira. No importa `ap
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_selector_de_tambo -v
 """
+import pagina_web
+import io
 import json
 import os
 import shutil
@@ -47,7 +49,7 @@ const marcado = () => /value="([^"]*)" selected/.exec(document.getElementById('s
 
 
 def _funciones():
-    with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
+    with io.StringIO(pagina_web.fuente()) as f:
         html = f.read()
     desde = html.index("const ULTIMO_TAMBO_KEY")
     hasta = html.index("\n}\n", html.index("async function cargarTambos()")) + 3
@@ -155,7 +157,7 @@ process.stdout.write(JSON.stringify({{ visible: !campo.hidden, habilitado: !sel.
 
 
 def _plantilla():
-    with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
+    with io.StringIO(pagina_web.fuente()) as f:
         return f.read()
 
 

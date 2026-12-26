@@ -9,6 +9,7 @@ import os
 import unittest
 from unittest import mock
 
+import pagina_web
 import app
 import iot_pantalla
 import vigilante_estado as ve
@@ -159,10 +160,10 @@ class TestRutas(BaseApi):
         self.assertEqual(self.operario.post("/api/vigilat/probar_confirmacion", json={"persona": "p1"}).status_code, 403)
 
     def test_las_pantallas_incluyen_la_luz_y_el_boton(self):
-        pagina = self.admin.get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.admin.get("/").get_data(as_text=True))
         for parte in ('id="vg-luz"', "window.vigilatLuz", "data-probar-confirmacion"):
             self.assertIn(parte, pagina)
-        self.assertIn('id="vg-luz"', self.operario.get("/").get_data(as_text=True))
+        self.assertIn('id="vg-luz"', pagina_web.unir(self.operario.get("/").get_data(as_text=True)))
 
 
 class TestTamano(unittest.TestCase):

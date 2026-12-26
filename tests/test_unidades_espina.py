@@ -8,6 +8,8 @@ Sin red ni base de DelPro: la caché se siembra a mano y `app` se importa sin ar
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_unidades_espina -v
 """
+import pagina_web
+import io
 import datetime
 import json
 import os
@@ -463,7 +465,7 @@ class LaConsultaDeBocas(unittest.TestCase):
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
 class LaPantallaDeTareas(unittest.TestCase):
     def pintar(self, tarea):
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         inicio = html.index("function pintarTareas() {")
         codigo = """

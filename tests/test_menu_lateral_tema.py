@@ -19,6 +19,7 @@ cambio futuro deje el menú blanco sobre la pantalla oscura, con letras que no s
 
     C:\\Python314\\python.exe -X utf8 -m unittest tests.test_menu_lateral_tema -v
 """
+import pagina_web
 import os
 import re
 import tempfile
@@ -49,7 +50,7 @@ def leer(*ruta: str) -> str:
 
 
 def fuente_index() -> str:
-    return leer("templates", "index.html")
+    return pagina_web.fuente()
 
 
 def juego_de_iconos() -> str:

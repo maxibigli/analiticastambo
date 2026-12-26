@@ -6,6 +6,8 @@ Lo que «contesta el servidor» no está escrito a mano: sale de las rutas reale
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_ia_js -v
 """
+import pagina_web
+import io
 import datetime
 import json
 import os
@@ -32,7 +34,7 @@ DIAS_SEMANA = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 
 def del_index(patron: str) -> str:
     """Un trozo de index.html, tal cual (las funciones que la tarjeta toma del script principal)."""
-    with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
+    with io.StringIO(pagina_web.fuente()) as f:
         return re.search(patron, f.read(), re.S).group(0)
 
 
@@ -750,7 +752,7 @@ class ElGuion(unittest.TestCase):
     def test_las_funciones_de_index_que_usa_existen(self):
         usa = set(re.findall(r"\b(pedirJSON|escHtml|fechaCortaIot|enlaceRP|tambosInfo|tamboActual)\b", guion()))
         self.assertEqual(usa, {"pedirJSON", "escHtml", "fechaCortaIot", "enlaceRP", "tambosInfo", "tamboActual"})
-        with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             index = f.read()
         for nombre, patron in (("pedirJSON", r"async function pedirJSON\("), ("escHtml", r"function escHtml\("),
                                ("fechaCortaIot", r"function fechaCortaIot\("), ("tambosInfo", r"\b(let|const|var) tambosInfo\b"),

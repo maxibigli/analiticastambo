@@ -36,7 +36,7 @@ def _comprimir(datos: bytes, guardar: bool) -> bytes:
 def preparar(pedido, respuesta):
     """La respuesta con su caché de navegador y, si el navegador lo acepta, comprimida. Lo que se manda de a partes (video,
     descargas grandes) y lo que no es texto no se toca."""
-    estatico = pedido.endpoint == "static"
+    estatico = pedido.path.startswith("/static/")
     if estatico and pedido.args.get("v") and respuesta.status_code in (200, 304):
         respuesta.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     if respuesta.status_code != 200 or respuesta.mimetype not in TIPOS or respuesta.headers.get("Content-Encoding"):

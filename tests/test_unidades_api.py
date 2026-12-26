@@ -5,6 +5,7 @@ Sin red ni base de DelPro: usuarios y configuración en una carpeta temporal, la
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_unidades_api -v
 """
+import pagina_web
 import datetime
 import os
 import re
@@ -291,11 +292,11 @@ class Permisos(Base):
 
     def test_pestana_solo_para_admin(self):
         marcas = ('data-tab="unidades"', 'id="panel-unidades"', "cargarUnidades")
-        pagina = self.jefe().get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.jefe().get("/").get_data(as_text=True))
         for marca in marcas:
             with self.subTest(rol="admin", marca=marca):
                 self.assertIn(marca, pagina)
-        otra = self.entrar("tambero").get("/").get_data(as_text=True)
+        otra = pagina_web.unir(self.entrar("tambero").get("/").get_data(as_text=True))
         for marca in marcas[:2]:
             with self.subTest(rol="operario", marca=marca):
                 self.assertNotIn(marca, otra)

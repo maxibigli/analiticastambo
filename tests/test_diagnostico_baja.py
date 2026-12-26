@@ -4,6 +4,7 @@ Corre sin base: `db.run_query` se reemplaza por datos sintéticos que reconocen 
 
     C:\\Python314\\python.exe -m unittest discover -s tests -v
 """
+import pagina_web
 import datetime
 import time
 import unittest
@@ -530,7 +531,7 @@ class TestImpresionDelDiagnostico(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import pathlib
-        cls.html = (pathlib.Path(__file__).resolve().parent.parent / "templates" / "index.html").read_text(encoding="utf-8")
+        cls.html = pagina_web.fuente()
         i = cls.html.index("@media print {")
         cls.css_impresion = cls.html[i:cls.html.index("\n  }\n", i)]
 

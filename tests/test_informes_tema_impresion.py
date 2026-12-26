@@ -10,6 +10,8 @@ Lo que se ve en pantalla se mira en el navegador; el comportamiento (tomar el te
 
     C:\\Python314\\python.exe -X utf8 -m unittest tests.test_informes_tema_impresion -v
 """
+import pagina_web
+import io
 import json
 import os
 import re
@@ -88,7 +90,7 @@ class TestTemaClaro(unittest.TestCase):
 
     def test_la_clave_es_la_misma_que_escribe_la_aplicacion(self):
         """Si la app cambia el nombre de la clave y esta pantalla no, quedarían otra vez dos temas separados."""
-        with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as g:
+        with io.StringIO(pagina_web.fuente()) as g:
             aplicacion = g.read()
         self.assertIn("localStorage.getItem('lactia-tema')", aplicacion)
         self.assertIn("localStorage.setItem('lactia-tema', nuevo)", aplicacion)

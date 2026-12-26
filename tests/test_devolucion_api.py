@@ -5,6 +5,7 @@ mentira y `app` se importa sin arrancar sus hilos (en la PC de desarrollo el tam
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_devolucion_api -v
 """
+import pagina_web
 import datetime
 import os
 import re
@@ -289,11 +290,11 @@ class Rutas(unittest.TestCase):
 
     def test_pestana_solo_para_admin(self):
         marcas = ('data-tab="devolucion"', 'id="panel-devolucion"', 'id="config-devolucion-card"', "cargarDevolucion")
-        pagina = self.jefe().get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.jefe().get("/").get_data(as_text=True))
         for marca in marcas:
             with self.subTest(rol="admin", marca=marca):
                 self.assertIn(marca, pagina)
-        otra = self.entrar("tambero").get("/").get_data(as_text=True)
+        otra = pagina_web.unir(self.entrar("tambero").get("/").get_data(as_text=True))
         for marca in marcas[:3]:
             with self.subTest(rol="operario", marca=marca):
                 self.assertNotIn(marca, otra)

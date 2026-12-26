@@ -5,6 +5,7 @@ desarrollo el tambo por defecto apunta a la base de producción).
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_checklist_lugares_api -v
 """
+import pagina_web
 import datetime
 import io
 import json
@@ -178,7 +179,7 @@ class TestEscanear(Base):
 
 class TestPantallas(Base):
     def test_la_web_y_el_celular_traen_lo_nuevo(self):
-        pagina = self.admin.get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.admin.get("/").get_data(as_text=True))
         for parte in ('id="config-lugares-card"', 'id="cl-visitas"', "cargarLugares("):
             self.assertIn(parte, pagina)
         celular = self.operario.get("/checklist/").get_data(as_text=True)

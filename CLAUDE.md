@@ -5884,3 +5884,16 @@ repetía cada pocos segundos contra una base que ya estaba mal.
   * **Chart.js 4.4.9 se sirve desde `static/js/chart.umd.min.js`** (MIT; el original publicado, sin tocar): antes la página esperaba
     a internet para mostrarse. No volver a enlazarlo desde un CDN.
   * Pruebas: `tests/test_velocidad.py`. **Sin medir con SQL Server real**; falta `actualizar.bat` en SERVER-DELPRO.
+
+## El guion de la página principal, por tema (26/12/2026)
+
+  * `templates/index.html` tiene solo el HTML y lo que depende de quién entró (`ia_disp`, `VE_INSTALACION`, `ES_SUPERADMIN`,
+    `PAGINAS_VISIBLES`). El guion está en **`static/js/pagina/<tema>.js`** y los estilos en `static/css/pagina.css`. **Ahí no se
+    procesa Jinja**: un dato del servidor se declara en `index.html`, antes del enlace.
+  * El navegador recibe un solo archivo, `/static/js/pagina.js`, con las partes pegadas en el orden de `pagina_web.PARTES`: las
+    partes comparten nombres y una función puede usarse antes de donde está escrita. **Una parte nueva se agrega a esa lista.**
+  * Se movió tal cual: lo unido es idéntico, letra por letra, a lo que estaba en `index.html`. Donde estas notas dicen que una
+    función está «en `index.html`», buscarla en `static/js/pagina/`.
+  * Las pruebas que buscan funciones o estilos leen `pagina_web.fuente()` (o `pagina_web.unir(...)` con la página ya armada), no
+    el archivo suelto: si no, un `assertNotIn` pasa sin mirar nada.
+  * Las secciones de `templates/_*.html` siguen con su guion adentro.

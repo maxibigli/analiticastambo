@@ -10,6 +10,7 @@ el navegador.
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_entrega_pantalla -v
 """
+import pagina_web
 import json
 import os
 import re
@@ -28,13 +29,13 @@ def leer(*partes) -> str:
 
 def funcion(cabecera: str) -> str:
     """Una función de `index.html`, desde su cabecera hasta la llave que la cierra al comienzo de un renglón."""
-    html = leer("templates", "index.html")
+    html = pagina_web.fuente()
     i = html.index(cabecera)
     return html[i:html.index("\n}\n", i) + 3]
 
 
 def constante(nombre: str) -> str:
-    return re.search(rf"^const {nombre} = [^\n]*;", leer("templates", "index.html"), re.M).group(0) + "\n"
+    return re.search(rf"^const {nombre} = [^\n]*;", pagina_web.fuente(), re.M).group(0) + "\n"
 
 
 def correr(codigo: str):
@@ -234,7 +235,7 @@ class TestGraficoEnElCelular(unittest.TestCase):
 class TestColoresDelGrafico(unittest.TestCase):
     def test_cada_color_que_pide_el_grafico_existe(self):
         # Una variable que no existe no da error: las barras de atraso salían negras en vez de grises.
-        hojas = leer("templates", "index.html") + leer("static", "css", "lactia-tokens.css")
+        hojas = pagina_web.fuente() + leer("static", "css", "lactia-tokens.css")
         pedidas = set(re.findall(r"css\('(--[\w-]+)'\)", funcion("function graficarEntrega(") + funcion("function dibujarAlertas(")))
         self.assertIn("--warning", pedidas)
         self.assertEqual([v for v in sorted(pedidas) if not re.search(rf"(?<![\w-]){v}\s*:", hojas)], [])

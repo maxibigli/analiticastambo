@@ -8,6 +8,7 @@ hilos (en la PC de desarrollo el tambo por defecto apunta a la base de producci√
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_usuarios -v
 """
+import pagina_web
 import datetime
 import io
 import json
@@ -338,7 +339,7 @@ class TestPanel(Base):
         self.assertFalse(self.sigue_adentro(otro_aparato))
 
     def test_la_pestana_esta_en_configuracion(self):
-        pagina = self.jefe().get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.jefe().get("/").get_data(as_text=True))
         self.assertIn('data-tab="usuarios"', pagina)
         self.assertIn('id="config-usuarios-card"', pagina)
 

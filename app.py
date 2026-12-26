@@ -115,6 +115,7 @@ import parametros
 import proveedores
 from proveedores import mixerone
 import proyeccion
+import pagina_web
 import pantalla_firmware
 import pantalla_tv
 import rebano
@@ -1390,7 +1391,7 @@ def _version_estaticos() -> str:
     significa desplegar un cambio de estilos y que nadie lo vea hasta que
     limpie el caché a mano."""
     ultimo = 0.0
-    for carpeta in ("static/css", "static/js"):
+    for carpeta in ("static/css", "static/js", "static/js/pagina"):
         ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), carpeta)
         if not os.path.isdir(ruta):
             continue
@@ -1410,6 +1411,12 @@ def index():
                             paginas_visibles=[p for p in auth.paginas_visibles() if p != "iot" or instalacion],
                             ve_instalacion=instalacion, es_superadmin=auth.es_superadmin(),
                             tambo_de_ingreso=session.pop("tambo_de_ingreso", ""), v=_version_estaticos())
+
+
+@app.get(pagina_web.RUTA)
+def guion_de_la_pagina():
+    """El guion de la página principal: las partes de static/js/pagina, unidas (ver `pagina_web.py`)."""
+    return Response(pagina_web.guion(), mimetype="text/javascript")
 
 
 @app.get("/api/tambos")

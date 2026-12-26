@@ -7,6 +7,8 @@ Sin red ni base: el portal va de mentira, la configuración en una carpeta tempo
 
     C:\\Python314\\python.exe -X utf8 -m unittest tests.test_laserenisima_por_tambo -v
 """
+import pagina_web
+import io
 import datetime
 import json
 import os
@@ -30,7 +32,7 @@ PO, LM, SJ = "ponderosa", "lamartina_local", "san_jose"
 
 
 def plantilla() -> str:
-    with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+    with io.StringIO(pagina_web.fuente()) as f:
         return f.read()
 
 

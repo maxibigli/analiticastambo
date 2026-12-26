@@ -9,6 +9,7 @@ no salen (en la PC de desarrollo el tambo por defecto apunta a la base de produc
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_rotativa_tablets -v
 """
+import pagina_web
 import datetime
 import json
 import os
@@ -312,7 +313,7 @@ class TestLaPantalla(Base):
                 self.assertNotIn(ident, pagina)
 
     def test_la_ventana_de_la_ficha_es_la_misma_de_la_web(self):
-        pagina = self.jefe().get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.jefe().get("/").get_data(as_text=True))
         self.assertEqual(pagina.count('id="hv-fondo"'), 1)
         self.assertEqual(pagina.count('href="/static/css/historial_vaca.css'), 1)
         self.assertEqual(pagina.count('src="/static/js/historial_vaca.js'), 1)
@@ -368,7 +369,7 @@ class TestLaWebUsaElMismoDibujo(Base):
     COMPARTIDOS = ("rotativa_dibujo", "unidades_dibujo", "historial_vaca")
 
     def _guion_principal(self):
-        pagina = self.jefe().get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.jefe().get("/").get_data(as_text=True))
         propios = re.finditer(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", pagina, re.S)
         principal = next(m for m in propios if "function renderRotativa(" in m.group(1))
         for nombre in self.COMPARTIDOS:
@@ -407,7 +408,7 @@ class TestLaWebUsaElMismoDibujo(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_la_tablet_escribe_los_numeros_los_textos_y_las_fechas_igual_que_la_web(self):
-        web, tablet = _leer("templates", "index.html"), _leer("static", "js", "rotativa_tablet.js")
+        web, tablet = pagina_web.fuente(), _leer("static", "js", "rotativa_tablet.js")
         sin_comentarios = lambda texto: re.sub(r"^\s*//.*\n", "", texto, flags=re.M)
         for cabecera in ("function fmt(", "function escHtml(", "function isoLocal(", "function menosDias("):
             with self.subTest(funcion=cabecera):
@@ -425,7 +426,7 @@ class TestPanelDeUsuarios(Base):
         self.assertEqual([n["id"] for n in d["niveles"]], ["checklist", ROL, "operario", "admin", "superadmin"])
         self.assertEqual(d["enlaces_tablets"], [
             {"rol": ROL, "nombre": "Tablet: revisión", "url": f"https://tambo.ejemplo.invalid/rotativa/{ROL}"}])
-        pagina = self.jefe().get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.jefe().get("/").get_data(as_text=True))
         self.assertIn('id="cfg-usu-tablets"', pagina)
 
     def test_se_crea_un_usuario_de_tablet_desde_la_web(self):
@@ -439,12 +440,12 @@ class TestLaVistaTabletEnLaWeb(Base):
 
     def test_el_boton_esta_justo_despues_del_selector_de_tambo_para_todos_los_que_entran_a_la_web(self):
         for cliente in (self.jefe(), self.tambero()):
-            pagina = cliente.get("/").get_data(as_text=True)
+            pagina = pagina_web.unir(cliente.get("/").get_data(as_text=True))
             self.assertRegex(pagina, r'<select id="sel-tambo"[^>]*></select>\s*</label>\s*'
                                      r'<a [^>]*id="btn-vista-tablet"[^>]*href="/rotativa/revision"[^>]*>[^<]*Vista tablet')
 
     def _funcion_del_boton(self):
-        return _funcion(_leer("templates", "index.html"), "function actualizarBotonTablet(")
+        return _funcion(pagina_web.fuente(), "function actualizarBotonTablet(")
 
     @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la página")
     def test_apunta_a_la_pantalla_de_la_sala_del_tambo_elegido(self):
@@ -470,7 +471,7 @@ console.log(JSON.stringify(salida));
         self.assertTrue(salida[""][0])
 
     def test_se_actualiza_al_cargar_los_tambos_y_cada_vez_que_se_cambia_de_tambo(self):
-        web = _leer("templates", "index.html")
+        web = pagina_web.fuente()
         carga = _funcion(web, "async function cargarTambos(")
         self.assertEqual(carga.count("actualizarBotonTablet()"), 2)
         self.assertLess(carga.index("tamboActual = (ultimo"), carga.index("actualizarBotonTablet()"))

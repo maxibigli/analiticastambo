@@ -5,14 +5,15 @@ si el id no existe en la página no pasa nada y nadie se entera. Estas pruebas l
 
     C:\\Python314\\python.exe -m unittest tests.test_tablero_anclas -v
 """
+import pagina_web
+import io
 import os
 import re
 import unittest
 
 import tablero
 
-HTML = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "templates", "index.html"),
-            encoding="utf-8").read()
+HTML = io.StringIO(pagina_web.fuente()).read()
 
 
 class TestAnclasDelTablero(unittest.TestCase):

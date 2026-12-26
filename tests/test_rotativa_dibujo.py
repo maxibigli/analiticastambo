@@ -8,6 +8,8 @@ se ejecuta con Node sobre un DOM de mentira y se mira el dibujo (SVG) que arma.
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_rotativa_dibujo -v
 """
+import pagina_web
+import io
 import json
 import math
 import os
@@ -29,7 +31,7 @@ COLUMNAS = ["posicion", "rp", "permiso", "tratamiento", "apartar", "conductivida
 
 
 def leer() -> str:
-    with open(os.path.join(RAIZ, "templates", "index.html"), encoding="utf-8") as f:
+    with io.StringIO(pagina_web.fuente()) as f:
         return f.read()
 
 

@@ -8,6 +8,7 @@ DOM y un Chart.js de mentira, con las variables de color leídas de las hojas de
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_graficos_tema -v
 """
+import pagina_web
 import glob
 import json
 import os
@@ -30,7 +31,7 @@ def leer(*partes) -> str:
 
 
 def pagina() -> str:
-    return leer("templates", "index.html")
+    return pagina_web.fuente()
 
 
 def codigo_de_la_pagina() -> dict:

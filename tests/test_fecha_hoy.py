@@ -8,6 +8,7 @@ Se corre el JavaScript REAL de `templates/index.html` con Node, con un reloj de 
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_fecha_hoy -v
 """
+import pagina_web
 import json
 import os
 import re
@@ -29,7 +30,7 @@ def leer(*partes) -> str:
 
 def funcion(nombre: str) -> str:
     """La función `nombre` de `index.html`, esté escrita en un renglón o en varios."""
-    html = leer("templates", "index.html")
+    html = pagina_web.fuente()
     i = html.index(f"function {nombre}(")
     renglon = html[i:html.index("\n", i)]
     if renglon.count("{") and renglon.count("{") == renglon.count("}"):

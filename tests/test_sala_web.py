@@ -8,6 +8,7 @@ El JavaScript REAL de la página se ejecuta con Node, sin base de DelPro.
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_sala_web -v
 """
+import pagina_web
 import json
 import os
 import re
@@ -63,7 +64,7 @@ class _Arbol(HTMLParser):
 
 class LaPagina(Base):
     def pagina(self):
-        return self.jefe().get("/").get_data(as_text=True)
+        return pagina_web.unir(self.jefe().get("/").get_data(as_text=True))
 
     def test_tiene_los_lugares_que_llena_el_dibujo_compartido(self):
         arbol = _Arbol(self.pagina())
@@ -136,7 +137,7 @@ const TAMBOS = { ponderosa: { id: 'ponderosa', sala: 'rotativa' }, lamartina: { 
 
 
 def del_menu() -> list:
-    web = leer("templates", "index.html")
+    web = pagina_web.fuente()
     mapa = re.search(r"^const PAGINAS_DE_ORDENO = .*;$", web, re.M).group(0)
     funciones = {n: _funcion(web, f"function {n}(") for n in ("paginaDeLaSala", "aplicarMenuDeSala")}
     return [SOLA, mapa,
@@ -166,11 +167,11 @@ console.log(JSON.stringify(salida));
             self.assertEqual(r[t], [False, False, "ordeno", "sala_cms", "rutina"], t)
 
     def test_la_regla_que_oculta_el_boton_gana_sobre_la_que_lo_dibuja(self):
-        web = leer("templates", "index.html")
+        web = pagina_web.fuente()
         self.assertGreater(web.index(".nav-item[hidden] { display: none; }"), web.index("  .nav-item {"))
 
     def ir(self, tambo, pedidas, paginas=("dashboard", "ordeno", "sala_cms", "rutina")):
-        web = leer("templates", "index.html")
+        web = pagina_web.fuente()
         return correr_node(del_menu() + [f"""
 const hechos = [];
 const els = {{}};
@@ -196,7 +197,7 @@ console.log(JSON.stringify(salida));
         self.assertEqual([pagina for pagina, _ in r], ["sala_cms", "sala_cms"])
 
     def cambiar_de_tambo(self, pagina, de, a):
-        web = leer("templates", "index.html")
+        web = pagina_web.fuente()
         return correr_node(del_menu() + [f"""
 const hechos = [];
 const botones = {{ ordeno: {{ hidden: false }}, sala_cms: {{ hidden: false }} }};
@@ -226,7 +227,7 @@ const cargarTambos = suelta({json.dumps(_funcion(web, "async function cargarTamb
 
 # --- La página «Sala en vivo» ------------------------------------------------------------------------------------------
 def seccion_sala() -> str:
-    web = leer("templates", "index.html")
+    web = pagina_web.fuente()
     inicio = web.index("// Sala en vivo (sala convencional")
     return web[inicio:web.index("function cargarDatosDePagina(", inicio)]
 
@@ -245,7 +246,7 @@ document.getElementById('sala-vivo').checked = true;
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
 class ElRefrescoDeLaSala(unittest.TestCase):
     def correr(self, respuestas, pasos):
-        web = leer("templates", "index.html")
+        web = pagina_web.fuente()
         return correr_node([MUNDO, FORMATO, PAGINA, _funcion(web, "async function pedirJSON("),
                             leer("static", "js", "rotativa_dibujo.js"), leer("static", "js", "unidades_dibujo.js"),
                             leer("static", "js", "sala_dibujo.js"), leer("static", "js", "historial_vaca.js"), seccion_sala(),

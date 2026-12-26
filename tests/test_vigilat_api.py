@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import pagina_web
 import app
 import auth
 import bitacora
@@ -207,7 +208,7 @@ class TestHistorialYBitacora(Base):
         self.assertFalse(bitacora.anotar(r["id"], "otra cosa"))
 
     def test_las_pantallas_incluyen_lo_nuevo(self):
-        pagina = self.admin.get("/").get_data(as_text=True)
+        pagina = pagina_web.unir(self.admin.get("/").get_data(as_text=True))
         for parte in ("config-vigilat-card", "👁 Vigilat", "window.cargarVigilat", "cargarVigilat();"):
             self.assertIn(parte, pagina)
         self.assertNotIn("config-vigilante-card", pagina)

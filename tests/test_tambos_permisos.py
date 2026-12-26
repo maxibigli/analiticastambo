@@ -8,6 +8,7 @@ leer y corta, y `app` se importa sin arrancar sus hilos (en la PC de desarrollo 
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_tambos_permisos -v
 """
+import pagina_web
 import datetime
 import json
 import os
@@ -206,7 +207,7 @@ class TestElegirAlIngresar(Base):
         return re.findall(r'name="tambo" value="([^"]+)"', cliente.get("/login/tambo").get_data(as_text=True))
 
     def puesto_arriba(self, cliente):
-        return re.search(r'id="sel-tambo"[^>]* data-ingreso="([^"]*)"', cliente.get("/").get_data(as_text=True)).group(1)
+        return re.search(r'id="sel-tambo"[^>]* data-ingreso="([^"]*)"', pagina_web.unir(cliente.get("/").get_data(as_text=True))).group(1)
 
     def test_con_varios_se_elige_y_queda_puesto_arriba(self):
         auth.crear("dos", CLAVE, "operario", [MIO, OTRO])

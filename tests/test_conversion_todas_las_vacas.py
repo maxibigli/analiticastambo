@@ -10,6 +10,8 @@ desarrollo el tambo por defecto apunta a la base de producción).
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_conversion_todas_las_vacas -v
 """
+import pagina_web
+import io
 import datetime
 import json
 import os
@@ -167,7 +169,7 @@ class UnSoloIndiceEnElTablero(unittest.TestCase):
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
 class ElAvisoDeLaPantalla(unittest.TestCase):
     def texto(self, dias):
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         codigo = "const opDia = x => '[' + x + ']';\n"
         codigo += html[html.index("function textoDiasSinTotal("):html.index("function pintarConversion()")]
@@ -198,7 +200,7 @@ class ElAvisoDeLaPantalla(unittest.TestCase):
 
     def pie(self, funcion, caja, datos):
         """El texto que `funcion` deja en `caja`, corriendo la línea real de la plantilla."""
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         cuerpo = html[html.index(f"function {funcion}("):]
         linea = re.search(r"document\.getElementById\('%s'\)\.\w+ =.*?avisoDeLectura\(d\);" % caja, cuerpo, re.S)

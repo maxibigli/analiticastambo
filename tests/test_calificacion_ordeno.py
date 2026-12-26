@@ -8,6 +8,8 @@ Sin red ni base de DelPro: la configuración va a un archivo temporal (el real t
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_calificacion_ordeno -v
 """
+import pagina_web
+import io
 import datetime
 import json
 import os
@@ -376,7 +378,7 @@ class JavaScript(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             cls.html = f.read()
 
     def correr(self, codigo):

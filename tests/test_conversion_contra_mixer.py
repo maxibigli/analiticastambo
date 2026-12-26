@@ -8,6 +8,8 @@ base de producción).
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_conversion_contra_mixer -v
 """
+import pagina_web
+import io
 import datetime
 import json
 import os
@@ -79,7 +81,7 @@ ANALISIS = {"desde": "2026-11-04", "hasta": "2026-12-01",
 
 
 def _plantilla():
-    with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+    with io.StringIO(pagina_web.fuente()) as f:
         return f.read()
 
 

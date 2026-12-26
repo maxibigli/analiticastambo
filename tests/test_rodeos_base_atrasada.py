@@ -11,6 +11,8 @@ La consulta REAL de la lista corre contra SQLite en memoria: se saca el `OPTION`
 
     C:/Python314/python.exe -X utf8 -m unittest tests.test_rodeos_base_atrasada -v
 """
+import pagina_web
+import io
 import datetime
 import json
 import os
@@ -245,7 +247,7 @@ class LaPlantilla(unittest.TestCase):
     """
 
     def test_el_aviso_sale_en_la_linea_de_informacion(self):
-        with open(os.path.join(app.app.root_path, "templates", "index.html"), encoding="utf-8") as f:
+        with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
         funciones = "".join(html[html.index(desde):html.index(hasta, html.index(desde))] for desde, hasta in (
             ("async function cargarRutina(fecha) {", "// Sin identificar de una sesión"),

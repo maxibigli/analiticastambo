@@ -3,6 +3,7 @@
 `activarTabSalud` las oculta con el atributo `hidden`, y una regla de CSS que le ponga `display` a la tarjeta le gana:
 la grilla del «Resumen» quedaba a la vista en todas las pestañas (visto el mar 08/12/2026).
 """
+import pagina_web
 import os
 import re
 import unittest
@@ -17,7 +18,7 @@ def _leer(*partes):
         return f.read()
 
 
-PAGINA = _leer("templates", "index.html")
+PAGINA = pagina_web.fuente()
 # Varias tarjetas vienen de plantillas aparte: se miran adentro de la página, como las arma Flask.
 INCLUIDAS = [_leer("templates", n) for n in re.findall(r"\{% include '([\w.-]+)' %\}", PAGINA)]
 HTML = "\n".join([PAGINA, *INCLUIDAS])

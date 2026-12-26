@@ -1,0 +1,1031 @@
+  /* Paleta de la app: apunta a los tokens de static/css/lactia-tokens.css.
+     Un solo lugar para cambiar identidad visual — revertible con git si
+     hace falta volver atrás. `data-theme="dark"` en <html> fuerza el modo
+     oscuro siempre, sin importar el modo del sistema operativo — decisión
+     del usuario del 23/08/2026 (vio la muestra rediseñada en oscuro y la
+     prefirió a la clara). Para volver a claro fijo: cambiar el atributo a
+     "light" (mismo mecanismo, ver lactia-tokens.css). */
+  /* color-scheme sigue al tema elegido: es lo que hace que las barras de
+     scroll y los controles nativos del navegador acompañen, no solo el
+     CSS propio. */
+  :root { color-scheme: dark; }
+  :root[data-theme="light"] { color-scheme: light; }
+
+  :root {
+    --surface-1: var(--lac-surface); --page: var(--lac-bg);
+    --text-primary: var(--lac-fg); --text-secondary: var(--lac-fg-muted); --muted: var(--lac-fg-subtle);
+    --grid: var(--lac-border); --baseline: var(--lac-border-strong); --border: var(--lac-border);
+    --accent: var(--lac-accent); --good: var(--lac-ok); --critical: var(--lac-danger);
+    --warning: var(--lac-warn); --violeta: #4a3aa7;
+    /* Magenta puro: no se usa en ningún otro lado de la app (ni los colores
+       de rodeo de PALETA en rutina.py, ni los semánticos good/warning/
+       critical) -- a propósito, para que "sin identificar" no se pierda
+       entre tantos otros colores en un gráfico denso. */
+    --sinid: #ff33cc;
+    /* Paleta de marca: navy para la barra lateral/tarjetas de marca (siempre oscuro, como los paneles de instrumento). */
+    --brand-navy: var(--lac-inst-bg); --brand-navy-2: var(--lac-blue-700); --brand-ink: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--text-primary);
+    font-family: var(--lac-font-body); font-size: 15px;
+  }
+  header {
+    padding: 18px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  }
+  header .sub { color: var(--text-secondary); font-size: 13px; }
+  /* EL ANCHO ESCALA CON LA PANTALLA. Con 1100px fijos, en el monitor grande
+     del tambo (y peor en un televisor 4K) el contenido quedaba embutido en una
+     columna angosta al centro con más de media pantalla vacía. Los bloques de
+     texto NO se estiran con esto: `.explica` los sigue acotando a 105ch, que
+     es lo que hace ilegible una línea larga. Lo que sí aprovecha el ancho es
+     lo que tiene que aprovecharlo — tarjetas, gráficos y tablas.
+     `width: 100%` es necesario y no cosmético: `.main-area` es un flex
+     column, y ahí un margin:auto en un hijo con ancho automático ABSORBE el
+     espacio libre en vez de estirar la caja (el hijo se achica a su
+     contenido y el margin se lleva el resto) -- por eso el Dashboard (que
+     fuerza el ancho con su grilla de gráficos) se veía bien pero cualquier
+     página con contenido angosto, como el Tablero de Diagnóstico, quedaba
+     embutida en el medio con media pantalla vacía a cada lado, con el MISMO
+     max-width ya puesto. `width: 100%` le da un tamaño definido: ahora se
+     estira de verdad hasta el max-width en vez de depender de qué tan ancho
+     sea el contenido de cada página. */
+  main { width: 100%; max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
+  @media (min-width: 1500px) { main { max-width: 1420px; } }
+  @media (min-width: 1800px) { main { max-width: 1700px; } }
+  @media (min-width: 2100px) { main { max-width: 1980px; padding: 26px 32px 60px; } }
+  /* .tile/.card enganchados a la escala del design system. Los COLORES ya
+     salian de los tokens; lo que estaba suelto eran los tamanos y las
+     sombras en pixeles fijos. Se dejan las clases con su nombre a
+     proposito: renombrarlas a .lac-* serian 99 cambios en el HTML a cambio
+     de nada visual, y el objetivo era que los tokens manden, no que las
+     clases se llamen distinto. */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--lac-space-3); }
+  .tile {
+    background: var(--surface-1); border: 1px solid var(--border); border-top: 3px solid var(--accent);
+    border-radius: var(--lac-radius-card); padding: var(--lac-space-4);
+    box-shadow: var(--lac-shadow-sm);
+  }
+  /* "Sin identificar" NO es una métrica de producción: la franja ámbar la
+     separa de las demás para que no se lea como un número que conviene subir. */
+  .tile.tile-atencion { border-top-color: var(--warning); }
+  .tile .label {
+    color: var(--text-secondary); font-size: var(--lac-size-2xs); font-weight: var(--lac-weight-strong);
+    text-transform: uppercase; letter-spacing: var(--lac-track-eyebrow);
+  }
+  .tile .value {
+    font-family: var(--lac-font-display); font-size: var(--lac-size-2xl); font-weight: var(--lac-weight-strong);
+    letter-spacing: var(--lac-track-tight); font-variant-numeric: tabular-nums; margin-top: var(--lac-space-1);
+  }
+  /* La misma cifra contada por LactIA, debajo de la del mixer (Eficiencia de conversión). Son cuatro fichas: de a dos
+     o las cuatro juntas, para que no quede una sola en la segunda fila. */
+  .tile .contra { margin-top: var(--lac-space-1); font-size: 15px; font-variant-numeric: tabular-nums; }
+  #cv-mixer .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (min-width: 1100px) { #cv-mixer .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: var(--lac-radius-card); padding: var(--lac-space-5); margin-top: var(--lac-space-4);
+    box-shadow: var(--lac-shadow-sm);
+  }
+  /* El azul del titulo se MANTIENE: fue un pedido explicito del tambo
+     ("letras azules"), ver CLAUDE.md. No se toca al tokenizar. */
+  .card h2 {
+    margin: 0 0 var(--lac-space-3); font-size: var(--lac-size-lg); font-weight: var(--lac-weight-strong);
+    color: var(--accent); font-family: var(--lac-font-display); letter-spacing: var(--lac-track-tight);
+  }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--lac-space-4); }
+  @media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } }
+  /* Ranking por grupo (Dashboard): nombre · barra · valor, en una línea. */
+  .rank-fila { display: flex; align-items: center; gap: var(--lac-space-3); margin-bottom: 10px; }
+  .rank-fila:last-child { margin-bottom: 0; }
+  .rank-n { width: 88px; flex-shrink: 0; color: var(--text-secondary); font-size: var(--lac-size-xs); }
+  .rank-riel { flex: 1 1 auto; height: 16px; background: var(--surface-2, var(--page));
+               border-radius: 8px; overflow: hidden; }
+  .rank-barra { display: block; height: 100%; background: var(--accent); border-radius: 8px; }
+  .rank-v { width: 52px; text-align: right; flex-shrink: 0; font-weight: var(--lac-weight-strong);
+            font-variant-numeric: tabular-nums; font-size: var(--lac-size-xs); }
+  .chart-box { position: relative; height: 280px; }
+  /* Va DESPUÉS de la regla de arriba a propósito: una media query no suma
+     especificidad, así que declarada antes la pisaría el 280px.
+     En una pantalla grande y alta los gráficos crecen — en un televisor,
+     280px de alto dejan la mitad de abajo vacía. */
+  @media (min-width: 1800px) and (min-height: 900px) { .chart-box { height: 360px; } }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  select, input[type=text], textarea, button {
+    font: inherit; color: var(--text-primary); background: var(--page);
+    border: 1px solid var(--baseline); border-radius: 8px; padding: 8px 10px;
+  }
+  textarea { width: 100%; resize: vertical; min-height: 60px; }
+  button { cursor: pointer; background: var(--accent); color: #fff; border: none; padding: 9px 16px; }
+  button.secundario { background: transparent; color: var(--text-primary); border: 1px solid var(--baseline); }
+  button:disabled { opacity: .5; cursor: default; }
+  /* El número de la vaca que abre su ficha (enlace en los listados, botón en las pantallas en vivo). */
+  a.rp-link, button.rp-link { color: var(--accent); font-weight: 600; text-decoration: none; }
+  a.rp-link:hover, button.rp-link:hover { text-decoration: underline; }
+  button.rp-link { background: none; border: 0; padding: 0; margin: 0; font-size: inherit; line-height: inherit; }
+  #estado { color: var(--text-secondary); font-size: 13px; min-height: 18px; margin-top: 8px; }
+  #estado.error { color: var(--critical); }
+  .analisis {
+    border-left: 3px solid var(--accent); padding: 8px 12px; margin: 10px 0;
+    color: var(--text-secondary); background: color-mix(in srgb, var(--accent) 6%, transparent);
+    border-radius: 0 8px 8px 0;
+  }
+  /* Chat del agente: cada burbuja a su lado, como cualquier chat. La primera
+     pregunta puede tardar minutos (SQL Express calentando, ver CLAUDE.md), así
+     que hay una burbuja de "pensando…" que se reemplaza cuando llega la
+     respuesta — sin eso, un silencio largo se lee como que la app se colgó. */
+  #agente-log {
+    display: flex; flex-direction: column; gap: 10px; max-height: min(72vh, 680px);
+    overflow-y: auto; padding: 4px 2px;
+  }
+  #agente-log:empty::before {
+    content: "Preguntale algo del tambo — \"¿cómo anda la rutina esta semana?\", \"¿qué vacas hay que revisar?\". Para un análisis completo elegí Informe: \"cómo anduvieron las células somáticas los últimos 3 meses y qué impacto económico tuvieron\"";
+    color: var(--muted); font-size: 13px; font-style: italic;
+  }
+  /* Gráficos, tablas e informes dentro de una respuesta del agente. */
+  .agente-msg.bot.informe { max-width: 100%; align-self: stretch; padding: 14px 18px; }
+  .agente-msg.bot.informe h3 { font-size: 15px; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
+  .agente-msg.bot.informe h3:first-child { margin-top: 0; }
+  .agente-msg table { margin: 6px 0 10px; font-size: 12.5px; }
+  .agente-msg th { position: static; background: color-mix(in srgb, var(--accent) 9%, var(--surface-1)); }
+  .agente-msg td.num { white-space: nowrap; }
+  .agente-tabla { overflow-x: auto; }
+  .agente-grafico { margin: 8px 0 12px; }
+  .agente-grafico .agente-grafico-tit { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .agente-grafico .chart-box { height: 250px; }
+  .agente-grafico .aviso.sin-origen { color: var(--warning); margin-top: 2px; }
+  .agente-acciones { display: flex; gap: 8px; margin-top: 12px; }
+  .agente-acciones button { padding: 6px 12px; font-size: 13px; }
+  #agente-formato { padding: 8px 8px; }
+  .agente-msg { max-width: 88%; padding: 9px 13px; border-radius: 12px; line-height: 1.45; font-size: 14px; }
+  .agente-msg.usuario {
+    align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 3px;
+  }
+  .agente-msg.bot {
+    align-self: flex-start; background: color-mix(in srgb, var(--accent) 7%, var(--surface-1));
+    border: 1px solid var(--border); border-bottom-left-radius: 3px; color: var(--text-primary);
+  }
+  .agente-msg.bot.pensando { color: var(--muted); font-style: italic; }
+  .agente-msg.bot.error { border-color: var(--critical); color: var(--critical); }
+  .agente-msg p { margin: 0 0 8px; }
+  .agente-msg p:last-child { margin-bottom: 0; }
+  .agente-msg ul { margin: 4px 0 8px; padding-left: 20px; }
+  .agente-msg h3 { margin: 10px 0 4px; font-size: 14px; color: var(--accent); }
+  .agente-msg h3:first-child { margin-top: 0; }
+  .agente-fila { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .agente-fila input[type=text] { flex: 1; }
+  #agente-mic {
+    background: transparent; border: 1px solid var(--baseline); color: var(--text-primary);
+    padding: 9px 12px; font-size: 16px; line-height: 1;
+  }
+  #agente-mic.escuchando { background: var(--critical); border-color: var(--critical); color: #fff; animation: agente-pulso 1.1s ease-in-out infinite; }
+  @keyframes agente-pulso { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 13px; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--grid); text-align: left; }
+  th { color: var(--text-secondary); font-weight: 600; position: sticky; top: 0; background: var(--surface-1); }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; }
+  .tabla-scroll { max-height: 380px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; }
+  details { margin-top: 10px; color: var(--text-secondary); font-size: 13px; }
+  pre { white-space: pre-wrap; background: var(--page); padding: 10px; border-radius: 8px; }
+  .aviso { color: var(--text-secondary); font-size: 13px; }
+  /* El QR de cada lugar del check-list: el dibujo ya trae su fondo blanco. */
+  .cfg-lug-qr svg { display: block; width: 170px; height: 170px; margin: 8px 0; border-radius: 6px; }
+  /* Título + explicación al pie de cada gráfico: qué muestra y de dónde sale
+     el número. Texto plano a propósito — no cuesta nada de render. */
+  .g-titulo { margin: 0 0 5px; font-size: 15px; font-weight: 600; color: var(--text-primary); }
+  .explica {
+    margin: 0 0 10px; max-width: 105ch; color: var(--text-secondary);
+    font-size: 12.5px; line-height: 1.55;
+    border-left: 3px solid var(--border); padding-left: 10px;
+  }
+  .explica b { color: var(--text-primary); font-weight: 600; }
+  /* Explicación larga plegada: el detalle señal por señal está disponible sin
+     empujar los datos abajo del pliegue. Mismo lenguaje visual que .explica. */
+  .explica-det { margin: 0 0 10px; }
+  .explica-det > summary { cursor: pointer; font-size: 12px; color: var(--text-secondary);
+    list-style: none; border-left: 3px solid var(--border); padding-left: 10px; }
+  .explica-det > summary::-webkit-details-marker { display: none; }
+  .explica-det > summary::before { content: '+ '; font-weight: 700; color: var(--accent); }
+  .explica-det[open] > summary::before { content: '– '; }
+  .explica-det > summary:hover { color: var(--text-primary); }
+  /* Meses proyectados: se distinguen de los reales sin gritar. */
+  .proy-futuro td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  /* Encabezados de sección y subsección dentro de la tabla de indicadores,
+     al estilo del informe de metas de DelPro. */
+  .repro-sec td {
+    background: var(--brand-navy); color: #fff; font-weight: 600;
+    font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+  }
+  /* Indicador de procesos en curso. Fijo abajo a la derecha: informa sin
+     tapar nada ni mover el layout. */
+  #procesos-caja {
+    position: fixed; right: 16px; bottom: 16px; z-index: 60;
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px; min-width: 210px; max-width: 320px;
+    box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 12.5px;
+  }
+  .proc-titulo { font-weight: 600; margin-bottom: 6px; color: var(--text-primary); }
+  .proc-n {
+    background: var(--accent); color: #fff; border-radius: 999px;
+    padding: 0 6px; font-size: 11px; margin-left: 4px;
+  }
+  .proc-item {
+    display: flex; align-items: center; gap: 7px;
+    color: var(--text-secondary); padding: 2px 0;
+  }
+  .proc-seg { margin-left: auto; font-variant-numeric: tabular-nums; opacity: .75; }
+  .proc-punto {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    flex: none; animation: latido 1.2s ease-in-out infinite;
+  }
+  .proc-nota { margin-top: 6px; font-size: 11px; color: var(--muted); }
+  /* Vúmetros de Análisis Reproductivo › Resultados */
+  .vu-panel { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+  .vu-item { display: grid; grid-template-columns: minmax(150px, 230px) 1fr; gap: 16px; align-items: center; padding: 8px 4px;
+    border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
+  .vu-item:first-child { border-top: 0; }
+  .vu-et { font-size: 13px; } .vu-et small { display: block; color: var(--muted); font-size: 11px; }
+  .vu-escala { position: relative; display: flex; flex-direction: column; gap: 5px; }
+  .vu-linea { display: grid; grid-template-columns: 24px 1fr 76px; gap: 8px; align-items: center; }
+  .vu-tag { font-size: 10px; letter-spacing: .06em; color: var(--muted); }
+  .vu-val { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .vu-barra { display: flex; gap: 2px; height: 13px; }
+  .vu-barra i { flex: 1; border-radius: 2px; }
+  .vu-marca { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text-primary); border-radius: 1px; z-index: 2;
+    transform: translateX(-1px); }
+  @media (max-width: 700px) { .vu-item { grid-template-columns: 1fr; gap: 6px; } }
+  .rp-sec-t { margin: 18px 2px 8px; font-weight: 700; color: var(--accent); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  .rd-pista { fill: none; stroke: color-mix(in srgb, var(--accent) 16%, var(--surface-1)); stroke-linecap: round; }
+  .rd-meta { stroke: var(--text-primary); stroke-width: 1.8; stroke-linecap: round; }
+  .rd-num { font-size: 15px; font-weight: 700; fill: var(--text-primary); font-family: var(--lac-font-display); }
+  .rd-sub { font-size: 5.6px; fill: var(--muted); }
+  /* Botón para arrancar a mano las secciones pesadas. */
+  .activar-caja { padding: 18px 0; text-align: center; }
+  .activar-caja .aviso { display: block; margin-top: 8px; }
+  /* Parámetro que el tambo cambió respecto del defecto de DelPro. */
+  .pm-modificado td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  /* Parámetro pisado desde LactIA: los cálculos NO usan el de DelPro. */
+  .pm-pisado td { background: color-mix(in srgb, var(--warning) 16%, transparent); }
+  /* Fila con dato vencido: se ve distinta pero no grita. */
+  .ps-vencido td { background: color-mix(in srgb, var(--warning) 14%, transparent); }
+  /* Advertencia sobre el dato mismo: no es que falte un número, es que el que
+     hay no significa lo que parece. Va antes de los gráficos, no al pie. */
+  .alerta-caja {
+    border-left: 3px solid var(--warning); border-radius: 6px; padding: 10px 14px;
+    background: color-mix(in srgb, var(--warning) 10%, transparent); font-size: 13px;
+  }
+  .tabla-interactiva thead th { position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
+  .repro-sub td {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    font-weight: 600; font-size: 12.5px; padding-left: 12px;
+  }
+  .explica code {
+    font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 11.5px;
+    background: var(--page); padding: 1px 4px; border-radius: 3px;
+  }
+  .tareas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .tarea-card {
+    background: var(--page); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; cursor: pointer; text-align: left; color: inherit;
+    transition: border-color .15s;
+  }
+  .tarea-card:hover { border-color: var(--accent); }
+  .tarea-card.activa { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .tarea-card .t-titulo { font-size: 13px; color: var(--text-secondary); }
+  .tarea-card .t-num { font-size: 30px; font-weight: 650; margin-top: 4px; }
+  .tarea-card .t-num.cero { color: var(--muted); }
+  .tarea-card .t-calc { font-size: 20px; font-weight: 500; color: var(--muted); margin-top: 8px; }
+  #tareas-detalle { margin-top: 14px; }
+  #tareas-detalle h3 { margin: 0 0 4px; font-size: 15px; }
+  .badge { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px; }
+  .badge.vivo { background: color-mix(in srgb, var(--critical) 18%, transparent); color: var(--critical); }
+  .badge.vivo::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--critical); animation: latido 1.4s infinite; }
+  .badge.historico { background: color-mix(in srgb, var(--muted) 22%, transparent); color: var(--text-secondary); }
+  /* Balance de leche (sala -> tanque -> camión) */
+  .bal-factor { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .bal-factor input { width: 90px; padding: 6px 8px; }
+  .bal-cascada { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .bal-cascada .tile { flex: 1 1 190px; }
+  .bal-cascada .sub { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+  .bal-paso { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 84px; font-size: 18px; color: var(--muted); }
+  .bal-chip { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bal-ok { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--text-primary); }
+  .bal-alerta { background: color-mix(in srgb, var(--critical) 18%, transparent); color: var(--critical); }
+  .bal-corrida { background: color-mix(in srgb, var(--violeta) 16%, transparent); color: var(--text-primary); }
+  .bal-nd { color: var(--muted); }
+  #balance-tabla tr.bal-sin-cerrar td { opacity: .55; }
+  @keyframes latido { 0%,100% { opacity: 1 } 50% { opacity: .3 } }
+  #ordeno-tabla td.cell-alerta { color: var(--critical); font-weight: 600; }
+  #ordeno-tabla td.cell-aviso { color: var(--accent); font-weight: 600; }
+  #ordeno-tabla tr.fila-alerta td:first-child { box-shadow: inset 3px 0 0 var(--critical); }
+  .segmentado { display: inline-flex; border: 1px solid var(--baseline); border-radius: 8px; overflow: hidden; }
+  .segmentado .seg { border: none; border-radius: 0; background: transparent; color: var(--text-secondary); padding: 7px 14px; cursor: pointer; }
+  .segmentado .seg.activa { background: var(--accent); color: #fff; }
+  .leyenda-punto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 8px; vertical-align: middle; }
+  .resumen-inc {
+    margin-top: 10px; padding: 9px 12px; border-radius: 9px; font-size: 12.5px;
+    background: var(--page); border: 1px solid var(--border); color: var(--text-secondary);
+  }
+  .resumen-inc b { color: var(--text-primary); }
+  .mant-lista { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .mant-item { border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px; }
+  .mant-item.critico { border-color: var(--critical); }
+  .mant-cab { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+  .mant-cab .nombre { font-weight: 650; }
+  .mant-cab .dato { color: var(--text-secondary); white-space: nowrap; }
+  .mant-cab .dato.critico { color: var(--critical); font-weight: 700; }
+  .mant-cab .dato.ambar { color: var(--warning); font-weight: 700; }
+  .mant-barra { margin-top: 7px; height: 7px; border-radius: 5px; background: var(--grid); overflow: hidden; }
+  .mant-barra > div { height: 100%; border-radius: 5px; background: var(--good); }
+  .mant-barra > div.ambar { background: var(--warning); }
+  .mant-barra > div.critico { background: var(--critical); }
+  .mant-vacio { color: var(--text-secondary); font-size: 13px; margin-top: 10px; }
+  .rotativa-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
+  /* La rueda se lleva el ancho (los números se tienen que leer de lejos); el panel de al lado, lo que sobra. */
+  /* Sin tope fijo de ancho: toma todo lo que deja el panel, que así queda contra el borde derecho (con el tope de
+     880 px, en un monitor ancho quedaba la rueda chica y un hueco a la derecha; 15/12/2026). */
+  #rotativa { flex: 999 1 560px; min-width: 0; display: flex; justify-content: center; }
+  /* Tan grande como permita el alto de la pantalla para verla entera; nunca más chica que los 742 px de antes. */
+  #rotativa svg { max-width: max(742px, calc(100vh - 24px)); width: 100%; height: auto; }
+  #rotativa .puesto-foco { cursor: pointer; }
+  .rotativa-col { flex: 1 1 320px; min-width: 250px; max-width: 460px; display: flex; flex-direction: column; gap: 10px; }
+  #rotativa-detalle { display: flex; flex-direction: column; gap: 7px; }
+
+  #panel-alarmas:empty { display: none; }
+  .panel-alarmas {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+  }
+  .panel-alarmas .pa-head { background: var(--accent); color: #fff; padding: 7px 12px; font-weight: 650; font-size: 13px; display: flex; justify-content: space-between; }
+  .panel-alarmas .pa-tabs { display: flex; }
+  .panel-alarmas .pa-tab { flex: 1; border: none; border-radius: 0; background: var(--page); color: var(--text-secondary); padding: 8px 10px; cursor: pointer; font-weight: 600; font-size: 13px; }
+  .panel-alarmas .pa-tab.activa { background: var(--accent); color: #fff; }
+  .panel-alarmas .pa-vacio { padding: 12px; color: var(--text-secondary); font-size: 13px; }
+  .panel-alarmas table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  .panel-alarmas th { text-align: left; color: var(--text-secondary); font-weight: 600; padding: 5px 10px; border-bottom: 1px solid var(--grid); }
+  .panel-alarmas td { padding: 5px 10px; border-bottom: 1px solid var(--grid); }
+  .panel-alarmas .pa-plaza { font-weight: 700; text-align: center; }
+  .panel-alarmas .pa-alarma { color: var(--critical); font-weight: 600; }
+  .panel-alarmas .pa-scroll { max-height: 220px; overflow: auto; }
+  .puesto-card {
+    display: grid; grid-template-columns: 34px 1fr; gap: 2px 9px; align-items: center;
+    background: var(--page); border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px;
+  }
+  .puesto-card.alerta { border-color: var(--critical); }
+  .puesto-card.vacio { opacity: .5; }
+  .puesto-card .pnum { grid-row: 1 / 3; font-size: 17px; font-weight: 700; color: var(--text-secondary); text-align: center; }
+  .puesto-card .prp { font-size: 14px; font-weight: 650; }
+  .puesto-card .pmeta { font-size: 11.5px; color: var(--text-secondary); }
+  .puesto-card .chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 20px; margin-left: 4px; }
+  .puesto-card .chips-de { font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-left: 4px; }
+  .chip.rojo { background: color-mix(in srgb, var(--critical) 18%, transparent); color: var(--critical); }
+  .chip.ambar { background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning); }
+  .chip.violeta { background: color-mix(in srgb, var(--violeta) 20%, transparent); color: var(--violeta); }
+  /* Aviso estilo D+ Advisor: Tratar / Revisar / Liberar | diagnóstico | tratamiento */
+  .aviso-trat { margin-top: 5px; padding: 4px 9px; border-radius: 7px; font-size: 12px; border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .aviso-trat b { font-weight: 700; }
+  .aviso-trat.tratar { border-left-color: var(--critical); background: color-mix(in srgb, var(--critical) 14%, transparent); }
+  .aviso-trat.revisar { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 16%, transparent); }
+  .aviso-trat.liberar { border-left-color: var(--accent); }
+  .panel-alarmas .pa-aviso-tratar { color: var(--critical); font-weight: 700; }
+  .panel-alarmas .pa-aviso-revisar { color: var(--warning); font-weight: 700; }
+  .panel-alarmas .pa-aviso-liberar { color: var(--accent); font-weight: 700; }
+  /* Histórico gráfico de la vaca (prueba) */
+  #rotativa path[data-p], #rotativa circle[data-p], #rotativa-detalle .puesto-card[data-p] { cursor: pointer; }
+  #rotativa-detalle .puesto-card[data-p]:hover { border-color: var(--accent); }
+  /* La ventana de la ficha (.hv-*) está en static/css/historial_vaca.css: la comparte la tablet de la rotativa. */
+  /* Snapshot en vivo de las cámaras de "Problemas podales" */
+  .podal-cam-box {
+    height: 180px; border: 1px solid var(--border); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--baseline); overflow: hidden;
+  }
+  .podal-cam-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  /* Indicadores de Salud del rodeo / Monitoreo IoT: fila de tarjetas .lac-metric
+     (etiqueta + cifra grande), sin gráfico — se prioriza velocidad. */
+  .gauge-row { display: flex; flex-wrap: wrap; gap: 10px; }
+  /* Monitoreo IoT: tarjeta de un sensor (digital o con dial), clic = historial. Es un <button>: se llega con el teclado. */
+  .iot-tarjeta { min-width: 168px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; }
+  .iot-tarjeta:hover { border-color: var(--accent); }
+  .iot-tarjeta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .iot-tarjeta.zona-verde .lac-metric__value { color: var(--good); }
+  .iot-tarjeta.zona-amarillo .lac-metric__value { color: var(--warning); }
+  .iot-tarjeta.zona-rojo .lac-metric__value { color: var(--critical); }
+  .iot-dial { display: block; width: 150px; height: 84px; margin: 2px 0 6px; }
+  .iot-zona { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; font-weight: 600; }
+  .iot-zona::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .iot-zona.sin-datos { color: var(--warning); }
+  .iot-tarjeta.sin-datos { border-color: var(--warning); }
+  /* Tres tamaños, por importancia (los elige el tambo en el editor de sensores): chico = solo la cifra, mediano = como
+     siempre, grande = el doble de ancho, dial y cifra grandes. */
+  /* Grilla que rellena huecos: la tarjeta grande ocupa 2 columnas y 2 filas, las chicas se acomodan al lado. */
+  #iot-sensores-cuerpo { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); grid-auto-flow: dense; align-items: start; }
+  .iot-tarjeta.t-chico { min-width: 0; padding: 10px 12px; }
+  .iot-tarjeta.t-chico .iot-dial { display: none; }
+  .iot-tarjeta.t-chico .lac-metric__value { font-size: var(--lac-size-xl, 1.25rem); }
+  .iot-tarjeta.t-grande { grid-column: span 2; grid-row: span 2; padding: 18px 20px; }
+  .iot-tarjeta.t-grande, .iot-tarjeta.t-chico { min-width: 0; }
+  /* Un digital no tiene dial: grande = el doble de ancho y la cifra grande, pero de una sola fila (si no, queda un hueco debajo). */
+  .iot-tarjeta.dig.t-grande { grid-row: span 1; }
+  .iot-tarjeta.t-grande .iot-dial { width: 240px; height: 134px; align-self: center; }
+  .iot-tarjeta.t-grande .lac-metric__value { font-size: 2.6rem; }
+  .iot-tarjeta.fija { cursor: default; }
+  .iot-tarjeta.fija:hover { border-color: var(--border); }
+  .iot-tarjeta.fija.sin-datos:hover { border-color: var(--warning); }
+  .iot-zona.verde { color: var(--good); } .iot-zona.amarillo { color: var(--warning); } .iot-zona.rojo { color: var(--critical); }
+  /* Ventana de historial de un sensor */
+  .iot-hist { width: min(920px, 94vw); padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px;
+    background: var(--lac-surface); color: var(--text-primary); }
+  .iot-hist::backdrop { background: rgba(0, 0, 0, .55); }
+  .iot-hist-resumen { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0; }
+  .iot-hist-resumen b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .iot-hist-grafico { position: relative; height: 320px; }
+  /* Monitoreo IoT: estado de 4 fases de la rotativa */
+  .iot-estado { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 18px;
+    border-radius: 12px; border: 1px solid var(--border); }
+  .iot-estado.fase-ordeno { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
+  .iot-estado.fase-lavando { background: color-mix(in srgb, var(--warning) 14%, transparent); border-color: var(--warning); }
+  .iot-estado.fase-barrido { background: color-mix(in srgb, var(--violeta) 14%, transparent); border-color: var(--violeta); }
+  .iot-estado.fase-apagado { background: color-mix(in srgb, var(--muted) 12%, transparent); border-color: var(--muted); }
+  .iot-estado-punto { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
+  .iot-estado.fase-ordeno .iot-estado-punto { background: var(--accent); animation: latido 1.4s infinite; }
+  .iot-estado.fase-lavando .iot-estado-punto { background: var(--warning); animation: latido 1.4s infinite; }
+  .iot-estado.fase-barrido .iot-estado-punto { background: var(--violeta); animation: latido 1.4s infinite; }
+  .iot-estado.fase-apagado .iot-estado-punto { background: var(--muted); }
+  .iot-estado-texto { font-size: 22px; font-weight: 800; }
+  .iot-estado-desde { font-size: 12.5px; color: var(--text-secondary); }
+  /* Atención vacas v2 (experimental) */
+  .aten2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+  .aten2-card { background: var(--page); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; border-top: 3px solid var(--muted); }
+  .aten2-card.sis-ubre { border-top-color: var(--critical); }
+  .aten2-card.sis-metabolico { border-top-color: var(--warning); }
+  .aten2-card.sis-general { border-top-color: var(--accent); }
+  .aten2-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .aten2-rp { font-size: 18px; font-weight: 750; }
+  .aten2-rp a.rp-link { font-weight: inherit; }
+  .aten2-score { font-size: 20px; font-weight: 800; }
+  .aten2-card.sis-ubre .aten2-score { color: var(--critical); }
+  .aten2-card.sis-metabolico .aten2-score { color: var(--warning); }
+  .aten2-card.sis-general .aten2-score { color: var(--accent); }
+  .aten2-meta { font-size: 11.5px; color: var(--text-secondary); margin-top: 1px; }
+  .aten2-sis { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
+    padding: 2px 8px; border-radius: 20px; margin-top: 8px; }
+  .aten2-card.sis-ubre .aten2-sis { background: color-mix(in srgb, var(--critical) 18%, transparent); color: var(--critical); }
+  .aten2-card.sis-metabolico .aten2-sis { background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning); }
+  .aten2-card.sis-general .aten2-sis { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  /* Riesgo genético del padre: contexto al lado del sistema, deliberadamente
+     discreto — no suma al score, solo desempata el orden (ver PESO_GENETICA). */
+  .aten2-gen { display: inline-block; font-size: 10.5px; font-weight: 600; cursor: help;
+    padding: 2px 7px; border-radius: 20px; margin: 8px 0 0 5px;
+    background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--text-secondary); }
+  .aten2-gen.sin { opacity: .6; font-weight: 500; }
+  /* --- Vúmetros del desglose del score --------------------------------------
+     Una fila por parámetro analizado: etiqueta, barra segmentada (estilo VU) y
+     el valor crudo. La barra se pinta hasta la evidencia 0-1 con un degradado
+     verde->ámbar->rojo, y las marcas cada 20% dan la referencia visual. */
+  .aten2-vu { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
+  .aten2-vu-tit { font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .vu { display: grid; grid-template-columns: 1fr 74px; gap: 7px; align-items: center;
+    margin-bottom: 5px; font-size: 11px; }
+  .vu-lab { display: flex; align-items: center; gap: 5px; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vu-lab b { font-weight: 600; color: var(--text-primary); font-size: 11px; }
+  .vu-pista { position: relative; height: 7px; border-radius: 4px; overflow: hidden;
+    background: color-mix(in srgb, var(--muted) 20%, transparent); }
+  .vu-fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px;
+    background: linear-gradient(90deg, var(--good) 0%, var(--warning) 55%, var(--critical) 100%);
+    background-size: 220px 100%;    /* el color depende del ANCHO, no del relleno */
+    transition: width .25s ease; }
+  /* Marcas cada 20%, para leer la barra sin números. */
+  .vu-pista::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px),
+      color-mix(in srgb, var(--page) 65%, transparent) calc(20% - 1px) 20%); }
+  .vu-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary);
+    font-size: 10.5px; white-space: nowrap; }
+  .vu.sin .vu-lab, .vu.sin .vu-val { opacity: .45; }
+  .vu.sin .vu-pista { background: repeating-linear-gradient(45deg,
+      color-mix(in srgb, var(--muted) 14%, transparent) 0 4px, transparent 4px 8px); }
+  /* La genética es contexto, no evidencia: barra punteada para que se distinga. */
+  .vu.ctx .vu-pista { outline: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent);
+    outline-offset: 1px; }
+  .vu.ctx .vu-fill { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+  .vu-sub { padding-left: 11px; }
+  .vu-sub .vu-lab::before { content: '↳'; color: var(--muted); margin-right: 2px; }
+  /* Vúmetro de sistema (0-10), un poco más grande que los de parámetro. */
+  .vu-sis .vu-pista { height: 10px; }
+  .vu-sis .vu-lab b { font-size: 11.5px; }
+  .vu-sis.top .vu-lab b { color: var(--text); }
+  .vu-sis:not(.top) { opacity: .62; }
+  /* --- Detalle del riesgo heredado (desplegable, para no estirar la tarjeta) */
+  .her-det { margin-top: 9px; border-top: 1px solid var(--border); padding-top: 7px; }
+  .her-det > summary { cursor: pointer; font-size: 10.5px; color: var(--muted);
+    list-style: none; text-transform: uppercase; letter-spacing: .04em; }
+  .her-det > summary::-webkit-details-marker { display: none; }
+  .her-det > summary::before { content: '+ '; font-weight: 700; color: var(--accent); }
+  .her-det[open] > summary::before { content: '– '; }
+  .her-tit { font-size: 10px; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--muted); margin: 7px 0 4px; }
+  .her-fila { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px;
+    align-items: center; margin-bottom: 4px; font-size: 11px; }
+  .her-lab { color: var(--text-primary); font-weight: 600; }
+  .her-txt { grid-column: 1 / -1; color: var(--text-secondary); font-size: 10.5px; }
+  /* `--vu-w` tiene que coincidir con el ancho de la pista: el degradado de
+     `.vu-fill` viene dimensionado a 220px, así que en una barrita de 62px solo
+     se veía su primer tramo y una fila de 99/100 salía VERDE, diciendo lo
+     contrario del número que tiene al lado. Con el tamaño igualado el degradado
+     entra completo y el extremo malo se ve rojo. Una sola variable para que el
+     ancho y el degradado no se puedan desincronizar. */
+  .her-mini { --vu-w: 62px; grid-row: 1; grid-column: 2; width: var(--vu-w); height: 6px; }
+  .her-mini .vu-fill { background-size: var(--vu-w) 100%; }
+  .her-nota { margin-top: 7px; font-size: 10px; line-height: 1.45; color: var(--muted);
+    border-left: 2px solid var(--border); padding-left: 7px; }
+  /* Barra de COLOR SÓLIDO, para las pistas de ancho completo. El degradado de
+     `.vu-fill` viene dimensionado a 220px, así que en una barra de 800px se
+     repite cuatro veces: un valor de 98/100 quedaba pintado verde-amarillo-rojo
+     cuatro veces seguidas, ilegible. Acá el ancho lo manda la grilla y no se
+     puede acotar como en `.her-mini`, así que se cambia el criterio: un color
+     por tramo. Para una escala relativa 0-100 es además más claro — lo que
+     importa es en qué cuarto del rodeo cae, no un continuo. */
+  .vu-solido .vu-fill { background-image: none !important; }
+
+  /* --- Tablero de Diagnóstico --------------------------------------------
+     La tarjeta ES el control: se hace clic en toda su superficie para ir al
+     detalle, así que tiene que verse accionable (cursor, hover, foco visible)
+     y no como un cartel. */
+  /* UNA sola grilla con TODAS las tarjetas (ya no una por grupo): agrupadas,
+     un grupo chico (ej. Alimentación con 1 sola tarjeta) dejaba el resto de
+     la fila vacío en una pantalla ancha. Empaquetada, ninguna fila queda a
+     medio llenar; qué grupo es cada una lo dice `.tb-grupo-tag` adentro de
+     la propia tarjeta (ver `tarjetaTablero`), no ya un <h3> por sección. */
+  .tb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: var(--lac-space-4); }
+  /* Mismo lenguaje visual que el Dashboard (15/12/2026): superficie con un toque
+     de azul, títulos en azul y la misma tipografía, con marco azul degradado. El
+     verde, el ámbar y el rojo quedan SOLO para el estado: etiqueta con texto (no
+     depende de distinguir colores) y barra. `--e` es el color del estado. */
+  .tb-card, .tb-res { border: 2px solid transparent; border-radius: 16px; box-shadow: var(--lac-shadow-sm);
+    background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box,
+      linear-gradient(135deg, color-mix(in srgb, var(--accent), var(--lac-blue-300) 70%), var(--accent) 45%,
+        color-mix(in srgb, var(--accent) 25%, transparent)) border-box; }
+  .tb-card { --e: var(--border); --e-fg: var(--text-secondary); position: relative; display: flex;
+    flex-direction: column; align-items: stretch; text-align: left; width: 100%; min-width: 0; cursor: pointer;
+    font: inherit; color: var(--text-primary); padding: var(--lac-space-4);
+    transition: transform .12s ease, box-shadow .12s ease; }
+  .tb-card[data-nivel="bien"]     { --e: var(--good);     --e-fg: var(--lac-ok-fg); }
+  .tb-card[data-nivel="atencion"] { --e: var(--warning);  --e-fg: var(--lac-warn-fg); }
+  .tb-card[data-nivel="mal"]      { --e: var(--critical); --e-fg: var(--lac-danger-soft-fg); }
+  .tb-card:hover { transform: translateY(-2px); box-shadow: var(--lac-shadow-lg); }
+  .tb-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tb-card.sin { opacity: .72; }
+  .tb-grupo-tag { color: var(--text-secondary); font-size: var(--lac-size-2xs); font-weight: var(--lac-weight-strong);
+    text-transform: uppercase; letter-spacing: var(--lac-track-eyebrow); margin-bottom: 6px; padding-right: 96px; }
+  .tb-nom { font-family: var(--lac-font-display); font-size: var(--lac-size-md); font-weight: var(--lac-weight-strong);
+    color: var(--accent); line-height: var(--lac-leading-snug); min-height: 41px; }
+  .tb-val { font-family: var(--lac-font-display); font-size: var(--lac-size-3xl); font-weight: var(--lac-weight-strong);
+    letter-spacing: var(--lac-track-tight); line-height: 1.1; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .tb-val small { font-size: .42em; font-weight: 500; opacity: .7; margin-left: 5px; letter-spacing: 0; }
+  .tb-sub { font-size: var(--lac-size-xs); color: var(--muted); margin-top: 4px; min-height: 15px; }
+  /* Lo que el número no incluye o da por bueno sin serlo (vacas sin precio, precios estimados). */
+  .tb-aviso { font-size: 11.5px; line-height: 1.35; margin-top: 5px; color: var(--lac-warn-fg); }
+  /* Escala: dónde cae el valor entre el verde y el rojo configurados. Tres
+     tramos lisos (verde / naranja / rojo) con el marcador encima: sin esto el
+     color es una opinión sin referencia. */
+  .tb-escala { position: relative; height: 6px; margin-top: 12px;
+    background: linear-gradient(90deg,
+      var(--good) 0 32.5%, transparent 32.5% 33.75%,
+      var(--warning) 33.75% 66.25%, transparent 66.25% 67.5%,
+      var(--critical) 67.5% 100%); border-radius: 99px; }
+  .tb-escala i { position: absolute; top: -4px; width: 4px; height: 14px; border-radius: 2px;
+    background: var(--text-primary); box-shadow: 0 0 0 2px var(--surface-1); }
+  /* Barra de avance de cada tarjeta: se llena desde el azul hacia el color del
+     estado según dónde cae el valor (más larga = más cerca del rojo), con dos
+     cortes en los tercios. La `.tb-escala` de arriba queda para Configuración. */
+  .tb-avance { position: relative; height: 10px; margin-top: 12px; border-radius: 99px; overflow: hidden;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-1)); }
+  .tb-avance span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent), var(--e)); }
+  .tb-avance i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--surface-1); }
+  .tb-lims { display: flex; justify-content: space-between; font-size: 11px;
+    color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .tb-ir { font-size: 11px; color: var(--accent); margin-top: 8px; opacity: 0;
+    transition: opacity .12s ease; }
+  .tb-card:hover .tb-ir, .tb-card:focus-visible .tb-ir { opacity: 1; }
+  /* Etiqueta de estado, arriba a la derecha, en la misma línea que el grupo. */
+  .tb-chip { position: absolute; top: 12px; right: 12px; font-size: 11px; font-weight: var(--lac-weight-strong);
+    padding: 2px 9px; border-radius: 99px; line-height: 1.3; white-space: nowrap;
+    color: var(--e-fg); background: color-mix(in srgb, var(--e) 16%, transparent); }
+  /* Tarjeta que cuenta por colores (Alarmas de monitoreo IoT): tres contadores, rojo / amarillo / verde. */
+  .tb-conteo { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 2px; font-size: var(--lac-size-sm); }
+  .tb-cnt { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .tb-cnt i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .tb-cnt b { font-size: 15px; font-variant-numeric: tabular-nums; }
+  .tb-cnt.cero { opacity: .5; }
+  .tb-chip.calc { background: transparent; color: var(--muted); padding: 2px 0; font-weight: 500; }
+  /* Cuándo se leyó el dato. Con el servidor caído es la diferencia entre un
+     número que sirve y uno que engaña. Va al pie, alineado entre tarjetas. */
+  .tb-leido { font-size: 11px; color: var(--muted); margin-top: auto; padding-top: 8px; }
+  .tb-leido::before { content: ''; display: block; border-top: 1px solid var(--border); margin-bottom: 7px; }
+  .tb-leido.viejo { color: var(--lac-warn-fg); }
+  /* Los cuatro totales de arriba. */
+  .tb-res { --e: var(--muted); padding: var(--lac-space-3) var(--lac-space-4); }
+  .tb-res::after { content: ''; display: block; height: 6px; margin-top: 8px; border-radius: 99px; background: var(--e); }
+  .tb-res .tb-grupo-tag { padding-right: 0; margin: 0; }
+  .tb-res b { display: block; font-family: var(--lac-font-display); font-size: var(--lac-size-2xl);
+    font-weight: var(--lac-weight-strong); font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .tb-barra { display: flex; align-items: center; gap: var(--lac-space-3); flex-wrap: wrap; margin-bottom: var(--lac-space-3); }
+  .tb-barra .aviso { flex: 1 1 260px; margin: 0; }
+
+  /* --- Línea de tiempo de la vida del animal -----------------------------
+     Posicionamiento absoluto sobre un contenedor relativo: el eje X es el
+     tiempo real (de nacimiento a hoy), así que la distancia entre dos marcas
+     significa cuánto pasó entre los dos eventos. Con una lista ordenada eso se
+     pierde: tres celos en un mes se ven igual que tres celos en tres años.
+     Las marcas van en CARRILES por tipo para que no se tapen entre sí. */
+  .lt-wrap { overflow-x: auto; padding-bottom: 4px; }
+  .lt { position: relative; min-width: 640px; }
+  .lt-carril { position: relative; height: 26px; margin-bottom: 2px; }
+  .lt-carril::before { content: ''; position: absolute; left: 0; right: 0; top: 50%;
+    height: 1px; background: var(--border); }
+  .lt-lab { position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+    font-size: 9.5px; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--muted); background: var(--surface-1); padding-right: 6px; z-index: 2; }
+  /* La zona de marcas arranca después de la etiqueta del carril. */
+  .lt-pista { position: absolute; left: 96px; right: 6px; top: 0; bottom: 0; }
+  .lt-m { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
+    border-radius: 50%; cursor: help; border: 1px solid var(--page); }
+  .lt-m:hover { transform: scale(1.55); z-index: 3; }
+  /* El parto es el hito que estructura la vida de la vaca: se distingue. */
+  .lt-m.hito { width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 2px;
+    transform: rotate(45deg); }
+  .lt-m.hito:hover { transform: rotate(45deg) scale(1.5); }
+  .lt-eje { position: relative; height: 18px; margin-top: 2px; }
+  .lt-tick { position: absolute; top: 0; font-size: 9.5px; color: var(--muted);
+    transform: translateX(-50%); white-space: nowrap; }
+  .lt-tick::before { content: ''; position: absolute; left: 50%; top: -4px; width: 1px;
+    height: 4px; background: var(--border); }
+  /* Tramos de lactancia como fondo: se ve de un vistazo cuándo estuvo en
+     ordeñe y cuándo seca. */
+  .lt-lact { position: absolute; top: 0; bottom: 0; border-radius: 2px;
+    background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .lt-ref { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 10.5px;
+    color: var(--text-secondary); }
+  .lt-ref span { display: flex; align-items: center; gap: 5px; }
+  .lt-ref i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .lt-ref i.hito { border-radius: 2px; transform: rotate(45deg); }
+
+  /* --- Árbol de herencia en la ficha del animal --------------------------- */
+  .ped-nivel { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--muted); margin: 12px 0 6px; }
+  /* `align-items: start` para que una caja sin datos (p.ej. el abuelo paterno,
+     que casi nunca está en el catálogo) no se estire a la altura de su vecina
+     dejando un hueco vacío del tamaño de la tarjeta. */
+  .ped-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+    gap: 10px; align-items: start; }
+  .ped-caja { background: var(--page); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; }
+  .ped-caja.sin { opacity: .62; border-style: dashed; }
+  .ped-cab { display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 8px; margin-bottom: 4px; font-size: 12.5px; }
+  .ped-clase { display: block; font-size: 10px; color: var(--muted); margin-top: 1px; }
+  .ped-aporte { font-size: 15px; font-weight: 700; color: var(--accent); cursor: help;
+    white-space: nowrap; }
+  /* El degradado de `.vu-fill` tiene `background-size: 220px`, o sea que en una
+     barra más ancha que eso SE REPITE y el extremo "malo" vuelve a verde: un
+     riesgo de 95/100 se veía verde en la punta, justo al revés de lo que dice.
+     Acotando la pista a 220px el degradado calza de punta a punta una sola vez. */
+  .ped-riesgo { max-width: 220px; margin: 5px 0 6px; }
+  .ped-prods { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 7px;
+    padding-top: 6px; border-top: 1px dashed var(--border); }
+  .ped-prod { font-size: 10.5px; color: var(--text-secondary); }
+  .ped-prod b { color: var(--text-primary); }
+  .aten2-motivos { list-style: none; margin: 9px 0 0; padding: 0; font-size: 12.5px; color: var(--text-secondary); }
+  .aten2-motivos li { position: relative; padding-left: 13px; margin-top: 4px; }
+  .aten2-motivos li::before { content: '•'; position: absolute; left: 1px; color: var(--text-secondary); }
+  /* (las barras planas de sistema se reemplazaron por los vúmetros .vu-sis) */
+  .trat-box { margin-top: 7px; padding: 7px 9px; border-radius: 8px; background: color-mix(in srgb, var(--warning) 14%, transparent); border-left: 3px solid var(--warning); }
+  .trat-titulo { font-size: 12.5px; font-weight: 700; color: var(--warning); }
+  .trat-det { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .trat-det b { color: var(--text-primary); }
+  .trat-drogas { font-size: 13px; margin-top: 3px; }
+  .trat-drogas b { color: var(--warning); }
+  /* Rutina de ordeño: resumen rápido por sesión, arriba del detalle */
+  .rutina-sesiones { display: flex; flex-direction: column; gap: 10px; }
+  .rutina-sesion-fila {
+    display: grid; grid-template-columns: 96px 1fr auto; gap: 16px; align-items: center;
+    background: var(--page); border: 1px solid var(--baseline); border-radius: 10px;
+    padding: 12px 14px; cursor: pointer; text-align: left; color: var(--text-primary);
+    width: 100%; font: inherit;
+  }
+  .rutina-sesion-fila:hover { border-color: var(--accent); }
+  .rutina-sesion-fila.activa { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .rutina-sesion-fila .rs-score { font-size: 24px; font-weight: 750; line-height: 1; }
+  .rutina-sesion-fila .rs-score small { font-size: .55em; font-weight: 600; opacity: .7; }
+  .rutina-sesion-fila .rs-hora { font-size: 11.5px; color: var(--text-secondary); margin-top: 4px; line-height: 1.4; }
+  .rs-mid { min-width: 0; }
+  .rs-tira { width: 100%; height: 30px; display: block; border-radius: 5px; overflow: hidden; cursor: crosshair; }
+  .rs-tira-leyenda { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+  .rs-tira-leyenda span { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-secondary); }
+  .rs-tira-leyenda i { width: 7px; height: 7px; border-radius: 2px; flex: none; }
+  .rs-stats { display: flex; flex-direction: column; gap: 6px; text-align: right; min-width: 150px; }
+  .rs-stat { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+  .rs-stat b { font-weight: 700; margin-right: 4px; }
+  .rs-chevron { font-size: 11px; color: var(--accent); font-weight: 600; margin-top: 2px; }
+  @media (max-width: 640px) {
+    .rutina-sesion-fila { grid-template-columns: 1fr; }
+    .rs-stats { flex-direction: row; flex-wrap: wrap; text-align: left; }
+  }
+  .rutina-score-nota { font-size: 40px; font-weight: 750; }
+  .rutina-layout { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; margin-top: 14px; }
+  /* Gráfico a todo el ancho arriba, panel de 4 columnas abajo (a pedido del
+     tambo, 09/09/2026) -- antes el panel quedaba angosto al costado, sin
+     aprovechar el ancho de la pantalla. `flex: 1 1 100%` fuerza a cada uno a
+     ocupar toda la fila, así el panel cae solo a la línea de abajo gracias
+     al `flex-wrap: wrap` de arriba, sin necesitar `flex-direction: column`. */
+  #rutina-chart { flex: 1 1 100%; min-width: 0; overflow-x: auto; }
+  #rutina-chart svg { display: block; }
+  .rutina-panel { flex: 1 1 100%; display: flex; flex-direction: row; flex-wrap: wrap; gap: 18px; }
+  .rutina-panel-col { flex: 1 1 220px; min-width: 200px; display: flex; flex-direction: column; gap: 12px; }
+  .rutina-medidor { display: flex; flex-direction: column; gap: 8px; }
+  .rm-fila { }
+  .rm-cab { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 3px; }
+  .rm-cab .rm-val { font-weight: 700; }
+  .rm-barra { height: 7px; border-radius: 4px; background: var(--grid); overflow: hidden; }
+  .rm-barra > div { height: 100%; border-radius: 4px; }
+  .rutina-hallazgos { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-secondary); }
+  .rutina-hallazgos li { list-style: none; padding-left: 16px; position: relative; }
+  .rutina-hallazgos li::before { content: '•'; position: absolute; left: 2px; color: var(--warning); }
+  /* Titila el marcador de "sin identificar" en el gráfico de rutina (mismo
+     @keyframes latido que ya usa el badge "vivo" de Ordeño en vivo) -- en un
+     gráfico denso, quieto se pierde entre los rojos de "lejos del objetivo". */
+  .rt-parpadeo { animation: latido 1.2s infinite; }
+  @media (prefers-reduced-motion: reduce) { .rt-parpadeo { animation: none; } }
+  /* Listado completo de vacas sin identificar (puesto+hora), scrollable
+     porque puede haber varias decenas por sesión -- a diferencia de
+     .rutina-hallazgos, que solo muestra una muestra de 5. */
+  .rutina-sinid-lista { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .rutina-sinid-fila {
+    display: flex; justify-content: space-between; gap: 10px; width: 100%;
+    background: transparent; border: none; border-radius: 6px; padding: 5px 6px;
+    font: inherit; font-size: 12px; color: var(--text-secondary); text-align: left; cursor: pointer;
+  }
+  .rutina-sinid-fila:hover { background: var(--page); color: var(--text-primary); }
+  .rutina-leyenda { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+  .rutina-leyenda span.pt { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+  .rutina-tooltip {
+    position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.18);
+    z-index: 50; display: none; max-width: 240px;
+  }
+  /* Popover "elegí una cámara" al hacer click en la línea de tiempo de rutina */
+  .cam-popover {
+    position: fixed; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 9px; padding: 8px; font-size: 12.5px; box-shadow: 0 6px 18px rgba(0,0,0,.24);
+    z-index: 51; min-width: 220px; max-width: 280px;
+  }
+  .cam-popover .cam-pop-titulo { font-weight: 650; margin-bottom: 6px; color: var(--text-secondary); }
+  .cam-popover .cam-pop-fila { display: flex; align-items: center; gap: 2px; }
+  .cam-popover button.cam-pop-item {
+    display: block; flex: 1; text-align: left; background: transparent; border: none;
+    border-radius: 6px; padding: 7px 8px; color: var(--text-primary); cursor: pointer; font: inherit;
+  }
+  .cam-popover button.cam-pop-item:hover { background: var(--page); }
+  .cam-popover button.cam-pop-copiar {
+    flex: none; background: transparent; border: none; border-radius: 6px; padding: 6px 8px;
+    cursor: pointer; font-size: 13px;
+  }
+  .cam-popover button.cam-pop-copiar:hover { background: var(--page); }
+  .cam-popover .cam-pop-ayuda {
+    margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border);
+    color: var(--text-secondary); font-size: 11px; line-height: 1.4;
+  }
+  /* Editor de cámaras, en ⚙ Configuración */
+  .cam-fila { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .cam-fila input[type=text] { padding: 6px 8px; }
+  /* Ventanita de video (MJPEG vía /api/rutina/camara_stream) */
+  .cam-modal-fondo {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 60;
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  /* El propio "display: flex" de arriba puede ganarle al [hidden] nativo del
+     navegador según el orden del cascade -- esta regla lo fuerza siempre,
+     para que cerrarVideoCamara() (que solo pone .hidden = true) no dependa
+     de esa sutileza. */
+  .cam-modal-fondo[hidden] { display: none !important; }
+  .cam-modal {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.4); width: min(720px, 100%); overflow: hidden;
+  }
+  .cam-modal-cab {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-bottom: 1px solid var(--border); font-weight: 650; font-size: 13px;
+  }
+  .cam-modal-cab button { padding: 4px 10px; }
+  .cam-modal-cuerpo { position: relative; background: #000; min-height: 200px; }
+  .cam-modal-cuerpo img { display: block; width: 100%; height: auto; }
+  .cam-modal-cuerpo canvas { display: block; width: 100%; height: auto; }
+  /* Aprendida arriba: el [hidden] nativo pierde contra una regla de clase
+     más específica -- acá también (img se oculta al pausar, canvas al
+     reanudar), así que el mismo refuerzo de una vez para las dos. */
+  .cam-modal-cuerpo img[hidden], .cam-modal-cuerpo canvas[hidden] { display: none !important; }
+  .cam-modal-cuerpo .aviso {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 16px; color: var(--text-secondary);
+  }
+  /* Mismo problema de especificidad que .cam-modal-fondo[hidden] de acá abajo:
+     ".cam-modal-cuerpo .aviso" (dos clases) le gana al "[hidden]" nativo del
+     navegador (un solo atributo), así que "Conectando..." se quedaba pegado
+     en pantalla aunque el video ya hubiera conectado y estado.hidden=true
+     estuviera puesto -- confirmado con getComputedStyle (display:flex pese a
+     hidden=true). */
+  .cam-modal-cuerpo .aviso[hidden] { display: none !important; }
+  .cam-modal-controles {
+    display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;
+    padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface-2, var(--page));
+  }
+  .cam-modal-controles button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+  .cam-modal-hora {
+    font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums;
+    min-width: 118px; text-align: center;
+  }
+  .cam-modal-jog { width: 200px; max-width: 50vw; }
+  /* Salud del rodeo > Resumen: una tarjeta por sección, que abre su pestaña */
+  .salud-res-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .salud-res-grid[hidden] { display: none; }   /* si no, el display de arriba la deja a la vista en las otras pestañas */
+  .salud-res-card {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left;
+    padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; color: var(--text-primary); font: inherit; cursor: pointer;
+    transition: border-color .15s, transform .15s;
+  }
+  .salud-res-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .salud-res-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .salud-res-card.fijo { cursor: default; }
+  .salud-res-card.fijo:hover { border-color: var(--border); transform: none; }
+  .salud-res-card.nd { cursor: default; opacity: .55; }
+  .salud-res-card.nd:hover { border-color: var(--border); transform: none; }
+  .salud-res-titulo { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); }
+  .salud-res-valor { font-family: var(--lac-font-display); font-size: 34px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .salud-res-barra { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+  .salud-res-barra > i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .salud-res-sub { font-size: 12.5px; color: var(--text-secondary); line-height: 1.35; }
+  .salud-res-ver { margin-top: auto; font-size: 12.5px; color: var(--accent); font-weight: 600; }
+  /* Sistema: shell + sidebar + topbar */
+  .app-shell { display: flex; min-height: 100vh; align-items: stretch; }
+  /* Menú lateral en ÁRBOL, REHECHO el 07/12/2026 (pedido: «más moderno y más entendible», y que siga el tema oscuro o claro).
+     Tres niveles que se leen de un vistazo: SECCIÓN (rótulo chico en mayúsculas, plegable) > PÁGINA (ícono de línea + nombre) >
+     PESTAÑA (lista con una guía vertical, solo debajo de la página abierta). «Dónde estoy» se marca en los tres: el rótulo de la
+     sección toma el color de acento, la página va en una píldora suave con su ícono en acento y la pestaña con una marca sobre la
+     guía. SIGUE EL TEMA de la app (botón ☀️/🌙 del encabezado): en CLARO conserva lo pedido el 06/11/2026 (fondo blanco, texto
+     azul); en OSCURO usa la misma superficie y el mismo borde que las tarjetas, con el azul aclarado. TODO color sale de las
+     variables `--side-*`: una regla con un color escrito se vería bien en un tema y mal en el otro. `tests/test_menu_lateral_tema.py`
+     mide los contrastes (WCAG: 4,5:1 el texto, 3:1 los íconos). Los íconos son SVG propios (`_menu_iconos.html`), no emojis: los
+     emojis cambian de aspecto según el sistema y no toman el color del tema. Sticky para que siga a la vista aunque la página
+     sea larga (con los submenús abiertos el árbol es alto). */
+  .sidebar {
+    --side-bg: #ffffff; --side-fg: #0a56a8; --side-fg-fuerte: #064a94;
+    --side-tenue: #48698c;               /* rótulos de sección */
+    --side-icono: #4d7fb3;               /* íconos en reposo */
+    --side-acento: var(--lac-accent);    /* dónde estoy: ícono de la página, rótulo de la sección y marca de la pestaña */
+    --side-hover: #e8f2fc; --side-activo: #d6e8fa; --side-linea: #d3e1ef;
+    --side-logo: none;
+    flex: 0 0 268px; width: 268px; background: var(--side-bg); border-right: 1px solid var(--side-linea);
+    display: flex; flex-direction: column; gap: 2px; padding: 14px 10px 24px;
+    position: sticky; top: 0; height: 100vh; align-self: flex-start; overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--side-linea) transparent;
+  }
+  :root[data-theme="dark"] .sidebar {
+    --side-bg: var(--lac-surface); --side-fg: #78b8f0; --side-fg-fuerte: #bcddfa; --side-tenue: var(--lac-fg-muted);
+    --side-icono: #6fa3cf;
+    --side-hover: #0f2637; --side-activo: var(--lac-accent-soft); --side-linea: var(--lac-border);
+    /* El trazo del logo (#1c5cb8) queda en 2,7:1 sobre el fondo oscuro; aclarado llega a 4,4:1. */
+    --side-logo: brightness(1.35);
+  }
+  .sidebar-brand {
+    display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; white-space: nowrap;
+    font-family: var(--lac-font-display); font-weight: 700; font-size: 18px; letter-spacing: var(--lac-track-tight);
+    color: var(--side-fg-fuerte);
+  }
+  .sidebar-brand img { width: 26px; height: 26px; flex-shrink: 0; filter: var(--side-logo); }
+  /* PÁGINA: ícono + nombre. El `button` global pinta fondo de acento y letra blanca: acá se lo anula entero. */
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 7px 10px;
+    background: transparent; color: var(--side-fg); border: none; border-radius: var(--lac-radius-control);
+    font: inherit; font-size: 14px; font-weight: 500; line-height: 1.25; text-align: left; cursor: pointer;
+    transition: background-color var(--lac-dur-fast) var(--lac-ease), color var(--lac-dur-fast) var(--lac-ease);
+  }
+  .nav-item[hidden] { display: none; }
+  .nav-item > span { flex: 1; min-width: 0; }
+  .nav-item:hover { background: var(--side-hover); color: var(--side-fg-fuerte); }
+  .nav-item.activa { background: var(--side-activo); color: var(--side-fg-fuerte); font-weight: 600; }
+  .nav-ico {
+    width: 20px; height: 20px; flex: none; color: var(--side-icono);
+    fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+    transition: color var(--lac-dur-fast) var(--lac-ease);
+  }
+  .nav-item:hover .nav-ico, .nav-item.activa .nav-ico { color: var(--side-acento); }
+  .nav-chev {
+    width: 16px; height: 16px; flex: none; opacity: .7;
+    fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    transition: transform var(--lac-dur-base) var(--lac-ease);
+  }
+  .nav-item.abierto .nav-chev { transform: rotate(180deg); }
+  /* SECCIÓN: rótulo chico en mayúsculas, sin líneas (el aire entre secciones alcanza). Se pliega tocándolo. */
+  .nav-grupo-tit {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 16px;
+    padding: 6px 10px; background: transparent; border: none; border-radius: 6px; color: var(--side-tenue);
+    font: inherit; font-family: var(--lac-font-display); font-size: 12px; font-weight: 700;
+    letter-spacing: var(--lac-track-eyebrow); text-transform: uppercase; text-align: left; cursor: pointer;
+    transition: color var(--lac-dur-fast) var(--lac-ease);
+  }
+  .nav-grupo-tit:hover { color: var(--side-fg-fuerte); }
+  .nav-grupo-tit.con-activa { color: var(--side-acento); }
+  .nav-grupo-tit.cerrado .nav-chev { transform: rotate(-90deg); }
+  .nav-grupo-cuerpo { display: flex; flex-direction: column; gap: 2px; }
+  .nav-grupo-cuerpo[hidden] { display: none; }
+  /* PESTAÑA: lista bajo la página abierta, con una guía vertical alineada al centro del ícono; la actual lleva una marca
+     de acento sobre la guía. El texto arranca donde arranca el nombre de la página. */
+  .nav-sub { display: none; margin: 2px 0 6px 19px; border-left: 1px solid var(--side-linea); }
+  .nav-sub.abierto { display: flex; flex-direction: column; gap: 1px; }
+  .nav-subitem {
+    position: relative; width: 100%; padding: 6px 10px 6px 20px; background: transparent; color: var(--side-fg);
+    border: none; border-radius: 0 var(--lac-radius-control) var(--lac-radius-control) 0;
+    font: inherit; font-size: 13px; font-weight: 400; line-height: 1.3; text-align: left; cursor: pointer;
+    transition: background-color var(--lac-dur-fast) var(--lac-ease), color var(--lac-dur-fast) var(--lac-ease);
+  }
+  .nav-subitem:hover { background: var(--side-hover); color: var(--side-fg-fuerte); }
+  .nav-subitem.activa { color: var(--side-fg-fuerte); font-weight: 600; }
+  .nav-subitem.activa::before {
+    content: ''; position: absolute; left: -1px; top: 5px; bottom: 5px; width: 2px; border-radius: 2px; background: var(--side-acento);
+  }
+  .nav-item:focus-visible, .nav-grupo-tit:focus-visible, .nav-subitem:focus-visible {
+    outline: 2px solid var(--side-acento); outline-offset: -2px;
+  }
+  /* Con el dedo (tablet, celular) las filas son más altas: 44px es lo mínimo cómodo para tocar. */
+  @media (pointer: coarse) {
+    .nav-item { min-height: 44px; }
+    .nav-grupo-tit, .nav-subitem { padding-top: 9px; padding-bottom: 9px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nav-item, .nav-ico, .nav-chev, .nav-grupo-tit, .nav-subitem { transition: none; }
+  }
+  .sidebar-fondo { display: none; }
+  .main-area { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .hamburguesa { display: none; background: transparent; border: 1px solid var(--baseline); color: var(--text-primary); padding: 6px 10px; }
+  @media (max-width: 880px) {
+    .sidebar {
+      position: fixed; left: 0; top: 0; bottom: 0; height: auto; width: min(300px, 86vw); z-index: 41;
+      transform: translateX(-100%);
+      transition: transform .2s ease; box-shadow: 2px 0 16px rgba(0,0,0,.3);
+    }
+    .sidebar.abierta { transform: translateX(0); }
+    .sidebar-fondo.abierta { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 40; }
+    .hamburguesa { display: inline-block; }
+  }
+  /* ¿Por qué cambió la producción? (Consultas e IA) */
+  .diag-veredicto { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--baseline); border-radius: 10px; background: var(--page); }
+  .diag-pill { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    padding: 2px 9px; border-radius: 999px; border: 1.5px solid currentColor; white-space: nowrap; }
+  .diag-titular { font-size: 1.18rem; font-weight: 700; line-height: 1.3; margin: 8px 0 4px; text-wrap: balance; color: var(--text-primary); }
+  .diag-contexto { margin: 6px 0 0; padding-left: 18px; color: var(--text-secondary); font-size: .92rem; line-height: 1.45; }
+  .diag-graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+  .diag-grafico { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px 6px; min-width: 0; }
+  .diag-grafico-t { font-weight: 600; font-size: .9rem; color: var(--text-primary); }
+  .diag-grafico-t span { font-weight: 400; color: var(--muted); font-size: .8rem; margin-left: 4px; }
+  .diag-chart { position: relative; height: 210px; margin-top: 6px; }
+  .diag-subtitulo { margin: 16px 0 6px; font-weight: 600; color: var(--text-primary); }
+  .diag-causa { display: grid; grid-template-columns: 112px 1fr; gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .diag-causa:first-child { border-top: 0; }
+  .diag-causa-t { font-weight: 600; color: var(--text-primary); }
+  .diag-causa ul { margin: 4px 0 0; padding-left: 18px; color: var(--text-secondary); font-size: .9rem; line-height: 1.45; }
+  .diag-revisar { margin-top: 4px; font-size: .88rem; color: var(--text-primary); }
+  .diag-ancho { grid-column: 1 / -1; }
+  .diag-chart-alto { height: 320px; }
+  .diag-grafico-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
+  .diag-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .diag-grafico .segmentado .seg { padding: 4px 11px; font-size: .82rem; }
+  .diag-leyenda { margin: 2px 0 0; font-size: .8rem; color: var(--muted); }
+  .diag-peso { margin-top: 3px; font-size: .84rem; color: var(--text-secondary); }
+  .diag-rank { font-size: 1.35rem; font-weight: 800; line-height: 1; color: var(--text-primary); margin-bottom: 5px;
+    font-variant-numeric: tabular-nums; }
+  .diag-descartadas > summary { cursor: pointer; padding: 8px 0; color: var(--text-secondary); font-size: .92rem; }
+  .diag-informe-det { margin-top: 12px; }
+  .diag-informe-det > pre { white-space: pre; overflow-x: auto; font-family: ui-monospace, Consolas, 'Courier New', monospace;
+    font-size: 12.5px; line-height: 1.45; }
+  @media (max-width: 600px) { .diag-causa { grid-template-columns: 1fr; } }
+  @media print {
+    .sidebar, .sidebar-fondo, .hamburguesa, header .controls, .controles-consulta, #ia-card, button { display: none !important; }
+    /* Los <details> cerrados se imprimen cerrados, salvo las causas descartadas y el informe de texto, que se abren. */
+    details:not(.diag-descartadas):not(.diag-informe-det) { display: none !important; }
+    .diag-informe-det > pre { white-space: pre-wrap; overflow: visible; font-size: 10.5px; }
+    .diag-grafico, .diag-causa { break-inside: avoid; }
+    body { background: #fff; }
+    /* Los gráficos se dibujan al ancho de la PANTALLA y la hoja es más angosta: sin esto se desbordaban de su tarjeta y se
+       cortaban por la derecha. Se achican al ancho de su tarjeta conservando la proporción. */
+    .diag-chart { height: auto !important; }
+    .diag-chart canvas { width: 100% !important; height: auto !important; max-width: 100%; }
+    .diag-grafico { min-width: 0; overflow: hidden; }
+    /* Al imprimir el diagnóstico, solo el informe: no «Preguntale a LactIA» ni el resto de las tarjetas de Consultas. */
+    body.imprime-diag #page-consultas > :not(#diag-card) { display: none !important; }
+  }

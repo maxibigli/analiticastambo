@@ -5,6 +5,7 @@ Los datos pueden ser de hace días (una copia, una base atrasada): «Ayer» quer
 """
 import datetime
 import json
+import io
 import os
 import shutil
 import subprocess
@@ -12,7 +13,8 @@ import unittest
 
 import salud
 
-PLANTILLA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates", "index.html")
+import pagina_web
+
 NODE = shutil.which("node") or next((n for n in (r"C:\Program Files\nodejs\node.exe", "/usr/bin/node") if os.path.exists(n)), None)
 JUEVES = datetime.date(2026, 11, 19)
 COLUMNAS = ["fecha", "grupo", "kg_por_ordeno", "cond_promedio", "ordenos"]
@@ -56,7 +58,7 @@ class LasFilasDeLaTabla(unittest.TestCase):
 
 def _tarjeta(rows):
     """La tarjeta «Producción de leche» del Resumen de Salud, dibujada por la función de la plantilla."""
-    with open(PLANTILLA, encoding="utf-8") as f:
+    with io.StringIO(pagina_web.fuente()) as f:
         html = f.read()
     dias = html.index("const _DIAS_SEM = ")
     desde = html.index("function pintarSaludResumen(")
