@@ -834,7 +834,7 @@
   .rcs-tabla th, .rcs-tabla td { vertical-align: top; }
   .rcs-tabla thead tr:first-child th:not(:first-child), .rcs-tabla thead tr:not(:first-child) th, .rcs-tabla td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
   .rcs-tabla td { white-space: nowrap; }
-  .rcs-tabla tr > .texto.texto { min-width: 180px; text-align: left; white-space: normal; }
+  .rcs-tabla tr > .texto.texto.texto { min-width: 180px; text-align: left; white-space: normal; }
   .rcs-tabla tbody td:first-child, .rcs-tabla thead tr:first-child th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface-1); }
   .rcs-tabla small { display: block; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
   .rcs-tabla tr.total td { font-weight: 600; }

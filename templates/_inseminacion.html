@@ -1,219 +1,209 @@
 {# Análisis Reproductivo › «Eficacia de inseminación» (16/12/2026): inseminadores, toros y empresas de semen, ajustado por tipo de vaca.
-   Pide /api/reproduccion/inseminacion (ver inseminacion.py) y define `window.inseminacion`; usa los globales de index.html
-   (pedirJSON, escHtml, dibujar, baseOpts, css, cargarRebanos, reproRebanos, tamboActual, hoyISO, menosDias). #}
+   Pide /api/reproduccion/inseminacion (ver inseminacion.py) y define `window.inseminacion`; usa los globales de la página
+   (pedirJSON, escHtml, dibujar, baseOpts, css, etiquetaMes, valorTarea, tamboActual, hoyISO, menosDias). #}
 <style>
-  .in-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--lac-space-3); margin-top: var(--lac-space-3); }
-  .in-kpi, .in-panel { min-width: 0; border: 2px solid transparent; border-radius: 16px; box-shadow: var(--lac-shadow-sm);
-    background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box,
-      linear-gradient(135deg, color-mix(in srgb, var(--accent), var(--lac-blue-300) 70%), var(--accent) 45%,
-        color-mix(in srgb, var(--accent) 25%, transparent)) border-box; }
-  .in-kpi { padding: var(--lac-space-3) var(--lac-space-4); }
-  .in-kpi span { display: block; font-size: var(--lac-size-xs); color: var(--muted); }
-  .in-valor { font-family: var(--lac-font-display); font-size: var(--lac-size-2xl); font-weight: var(--lac-weight-strong); font-variant-numeric: tabular-nums; }
-  .in-panel { padding: var(--lac-space-4); margin-top: var(--lac-space-4); }
-  .in-panel h3 { margin: 0 0 var(--lac-space-2); font-family: var(--lac-font-display); font-size: var(--lac-size-lg); color: var(--accent); }
-  .in-dims { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--lac-space-4); }
-  .in-dims button { background: transparent; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-size: var(--lac-size-xs); }
-  .in-dims button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .in-caja { position: relative; height: 340px; margin-top: var(--lac-space-3); }
-  .in-tabla td, .in-tabla th { white-space: nowrap; padding-top: 6px; padding-bottom: 6px; }
-  .in-tabla td.in-nombre { font-weight: 600; }
-  .in-tabla tr[data-sel] { cursor: pointer; }
-  .in-tabla tr[data-sel]:hover td, .in-tabla tr.in-elegida td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-  .in-chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 20px; color: #fff; white-space: nowrap; }
-  .in-chip.good { background: var(--good); } .in-chip.critical { background: var(--critical); }
-  .in-chip.accent { background: var(--accent); } .in-chip.muted { background: var(--muted); }
-  .in-barra { display: inline-block; height: 8px; border-radius: 4px; background: var(--accent); vertical-align: middle; }
-  .in-barra.tambo { background: var(--muted); opacity: .55; }
-  .in-chico { color: var(--muted); font-size: var(--lac-size-xs); }
-  .in-desglose { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: var(--lac-space-4); }
-  .in-desglose table { width: 100%; }
+  .in-grupo { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 18px 0 12px; }
+  .in-grupo > div > span { display: block; margin-bottom: 4px; font-size: 13px; color: var(--text-secondary); }
+  .in-ver { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; cursor: pointer; }
+  .in-elegida td { background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)) !important; }
 </style>
 
-<div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-  <label class="aviso" style="display:flex;align-items:center;gap:5px">Rebaño <select id="in-rebano" style="padding:6px 8px"></select></label>
-  <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde <input type="date" id="in-desde" style="padding:6px 8px"></label>
-  <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta <input type="date" id="in-hasta" style="padding:6px 8px"></label>
+<p class="rend-que">Quién logra más preñeces por servicio: inseminadores, toros y empresas de semen, teniendo en cuenta qué vacas le tocaron a cada uno.</p>
+<div class="rend-elegir">
+  <label>Rebaño <select id="in-rebano"></select></label>
+  <label>Desde <input type="date" id="in-desde"></label>
+  <label>Hasta <input type="date" id="in-hasta"></label>
   <button class="secundario" id="in-aplicar">Aplicar</button>
 </div>
-<p class="explica" style="margin-top:10px">
-  <b>Qué busca.</b> Quién logra más preñeces con cada servicio: cada <b>inseminador</b>, cada <b>toro</b> y cada <b>empresa de semen</b>,
-  y cómo le va según el tipo de vaca, los días en leche, el número de servicio y la estación.
-  <br><b>Por qué no es una tasa cruda.</b> Al que le tocan las vacas difíciles (tercer servicio, mucho tiempo en leche, verano) le sale peor
-  sin ser peor. Por eso cada servicio tiene una <b>probabilidad esperada</b> según el tipo de vaca, tomada de este mismo tambo; la suma de
-  esas probabilidades es lo que ese inseminador o ese toro <i>debía</i> lograr con lo que le tocó. La <b>concepción ajustada</b> es la del
-  tambo más lo que se aparta de lo esperado. Al juzgar a un toro se descuenta el efecto del inseminador que lo usó, y al revés.
-  <br><b>Cuándo se afirma algo.</b> Con pocos servicios una diferencia es suerte. Solo se marca <b>mejor</b> o <b>peor</b> si la diferencia
-  supera el azar (95 %) y hay al menos 30 servicios con resultado; si no, dice <b>pocos servicios</b> o <b>dentro de lo esperado</b>.
-  En el gráfico de embudo, un punto fuera de las líneas es una diferencia que el azar no explica.
-  <br><b>Cómo se decide si un servicio preñó.</b> Preñó si un diagnóstico positivo lo señala como la inseminación efectiva; no preñó si hay un
-  diagnóstico negativo o si la vaca volvió a ser inseminada hasta 60 días después. Lo más nuevo sin resultado queda pendiente, y lo viejo sin
-  diagnóstico se cuenta aparte: no entra a la tasa.
-</p>
-<div class="aviso" id="ins-info" style="margin-top:8px"></div>
+<div class="rend-info" id="ins-info" role="status"></div>
 <div id="ins-cuerpo"></div>
+<details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+  <p><b>Lo esperado.</b> Al que le tocan las vacas difíciles (tercer servicio, muchos días en leche, verano) le va peor sin trabajar peor. Por eso
+    cada servicio tiene una probabilidad de preñar según el tipo de vaca, sacada de este mismo tambo. La suma es lo que se esperaba de cada uno.</p>
+  <p><b>Concepción ajustada.</b> La del tambo, más o menos lo que cada uno se aparta de lo esperado. A un toro se le descuenta el efecto del
+    inseminador que lo usó, y al inseminador el de los toros.</p>
+  <p><b>Mejor o peor.</b> Solo se dice con 30 servicios con resultado o más, y si la diferencia supera el azar (95%). Aun así, de cada 20
+    comparados uno puede salir marcado por casualidad: conviene ver si se repite en otro período.</p>
+  <p><b>Preñó.</b> Un diagnóstico positivo señala ese servicio como el efectivo. <b>No preñó:</b> hay un diagnóstico negativo, o la vaca se volvió
+    a inseminar entre 3 y 60 días después.</p>
+  <p><b>Lo que no entra en la concepción.</b> Los servicios de menos de 60 días sin resultado, los viejos sin diagnóstico cargado y la monta natural.</p>
+</details>
 
 <script>
 (() => {
   let datos = null, tamboDe = null, detalle = null, grafico = null, pedido = 0, pedidoDetalle = 0, reintento = null, esperas = 0;
-  const MAX_ESPERAS = 60;
+  const MAX_ESPERAS = 60, Z95 = 1.96, SIN_DATO = '(sin dato)';
+  const MIN_PUNTO = 10;                    // con menos servicios el punto solo muestra azar: va en la tabla y no en el gráfico
   const vista = { dim: 'inseminador', sel: null };
-  const COMPARABLES = ['inseminador', 'toro', 'empresa', 'sexado'];   // los que tienen embudo, ajuste y detalle
-  const num = (v, dec = 1) => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: dec, minimumFractionDigits: dec });
-  const ent = v => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: 0 });
-  const SENAL = { mejor: ['Mejor que lo esperado', 'good'], peor: ['Peor que lo esperado', 'critical'],
-                  igual: ['Dentro de lo esperado', 'accent'], pocos: ['Pocos servicios', 'muted'] };
-  const chip = s => { const [t, c] = SENAL[s] || SENAL.pocos; return `<span class="in-chip ${c}">${escHtml(t)}</span>`; };
-  const etiqueta = d => (datos.etiquetas || {})[d] || d;
+  // El orden lo dan estas listas: `jsonify` ordena las claves de un objeto alfabéticamente.
+  const COMPARABLES = { inseminador: 'Inseminadores', toro: 'Toros', empresa: 'Empresas de semen', sexado: 'Tipo de semen' };
+  const DEL_TAMBO = { clase: 'Tipo de vaca', deo: 'Días en leche', servicio: 'Número de servicio', estacion: 'Estación', mes: 'Mes' };
+  const SENAL = { mejor: ['Mejor que lo esperado', 'bien'], peor: ['Peor que lo esperado', 'mal'],
+                  igual: ['Dentro de lo esperado', ''], pocos: ['Pocos servicios para decirlo', ''] };
+  const num = (v, dec = 1) => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: dec });
+  const pct = (v, dec = 1) => v == null ? '—' : num(v, dec) + '%';
+  const lectura = s => { const [t, n] = SENAL[s] || SENAL.pocos; return `<span class="rp-e" data-nivel="${escHtml(n)}">${escHtml(t)}</span>`; };
+  // Sin días en leche está, sobre todo, la que todavía no parió: no es un dato que falte cargar.
+  const nombreEn = (dim, f) => f.clave === SIN_DATO ? (dim === 'deo' ? 'Vaquillonas o sin parto cargado' : 'Sin cargar') : dim === 'mes' ? etiquetaMes(f.clave) : f.nombre;
+  const nombreDe = f => nombreEn(vista.dim, f);
   const color = s => css(s === 'mejor' ? '--good' : s === 'peor' ? '--critical' : s === 'igual' ? '--accent' : '--muted');
+  const porId = id => document.getElementById(id);
+  // Un mes con servicios de menos de 60 días: ya se saben los que repitieron y todavía no los que preñaron.
+  const incompleto = f => vista.dim === 'mes' && f.clave >= menosDias(datos.hasta, 60).slice(0, 7);
 
-  function kpis() {
+  function cifras() {
     const t = datos.tambo;
-    const k = (rotulo, valor, detalleTxt) => `<div class="in-kpi"><span>${escHtml(rotulo)}</span>
-      <div class="in-valor">${escHtml(valor)}</div><span>${escHtml(detalleTxt)}</span></div>`;
-    return `<div class="in-kpis">
-      ${k('Concepción del tambo', t.cr == null ? '—' : num(t.cr) + ' %', t.cr == null ? 'sin servicios con resultado' : `entre ${num(t.ic_bajo)} y ${num(t.ic_alto)} % (95 %)`)}
-      ${k('Servicios con resultado', ent(t.resueltos), `${ent(t.si)} preñaron, de ${ent(t.servicios)} servicios`)}
-      ${k('Servicios por concepción', t.sc == null ? '—' : num(t.sc, 2), 'menos es mejor')}
-      ${k('Sin resultado', ent(t.pendientes + t.sin_diagnostico), `${ent(t.pendientes)} pendientes, ${ent(t.sin_diagnostico)} sin diagnóstico`)}
-      ${k('Quiénes intervienen', `${ent(t.inseminadores)} / ${ent(t.toros)}`, 'inseminadores / toros')}
-    </div>`;
+    return [
+      ['Concepción del tambo', pct(t.cr), t.cr == null ? 'Sin servicios con resultado.' : `${num(t.si, 0)} preñaron, de ${num(t.resueltos, 0)} servicios con resultado.`],
+      ['Servicios por preñez', num(t.sc, 2), 'Menos es mejor.'],
+      ['Esperan resultado', num(t.pendientes, 0), 'Servicios de los últimos 60 días.'],
+      ['Sin diagnóstico cargado', num(t.sin_diagnostico, 0), `Servicios viejos: ${pct(100 * t.sin_diagnostico / Math.max(1, t.servicios), 0)} del total. No entran en la concepción.`],
+    ].map(([a, b, c]) => `<section><h3>${escHtml(a)}</h3><p><b>${escHtml(b)}</b><span>${escHtml(c)}</span></p></section>`).join('');
   }
 
-  // El orden lo da esta lista: `jsonify` ordena las claves de un objeto alfabéticamente.
-  const ORDEN = ['inseminador', 'toro', 'empresa', 'sexado', 'clase', 'deo', 'servicio', 'estacion', 'mes'];
-  const dimensiones = () => `<div class="in-dims">${ORDEN.filter(d => datos.dimensiones[d])
-    .map(d => `<button type="button" data-in-dim="${escHtml(d)}" aria-pressed="${d === vista.dim}">${escHtml(etiqueta(d))}</button>`).join('')}</div>`;
+  const botones = (titulo, opciones) => `<div><span>${escHtml(titulo)}</span><div class="lac-segment" role="group" aria-label="${escHtml(titulo)}">${
+    Object.keys(opciones).filter(d => datos.dimensiones[d]).map(d =>
+      `<button type="button" class="lac-segment__item" data-in-dim="${escHtml(d)}" aria-pressed="${d === vista.dim}">${escHtml(opciones[d])}</button>`).join('')}</div></div>`;
 
-  function tabla(filas, comparable) {
-    const encabezado = comparable
-      ? '<th class="num">Concepción ajustada</th><th class="num">Observadas / esperadas</th><th>Lectura</th><th class="num">Vacas difíciles*</th>'
-      : '<th class="num">Esperado</th><th>Lectura</th>';
-    const cuerpo = filas.map(f => {
-      const sel = comparable ? ` data-sel="${escHtml(f.clave)}"` : '';
-      const marca = vista.sel === f.clave ? ' class="in-elegida"' : '';
-      const extra = comparable
-        ? `<td class="num">${num(f.cr_aj)} %</td><td class="num">${f.o_e == null ? '—' : num(f.o_e, 2)}<br><span class="in-chico">${num(f.si, 0)} de ${num(f.esperado)}</span></td>
-           <td>${chip(f.senal)}</td><td class="num"><span class="in-chico">DEO ${f.deo_prom == null ? '—' : ent(f.deo_prom)} · 1.º serv. ${num(f.primeros_pct, 0)} % · vaquillonas ${num(f.vaquillonas_pct, 0)} %</span></td>`
-        : `<td class="num">${num(f.esperado)}</td><td>${chip(f.senal)}</td>`;
-      return `<tr${sel}${marca}><td class="in-nombre">${escHtml(f.nombre)}</td><td class="num">${ent(f.servicios)}</td><td class="num">${ent(f.resueltos)}</td>
-        <td class="num"><b>${num(f.cr)} %</b><br><span class="in-chico">${f.ic_bajo == null ? '' : `${num(f.ic_bajo, 0)}–${num(f.ic_alto, 0)} %`}</span></td>
-        <td class="num">${f.sc == null ? '—' : num(f.sc, 2)}</td>
-        <td class="num">${f.retorno_regular_pct == null ? '—' : num(f.retorno_regular_pct, 0) + ' %'}</td>
-        <td class="num">${f.resueltos ? num(100 * f.sin_diagnostico / Math.max(1, f.servicios), 0) + ' %' : '—'}</td>${extra}</tr>`;
-    }).join('');
-    return `<div class="tabla-scroll" style="max-height:520px"><table class="lac-table in-tabla"><thead><tr><th>${escHtml(etiqueta(vista.dim))}</th>
-      <th class="num">Servicios</th><th class="num">Con resultado</th><th class="num">Concepción</th><th class="num">Serv. por concepción</th>
-      <th class="num" title="Volvió a celo entre los días 18 y 24: el retorno regular">Retorno 18–24 d</th><th class="num" title="Servicios que quedaron sin diagnóstico cargado">Sin diagnóstico</th>${encabezado}</tr></thead>
-      <tbody>${cuerpo}</tbody></table></div>`;
+  const comunes = f => `<td>${num(f.resueltos, 0)}<small>de ${num(f.servicios, 0)}</small></td>
+    <td>${pct(f.cr)}${f.ic_bajo == null ? '' : `<small>entre ${pct(f.ic_bajo, 0)} y ${pct(f.ic_alto, 0)}</small>`}</td>`;
+  const finales = f => `<td>${pct(f.retorno_regular_pct, 0)}</td><td>${pct(100 * f.sin_diagnostico / Math.max(1, f.servicios), 0)}</td>`;
+
+  function tablaComparable(filas) {
+    return `<table class="lac-table rcs-tabla"><thead><tr><th>${escHtml(COMPARABLES[vista.dim])}</th><th class="texto">Lectura</th><th>Concepción ajustada</th>
+      <th>Preñeces contra lo esperado</th><th>Con resultado</th><th>Concepción sin ajustar</th><th class="texto">Qué vacas le tocaron</th>
+      <th>Repitieron a los 18 a 24 días</th><th>Sin diagnóstico</th></tr></thead><tbody>${filas.map(f => {
+        const dif = Math.round(f.si - f.esperado);
+        return `<tr data-sel="${escHtml(f.clave)}"${vista.sel === f.clave ? ' class="in-elegida"' : ''}>
+          <td><button type="button" class="in-ver">${escHtml(nombreDe(f))}</button></td><td class="texto">${lectura(f.senal)}</td><td>${pct(f.cr_aj)}</td>
+          <td>${f.resueltos ? `${dif ? `${num(Math.abs(dif), 0)} ${dif > 0 ? 'más' : 'menos'}` : 'Igual'}<small>${num(f.si, 0)} de ${num(f.esperado, 0)} esperadas</small>` : '—'}</td>
+          ${comunes(f)}<td class="texto">${f.deo_prom == null ? '' : `${num(f.deo_prom, 0)} días en leche, `}${pct(f.primeros_pct, 0)} primer servicio, ${pct(f.vaquillonas_pct, 0)} vaquillonas</td>${finales(f)}</tr>`;
+      }).join('')}</tbody></table>`;
+  }
+
+  const tablaTambo = filas => `<table class="lac-table rcs-tabla"><thead><tr><th>${escHtml(DEL_TAMBO[vista.dim])}</th><th>Con resultado</th><th>Concepción</th>
+    <th>Servicios por preñez</th><th>Repitieron a los 18 a 24 días</th><th>Sin diagnóstico</th></tr></thead><tbody>${filas.map(f =>
+      `<tr><td>${escHtml(nombreDe(f))}${incompleto(f) ? '<small>faltan chequeos</small>' : ''}</td>${comunes(f)}<td>${num(f.sc, 2)}</td>${finales(f)}</tr>`).join('')}</tbody></table>`;
+
+  function resumen(filas) {
+    const quienes = s => filas.filter(f => f.senal === s && f.clave !== SIN_DATO).map(nombreDe);
+    const parte = (titulo, l) => l.length ? `${titulo}: ${l.slice(0, 8).join(', ')}${l.length > 8 ? ` y ${l.length - 8} más` : ''}. ` : '';
+    if (!filas.some(f => f.senal !== 'pocos')) return 'Ninguno llega a 30 servicios con resultado: todavía no se puede decir quién rinde mejor.';
+    return parte('Mejor que lo esperado', quienes('mejor')) + parte('Peor que lo esperado', quienes('peor')) ||
+      'Ninguno se aparta de lo esperado más de lo que explica el azar.';
   }
 
   function cuadro() {
-    const filas = datos.dimensiones[vista.dim] || [];
-    const comparable = COMPARABLES.includes(vista.dim);
-    const nota = comparable
-      ? `<div class="aviso" style="margin-top:8px">*Es el tipo de vaca que le tocó, no su resultado: sirve para entender por qué la concepción ajustada difiere de la cruda.
-          Tocá una fila para ver cómo le va según el tipo de vaca, los días en leche, el número de servicio y la estación.${vista.dim === 'toro' ? ' Cada toro está ajustado por el inseminador que lo usó.' : vista.dim === 'inseminador' ? ' Cada inseminador está ajustado por los toros que usó.' : ''}</div>`
-      : `<div class="aviso" style="margin-top:8px">Es lo que logra el tambo en cada grupo: son los mismos grupos con los que se calcula lo esperado de cada servicio.</div>`;
-    return `<div class="in-panel"><h3>${escHtml(etiqueta(vista.dim))}</h3>
-      ${comparable ? `<span class="aviso">Gráfico de embudo: cada punto es uno; arriba es mejor, y a la derecha tiene más servicios. Fuera de las líneas, el azar no lo explica.</span>` : ''}
-      <div class="in-caja"><canvas id="chart-in"></canvas></div>${nota}${tabla(filas, comparable)}</div>`;
-  }
-
-  function dibujarGrafico() {
-    const filas = (datos.dimensiones[vista.dim] || []).filter(f => f.cr != null);
-    if (grafico) { grafico.destroy(); grafico = null; }
-    const lienzo = document.getElementById('chart-in');
-    if (!lienzo || !filas.length) return;
-    const base = datos.tambo.cr;
-    if (COMPARABLES.includes(vista.dim) && base != null) {
-      const puntos = filas.filter(f => f.cr_aj != null);
-      const nMax = Math.max(60, ...puntos.map(f => f.resueltos)) * 1.08;
-      const limite = (z, signo) => { const o = []; for (let n = 10; n <= nMax; n += Math.max(2, nMax / 60)) {
-        const p = base / 100; o.push({ x: n, y: 100 * (p + signo * z * Math.sqrt(p * (1 - p) / n)) }); } return o; };
-      const l = (nombre, datosL, dash) => ({ type: 'line', label: nombre, data: datosL, borderColor: css('--muted'), borderWidth: 1.2, borderDash: dash,
-        pointRadius: 0, fill: false, order: 5 });
-      grafico = new Chart(lienzo, { type: 'scatter', data: { datasets: [
-        { label: 'Inseminadores', data: puntos.map(f => ({ x: f.resueltos, y: f.cr_aj, f })), order: 1, pointRadius: 6, pointHoverRadius: 8,
-          backgroundColor: puntos.map(f => color(f.senal)), borderColor: puntos.map(f => color(f.senal)) },
-        l('Concepción del tambo', [{ x: 10, y: base }, { x: nMax, y: base }], []),
-        l('Límite 95 % (arriba)', limite(Z95, 1), [5, 4]), l('Límite 95 % (abajo)', limite(Z95, -1), [5, 4])] },
-        options: { ...baseOpts(false), interaction: { mode: 'nearest', intersect: true },
-          plugins: { legend: { display: false }, tooltip: { callbacks: { title: c => c[0].raw.f ? c[0].raw.f.nombre : '',
-            label: c => c.raw.f ? [`Concepción ajustada ${num(c.raw.y)} %  ·  cruda ${num(c.raw.f.cr)} %`, `${ent(c.raw.f.resueltos)} servicios con resultado`, SENAL[c.raw.f.senal][0]] : [] } } },
-          onClick: (_e, els) => { const f = els.length && els[0].element.$context.raw.f; if (f) elegir(f.clave); },
-          scales: { x: { type: 'linear', title: { display: true, text: 'Servicios con resultado' }, min: 0, grid: { display: false } },
-                    y: { title: { display: true, text: 'Concepción ajustada (%)' }, grid: { color: css('--grid') }, beginAtZero: false } } } });
-    } else {
-      grafico = new Chart(lienzo, { type: 'bar', data: { labels: filas.map(f => f.nombre), datasets: [
-        { label: 'Concepción', data: filas.map(f => f.cr), backgroundColor: css('--accent'), order: 2 },
-        { type: 'line', label: 'Tambo', data: filas.map(() => base), borderColor: css('--muted'), borderDash: [5, 4], pointRadius: 0, order: 1 }] },
-        options: { ...baseOpts(true), plugins: { legend: { display: true }, tooltip: { callbacks: { afterLabel: c => c.datasetIndex === 0 ? `${ent(filas[c.dataIndex].resueltos)} servicios con resultado` : '' } } } } });
-    }
-  }
-  const Z95 = 1.96;
-
-  function render() {
-    document.getElementById('ins-info').textContent =
-      `Del ${datos.desde} al ${datos.hasta}. ${datos.tambo.servicios ? '' : 'No hay inseminaciones en ese período. '}` +
-      'Los servicios de los últimos 60 días todavía no tienen resultado.';
-    const avisos = (datos.avisos || []).map(a => `<div class="aviso" style="margin-top:6px;color:var(--warning)">${escHtml(a)}</div>`).join('');
-    document.getElementById('ins-cuerpo').innerHTML = avisos + kpis() + dimensiones() + cuadro() + '<div id="in-detalle"></div>';
-    dibujarGrafico();
+    const filas = datos.dimensiones[vista.dim] || [], comparable = vista.dim in COMPARABLES;
+    const titulo = COMPARABLES[vista.dim] || `Concepción por ${DEL_TAMBO[vista.dim].toLowerCase()}`;
+    const nota = comparable ? 'Cada punto es uno: más arriba, mejor concepción ajustada; más a la derecha, más servicios. Entre las líneas punteadas la diferencia puede ser azar. ' +
+        `Con menos de ${MIN_PUNTO} servicios con resultado no se dibuja.`
+      : vista.dim === 'mes' ? 'A los servicios de los últimos 60 días les faltan chequeos: esos meses no se dibujan.' : 'Lo que logra el tambo en cada grupo. Con esto se arma lo esperado de cada servicio.';
+    porId('in-cuadro').innerHTML = `<section class="rend-g rend-ancho"><h3>${escHtml(titulo)}</h3>
+      ${comparable ? `<p>${escHtml(resumen(filas))}</p>` : ''}<p class="rend-que">${escHtml(nota)}</p>
+      <div class="chart-box" style="height:320px"><canvas id="chart-in"></canvas></div>
+      ${comparable ? '<p class="rend-que">Tocá un nombre para ver cómo le va con cada tipo de vaca.</p>' : ''}
+      <div class="rend-tabla" style="max-height:520px;overflow:auto">${comparable ? tablaComparable(filas) : tablaTambo(filas)}</div></section>`;
+    dibujarGrafico(filas, comparable);
     pintarDetalle();
   }
 
+  function dibujarGrafico(filas, comparable) {
+    if (grafico) { grafico.destroy(); grafico = null; }
+    const base = datos.tambo.cr;
+    if (base == null) return;
+    const gris = css('--text-secondary');
+    if (!comparable) {
+      const o = baseOpts(true);
+      o.scales.y.title = { display: true, text: '% de concepción' };
+      grafico = dibujar('chart-in', null, { type: 'bar', options: o, data: { labels: filas.map(nombreDe), datasets: [
+        { label: 'Concepción', data: filas.map(f => incompleto(f) ? null : f.cr), backgroundColor: css('--accent'), maxBarThickness: 48, borderRadius: 3, order: 2 },
+        { type: 'line', label: `Todo el tambo (${pct(base)})`, data: filas.map(() => base), borderColor: gris, backgroundColor: gris, borderWidth: 1.5, borderDash: [6, 4], pointRadius: 0, order: 1 }] } });
+      return;
+    }
+    const puntos = filas.filter(f => f.cr_aj != null && f.resueltos >= MIN_PUNTO);
+    if (!puntos.length) return;
+    const p = base / 100, nMax = Math.max(60, ...puntos.map(f => f.resueltos)) * 1.08;
+    const limite = signo => { const l = []; for (let n = MIN_PUNTO; n <= nMax; n += Math.max(1, nMax / 80))
+      l.push({ x: n, y: Math.min(100, Math.max(0, 100 * (p + signo * Z95 * Math.sqrt(p * (1 - p) / n)))) }); return l; };
+    const linea = (label, data, dash) => ({ type: 'line', label, data, borderColor: gris, backgroundColor: gris, borderWidth: 1.2, borderDash: dash, pointRadius: 0, fill: false, order: 5 });
+    const o = baseOpts(false);
+    o.interaction = { mode: 'nearest', intersect: true };
+    o.plugins = { ...o.plugins, legend: { display: false }, tooltip: { callbacks: { title: c => c[0]?.raw.f ? nombreDe(c[0].raw.f) : '',
+      label: c => c.raw.f ? [`Concepción ajustada ${pct(c.raw.y)}`, `Sin ajustar ${pct(c.raw.f.cr)}`, `${num(c.raw.f.resueltos, 0)} servicios con resultado`, SENAL[c.raw.f.senal][0]] : [] } } };
+    o.onClick = (_e, els) => { const f = els.length && els[0].element.$context.raw.f; if (f) elegir(f.clave); };
+    const ys = puntos.map(f => f.cr_aj);
+    o.scales = { x: { type: 'linear', min: 0, title: { display: true, text: 'Servicios con resultado' }, grid: { display: false } },
+                 y: { min: Math.max(0, Math.floor((Math.min(base - 15, ...ys) - 3) / 10) * 10), max: Math.min(100, Math.ceil((Math.max(base + 15, ...ys) + 3) / 10) * 10),
+                      title: { display: true, text: '% de concepción ajustada' }, grid: { color: css('--grid') } } };
+    grafico = dibujar('chart-in', null, { type: 'scatter', options: o, data: { datasets: [
+      { label: COMPARABLES[vista.dim], data: puntos.map(f => ({ x: f.resueltos, y: f.cr_aj, f })), order: 1, pointRadius: 6, pointHoverRadius: 8,
+        backgroundColor: puntos.map(f => color(f.senal)), borderColor: puntos.map(f => color(f.senal)) },
+      linea('Concepción del tambo', [{ x: 0, y: base }, { x: nMax, y: base }], []),
+      linea('Límite de arriba', limite(1), [5, 4]), linea('Límite de abajo', limite(-1), [5, 4])] } });
+  }
+
+  function render() {
+    const t = datos.tambo, vacio = !t.servicios;
+    porId('ins-info').textContent = `Servicios del ${valorTarea(datos.desde)} al ${valorTarea(datos.hasta)}.`;
+    porId('ins-cuerpo').innerHTML = (datos.avisos || []).slice(0, vacio ? 1 : undefined).map(a => `<p class="rend-que">${escHtml(a)}</p>`).join('') +
+      (vacio ? '' : `<div class="rcs-cifras">${cifras()}</div><div class="in-grupo">${botones('Comparar', COMPARABLES)}${botones('El tambo según', DEL_TAMBO)}</div>
+        <div class="rend-grilla" id="in-cuadro"></div><div id="in-detalle" style="margin-top:16px"></div>`);
+    if (!vacio) cuadro();
+  }
+
   function pintarDetalle() {
-    const cont = document.getElementById('in-detalle');
+    const cont = porId('in-detalle');
     if (!cont) return;
     if (!vista.sel || !detalle) { cont.innerHTML = ''; return; }
-    const titulos = { clase: 'Tipo de vaca', deo: 'Días en leche', servicio: 'Número de servicio', estacion: 'Estación' };
-    const bloque = k => {
-      const filas = (detalle.desgloses[k] || []).filter(f => f.resueltos > 0);
-      const tope = Math.max(50, ...filas.map(f => Math.max(f.cr || 0, f.cr_tambo || 0)));
-      return `<div><h4 style="margin:10px 0 4px">${escHtml(titulos[k])}</h4><table class="lac-table"><thead><tr><th>Grupo</th><th class="num">Con resultado</th>
-        <th>Concepción (barra azul) y tambo (gris)</th><th class="num">Diferencia</th><th>Lectura</th></tr></thead><tbody>
-        ${filas.map(f => { const dif = f.cr == null || f.cr_tambo == null ? null : f.cr - f.cr_tambo;
-          return `<tr><td>${escHtml(f.nombre)}</td><td class="num">${ent(f.resueltos)}</td>
-          <td><span class="in-barra" style="width:${escHtml(Math.round(100 * (f.cr || 0) / tope))}px"></span> ${num(f.cr, 0)} %<br>
-              <span class="in-barra tambo" style="width:${escHtml(Math.round(100 * (f.cr_tambo || 0) / tope))}px"></span> <span class="in-chico">${num(f.cr_tambo, 0)} %</span></td>
-          <td class="num">${dif == null ? '—' : (dif > 0 ? '+' : '') + num(dif, 0) + ' pts'}</td><td>${chip(f.senal)}</td></tr>`; }).join('')}
-        </tbody></table></div>`;
-    };
-    cont.innerHTML = `<div class="in-panel"><h3>${escHtml(detalle.valor)} según el tipo de vaca</h3>
-      <span class="aviso">${ent(detalle.servicios)} servicios. «Lectura» compara su concepción con la del tambo en el mismo grupo: con pocos casos dice «pocos servicios» y no se saca conclusión.</span>
-      <div class="in-desglose">${['clase', 'deo', 'servicio', 'estacion'].map(bloque).join('')}</div></div>`;
+    const quien = (datos.dimensiones[vista.dim] || []).find(f => f.clave === vista.sel);
+    const bloque = k => `<tr class="total"><td>${escHtml(DEL_TAMBO[k])}</td><td colspan="5"></td></tr>${(detalle.desgloses[k] || []).filter(f => f.resueltos > 0 && !(k === 'deo' && f.clave === SIN_DATO)).map(f => {
+        const dif = f.cr == null || f.cr_tambo == null ? null : Math.round(f.cr - f.cr_tambo);
+        return `<tr><td>${escHtml(nombreEn(k, f))}</td><td>${num(f.resueltos, 0)}</td><td>${pct(f.cr, 0)}</td><td>${pct(f.cr_tambo, 0)}</td>
+          <td>${dif == null ? '—' : dif ? `${num(Math.abs(dif), 0)} ${Math.abs(dif) === 1 ? 'punto' : 'puntos'} ${dif > 0 ? 'más' : 'menos'}` : 'Igual'}</td><td class="texto">${lectura(f.senal)}</td></tr>`;
+      }).join('')}`;
+    cont.innerHTML = `<div class="rend-grilla"><section class="rend-g rend-ancho"><h3>${escHtml(quien ? nombreDe(quien) : detalle.valor)}, con cada tipo de vaca</h3>
+      <p class="rend-que">${num(detalle.servicios, 0)} servicios, contra lo que logra el tambo en el mismo grupo.</p>
+      <div class="rend-tabla"><table class="lac-table rcs-tabla"><thead><tr><th>Grupo</th><th>Con resultado</th><th>Concepción</th><th>El tambo</th><th>Diferencia</th>
+      <th class="texto">Lectura</th></tr></thead><tbody>${['clase', 'deo', 'servicio', 'estacion'].map(bloque).join('')}</tbody></table></div></section></div>`;
   }
 
   async function elegir(clave) {
     vista.sel = clave;
     detalle = null;
-    const este = ++pedidoDetalle;
-    document.querySelectorAll('#ins-cuerpo .in-tabla tr[data-sel]').forEach(tr => tr.classList.toggle('in-elegida', tr.dataset.sel === clave));
-    const cont = document.getElementById('in-detalle');
-    if (cont) cont.innerHTML = '<div class="aviso" style="margin-top:12px">Cargando…</div>';
+    const este = ++pedidoDetalle, cont = porId('in-detalle');
+    document.querySelectorAll('#in-cuadro tr[data-sel]').forEach(tr => tr.classList.toggle('in-elegida', tr.dataset.sel === clave));
+    if (cont) cont.innerHTML = '<p class="rend-que">Cargando…</p>';
     try {
-      const d = await pedirJSON(`/api/reproduccion/inseminacion/detalle?${consultaBase()}&dim=${encodeURIComponent(vista.dim)}&valor=${encodeURIComponent(clave)}`);
+      // Con las fechas y el rebaño de lo que está a la vista, no con los que se estén escribiendo en los filtros.
+      const d = await pedirJSON(`/api/reproduccion/inseminacion/detalle?${datos.consulta}&dim=${encodeURIComponent(vista.dim)}&valor=${encodeURIComponent(clave)}`);
       if (este !== pedidoDetalle) return;
       detalle = d;
       pintarDetalle();
-      document.getElementById('in-detalle')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      porId('in-detalle')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     } catch (e) {
-      if (este === pedidoDetalle && cont) cont.innerHTML = `<div class="aviso">Error: ${escHtml(e.message)}</div>`;
+      if (este === pedidoDetalle && cont) cont.innerHTML = `<p class="rend-que">${escHtml(e.calentando ? e.message + ' Volvé a tocar el nombre en unos segundos.' : 'No se pudo leer: ' + e.message)}</p>`;
     }
   }
 
   function consultaBase() {
-    const g = id => document.getElementById(id).value;
-    return `desde=${encodeURIComponent(g('in-desde'))}&hasta=${encodeURIComponent(g('in-hasta'))}` +
-      `&rebano=${encodeURIComponent(g('in-rebano'))}&tambo=${encodeURIComponent(tamboActual)}`;
+    const g = id => encodeURIComponent(porId(id).value);
+    return `desde=${g('in-desde')}&hasta=${g('in-hasta')}&rebano=${g('in-rebano')}&tambo=${encodeURIComponent(tamboActual)}`;
+  }
+
+  // Lo de los filtros o el tambo anteriores no queda a la vista, ni entra una respuesta suya que llegue tarde.
+  function vaciar() {
+    clearTimeout(reintento);
+    pedido++; pedidoDetalle++;
+    datos = detalle = vista.sel = null;
+    if (grafico) { grafico.destroy(); grafico = null; }
+    porId('ins-cuerpo').innerHTML = '';
   }
 
   async function cargar() {
-    const este = ++pedido;
-    clearTimeout(reintento);
-    const info = document.getElementById('ins-info');
-    const sel = document.getElementById('in-rebano');
+    vaciar();
+    const este = pedido, info = porId('ins-info'), sel = porId('in-rebano');
+    info.textContent = 'Leyendo las inseminaciones…';
     // La lista de rebaños es de cada tambo: se pide acá (no con la compartida de Resultados, que no se renueva al
     // cambiar de tambo ni se reintenta si la base todavía calentaba).
     if (sel.dataset.tambo !== tamboActual || !sel.options.length || sel.options[0].value === '') {
@@ -229,37 +219,43 @@
         delete sel.dataset.tambo;
       }
     }
-    const poner = (id, def) => { const e = document.getElementById(id); if (!e.value) e.value = def; };
+    const poner = (id, def) => { const e = porId(id); if (!e.value) e.value = def; };
     poner('in-hasta', hoyISO());
-    poner('in-desde', menosDias(document.getElementById('in-hasta').value, 548));
-    info.textContent = 'Leyendo las inseminaciones…';
+    poner('in-desde', menosDias(porId('in-hasta').value, 548));
+    const consulta = consultaBase();
     try {
-      const d = await pedirJSON(`/api/reproduccion/inseminacion?${consultaBase()}`);
+      const d = await pedirJSON(`/api/reproduccion/inseminacion?${consulta}`);
       if (este !== pedido) return;
-      datos = d; tamboDe = tamboActual; esperas = 0; detalle = null; vista.sel = null;
+      datos = { ...d, consulta }; tamboDe = tamboActual; esperas = 0;
       if (!d.dimensiones[vista.dim]) vista.dim = 'inseminador';
       render();
     } catch (e) {
       if (este !== pedido) return;
       if (e.calentando && ++esperas < MAX_ESPERAS) { info.textContent = e.message; reintento = setTimeout(cargar, 5000); return; }
-      info.textContent = e.calentando ? 'La base no terminó de calcularlo. Probá más tarde.' : 'Error: ' + e.message;
+      info.textContent = e.calentando ? 'La base no terminó de calcularlo. Probá más tarde.' : 'No se pudo calcular: ' + e.message;
     }
   }
 
-  document.getElementById('in-aplicar').addEventListener('click', () => { esperas = 0; datos = null; cargar(); });
-  document.getElementById('in-rebano').addEventListener('change', () => { esperas = 0; datos = null; cargar(); });
-  document.getElementById('ins-cuerpo').addEventListener('click', ev => {
+  const aplicar = () => { esperas = 0; cargar(); };
+  porId('in-aplicar').addEventListener('click', aplicar);
+  porId('in-rebano').addEventListener('change', aplicar);
+  porId('ins-cuerpo').addEventListener('click', ev => {
     const b = ev.target.closest('[data-in-dim]');
-    if (b) { vista.dim = b.dataset.inDim; vista.sel = null; detalle = null; render(); return; }
+    if (b) {
+      vista.dim = b.dataset.inDim; vista.sel = detalle = null; pedidoDetalle++;
+      document.querySelectorAll('#ins-cuerpo [data-in-dim]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      cuadro();
+      return;
+    }
     const tr = ev.target.closest('tr[data-sel]');
     if (tr) elegir(tr.dataset.sel);
   });
 
   globalThis.inseminacion = {
-    cargar, tieneDatos: () => !!datos && tamboDe === tamboActual,
-    parar: () => { clearTimeout(reintento); pedido++; },
-    olvidar: () => { clearTimeout(reintento); pedido++; datos = null; ['ins-cuerpo', 'ins-info'].forEach(id => { document.getElementById(id).innerHTML = ''; }); },
-    pintar: d => { datos = d; tamboDe = tamboActual; render(); },
+    cargar, elegir, tieneDatos: () => !!datos && tamboDe === tamboActual,
+    parar: () => { if (!datos) vaciar(); },
+    olvidar: () => { vaciar(); esperas = 0; porId('ins-info').textContent = ''; const s = porId('in-rebano'); s.innerHTML = ''; delete s.dataset.tambo; },
+    pintar: (d, dim) => { datos = d; tamboDe = tamboActual; vista.dim = dim || vista.dim; render(); },
   };
 })();
 </script>
