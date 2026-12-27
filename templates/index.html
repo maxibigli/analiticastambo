@@ -175,6 +175,44 @@
       </details>
     </div>
 
+    <div id="repro-panel-preneces" hidden>
+      <p class="rend-que">Cuándo se preña el rodeo: a cuántos días en ordeñe y en qué meses.</p>
+      <div class="rend-elegir">
+        <label>Tipo <select id="pren-tipo">
+          <option value="vacas" selected>Vacas</option>
+          <option value="vaquillonas">Vaquillonas</option>
+          <option value="ambas">Vacas y vaquillonas</option>
+        </select></label>
+        <label>Rebaño <select id="pren-rebano"></select></label>
+        <label>Desde <input type="date" id="pren-desde"></label>
+        <label>Hasta <input type="date" id="pren-hasta"></label>
+        <button class="secundario" id="pren-aplicar">Aplicar</button>
+      </div>
+      <div class="rend-info" id="pren-info" role="status"></div>
+      <div id="pren-cuerpo" hidden>
+        <div class="rcs-cifras" id="pren-cifras"></div>
+        <div class="lac-segment" id="pren-dim" role="group" aria-label="Cómo repartir las preñeces" style="margin-bottom:12px">
+          <button type="button" class="lac-segment__item" data-dim="deo" aria-pressed="true">Por días en ordeñe</button>
+          <button type="button" class="lac-segment__item" data-dim="mes" aria-pressed="false">Por mes</button>
+        </div>
+        <div id="pren-aviso"></div>
+        <section class="rend-g" id="pren-detalle">
+          <h3 id="pren-titulo"></h3>
+          <p class="rend-que">Cada barra es la parte de las preñeces de su grupo. La línea es cuánto del total ya se había logrado hasta ahí.</p>
+          <div class="chart-box" style="height:320px"><canvas id="chart-preneces"></canvas></div>
+          <div class="rend-tabla" id="pren-tabla"></div>
+        </section>
+      </div>
+      <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+        <p><b>Por días en ordeñe.</b> Si domina el tramo de 0 a 100, el rodeo se preña temprano. Si el peso se corre a la derecha, las
+          lactancias se están alargando.</p>
+        <p><b>Por mes.</b> Sirve para encontrar meses flojos de servicio: calor, falta de personal o celos que no se detectan.</p>
+        <p><b>Qué se cuenta.</b> Cada preñez confirmada, en la fecha de la inseminación que quedó. Si tiene varios chequeos positivos se
+          cuenta una sola vez. Los días en ordeñe van desde el parto que abrió esa lactancia.</p>
+        <p><b>Primera lactancia aparte.</b> La vaca de primer parto suele preñarse distinto, y mezclarla con el resto lo esconde.</p>
+      </details>
+    </div>
+
   {# Las pestañas que todavía llevan el diseño anterior: una sola tarjeta con sus paneles. #}
   <section class="card" id="repro-card" hidden>
 
@@ -541,56 +579,6 @@
           <div class="chart-box" style="height:300px"><canvas id="chart-perf-conc"></canvas></div>
         </div>
       </div>
-    </div>
-
-    <div id="repro-panel-preneces" hidden>
-      <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Tipo
-          <select id="pren-tipo" style="padding:6px 8px">
-            <option value="vacas" selected>Vacas</option>
-            <option value="vaquillonas">Vaquillonas</option>
-            <option value="ambas">Vacas y vaquillonas</option>
-          </select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Rebaño
-          <select id="pren-rebano" style="padding:6px 8px"></select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="pren-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="pren-hasta" style="padding:6px 8px">
-        </label>
-        <button class="secundario" id="pren-aplicar">Aplicar</button>
-        <div class="lac-segment" id="pren-dim" role="group" aria-label="Dimensión" style="margin-left:auto">
-          <button class="lac-segment__item" data-dim="deo" aria-pressed="true">Por DEO</button>
-          <button class="lac-segment__item" data-dim="mes" aria-pressed="false">Por mes</button>
-        </div>
-      </div>
-
-      <p class="explica" style="margin-top:10px">
-        <b>Qué busca.</b> Contestar <i>cuándo</i> se preña el rodeo. <b>Por DEO</b> muestra a
-        cuántos días de ordeñe quedó preñada cada vaca: si la barra de 0-100 domina, el rodeo se
-        preña temprano; si el peso se corre a la derecha, las vacas se están estirando y cada día
-        de más es leche que no se produce. <b>Por mes</b> muestra en qué meses se lograron las
-        preñeces, para detectar meses flojos de servicio (calor, falta de personal, un problema de
-        detección de celo).
-        <br><b>Cómo se calcula.</b> Se cuentan las <b>concepciones</b> del período. Cada chequeo de
-        preñez positivo apunta a la inseminación que quedó (<code>EffectiveInsemination</code>), y
-        esa es la fecha de concepción; se deduplica por animal e inseminación porque una preñez
-        suele tener varios chequeos. Los DEO salen de restarle a esa fecha el parto que abrió la
-        lactancia. Verificado contra el informe de DelPro del 26/07/2025 al 26/07/2026: 1.382
-        concepciones, 587 de L1 y 795 de L2+, y la vista por mes coincide fila por fila.
-        <br><b>L1 y L2+.</b> Primera lactancia contra el resto. Se separan porque la vaca de primer
-        parto es más difícil de preñar y mezclarlas esconde el problema.
-        <br><b>La curva acumulada</b> (línea) dice qué porcentaje del total de preñeces del período
-        ya se había logrado hasta ese tramo. Cuanto más rápido llega al 100%, más concentrada
-        estuvo la preñez.
-      </p>
-      <div class="aviso" id="pren-info" style="margin-top:8px"></div>
-      <div class="aviso" id="pren-aviso" style="margin-top:6px;color:var(--warning)"></div>
-      <div class="chart-box" style="height:320px;margin-top:12px"><canvas id="chart-preneces"></canvas></div>
-      <div style="overflow-x:auto;margin-top:14px" id="pren-tabla"></div>
     </div>
 
   </section>

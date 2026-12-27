@@ -272,8 +272,9 @@ async function cargarRebanos() {
 // Al cambiar de tambo: nada del anterior queda a la vista en ninguna pestaña, tampoco sus rebaños.
 function olvidarRepro() {
   [reproReintento, prenReintento, perfReintento, psReintento, bjReintento, tpReintento, ithReintento, gsReintento, proyReintento].forEach(clearTimeout);
-  reproPedido++;
+  reproPedido++; prenPedido++;
   reproRebanos = null;
+  ['pren-cuerpo'].forEach(id => { document.getElementById(id).hidden = true; });
   prenDatos = perfDatos = psDatos = bjDatos = tpDatos = gsDatos = proyDatos = null;
   reproCharts = [];
   chartPreneces = chartTasaPrenez = chartIth = chartPsProy = bjChartMes = bjChartEdad = bjChartMotivo = null;
@@ -281,7 +282,7 @@ function olvidarRepro() {
   chartProyLact = chartProyProd = chartProyMov = null;
   document.querySelectorAll('#page-repro canvas').forEach(c => Chart.getChart(c)?.destroy());
   ['repro-r1', 'repro-r2', 'pren-rebano', 'perf-rebano', 'ps-rebano', 'bj-rebano', 'tp-rebano', 'gs-rebano',
-   'repro-tabla', 'repro-info', 'pren-tabla', 'pren-aviso', 'pren-info', 'perf-tabla', 'perf-dist-tabla', 'perf-info',
+   'repro-tabla', 'repro-info', 'pren-cifras', 'pren-tabla', 'pren-aviso', 'pren-info', 'perf-tabla', 'perf-dist-tabla', 'perf-info',
    'ps-kpis', 'ps-aviso', 'ps-info', 'ps-tabla-vo', 'ps-tabla-secados', 'ps-tabla-partos', 'bj-kpis', 'bj-tabla', 'bj-info',
    'tp-kpis', 'tp-tabla', 'tp-info', 'ith-resumen', 'ith-tabla', 'gs-kpis', 'gs-alerta', 'gs-tabla', 'gs-info',
    'proy-kpis', 'proy-alerta', 'proy-tabla', 'proy-info'].forEach(id => {
@@ -383,101 +384,117 @@ document.getElementById('repro-metas-guardar').addEventListener('click', async (
   }
 });
 // --- Indicadores de preñez ---------------------------------------------------
-let chartPreneces = null, prenDatos = null, prenDim = 'deo', prenReintento = null;
+let chartPreneces = null, prenDatos = null, prenDim = 'deo', prenReintento = null, prenPedido = 0;
 
 const PREN_SERIES = {
-  l1: { label: '1ra lactancia (L1)', color: 0 },
-  l2: { label: '2da y más (L2+)', color: 2 },
-  vaquillonas: { label: 'Vaquillonas', color: 3 },
+  l1: { label: 'Primera lactancia', color: 0 },
+  l2: { label: 'Segunda y más', color: 1 },
+  vaquillonas: { label: 'Vaquillonas', color: 6 },
 };
 
 function pintarPreneces() {
   if (!prenDatos) return;
+  const porDias = prenDim === 'deo';
   const vista = prenDatos[prenDim];
-  const filas = vista.filas || [];
-  const series = vista.series || [];
-  const labels = filas.map(f => f.tramo);
+  const filas = vista.filas || [], series = vista.series || [], t = vista.totales || {};
+  const pct = v => v == null ? '—' : fmt(v) + '%';
+  const nombre = f => f.tramo === 'sin dato' ? 'Sin dato' : porDias ? f.tramo : etiquetaMes(f.tramo);
+
+  // ---- arriba: cuántas y qué tan temprano ----
+  const temprano = (prenDatos.deo.filas || []).find(f => f.tramo === '0-100') || {};
+  const cifra = (titulo, valor, texto) => `<section><h3>${titulo}</h3><p><b>${valor}</b><span>${texto}</span></p></section>`;
+  document.getElementById('pren-cifras').innerHTML = cifra('Preñeces', fmt(t.total || 0),
+    `${escHtml(vista.tipo_label)}, concebidas del ${escHtml(valorTarea(prenDatos.desde))} al ${escHtml(valorTarea(prenDatos.hasta))}.`)
+    + series.map(s => s === 'vaquillonas'
+      ? cifra(PREN_SERIES[s].label, fmt(t[s] || 0), 'preñeces en el período.')
+      : cifra(PREN_SERIES[s].label, t[s] ? pct(temprano['pct_' + s] ?? 0) : '—',
+        t[s] ? `de sus ${fmt(t[s])} preñeces fueron antes de los 101 días en ordeñe.` : 'Sin preñeces en el período.')).join('');
+
+  // ---- lo que hay que saber para leerlo ----
+  // Sin el parto que abrió la lactancia no hay días en ordeñe; una vaquillona todavía no parió, así que nunca los tiene.
+  const sinDato = filas.find(f => f.tramo === 'sin dato') || {};
+  const avisos = [], sinParto = (sinDato.l1 || 0) + (sinDato.l2 || 0);
+  const soloVaquillonas = porDias && series.length === 1 && series[0] === 'vaquillonas';
+  if (porDias && t.vaquillonas) avisos.push(soloVaquillonas
+    ? 'Las vaquillonas todavía no parieron: no tienen días en ordeñe. Miralas por mes.'
+    : `Las ${fmt(t.vaquillonas)} preñeces de vaquillonas van en «Sin dato»: todavía no parieron, no tienen días en ordeñe.`);
+  if (porDias && sinParto) avisos.push(`De ${fmt(sinParto)} preñeces de vacas no está cargado el parto: van en «Sin dato».`);
+  if (prenDatos.hasta > menosDias(hoyISO(), 60))
+    avisos.push('Las preñeces de los últimos dos meses están incompletas: se suman cuando se carga el chequeo positivo.');
+  document.getElementById('pren-aviso').innerHTML = avisos.map(a => `<p class="rend-que">${escHtml(a)}</p>`).join('');
+  document.getElementById('pren-info').textContent = '';
+  document.getElementById('pren-cuerpo').hidden = false;      // a la vista antes de dibujar: oculto, el gráfico queda en 0
+
+  const hay = !!t.total && !soloVaquillonas;
+  document.getElementById('pren-detalle').hidden = !hay;
+  document.getElementById('pren-titulo').textContent = porDias ? 'A cuántos días en ordeñe quedaron preñadas' : 'En qué mes quedaron preñadas';
+  chartPreneces?.destroy();
+  chartPreneces = null;
+  document.getElementById('pren-tabla').innerHTML = '';
+  if (!hay) {
+    if (!t.total) document.getElementById('pren-info').textContent = 'No hay preñeces confirmadas en este período.';
+    return;
+  }
 
   const opts = baseOpts(true);
   opts.interaction = { mode: 'index', intersect: false };
-  opts.scales.y.title = { display: true, text: '% de preñeces' };
-  opts.scales.x.title = { display: true, text: prenDim === 'deo' ? 'Días en ordeñe' : 'Mes' };
+  opts.scales.y.beginAtZero = true;
+  opts.scales.y.title = { display: true, text: '% de sus preñeces' };
+  opts.scales.x.title = { display: porDias, text: 'Días en ordeñe' };
   opts.scales.y1 = {
     position: 'right', beginAtZero: true, max: 100,
     grid: { drawOnChartArea: false }, border: { display: false },
     title: { display: true, text: '% acumulado' },
   };
+  opts.plugins.tooltip = { callbacks: { label: c => {
+    const f = filas[c.dataIndex], s = series[c.datasetIndex];
+    return s ? `${PREN_SERIES[s].label}: ${pct(f['pct_' + s])} (${fmt(f[s])})` : `Acumulado: ${pct(f.acumulado)}`;
+  } } };
+  chartPreneces = dibujar('chart-preneces', null, { type: 'bar', options: opts, data: { labels: filas.map(nombre), datasets: [
+    ...series.map(s => ({ type: 'bar', label: PREN_SERIES[s].label, data: filas.map(f => f['pct_' + s]),
+      backgroundColor: SERIES[PREN_SERIES[s].color], borderWidth: 0, maxBarThickness: 34, borderRadius: 3 })),
+    { type: 'line', label: 'Acumulado de todas', yAxisID: 'y1', data: filas.map(f => f.acumulado),
+      borderColor: css('--text-secondary'), backgroundColor: css('--text-secondary'), borderWidth: 2, pointRadius: 3, tension: 0 },
+  ] } });
 
-  const datasets = series.map(s => ({
-    type: 'bar', label: PREN_SERIES[s].label,
-    data: filas.map(f => f['pct_' + s]),
-    backgroundColor: SERIES[PREN_SERIES[s].color], borderWidth: 0,
-    maxBarThickness: 34, borderRadius: 3,
-  }));
-  datasets.push({
-    type: 'line', label: '% acumulado', yAxisID: 'y1',
-    data: filas.map(f => f.acumulado),
-    borderColor: SERIES[4], backgroundColor: SERIES[4],
-    borderWidth: 2, pointRadius: 3, tension: .2,
-  });
-
-  chartPreneces = dibujar('chart-preneces', chartPreneces, {
-    type: 'bar', data: { labels, datasets }, options: opts,
-  });
-
-  const t = vista.totales || {};
-  const col = (n, p) => `<td class="num">${fmt(n)}</td><td class="num">${p == null ? '—' : fmt(p) + ' %'}</td>`;
-  const cab = series.map(s => `<th class="num">${PREN_SERIES[s].label}</th><th class="num">%</th>`).join('');
-  const cuerpo = filas.map(f => `<tr><td>${f.tramo}</td>` +
-    series.map(s => col(f[s], f['pct_' + s])).join('') +
-    `<td class="num">${f.pct_total == null ? '—' : fmt(f.pct_total) + ' %'}</td>` +
-    `<td class="num">${fmt(f.acumulado)} %</td></tr>`).join('');
-  document.getElementById('pren-tabla').innerHTML = `<table class="lac-table">
-    <thead><tr><th>${prenDim === 'deo' ? 'DEO' : 'Mes'}</th>${cab}
-    <th class="num">% del total</th><th class="num">% acumulado</th></tr></thead>
-    <tbody>${cuerpo}</tbody>
-    <tfoot><tr><th>TOTAL</th>${series.map(s => `<th class="num">${fmt(t[s])}</th>` +
-      `<th class="num">${t['pct_' + s] == null ? '—' : fmt(t['pct_' + s]) + ' %'}</th>`).join('')}
-    <th class="num">${fmt(t.total)}</th><th class="num">100 %</th></tr></tfoot></table>`;
-
-  // El corte por DEO necesita el parto que abrió la lactancia; los que no lo
-  // tienen registrado caen en "sin dato" y hay que decirlo, no esconderlo.
-  const sinDato = filas.find(f => f.tramo === 'sin dato');
-  document.getElementById('pren-aviso').textContent =
-    (prenDim === 'deo' && sinDato && sinDato.total)
-      ? `⚠ ${fmt(sinDato.total)} de ${fmt(t.total)} concepciones quedaron en "sin dato": no está ` +
-        `registrado el parto que abrió esa lactancia, así que no se les puede calcular el DEO. ` +
-        `Los totales no se ven afectados, solo el reparto entre tramos.` : '';
-  document.getElementById('pren-info').textContent =
-    `${fmt(t.total)} concepciones entre ${prenDatos.desde} y ${prenDatos.hasta} · ${vista.tipo_label}.`;
+  document.getElementById('pren-tabla').innerHTML = `<table class="lac-table rcs-tabla">
+    <thead><tr><th>${porDias ? 'Días en ordeñe' : 'Mes'}</th>${series.map(s => `<th>${PREN_SERIES[s].label}</th>`).join('')}
+    <th>Todas</th><th>Acumulado</th></tr></thead>
+    <tbody>${filas.map(f => `<tr><td>${escHtml(nombre(f))}</td>${series.map(s => `<td>${fmt(f[s])}<small>${pct(f['pct_' + s])}</small></td>`).join('')}
+      <td>${fmt(f.total)}<small>${pct(f.pct_total)}</small></td><td>${pct(f.acumulado)}</td></tr>`).join('')}
+    <tr class="total"><td>Total</td>${series.map(s => `<td>${fmt(t[s])}<small>${pct(t['pct_' + s])} de todas</small></td>`).join('')}
+      <td>${fmt(t.total)}</td><td></td></tr></tbody></table>`;
 }
 
 async function cargarPreneces() {
   clearTimeout(prenReintento);
-  const info = document.getElementById('pren-info'), vigente = mismoTambo();
+  const este = ++prenPedido;
+  const info = document.getElementById('pren-info');
+  prenDatos = null;                                          // lo de los filtros anteriores no queda al lado de los nuevos
+  document.getElementById('pren-cuerpo').hidden = true;
+  info.textContent = 'Calculando…';
   await cargarRebanos();
-  if (!vigente()) return;
+  if (este !== prenPedido) return;
   const sel = document.getElementById('pren-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(r => r.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(r =>
-      `<option value="${r.herd}"${r.herd === def ? ' selected' : ''}>${escHtml(r.nombre)}</option>`).join('');
+      `<option value="${escHtml(r.herd)}"${r.herd === def ? ' selected' : ''}>${escHtml(r.nombre)}</option>`).join('');
   }
   const g = (id, def) => { const e = document.getElementById(id); if (!e.value) e.value = def; return e.value; };
   const hasta = g('pren-hasta', hoyISO());
   const desde = g('pren-desde', menosDias(hasta, 365));
   const tipo = document.getElementById('pren-tipo').value;
-  info.textContent = 'Calculando…';
   try {
     const d = await pedirJSON(`/api/reproduccion/preneces?desde=${desde}&hasta=${hasta}` +
       `&tipo=${tipo}&rebano=${encodeURIComponent(sel.value)}&tambo=${encodeURIComponent(tamboActual)}`);
-    if (!vigente()) return;
+    if (este !== prenPedido) return;
     prenDatos = d;
     pintarPreneces();
   } catch (e) {
-    if (!vigente()) return;
+    if (este !== prenPedido) return;
     if (e.calentando) { info.textContent = e.message; prenReintento = setTimeout(cargarPreneces, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    info.textContent = 'No se pudo calcular: ' + e.message;
   }
 }
 document.getElementById('pren-aplicar').addEventListener('click', cargarPreneces);

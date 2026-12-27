@@ -8,6 +8,7 @@ import re
 import unittest
 from unittest import mock
 
+import preneces
 import reproduccion
 from tests.test_podal_pantalla import DOM, MALO
 from tests.test_salud_produccion_fechas import NODE
@@ -48,12 +49,14 @@ document.getElementById = id => { const e = nativo(id); if (!('options' in e)) O
 
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
-class Resultados(unittest.TestCase):
+class Pagina(unittest.TestCase):
     def correr(self, pasos):
         paginas = "".join(_js(n) for n in ("reproduccion", "repro_prenez", "repro_partos_y_bajas", "repro_gestacion_y_performance", "proyeccion"))
         comun = DOM + BASE + "".join(_funcion(f) for f in ("function fmt(n) {", "function escHtml(s) {", "function valorTarea(v) {"))
         return json.loads(_node(comun + paginas + "\n(async () => {" + pasos + "})();"))
 
+
+class Resultados(Pagina):
     def ver(self, d, vista="vu"):
         return self.correr(f"""guardado.repro_vista = {json.dumps(vista)};
             reproRebanos = [{{ herd: 1, nombre: {json.dumps(MALO)}, es_el_tambo: true }}];
@@ -130,6 +133,61 @@ class Resultados(unittest.TestCase):
                         console.log(JSON.stringify([els['{info}'].textContent, els['{info}'].innerHTML, {datos or 'null'}, pedidos.length, graficos.length]));""")
                     self.assertEqual(r[2:], [None, 1, 0])
                     self.assertNotIn("viejo", r[0])
+
+
+def concepciones(filas_deo, filas_mes, tipo="vacas"):
+    cols = ["tramo", "l1", "l2", "vaquillonas"]
+    return {"desde": "2025-12-24", "hasta": "2026-12-24",
+            "deo": preneces.analizar({"columns": cols, "rows": filas_deo}, "deo", tipo),
+            "mes": preneces.analizar({"columns": cols, "rows": filas_mes}, "mes", tipo)}
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class IndicadoresDePrenez(Pagina):
+    def ver(self, d, dim="deo", hoy="2026-12-24"):
+        return self.correr(f"""globalThis.hoyISO = () => {json.dumps(hoy)}; globalThis.menosDias = (d, n) =>
+              new Date(Date.parse(d) - n * 864e5).toISOString().slice(0, 10);
+            prenDatos = {json.dumps(d)}; prenDim = {json.dumps(dim)}; els['pren-cuerpo'] = {{ hidden: true }};
+            let oculto = null; globalThis.dibujar = (...a) => {{ oculto = els['pren-cuerpo'].hidden; cfg = a[2]; return {{ destroy() {{}} }}; }};
+            let cfg = null; pintarPreneces();
+            console.log(JSON.stringify({{ cifras: els['pren-cifras'].innerHTML, aviso: els['pren-aviso'].innerHTML, tabla: els['pren-tabla'].innerHTML,
+              info: els['pren-info'].textContent, detalle: els['pren-detalle'].hidden, oculto, etiquetas: cfg && cfg.data.labels }}));""")
+
+    def test_cifras_tabla_y_sin_dato(self):
+        r = self.ver(concepciones([["0-100", 30, 40, 0], ["101-130", 10, 58, 0], ["sin dato", 0, 2, 0]], [["2026-07", 40, 100, 0]]))
+        self.assertIn("<b>75%</b>", r["cifras"])
+        self.assertIn("<b>40%</b>", r["cifras"])
+        self.assertIn("De 2 preñeces de vacas no está cargado el parto", r["aviso"])
+        self.assertIs(r["oculto"], False)
+        self.assertEqual(r["etiquetas"], ["0-100", "101-130", "Sin dato"])
+        self.assertNotRegex(r["cifras"] + r["tabla"], r"undefined|NaN| %")
+
+    def test_vaquillonas_por_dias_manda_a_mirar_por_mes(self):
+        d = concepciones([["sin dato", 0, 0, 25]], [["2026-07", 0, 0, 25]], "vaquillonas")
+        r = self.ver(d)
+        self.assertTrue(r["detalle"])
+        self.assertIn("Miralas por mes", r["aviso"])
+        r = self.ver(d, "mes")
+        self.assertFalse(r["detalle"])
+        self.assertNotIn("Miralas", r["aviso"])
+
+    def test_avisa_que_lo_reciente_esta_incompleto_solo_si_lo_es(self):
+        d = concepciones([["0-100", 3, 4, 0]], [["2026-07", 3, 4, 0]])
+        self.assertIn("últimos dos meses", self.ver(d)["aviso"])
+        self.assertNotIn("últimos dos meses", self.ver(d, hoy="2027-06-01")["aviso"])
+
+    def test_sin_preneces_lo_dice(self):
+        r = self.ver(concepciones([], []))
+        self.assertTrue(r["detalle"])
+        self.assertIn("No hay preñeces confirmadas", r["info"])
+
+    def test_si_cambia_el_filtro_la_respuesta_vieja_no_pisa_a_la_nueva(self):
+        d = concepciones([["0-100", 3, 4, 0]], [["2026-07", 3, 4, 0]])
+        r = self.correr(f"""reproRebanos = []; const sueltas = []; responder = () => new Promise(si => sueltas.push(si));
+            const vieja = cargarPreneces(); await pausa(); const nueva = cargarPreneces(); await pausa();
+            sueltas[1]({json.dumps(dict(d, hasta="2026-11-30"))}); await nueva; sueltas[0]({json.dumps(d)}); await vieja;
+            console.log(JSON.stringify(prenDatos.hasta));""")
+        self.assertEqual(r, "2026-11-30")
 
 
 if __name__ == "__main__":
