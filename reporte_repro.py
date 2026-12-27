@@ -42,7 +42,8 @@ def _fecha_sql(d) -> str:
 def sql_eventos_repro(desde, hasta, herd=None) -> str:
     """Una fila por evento reproductivo entre `desde` (inclusive) y `hasta` (NO inclusive).
 
-    Columnas: tipo, rp, fecha, detalle, extra1, extra2. En una inseminación `extra1` es el toro y `extra2` el inseminador."""
+    Columnas: tipo, rp, fecha, detalle, extra1, extra2. En una inseminación `extra1` es el toro y `extra2` el inseminador.
+    El secado no tiene tabla propia en DelPro (`EventDryOff` no existe): es un evento general que se reconoce por su tipo."""
     d, h = _fecha_sql(desde), _fecha_sql(hasta)
     filtro = rebano.filtro_del_animal("ae.BasicAnimal", herd)
     ventana = f"ae.GCRecord IS NULL AND ae.DateAndTime >= '{d}' AND ae.DateAndTime < '{h}' AND {filtro}"
@@ -87,8 +88,8 @@ def sql_eventos_repro(desde, hasta, herd=None) -> str:
         WHERE {ventana}
         UNION ALL
         SELECT 'secado', b.Number, {comunes}, CAST('Secado' AS nvarchar(200)), CAST(NULL AS nvarchar(200)), CAST(NULL AS nvarchar(200))
-        FROM EventDryOff e
-        JOIN AbstractAnimalEvent ae ON ae.OID = e.OID
+        FROM AbstractAnimalEvent ae
+        JOIN XPObjectType t ON t.OID = ae.ObjectType AND t.TypeName LIKE '%.EventDryOff'
         JOIN BasicAnimal b ON b.OID = ae.BasicAnimal
         WHERE {ventana}
         ORDER BY fecha

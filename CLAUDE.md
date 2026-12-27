@@ -337,6 +337,10 @@ así que una tarea se cierra cuando DelPro muestra la acción, no con un botón 
     chequeos 576 → 542; celos, tratamientos y retiro, igual. Prueba: `tests/test_tareas_por_tambo.py`.
   * Pruebas: `tests/test_tareas_renguera.py`. Visto en el navegador con datos inventados. **Falta** `actualizar.bat` en SERVER-DELPRO y verlo con la
     base real (las dos consultas nuevas solo pasaron el validador de solo lectura).
+  * **«Vacas para secar» = las que faltan secar (27/12/2026).** Antes listaba `IsDryingOff = 1`, que son las que YA están secas. Ahora:
+    preñadas, sin secar, con secado esperado en 15 días o ya pasado (la fecha de «Partos y Secados»: inseminación efectiva + gestación −
+    período seco del tambo). **El secado no tiene tabla en DelPro**: es un `AbstractAnimalEvent` de tipo `%.EventDryOff`; el «Reporte
+    semanal» pedía una tabla `EventDryOff` que no existe y se quedaba sin toda la parte reproductiva.
 
 ### Pestaña «Precios»: llevar la planilla de precios al servidor (15/11/2026)
 

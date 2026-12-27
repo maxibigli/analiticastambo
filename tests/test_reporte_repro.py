@@ -30,6 +30,11 @@ class TestConsultas(unittest.TestCase):
                     rr.sql_en_retiro("2026-12-17"), rr.sql_eventos_repro("2026-12-03", "2026-12-17", herd=2)):
             self.assertTrue(db.validate_sql(sql).lstrip().lower().startswith("select"))
 
+    def test_el_secado_se_reconoce_por_el_tipo_de_evento(self):
+        sql = rr.sql_eventos_repro("2026-12-03", "2026-12-17")
+        self.assertNotRegex(sql, r"(FROM|JOIN) EventDryOff")            # DelPro no tiene esa tabla
+        self.assertIn("t.TypeName LIKE '%.EventDryOff'", sql)
+
     def test_una_fecha_que_no_es_fecha_no_llega_al_sql(self):
         with self.assertRaises(ValueError):
             rr.sql_eventos_repro("2026-12-03'; DROP TABLE x;--", "2026-12-17")

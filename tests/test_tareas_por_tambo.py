@@ -45,6 +45,15 @@ class LaConsultaDeCadaTambo(unittest.TestCase):
             sql = app._sql_de("tarea:para_inseminar", tambo)
             self.assertEqual(re.findall(r"DATEADD\(day, -(\d+)", sql), [str(dias)])
 
+    def test_para_secar_lista_las_que_faltan_secar_y_no_las_secas(self):
+        dias = {"dias_gestacion": 280, "dias_secado": 45}
+        with mock.patch.object(parametros, "valor", lambda clave, tambo, defecto=None: dias[clave]):
+            sql = app._sql_de("tarea:para_secar", "ponderosa_local")
+        self.assertIn("ISNULL(r.IsDryingOff, 0) = 0", sql)
+        self.assertNotIn("IsDryingOff = 1", sql)
+        self.assertIn("r.IsPregnant = 1", sql)
+        self.assertIn(f"DATEADD(day, 280 - 45, ae.DateAndTime)) <= {tareas.SECADO_DIAS}", sql)
+
     def test_el_texto_no_promete_un_numero_fijo_de_dias(self):
         self.assertNotRegex(tareas.TAREAS["para_inseminar"]["descripcion"], r"\d")
 

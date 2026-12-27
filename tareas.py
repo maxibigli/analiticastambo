@@ -7,8 +7,8 @@ categorías principales.
 
 LAS CONSULTAS DE ESTE MÓDULO SON PLANTILLAS: la base puede tener rebaños de
 varios tambos, así que cada una lleva una marca (`DEL_TAMBO`, `DEL_TAMBO_O_SIN_RODEO`,
-`ESPERA`) que `consulta()` cambia por el rebaño del tambo y por su espera
-voluntaria. Nunca se corren sin pasar por ahí (`app._sql_de`).
+`ESPERA`, `GESTACION`, `PERIODO_SECO`) que `consulta()` cambia por el rebaño del
+tambo y por sus parámetros reproductivos. Nunca se corren sin pasar por ahí (`app._sql_de`).
 
 Todas usan tablas livianas (AnimalReproductionInfo, BasicAnimal,
 DiagnosisTreatmentEvent) para no saturar el SQL Express.
@@ -17,12 +17,18 @@ DiagnosisTreatmentEvent) para no saturar el SQL Express.
 import merito
 import parametros
 import rebano
+from proyeccion import PRENEZ_MAX_DIAS
 import reporte_repro
 import tambos
 
 DEL_TAMBO = "/*del tambo*/"                              # la vaca está hoy en un rodeo del tambo
 DEL_TAMBO_O_SIN_RODEO = "/*del tambo o sin rodeo*/"      # también la que quedó sin rodeo (cuenta el último que tuvo)
 ESPERA = "/*espera voluntaria*/"
+GESTACION = "/*gestacion*/"
+PERIODO_SECO = "/*periodo seco*/"
+
+# Cuántos días hacia adelante entra una vaca en «Vacas para secar»: los mismos de la lista «Secado esperado» de DelPro.
+SECADO_DIAS = 15
 
 # Celo sin inseminar: cuánto hacia atrás se mira. Pasado ese tiempo el momento de inseminar ya se fue (la vaca vuelve al celo a los ~21
 # días); un celo más viejo es un dato del historial, no una tarea.
@@ -88,16 +94,25 @@ TAREAS = {
     },
     "para_secar": {
         "titulo": "Vacas para secar",
-        "descripcion": "Vacas preñadas marcadas en proceso de secado.",
+        "descripcion": f"Vacas preñadas en ordeñe con fecha de secado en los próximos {SECADO_DIAS} días, o ya pasada. Se sale de la lista "
+                       "sola cuando DelPro tiene el secado.",
+        # `IsDryingOff = 1` es la vaca que YA está seca. La fecha es la de «Partos y Secados»: inseminación efectiva + gestación - período seco.
         "sql": f"""
             SELECT b.Number AS vaca, r.LactationNumber AS lactancia,
-                   CAST(r.LastLactationChangeDate AS date) AS ultimo_parto,
+                   CAST(DATEADD(day, {GESTACION} - {PERIODO_SECO}, ae.DateAndTime) AS date) AS secado_esperado,
+                   DATEDIFF(day, GETDATE(), DATEADD(day, {GESTACION} - {PERIODO_SECO}, ae.DateAndTime)) AS dias_al_secado,
+                   CAST(DATEADD(day, {GESTACION}, ae.DateAndTime) AS date) AS parto_esperado,
                    DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche
             FROM AnimalReproductionInfo r
             JOIN BasicAnimal b ON b.OID = r.Animal
+            JOIN AnimalLatestHistoryIndex ix ON ix.Animal = r.Animal AND ix.GCRecord IS NULL
+            JOIN AbstractAnimalEvent ae ON ae.OID = ix.EffectiveInsemination AND ae.GCRecord IS NULL
             WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL AND {DEL_TAMBO}
-              AND b.Number > 0 AND r.IsDryingOff = 1
-            ORDER BY b.Number
+              AND b.Number > 0 AND r.IsPregnant = 1 AND ISNULL(r.IsDryingOff, 0) = 0 AND r.LactationNumber >= 1
+              AND DATEDIFF(day, GETDATE(), DATEADD(day, {GESTACION} - {PERIODO_SECO}, ae.DateAndTime)) <= {SECADO_DIAS}
+              AND DATEDIFF(day, ae.DateAndTime, GETDATE()) <= {PRENEZ_MAX_DIAS}
+              AND (r.LastLactationChangeDate IS NULL OR ae.DateAndTime > r.LastLactationChangeDate)
+            ORDER BY secado_esperado, b.Number
         """,
     },
     "tratamiento_curso": {
@@ -182,8 +197,9 @@ def consulta(plantilla: str, tambo: str) -> str:
         herd = rebano.TODOS          # deducir el rebaño necesita una tabla que solo tiene la rotativa
     sql = plantilla.replace(DEL_TAMBO, rebano.filtro("b", herd)) \
                    .replace(DEL_TAMBO_O_SIN_RODEO, rebano.filtro_del_animal("b.OID", herd))
-    if ESPERA in sql:
-        sql = sql.replace(ESPERA, str(int(parametros.valor("espera_voluntaria", tambo))))
+    for marca, clave in ((ESPERA, "espera_voluntaria"), (GESTACION, "dias_gestacion"), (PERIODO_SECO, "dias_secado")):
+        if marca in sql:
+            sql = sql.replace(marca, str(int(parametros.valor(clave, tambo))))
     return sql
 
 COLUMNAS_RENGUERA = ["vaca", "pasadas_marcadas", "peor_puntaje", "ultima_pasada_marcada", "ultimo_puntaje"]

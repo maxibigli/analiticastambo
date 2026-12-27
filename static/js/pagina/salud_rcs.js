@@ -754,7 +754,8 @@ function abrirTarea(id) {
 
 const TITULO_COLUMNA = { vaca: 'Vaca', lactancia: 'Lactancia', dias_en_leche: 'Días en leche', celo: 'Celo', horas_desde_el_celo: 'Horas desde el celo',
   fecha_chequeo: 'Chequeo previsto', dias_atraso: 'Días de atraso', ultimo_parto: 'Último parto', diagnostico: 'Diagnóstico',
-  fin_tratamiento: 'Fin del tratamiento', fin_retiro: 'Fin del retiro', dias_restantes: 'Días que faltan' };
+  fin_tratamiento: 'Fin del tratamiento', fin_retiro: 'Fin del retiro', dias_restantes: 'Días que faltan',
+  secado_esperado: 'Secado esperado', dias_al_secado: 'Días hasta el secado', parto_esperado: 'Parto esperado' };
 const tituloColumna = c => TITULO_COLUMNA[c] || String(c).replace(/_/g, ' ').replace(/^./, l => l.toUpperCase());
 
 // «2026-12-24» → «jue 24/12/2026»; con hora, se la agrega. Lo que no es una fecha queda igual.

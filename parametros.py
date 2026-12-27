@@ -56,8 +56,8 @@ PARAMETROS = {
 # Qué usa cada cálculo de la aplicación. Se muestra en la página para que se
 # entienda por qué cambiar un parámetro mueve un número.
 USADO_EN = {
-    "dias_gestacion": ["Proyección de Rebaños", "Partos y Secados", "Indicadores de Preñez"],
-    "dias_secado": ["Proyección de Rebaños", "Partos y Secados", "Análisis Reproductivo"],
+    "dias_gestacion": ["Proyección de Rebaños", "Partos y Secados", "Indicadores de Preñez", "Tareas: vacas para secar"],
+    "dias_secado": ["Proyección de Rebaños", "Partos y Secados", "Análisis Reproductivo", "Tareas: vacas para secar"],
     "espera_voluntaria": ["Análisis Reproductivo", "Tareas: vacas para inseminar", "Tasa de preñez por ciclo"],
     "ciclo_celo": ["Análisis Reproductivo", "Tasa de preñez por ciclo"],
 }
