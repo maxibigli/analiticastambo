@@ -167,13 +167,12 @@ function aplicarCandadoProduccion() {
     if (!aviso) {
       aviso = document.createElement('div');
       aviso.id = 'aviso-produccion';
-      aviso.className = 'aviso';
-      aviso.style.cssText = 'margin-top:8px;color:var(--warning)';
+      aviso.className = 'rend-info';
       card.appendChild(aviso);
     }
-    aviso.textContent = '🔒 Preguntas por IA deshabilitadas: base de producción en vivo (solo lectura).';
+    aviso.textContent = 'En este tambo no se puede: es la base en vivo de DelPro. Usá las consultas listas o preguntale a LactIA, arriba.';
   } else {
-    if (txt) txt.disabled = false;
+    if (txt) txt.disabled = !ia_disp;
     if (btn && ia_disp) btn.disabled = false;
     if (aviso) aviso.remove();
   }
@@ -252,12 +251,11 @@ async function cargarTambos() {
       actualizarBotonTablet();
       aplicarMenuDeSala();
       try { localStorage.setItem(ULTIMO_TAMBO_KEY, tamboActual); } catch (e) { /* modo privado, etc. */ }
-      document.getElementById('resultado').hidden = true;  // el resultado era de otro tambo
-      ultimoResultado = null;
       tareaAbierta = null;
       rutinaSesionIdx = 0;
       rutinaFechaPendiente = '';
       rutinaGruposDisponibles = [];      // los grupos de Rutina son de cada tambo
+      olvidarConsultas(); // la conversación con la IA, la consulta y el análisis son del tambo anterior
       aplicarCandadoProduccion();
       // Solo se recarga la página actual (las demás son datos de otro tambo,
       // pero recién se vuelven a pedir si el usuario realmente las visita).

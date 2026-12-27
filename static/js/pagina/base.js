@@ -156,7 +156,7 @@ function construirGrafica(data, spec) {
     }
     const color = SERIES[k % 8];
     const base = { label: col, data: vals, borderColor: color, backgroundColor: color,
-      borderWidth: 2, pointRadius: labels.length > 60 ? 0 : 2.5, tension: .25 };
+      borderWidth: 2, pointRadius: labels.length > 60 ? 0 : 2.5 };
     if (!soloUnaSerie) return base;
     // Curva única (el caso "KPI en el tiempo", ej. Producción de leche): se
     // sombrea el área bajo la curva y se destaca el último punto — es el
@@ -177,12 +177,20 @@ function construirGrafica(data, spec) {
            data: { labels, datasets }, options: baseOpts(series.length > 1) };
 }
 
+// Lo que trae una consulta, para leer: `kg_promedio_dia` pasa a «Kg promedio dia», «2026-11» a «nov 2026» y un día va con su día de la semana.
+function consultaColumna(c) { const s = String(c ?? '').replace(/_/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); }
+function consultaValor(v) {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(typeof v === 'string' ? v : '');
+  if (m) return ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][m[2] - 1] + ' ' + m[1];
+  return v == null || v === '' ? 'sin dato' : valorTarea(v);
+}
+
 function pintarTabla(data) {
   const t = document.getElementById('res-tabla');
-  const numCols = data.columns.map((c, i) => data.rows.some(r => typeof r[i] === 'number'));
-  t.innerHTML = '<thead><tr>' + data.columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead>' +
+  const texto = data.columns.map((c, i) => i > 0 && !data.rows.some(r => typeof r[i] === 'number') ? ' class="texto"' : '');
+  t.innerHTML = '<thead><tr>' + data.columns.map((c, i) => `<th${texto[i]}>${escHtml(consultaColumna(c))}</th>`).join('') + '</tr></thead>' +
     '<tbody>' + data.rows.map(r =>
-      '<tr>' + r.map((v, i) => `<td class="${numCols[i] ? 'num' : ''}">${(esColumnaDeVaca(data.columns[i]) && enlaceRP(v)) || fmt(v)}</td>`).join('') + '</tr>'
+      '<tr>' + r.map((v, i) => `<td${texto[i]}>${(esColumnaDeVaca(data.columns[i]) && enlaceRP(v)) || escHtml(consultaValor(v))}</td>`).join('') + '</tr>'
     ).join('') + '</tbody>';
 }
 
@@ -190,7 +198,10 @@ function mostrarResultado(res) {
   ultimoResultado = res;
   document.getElementById('resultado').hidden = false;
   document.getElementById('res-titulo').textContent = res.titulo || '';
-  document.getElementById('res-supuestos').textContent = res.supuestos ? 'Supuestos: ' + res.supuestos : '';
+  document.getElementById('res-supuestos').textContent = [
+    !res.rows.length ? 'La consulta no trajo ningún dato.' : '',
+    res.truncated ? `Hay más datos de los que entran: se ven las primeras ${fmt(res.rows.length)} filas.` : '',
+    res.supuestos ? 'Supuestos: ' + res.supuestos : ''].filter(Boolean).join(' ');
   const an = document.getElementById('res-analisis');
   an.hidden = !res.analisis; an.textContent = res.analisis || '';
   document.getElementById('res-sql').textContent = res.sql || '';
@@ -200,10 +211,12 @@ function mostrarResultado(res) {
     box.style.display = 'none';
   } else {
     box.style.display = '';
-    chartRes = dibujar('chart-res', chartRes, construirGrafica(res, spec));
+    const cfg = construirGrafica(res, spec);
+    cfg.data.labels = cfg.data.labels.map(x => typeof x === 'string' ? consultaValor(x).replace(/^(\S+ \d\d\/\d\d)\/\d{4}$/, '$1') : x);
+    cfg.data.datasets.forEach(d => { if (d.label) d.label = consultaColumna(d.label); });
+    chartRes = dibujar('chart-res', chartRes, cfg);
   }
   pintarTabla(res);
-  if (res.truncated) estado('Aviso: resultados truncados a 5000 filas.');
   document.getElementById('resultado').scrollIntoView({ behavior: 'smooth' });
 }
 

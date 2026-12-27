@@ -144,10 +144,10 @@
     display: flex; flex-direction: column; gap: 10px; max-height: min(72vh, 680px);
     overflow-y: auto; padding: 4px 2px;
   }
-  #agente-log:empty::before {
-    content: "Preguntale algo del tambo — \"¿cómo anda la rutina esta semana?\", \"¿qué vacas hay que revisar?\". Para un análisis completo elegí Informe: \"cómo anduvieron las células somáticas los últimos 3 meses y qué impacto económico tuvieron\"";
-    color: var(--muted); font-size: 13px; font-style: italic;
-  }
+  #agente-log:empty { display: none; }
+  .agente-ejemplos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-secondary); }
+  .agente-ejemplos[hidden], #agente-log:not(:empty) + .agente-ejemplos { display: none; }
+  .agente-ejemplos button { padding: 6px 12px; font-size: 13.5px; font-weight: 400; text-align: left; }
   /* Gráficos, tablas e informes dentro de una respuesta del agente. */
   .agente-msg.bot.informe { max-width: 100%; align-self: stretch; padding: 14px 18px; }
   .agente-msg.bot.informe h3 { font-size: 15px; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
@@ -162,8 +162,7 @@
   .agente-grafico .aviso.sin-origen { color: var(--warning); margin-top: 2px; }
   .agente-acciones { display: flex; gap: 8px; margin-top: 12px; }
   .agente-acciones button { padding: 6px 12px; font-size: 13px; }
-  #agente-formato { padding: 8px 8px; }
-  .agente-msg { max-width: 88%; padding: 9px 13px; border-radius: 12px; line-height: 1.45; font-size: 14px; }
+  .agente-msg { max-width: min(88%, 85ch); padding: 9px 13px; border-radius: 12px; line-height: 1.5; font-size: 14.5px; }
   .agente-msg.usuario {
     align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 3px;
   }
@@ -171,21 +170,20 @@
     align-self: flex-start; background: color-mix(in srgb, var(--accent) 7%, var(--surface-1));
     border: 1px solid var(--border); border-bottom-left-radius: 3px; color: var(--text-primary);
   }
-  .agente-msg.bot.pensando { color: var(--muted); font-style: italic; }
+  .agente-msg.bot.pensando { color: var(--text-secondary); }
   .agente-msg.bot.error { border-color: var(--critical); color: var(--critical); }
   .agente-msg p { margin: 0 0 8px; }
   .agente-msg p:last-child { margin-bottom: 0; }
   .agente-msg ul { margin: 4px 0 8px; padding-left: 20px; }
   .agente-msg h3 { margin: 10px 0 4px; font-size: 14px; color: var(--accent); }
   .agente-msg h3:first-child { margin-top: 0; }
-  .agente-fila { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
-  .agente-fila input[type=text] { flex: 1; }
-  #agente-mic {
-    background: transparent; border: 1px solid var(--baseline); color: var(--text-primary);
-    padding: 9px 12px; font-size: 16px; line-height: 1;
-  }
+  .agente-fila { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 12px; align-items: center; }
+  .agente-fila input[type=text] { flex: 1 1 260px; min-width: 0; }
+  .agente-fila label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+  #agente-mic:not([hidden]) { display: inline-flex; align-items: center; padding: 9px 12px; }
   #agente-mic.escuchando { background: var(--critical); border-color: var(--critical); color: #fff; animation: agente-pulso 1.1s ease-in-out infinite; }
   @keyframes agente-pulso { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { #agente-mic.escuchando { animation: none; } }
   table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 13px; }
   th, td { padding: 6px 10px; border-bottom: 1px solid var(--grid); text-align: left; }
   th { color: var(--text-secondary); font-weight: 600; position: sticky; top: 0; background: var(--surface-1); }
@@ -1078,42 +1076,38 @@
     main { padding: 16px 14px 90px; }
   }
   /* ¿Por qué cambió la producción? (Consultas e IA) */
-  .diag-veredicto { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--baseline); border-radius: 10px; background: var(--page); }
-  .diag-pill { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
-    padding: 2px 9px; border-radius: 999px; border: 1.5px solid currentColor; white-space: nowrap; }
-  .diag-titular { font-size: 1.18rem; font-weight: 700; line-height: 1.3; margin: 8px 0 4px; text-wrap: balance; color: var(--text-primary); }
-  .diag-contexto { margin: 6px 0 0; padding-left: 18px; color: var(--text-secondary); font-size: .92rem; line-height: 1.45; }
-  .diag-graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
-  .diag-grafico { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px 6px; min-width: 0; }
-  .diag-grafico-t { font-weight: 600; font-size: .9rem; color: var(--text-primary); }
-  .diag-grafico-t span { font-weight: 400; color: var(--muted); font-size: .8rem; margin-left: 4px; }
-  .diag-chart { position: relative; height: 210px; margin-top: 6px; }
-  .diag-subtitulo { margin: 16px 0 6px; font-weight: 600; color: var(--text-primary); }
-  .diag-causa { display: grid; grid-template-columns: 112px 1fr; gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .consultas-pie { margin: 14px 0 0; }
+  #sel-consulta { flex: 0 1 460px; min-width: 0; max-width: 100%; }
+  #ia-card textarea { margin: 6px 0 8px; }
+  .diag-elegir input[type=date] { padding: 7px 8px; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  .diag-titular { font-family: var(--lac-font-display); font-size: 22px; font-weight: 700; line-height: 1.25; margin: 8px 0 6px; max-width: 60ch; text-wrap: balance; color: var(--text-primary); }
+  .diag-contexto { margin: 6px 0 0; padding-left: 18px; max-width: 85ch; font-size: 14.5px; line-height: 1.5; }
+  .diag-graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .diag-graficos[hidden] { display: none; }
+  .diag-chart { position: relative; height: 210px; margin-top: auto; }
+  .diag-causa { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 14px; padding: 12px 0; border-top: 1px solid var(--border); }
   .diag-causa:first-child { border-top: 0; }
   .diag-causa-t { font-weight: 600; color: var(--text-primary); }
-  .diag-causa ul { margin: 4px 0 0; padding-left: 18px; color: var(--text-secondary); font-size: .9rem; line-height: 1.45; }
-  .diag-revisar { margin-top: 4px; font-size: .88rem; color: var(--text-primary); }
+  .diag-causa ul { margin: 4px 0 0; padding-left: 18px; max-width: 85ch; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+  .diag-revisar { margin-top: 6px; max-width: 85ch; font-size: 14px; line-height: 1.5; color: var(--text-primary); }
   .diag-ancho { grid-column: 1 / -1; }
   .diag-chart-alto { height: 320px; }
-  .diag-grafico-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
-  .diag-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-  .diag-grafico .segmentado .seg { padding: 4px 11px; font-size: .82rem; }
-  .diag-leyenda { margin: 2px 0 0; font-size: .8rem; color: var(--muted); }
-  .diag-peso { margin-top: 3px; font-size: .84rem; color: var(--text-secondary); }
+  .diag-peso { margin-top: 4px; max-width: 85ch; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
   .diag-rank { font-size: 1.35rem; font-weight: 800; line-height: 1; color: var(--text-primary); margin-bottom: 5px;
     font-variant-numeric: tabular-nums; }
   .diag-descartadas > summary { cursor: pointer; padding: 8px 0; color: var(--text-secondary); font-size: .92rem; }
   .diag-informe-det { margin-top: 12px; }
   .diag-informe-det > pre { white-space: pre; overflow-x: auto; font-family: ui-monospace, Consolas, 'Courier New', monospace;
     font-size: 12.5px; line-height: 1.45; }
-  @media (max-width: 600px) { .diag-causa { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) { .diag-causa { grid-template-columns: minmax(0, 1fr); } }
   @media print {
     .sidebar, .sidebar-fondo, .barra-abajo, .hamburguesa, header .controls, .controles-consulta, #ia-card, button { display: none !important; }
     /* Los <details> cerrados se imprimen cerrados, salvo las causas descartadas y el informe de texto, que se abren. */
     details:not(.diag-descartadas):not(.diag-informe-det) { display: none !important; }
     .diag-informe-det > pre { white-space: pre-wrap; overflow: visible; font-size: 10.5px; }
     .diag-grafico, .diag-causa { break-inside: avoid; }
+    #resultado .rcs-lista { max-height: none; overflow: visible; }      /* la lista entera, no lo que entraba en la pantalla */
+    #agente-ejemplos, .agente-fila, .diag-elegir { display: none !important; }
     body { background: #fff; }
     /* Los gráficos se dibujan al ancho de la PANTALLA y la hoja es más angosta: sin esto se desbordaban de su tarjeta y se
        cortaban por la derecha. Se achican al ancho de su tarjeta conservando la proporción. */

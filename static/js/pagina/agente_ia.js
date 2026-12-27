@@ -7,6 +7,24 @@
 let agenteMensajes = [];
 let agentePreguntando = false;
 
+// Todo lo de esta página es de UN tambo. Al cambiarlo se vacía y `consultasTurno` avanza: una respuesta que se pidió antes
+// (las de la IA tardan minutos) no se pinta ni deja sus mensajes en la conversación del tambo nuevo.
+let consultasTurno = 0;
+function olvidarConsultas() {
+  consultasTurno++;
+  agenteMensajes = [];
+  agentePreguntando = false;
+  const log = document.getElementById('agente-log');
+  log.querySelectorAll('canvas').forEach(cv => Chart.getChart(cv)?.destroy());
+  log.innerHTML = '';
+  document.getElementById('agente-enviar').disabled = !ia_disp;
+  document.getElementById('btn-consulta').disabled = false;
+  document.getElementById('resultado').hidden = true;
+  ultimoResultado = null;
+  estado('');
+  olvidarDiagnostico();
+}
+
 // Recorte MÍNIMO de markdown a HTML, no una librería entera: el agente
 // contesta con negritas/títulos/listas (se lo pide el prompt de agente.py) y
 // mostrarlo crudo ("**score 83**") se lee peor que no tener markdown. Escapa
@@ -33,7 +51,7 @@ function mdSimple(texto) {
       while (j < lineas.length && esFilaTabla(lineas[j])) { filas.push(celdas(lineas[j])); j++; }
       html += '<div class="agente-tabla"><table><thead><tr>' + cab.map(c => `<th>${c}</th>`).join('') +
         '</tr></thead><tbody>' + filas.map(f => '<tr>' + cab.map((c, k) =>
-          `<td${esNumero(f[k] || '') ? ' class="num"' : ''}>${(esColumnaDeVaca(c) && enlaceRP(f[k])) || (f[k] ?? '')}</td>`).join('') + '</tr>').join('') +
+          `<td${!esColumnaDeVaca(c) && esNumero(f[k] || '') ? ' class="num"' : ''}>${(esColumnaDeVaca(c) && enlaceRP(f[k])) || (f[k] ?? '')}</td>`).join('') + '</tr>').join('') +
         '</tbody></table></div>';
       i = j - 1;
       continue;
@@ -84,7 +102,7 @@ function agenteConfigGrafico(g, claro) {
   }
   const datasets = g.series.map((s, k) => g.tipo === 'line'
     ? { label: s.nombre, data: s.valores, borderColor: color(k), backgroundColor: color(k), borderWidth: 2,
-        pointRadius: labels.length > 40 ? 0 : 3, tension: .25, spanGaps: true }
+        pointRadius: labels.length > 40 ? 0 : 3, spanGaps: true }
     : { label: s.nombre, data: s.valores, backgroundColor: color(k), maxBarThickness: 36, borderRadius: 4 });
   return { type: g.tipo === 'line' ? 'line' : 'bar', data: { labels, datasets }, options: o };
 }
@@ -104,7 +122,7 @@ function agenteCrearGrafico(g) {
   if (g.valores_sin_origen && g.valores_sin_origen.length) {
     const av = document.createElement('div');
     av.className = 'aviso sin-origen';
-    av.textContent = '⚠ Estos valores no figuran tal cual en los datos consultados (puede ser un cálculo del ' +
+    av.textContent = 'Estos valores no figuran tal cual en los datos consultados (puede ser un cálculo del ' +
       'asistente): ' + g.valores_sin_origen.map(v => v.toLocaleString('es-AR')).join(', ') + '.';
     box.appendChild(av);
   }
@@ -161,7 +179,7 @@ function agenteImprimir(burbuja) {
   });
   const w = window.open('', '_blank');
   if (!w) { alert('El navegador bloqueó la ventana del informe. Permitila para este sitio e intentá de nuevo.'); return; }
-  const hoy = new Date().toLocaleDateString('es-AR');
+  const hoy = valorTarea(hoyISO());
   w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe LactIA</title><style>
     body { font: 13px/1.5 Arial, Helvetica, sans-serif; color: #111; max-width: 800px; margin: 24px auto; padding: 0 16px; }
     .cab { border-bottom: 2px solid #0072CE; padding-bottom: 6px; margin-bottom: 14px; display: flex; justify-content: space-between; }
@@ -174,7 +192,7 @@ function agenteImprimir(burbuja) {
     .g { margin: 8px 0 14px; break-inside: avoid; } .gt { font-weight: 600; margin-bottom: 4px; }
     .av { color: #9a5b00; font-size: 11px; }
     @media print { body { margin: 0; max-width: none; } }
-  </style></head><body><div class="cab"><b>LactIA · Informe</b><span>${hoy}</span></div>${clon.innerHTML}</body></html>`);
+  </style></head><body><div class="cab"><b>Informe de LactIA</b><span>${hoy}</span></div>${clon.innerHTML}</body></html>`);
   w.document.close(); w.focus();
   setTimeout(() => w.print(), 400);
 }
@@ -193,7 +211,7 @@ function agenteAgregarMensaje(rol, texto, extraClase, graficos, conAcciones) {
       const ac = document.createElement('div');
       ac.className = 'agente-acciones';
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'secundario'; b.textContent = '🖨 Imprimir / guardar PDF';
+      b.type = 'button'; b.className = 'secundario'; b.textContent = 'Imprimir o guardar PDF';
       b.addEventListener('click', () => agenteImprimir(div));
       ac.appendChild(b); div.appendChild(ac);
     }
@@ -212,6 +230,7 @@ async function agentePreguntar() {
   agentePreguntando = true;
   document.getElementById('agente-enviar').disabled = true;
 
+  const turno = consultasTurno;
   const formato = document.getElementById('agente-formato').value;
   agenteAgregarMensaje('usuario', pregunta);
   const pensando = agenteAgregarMensaje('bot', formato === 'informe'
@@ -223,16 +242,19 @@ async function agentePreguntar() {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pregunta, mensajes: agenteMensajes, formato }),
     });
+    if (turno !== consultasTurno) return;
     pensando.remove();
     // Es un informe si el usuario lo pidió o si la respuesta se armó con secciones.
     const esInforme = formato === 'informe' || ((r.respuesta || '').match(/^#{1,4}\s/gm) || []).length >= 3;
-    agenteAgregarMensaje('bot', r.respuesta || '(sin respuesta)', esInforme ? 'informe' : '',
+    agenteAgregarMensaje('bot', r.respuesta || 'No hubo respuesta. Probá de nuevo.', esInforme ? 'informe' : '',
                          r.graficos || [], esInforme);
     agenteMensajes = r.mensajes || agenteMensajes;
   } catch (e) {
+    if (turno !== consultasTurno) return;
     pensando.remove();
-    agenteAgregarMensaje('bot', 'Error: ' + e.message, 'error');
+    agenteAgregarMensaje('bot', 'No se pudo responder: ' + e.message.replace(/^No se pudo responder: /, ''), 'error');
   } finally {
+    if (turno !== consultasTurno) return;      // lo que se está esperando ahora es otra cosa
     agentePreguntando = false;
     document.getElementById('agente-enviar').disabled = false;
     input.focus();
@@ -244,11 +266,23 @@ document.getElementById('agente-input').addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); agentePreguntar(); }
 });
 
+// Un ejemplo se escribe en el campo y no se manda solo: cada pregunta a la IA se paga.
+document.getElementById('agente-ejemplos').addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  document.getElementById('agente-formato').value = b.dataset.formato;
+  const campo = document.getElementById('agente-input');
+  campo.value = b.textContent;
+  campo.focus();
+});
+
 if (!ia_disp) {
   document.getElementById('agente-input').disabled = true;
   document.getElementById('agente-enviar').disabled = true;
+  document.getElementById('agente-ejemplos').hidden = true;
+  document.getElementById('agente-aviso').hidden = false;
   document.getElementById('agente-aviso').textContent =
-    'Configurá ANTHROPIC_API_KEY para habilitar el agente.';
+    'La IA no está activada en esta instalación: falta la clave de la API de Claude en el servidor.';
 }
 
 // Micrófono: dictado por voz con el reconocimiento del propio navegador
@@ -285,32 +319,36 @@ if (AgenteReconocedor) {
 }
 
 async function cargarPredefinidas() {
-  const lista = await pedirJSON('/api/predefinidas');
-  document.getElementById('sel-consulta').innerHTML =
-    lista.map(c => `<option value="${c.id}">${c.titulo}</option>`).join('');
+  try {
+    const lista = await pedirJSON('/api/predefinidas');
+    document.getElementById('sel-consulta').innerHTML =
+      lista.map(c => `<option value="${escHtml(c.id)}">${escHtml(c.titulo)}</option>`).join('');
+  } catch (e) { estado('No se pudo leer la lista de consultas: ' + e.message, true); }
 }
 
-document.getElementById('btn-consulta').addEventListener('click', async () => {
-  estado('Consultando…');
+// Las dos consultas comparten el resultado: mientras corre una no se puede pedir la otra, y si se cambia de tambo no se pinta.
+async function consultaPedir(ruta, cuerpo, aviso) {
+  const turno = consultasTurno, botones = ['btn-consulta', 'btn-preguntar'].map(id => document.getElementById(id));
+  const estaban = botones.map(b => b.disabled);
+  botones.forEach(b => { b.disabled = true; });
+  estado(aviso);
   try {
-    const id = document.getElementById('sel-consulta').value;
-    mostrarResultado(await pedirJSON('/api/consulta',
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, tambo: tamboActual }) }));
+    const res = await pedirJSON(ruta,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...cuerpo, tambo: tamboActual }) });
+    if (turno !== consultasTurno) return;
+    mostrarResultado(res);
     estado('');
-  } catch (e) { estado(e.message, true); }
-});
+  } catch (e) { if (turno === consultasTurno) estado(e.message, true); }
+  finally { if (turno === consultasTurno) botones.forEach((b, i) => { b.disabled = estaban[i]; }); }
+}
 
-document.getElementById('btn-preguntar').addEventListener('click', async () => {
+document.getElementById('btn-consulta').addEventListener('click', () =>
+  consultaPedir('/api/consulta', { id: document.getElementById('sel-consulta').value }, 'Consultando…'));
+
+document.getElementById('btn-preguntar').addEventListener('click', () => {
   const pregunta = document.getElementById('txt-pregunta').value.trim();
-  if (!pregunta) return estado('Escribe una pregunta.', true);
-  const b = document.getElementById('btn-preguntar');
-  b.disabled = true; estado('La IA está generando y ejecutando la consulta… puede tardar un momento.');
-  try {
-    mostrarResultado(await pedirJSON('/api/preguntar',
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pregunta, tambo: tamboActual }) }));
-    estado('');
-  } catch (e) { estado(e.message, true); }
-  finally { b.disabled = false; }
+  if (!pregunta) return estado('Escribí una pregunta.', true);
+  return consultaPedir('/api/preguntar', { pregunta }, 'La IA está escribiendo la consulta y ejecutándola. Puede tardar un momento.');
 });
 
 function exportarCSV(columns, rows, filename) {

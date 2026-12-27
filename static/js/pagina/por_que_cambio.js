@@ -16,26 +16,23 @@ function diagEstado(msg, esError) {
   const e = document.getElementById('diag-estado');
   e.textContent = msg || ''; e.style.color = esError ? 'var(--critical)' : '';
 }
+// [rótulo, estado]. El color es el del estado; sin estado, gris.
 const DIAG_NIVEL = {
-  normal:    { rotulo: 'Dentro de lo normal', color: 'var(--good)' },
-  atencion:  { rotulo: 'Total normal · rinde por vaca bajo', color: 'var(--warning)' },
-  claro:     { rotulo: 'Causa probable', color: 'var(--critical)' },
-  posible:   { rotulo: 'Posible causa', color: 'var(--warning)' },
-  sin_causa: { rotulo: 'Sin causa clara', color: 'var(--violeta)' },
+  normal:    ['Dentro de lo normal', 'bien'],
+  atencion:  ['Total normal, pero cada vaca rindió menos', 'atencion'],
+  claro:     ['Hay una causa probable', 'mal'],
+  posible:   ['Hay una causa posible', 'atencion'],
+  sin_causa: ['Bajó y no se encontró la causa', 'mal'],
 };
-const DIAG_CAUSA = {
-  probable:   { rotulo: 'Probable', color: 'var(--critical)' },
-  posible:    { rotulo: 'Posible', color: 'var(--warning)' },
-  sin_dato:   { rotulo: 'Sin dato', color: 'var(--muted)' },
-  descartada: { rotulo: 'Descartada', color: 'var(--good)' },
-};
-// Los síntomas dicen DÓNDE se nota la baja, no su motivo: van con el color de acento y no con el de las causas.
-const DIAG_SINTOMA = {
-  probable:   { rotulo: 'Se nota mucho', color: 'var(--accent)' },
-  posible:    { rotulo: 'Se nota', color: 'var(--accent)' },
-  sin_dato:   { rotulo: 'Sin dato', color: 'var(--muted)' },
-  descartada: { rotulo: 'Sin señal', color: 'var(--good)' },
-};
+const DIAG_CAUSA = { probable: ['Probable', 'mal'], posible: ['Posible', 'atencion'], sin_dato: ['Sin dato', ''], descartada: ['Descartada', 'bien'] };
+// Los síntomas dicen DÓNDE se nota la baja, no su motivo: van sin color, para que no se lean como causas.
+const DIAG_SINTOMA = { probable: ['Se nota mucho', ''], posible: ['Se nota', ''], sin_dato: ['Sin dato', ''], descartada: ['No se nota', ''] };
+
+// Los textos del servidor, escapados y escritos como en el resto de la app. Los números ya vienen con punto de miles: no se tocan.
+function diagTexto(s) {
+  return escHtml(String(s ?? '').replace(/\d+\.\d{4,}/g, n => fmt(Number(n))).replace(/(\d) %/g, '$1%').replace(/ -> /g, ' a ').replace(/--/g, 'sin dato').replace(/es ~(?=\d)/g, 'es a las ')
+    .replace(/(\d+) (unidad|boca)\((es|s)\)/g, (_, n, p, fin) => n + ' ' + p + (n === '1' ? '' : fin)));
+}
 let diagCharts = {};
 
 function diagNum(n) { return typeof n === 'number' ? Math.round(n).toLocaleString('es-AR') : ''; }
@@ -61,11 +58,11 @@ function diagBarras(idCanvas, etiquetas, valores, horizontal) {
 // --- Línea de tiempo y barras verticales por rodeo y ordeño ---------------------------------------------------------
 let diagUltimoD = null;
 const diagVista = { serie: 'grupos', medida: 'kg' };
-const diagColor = k => SERIES[[0, 3, 4, 5, 6, 7, 1][k % 7]];      // la paleta sin el azul marino, que sobre fondo oscuro no se ve
-const diagFmt = (v, m) => v == null ? '—' : m === 'kv'
-  ? Number(v).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' kg/vaca' : diagNum(v) + ' kg';
+const diagColor = k => SERIES[[0, 6, 1, 7, 2, 3, 4, 5][k % 8]];      // el ámbar, el verde y el rojo al final: son los colores del estado
+const diagFmt = (v, m) => v == null ? 'sin dato' : m === 'kv'
+  ? Number(v).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' kg por vaca' : diagNum(v) + ' kg';
 const diagEje = (m, v) => m === 'kv' ? Number(v).toLocaleString('es-AR', { maximumFractionDigits: 1 }) : Number(v).toLocaleString('es-AR');
-const diagSigno = x => (x >= 0 ? '+' : '') + (x * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' %';
+const diagSigno = x => (x >= 0 ? '+' : '') + (x * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + '%';
 
 // Una serie {kg:[], vacas:[]} en la medida elegida; un día sin dato queda vacío (un hueco, no un cero).
 function diagValores(s, medida) {
@@ -94,24 +91,23 @@ function diagLinea(d) {
   tarjeta.hidden = !sr;
   if (!sr) return;
   const m = diagVista.medida;
-  const fuentes = diagVista.serie === 'total' ? [['Total del tambo', sr.total]]
+  const fuentes = diagVista.serie === 'total' ? [['Todo el tambo', sr.total]]
     : diagVista.serie === 'grupos' ? sr.grupos.map(g => [g.nombre, g])
     : sr.sesiones.map(s => [s.sesion + '.º ordeño', s]);
   const hoy = sr.dias.indexOf(sr.dia);
-  const etiquetas = sr.dias.map(f => new Date(f + 'T12:00:00')
-    .toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' }));
+  const etiquetas = sr.dias.map(f => valorTarea(f).slice(0, 9));      // «sáb 07/11»
   const datasets = fuentes.map(([nombre, s], k) => {
     const color = diagColor(k);
     return { label: nombre, data: diagValores(s, m), borderColor: color, backgroundColor: color, borderWidth: 2,
-             tension: 0.2, spanGaps: false, pointHoverRadius: 8,
+             spanGaps: false, pointHoverRadius: 8,
              pointRadius: sr.dias.map((_f, i) => i === hoy ? 7 : 3),
              pointBorderWidth: sr.dias.map((_f, i) => i === hoy ? 2 : 1),
              pointBorderColor: sr.dias.map((_f, i) => i === hoy ? css('--text-primary') : color) };
   });
   if (diagVista.serie === 'total' && datasets.length) {          // el promedio de la base, para ver la distancia de un vistazo
     const v = datasets[0].data.filter((x, i) => x != null && sr.base.includes(sr.dias[i]));
-    if (v.length) datasets.push({ label: 'Promedio de la base', data: sr.dias.map(() => v.reduce((a, b) => a + b, 0) / v.length),
-      borderColor: css('--muted'), borderDash: [6, 5], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0 });
+    if (v.length) datasets.push({ label: 'Promedio de comparación', data: sr.dias.map(() => v.reduce((a, b) => a + b, 0) / v.length),
+      borderColor: css('--muted'), borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0 });
   }
   diagCharts[id] = new Chart(document.getElementById(id), {
     type: 'line', data: { labels: etiquetas, datasets }, plugins: [diagFondo],
@@ -136,14 +132,14 @@ function diagBarrasV(d) {
   const filas = [
     ...grupos.map(g => ({ et: g.grupo, b: val(g.kg_b, g.vacas_b), d: val(g.kg_d, g.vacas_d) })),
     ...(grupos.length && ords.length ? [{ et: '', b: null, d: null }] : []),     // un hueco entre los rodeos y los ordeños
-    ...ords.map(o => ({ et: o.sesion + '.º ordeño' + (o.ini_d ? ' · ' + o.ini_d : ''), b: val(o.kg_b, o.vacas_b), d: val(o.kg_d, o.vacas_d) })),
+    ...ords.map(o => ({ et: [o.sesion + '.º ordeño', o.ini_d].filter(Boolean), b: val(o.kg_b, o.vacas_b), d: val(o.kg_d, o.vacas_d) })),
   ];
   const dif = f => (f.b && f.d != null) ? f.d / f.b - 1 : 0;
   const rojo = css('--critical'), verde = css('--good');
   diagCharts[id] = new Chart(document.getElementById(id), {
     type: 'bar',
     data: { labels: filas.map(f => f.et), datasets: [
-      { label: 'Promedio de la base', data: filas.map(f => f.b), backgroundColor: SERIES[1], borderRadius: 3 },
+      { label: 'Promedio de comparación', data: filas.map(f => f.b), backgroundColor: SERIES[1], borderRadius: 3 },
       { label: 'Día analizado', data: filas.map(f => f.d), borderRadius: 3,
         backgroundColor: filas.map(f => dif(f) <= -0.03 ? rojo : dif(f) >= 0.03 ? verde : SERIES[0]) } ] },
     options: { responsive: true, maintainAspectRatio: false,
@@ -160,22 +156,28 @@ function diagGraficosTiempo() { if (diagUltimoD) { diagLinea(diagUltimoD); diagB
 (function () {                                          // los selectores de la línea de tiempo y de las barras
   document.querySelectorAll('#diag-card [data-medida]').forEach(b => b.addEventListener('click', () => {
     diagVista.medida = b.dataset.medida;
-    document.querySelectorAll('#diag-card [data-medida]').forEach(x => x.classList.toggle('activa', x.dataset.medida === diagVista.medida));
+    document.querySelectorAll('#diag-card [data-medida]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.medida === diagVista.medida)));
     diagGraficosTiempo();
   }));
   document.querySelectorAll('#diag-card [data-serie]').forEach(b => b.addEventListener('click', () => {
     diagVista.serie = b.dataset.serie;
-    document.querySelectorAll('#diag-card [data-serie]').forEach(x => x.classList.toggle('activa', x.dataset.serie === diagVista.serie));
+    document.querySelectorAll('#diag-card [data-serie]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.serie === diagVista.serie)));
     diagLinea(diagUltimoD);
   }));
 })();
+
+let diagPedido = null;      // las fechas con que se pidió lo que está en pantalla (los campos se pueden cambiar después)
+function diagPeriodo() {
+  const p = diagPedido;
+  return !p ? '' : `<p class="rend-que">${escHtml(valorTarea(p.dia))}${p.desde && p.hasta ? `, contra el promedio del ${escHtml(valorTarea(p.desde))} al ${escHtml(valorTarea(p.hasta))}` : ''}.</p>`;
+}
 
 function diagPintar(j) {
   const v = j.veredicto, d = j.datos || {};
   const caja = document.getElementById('diag-veredicto');
   if (!v) {   // el día no tenía producción o faltaba la base: no hay veredicto, solo el texto
-    caja.innerHTML = '<div class="diag-titular">No hay datos suficientes para dar un veredicto.</div>' +
-      '<ul class="diag-contexto"><li>Revisá el informe de texto de abajo: dice qué faltó.</li></ul>';
+    caja.innerHTML = '<div class="diag-titular">No hay datos suficientes para comparar ese día.</div>' +
+      '<p class="rend-que">El informe en texto, abajo, dice qué faltó.</p>';
     document.getElementById('diag-graficos').hidden = true;
     document.getElementById('diag-causas').innerHTML = '';
     document.getElementById('diag-sintomas').innerHTML = '';
@@ -184,9 +186,9 @@ function diagPintar(j) {
   }
   document.getElementById('diag-graficos').hidden = false;
   const nv = DIAG_NIVEL[v.nivel] || DIAG_NIVEL.sin_causa;
-  caja.innerHTML = `<span class="diag-pill" style="color:${nv.color}">${nv.rotulo}</span>` +
-    `<div class="diag-titular">${escHtml(v.titular)}</div>` +
-    '<ul class="diag-contexto">' + v.contexto.map(c => `<li>${escHtml(c)}</li>`).join('') + '</ul>';
+  caja.innerHTML = `<span class="rp-e" data-nivel="${nv[1]}">${nv[0]}</span>` +
+    `<div class="diag-titular">${diagTexto(v.titular)}</div>` + diagPeriodo() +
+    '<ul class="diag-contexto">' + v.contexto.map(c => `<li>${diagTexto(c)}</li>`).join('') + '</ul>';
 
   // Cada medición es una tarjeta. Las causas llevan su puesto (1.º, 2.º...) y por qué ocupan ese lugar; los síntomas
   // (rinde, rodeo, ordeño) no compiten: son cómo se ve la baja. Las descartadas quedan plegadas (se abren al imprimir).
@@ -194,25 +196,25 @@ function diagPintar(j) {
     const t = rotulos[c.nivel] || rotulos.sin_dato;
     const señal = c.nivel === 'probable' || c.nivel === 'posible';
     return `<div class="diag-causa"><div>` +
-      (c.puesto ? `<div class="diag-rank">${c.puesto}.º</div>` : '') +
-      `<span class="diag-pill" style="color:${t.color}">${t.rotulo}</span></div><div>` +
-      `<div class="diag-causa-t">${escHtml(c.titulo)}</div>` +
-      '<ul>' + c.evidencia.map(e => `<li>${escHtml(e)}</li>`).join('') + '</ul>' +
-      (señal && c.revisar ? `<div class="diag-revisar"><b>Qué mirar:</b> ${escHtml(c.revisar)}</div>` : '') +
-      (c.peso ? `<div class="diag-peso"><b>Por qué este lugar:</b> ${escHtml(c.peso)}</div>` : '') + '</div></div>';
+      (c.puesto ? `<div class="diag-rank">${Number(c.puesto)}.º</div>` : '') +
+      `<span class="rp-e" data-nivel="${t[1]}">${t[0]}</span></div><div>` +
+      `<div class="diag-causa-t">${diagTexto(c.titulo)}</div>` +
+      '<ul>' + c.evidencia.map(e => `<li>${diagTexto(e)}</li>`).join('') + '</ul>' +
+      (señal && c.revisar ? `<div class="diag-revisar"><b>Qué mirar:</b> ${diagTexto(c.revisar)}</div>` : '') +
+      (c.peso ? `<div class="diag-peso"><b>Por qué en este lugar:</b> ${diagTexto(c.peso)}</div>` : '') + '</div></div>';
   };
   const hay = c => c.nivel === 'probable' || c.nivel === 'posible';
   const sint = v.sintomas || [];
   document.getElementById('diag-sintomas').innerHTML =
     (sint.some(hay) ? sint.filter(hay).map(c => tarjeta(c, DIAG_SINTOMA)).join('')
-                    : '<div class="aviso">La baja no se concentra en un rodeo ni en un ordeño, ni se nota en el rinde por vaca.</div>') +
-    (sint.some(c => !hay(c)) ? `<details class="diag-descartadas"><summary>Sin señal (${sint.filter(c => !hay(c)).length}): se midieron y no destacan</summary>` +
+                    : '<p class="rend-que">La diferencia no se concentra en un rodeo ni en un ordeño, ni se nota en los kg por vaca.</p>') +
+    (sint.some(c => !hay(c)) ? `<details class="diag-descartadas"><summary>No se nota (${sint.filter(c => !hay(c)).length})</summary>` +
       sint.filter(c => !hay(c)).map(c => tarjeta(c, DIAG_SINTOMA)).join('') + '</details>' : '');
   const con = v.causas.filter(hay);
   const sin = v.causas.filter(c => c.nivel === 'sin_dato');
   const desc = v.causas.filter(c => c.nivel === 'descartada');
   document.getElementById('diag-causas').innerHTML =
-    (con.length ? con.map(c => tarjeta(c, DIAG_CAUSA)).join('') : '<div class="aviso">Ninguna causa muestra una señal.</div>') +
+    (con.length ? con.map(c => tarjeta(c, DIAG_CAUSA)).join('') : '<p class="rend-que">Nada de lo que se midió da una señal.</p>') +
     (sin.length ? sin.map(c => tarjeta(c, DIAG_CAUSA)).join('') : '') +
     (desc.length ? `<details class="diag-descartadas"><summary>Descartadas (${desc.length}): se midieron y están normales</summary>` +
       desc.map(c => tarjeta(c, DIAG_CAUSA)).join('') + '</details>' : '');
@@ -220,13 +222,13 @@ function diagPintar(j) {
   // Gráficos
   const r = d.resumen;
   if (r) {
-    diagBarras('diag-ch-cascada', ['Vacas', 'Rinde/vaca', 'Total'],
+    diagBarras('diag-ch-cascada', ['Vacas', 'Kg por vaca', 'Total'],
                [r.efecto_vacas, r.efecto_rinde, r.kg_d - r.kg_b], false);
   }
   const grupos = (d.grupos || []).filter(g => g.vacas_b >= 20).sort((a, b) => a.delta_kg - b.delta_kg);
   diagBarras('diag-ch-grupos', grupos.map(g => g.grupo), grupos.map(g => g.delta_kg), true);
   const ords = d.ordenos || [];
-  diagBarras('diag-ch-ordenos', ords.map(o => o.sesion + '.º' + (o.ini_d ? ' · ' + o.ini_d : '')),
+  diagBarras('diag-ch-ordenos', ords.map(o => [o.sesion + '.º', o.ini_d].filter(Boolean)),
              ords.map(o => o.kg_d - o.kg_b), false);
   diagUltimoD = d;
   diagGraficosTiempo();
@@ -254,22 +256,34 @@ function diagPintar(j) {
   });
 })();
 
-async function diagConsultar(id, tambo) {
+// Al cambiar de tambo el análisis deja de ser de lo que se mira: se tira, y el que estaba en curso ya no se consulta.
+function olvidarDiagnostico() {
+  clearTimeout(diagTimer);
+  Object.values(diagCharts).forEach(g => g.destroy());
+  diagCharts = {}; diagUltimoD = null; diagPedido = null;
+  document.getElementById('diag-resultado').hidden = true;
+  document.getElementById('diag-analizar').disabled = false;
+  diagEstado('');
+}
+
+async function diagConsultar(id, tambo, turno) {
   clearTimeout(diagTimer);
   try {
     const j = await pedirJSON('/api/diagnostico_baja/' + encodeURIComponent(id) + '?tambo=' + encodeURIComponent(tambo));
+    if (turno !== consultasTurno) return;
     if (j.estado === 'calculando') {
-      diagEstado('Analizando… ' + j.segundos + ' s (las consultas pesadas a la base van de a una).');
-      diagTimer = setTimeout(() => diagConsultar(id, tambo), 2000);
+      diagEstado('Analizando, van ' + j.segundos + ' segundos.');
+      diagTimer = setTimeout(() => diagConsultar(id, tambo, turno), 2000);
       return;
     }
     document.getElementById('diag-analizar').disabled = false;
     if (j.estado === 'error') { diagEstado(j.error || 'No se pudo completar el análisis.', true); return; }
-    diagEstado('Listo en ' + j.segundos + ' s.');
+    diagEstado('');
     document.getElementById('diag-informe').textContent = j.informe;
     document.getElementById('diag-resultado').hidden = false;
     diagPintar(j);
   } catch (e) {
+    if (turno !== consultasTurno) return;
     document.getElementById('diag-analizar').disabled = false;
     diagEstado(e.message, true);
   }
@@ -281,14 +295,16 @@ document.getElementById('diag-analizar').addEventListener('click', async () => {
   b.disabled = true;
   document.getElementById('diag-resultado').hidden = true;
   diagEstado('Iniciando el análisis…');
-  const tambo = tamboActual;
+  const tambo = tamboActual, turno = consultasTurno;
+  const desde = document.getElementById('diag-desde').value, hasta = document.getElementById('diag-hasta').value;
   try {
     const job = await pedirJSON('/api/diagnostico_baja?tambo=' + encodeURIComponent(tambo), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dia, base_desde: document.getElementById('diag-desde').value,
-                             base_hasta: document.getElementById('diag-hasta').value, tambo }) });
-    diagConsultar(job.id, tambo);
-  } catch (e) { b.disabled = false; diagEstado(e.message, true); }
+      body: JSON.stringify({ dia, base_desde: desde, base_hasta: hasta, tambo }) });
+    if (turno !== consultasTurno) return;
+    diagPedido = { dia, desde, hasta };
+    diagConsultar(job.id, tambo, turno);
+  } catch (e) { if (turno === consultasTurno) { b.disabled = false; diagEstado(e.message, true); } }
 });
 document.getElementById('diag-dia').addEventListener('change', diagBaseSugerida);
 ['diag-desde', 'diag-hasta'].forEach(id =>
@@ -298,7 +314,7 @@ document.getElementById('diag-copiar').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(txt); diagEstado('Informe copiado.'); }
   catch (e) { diagEstado('No se pudo copiar: seleccioná el texto y copialo a mano.', true); }
 });
-(function diagInicial() {   // por defecto: ayer contra los 7 días anteriores
+(function diagInicial() {   // por defecto: el último día terminado contra los 7 días anteriores
   document.getElementById('diag-dia').value = diagSumarDias(hoyISO(), -1);
   diagBaseSugerida();
 })();

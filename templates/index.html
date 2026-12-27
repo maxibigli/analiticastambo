@@ -100,7 +100,7 @@
       <a id="btn-vista-tablet" href="/rotativa/revision" hidden
          title="Abre la sala en la pantalla para tablet o pantalla táctil: las vacas para revisar y, tocando una vaca, su ficha"
          style="padding:6px 12px;border-radius:999px;font-size:14px;color:var(--accent);border:1px solid var(--border);text-decoration:none;white-space:nowrap">📱 Vista tablet</a>
-      <span class="sub" id="ia-estado">{% if ia_disponible %}IA activa{% else %}IA no configurada — solo consultas predefinidas{% endif %}</span>
+      <span class="sub" id="ia-estado">{% if ia_disponible %}IA activa{% else %}IA sin activar{% endif %}</span>
       <span class="sub" style="margin-left:auto;display:flex;align-items:center;gap:10px">
         {% if ve_instalacion %}{% include '_vigilat_luz.html' %}{% endif %}
         <button id="btn-tema" type="button"
@@ -2384,128 +2384,107 @@
   </div>
 
   <div class="page" id="page-consultas" hidden>
-  <section class="card" id="agente-card">
-    <h2 style="margin:0">💬 Preguntale a LactIA</h2>
-    <span class="aviso" id="agente-aviso"></span>
-    <div id="agente-log" style="margin-top:10px"></div>
+  <div class="rutina-cab consultas-cab"><h1 class="titulo-pagina">Consultas e IA</h1></div>
+
+  <section class="rend-g mx-g" id="agente-card">
+    <h3>Preguntale a LactIA</h3>
+    <p class="rend-que">Contesta con los mismos datos que ves en cada pantalla. La conversación se borra al cambiar de tambo o al recargar la página.</p>
+    <p class="rend-info" id="agente-aviso" hidden></p>
+    <div id="agente-log" aria-live="polite"></div>
+    <div class="agente-ejemplos" id="agente-ejemplos">
+      <span>Por ejemplo:</span>
+      <button type="button" class="secundario" data-formato="auto">¿Cómo anda la rutina esta semana?</button>
+      <button type="button" class="secundario" data-formato="tabla">¿Qué vacas hay que revisar?</button>
+      <button type="button" class="secundario" data-formato="informe">¿Cómo anduvieron las células somáticas en los últimos 3 meses y qué costaron?</button>
+    </div>
     <div class="agente-fila">
-      <input type="text" id="agente-input" placeholder="Escribí o tocá el micrófono para preguntar…"
-             autocomplete="off">
-      <button type="button" id="agente-mic" title="Preguntar por voz" hidden>🎤</button>
-      <select id="agente-formato" title="Cómo querés la respuesta" aria-label="Formato de la respuesta">
-        <option value="auto">Automático</option>
+      <input type="text" id="agente-input" placeholder="Escribí tu pregunta" aria-label="Tu pregunta" autocomplete="off">
+      <button type="button" id="agente-mic" class="secundario" title="Preguntar por voz" aria-label="Preguntar por voz" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <label>Respuesta <select id="agente-formato">
+        <option value="auto">Automática</option>
         <option value="grafico">Gráfico</option>
         <option value="informe">Informe</option>
         <option value="tabla">Tabla</option>
-      </select>
-      <button type="button" id="agente-enviar">Enviar</button>
+      </select></label>
+      <button type="button" id="agente-enviar">Preguntar</button>
     </div>
   </section>
 
-  <section class="card">
-    <h2>Consultas y reportes</h2>
-    <div class="controls controles-consulta">
-      <select id="sel-consulta"></select>
-      <button id="btn-consulta">Ejecutar</button>
+  <section class="rend-g mx-g" id="consultas-card">
+    <h3>Consultas listas</h3>
+    <p class="rend-que">Listados fijos de DelPro, sin inteligencia artificial. El resultado se puede bajar en una planilla.</p>
+    <div class="rend-elegir controles-consulta">
+      <select id="sel-consulta" aria-label="Consulta"></select>
+      <button type="button" id="btn-consulta">Consultar</button>
     </div>
-    <div id="ia-card" style="margin-top:14px">
-      <textarea id="txt-pregunta" placeholder="Pregunta libre a la base de datos, p. ej.: ¿Cuáles fueron las 10 vacas con mayor caída de producción esta semana respecto a la anterior?"{% if not ia_disponible %} disabled{% endif %}></textarea>
-      <div class="controls" style="margin-top:8px">
-        <button id="btn-preguntar" {% if not ia_disponible %}disabled{% endif %}>Preguntar con IA</button>
-        {% if not ia_disponible %}<span class="aviso">Configura ANTHROPIC_API_KEY para habilitar preguntas libres.</span>{% endif %}
+    <details class="explica-det" id="ia-card"><summary>Hacer una pregunta que no está en la lista</summary>
+      <p>La inteligencia artificial escribe la consulta a la base y la ejecuta, solo para leer. Revisá los supuestos que muestra antes de usar el número.</p>
+      <textarea id="txt-pregunta" aria-label="Pregunta libre a la base de datos" placeholder="Las 10 vacas que más bajaron de producción esta semana contra la anterior"{% if not ia_disponible %} disabled{% endif %}></textarea>
+      <div class="rend-elegir">
+        <button type="button" id="btn-preguntar" {% if not ia_disponible %}disabled{% endif %}>Consultar con IA</button>
+        {% if not ia_disponible %}<span class="rend-info">La IA no está activada en esta instalación: falta la clave de la API de Claude en el servidor.</span>{% endif %}
       </div>
-    </div>
-    <div id="estado"></div>
+    </details>
+    <div id="estado" role="status"></div>
   </section>
 
-  <section class="card" id="resultado" hidden>
-    <h2 id="res-titulo"></h2>
-    <div class="aviso" id="res-supuestos"></div>
+  <section class="rend-g mx-g" id="resultado" hidden>
+    <h3 id="res-titulo"></h3>
+    <p class="rend-que" id="res-supuestos"></p>
     <div class="analisis" id="res-analisis" hidden></div>
     <div class="chart-box" id="res-chart-box"><canvas id="chart-res"></canvas></div>
-    <div class="tabla-scroll"><table id="res-tabla"></table></div>
-    <div class="controls" style="margin-top:12px">
-      <button class="secundario" id="btn-csv">Exportar CSV</button>
-      <button class="secundario" onclick="window.print()">Imprimir / PDF</button>
+    <div class="rend-tabla rcs-lista"><table id="res-tabla" class="lac-table rcs-tabla"></table></div>
+    <div class="rend-elegir consultas-pie">
+      <button type="button" class="secundario" id="btn-csv">Bajar planilla (CSV)</button>
+      <button type="button" class="secundario" onclick="window.print()">Imprimir o guardar PDF</button>
     </div>
-    <details><summary>Ver SQL ejecutado</summary><pre id="res-sql"></pre></details>
+    <details class="explica-det"><summary>Ver la consulta que se hizo a la base</summary><pre id="res-sql"></pre></details>
   </section>
 
-  <section class="card" id="diag-card">
-    <h2 style="margin:0">🔎 ¿Por qué cambió la producción?</h2>
-    <span class="aviso">Elegí un día y el período contra el que lo querés comparar. Separa si faltaron vacas o si
-      rindió menos cada una, en qué rodeos y ordeños se nota, si hubo cambios en el rodeo y si hizo calor.
-      Son <b>pistas, no un veredicto</b>. Solo lee la base; tarda entre unos segundos y un par de minutos.</span>
-    <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-      <label class="aviso" style="display:flex;align-items:center;gap:5px">Día a analizar
-        <input type="date" id="diag-dia" style="padding:6px 8px">
-      </label>
-      <label class="aviso" style="display:flex;align-items:center;gap:5px">Comparar contra: desde
-        <input type="date" id="diag-desde" style="padding:6px 8px">
-      </label>
-      <label class="aviso" style="display:flex;align-items:center;gap:5px">hasta
-        <input type="date" id="diag-hasta" style="padding:6px 8px">
-      </label>
-      <button id="diag-analizar">Analizar</button>
+  <section id="diag-card">
+    <h2 class="tb-tramo">¿Por qué cambió la producción?</h2>
+    <p class="rend-que">Compara un día contra otros días y dice si faltaron vacas o rindió menos cada una, en qué rodeos y ordeños se nota y qué pudo
+      haber pasado. Son pistas, no una certeza. Puede tardar un par de minutos.</p>
+    <div class="rend-elegir diag-elegir">
+      <label>Día <input type="date" id="diag-dia"></label>
+      <label>Comparar desde <input type="date" id="diag-desde"></label>
+      <label>hasta <input type="date" id="diag-hasta"></label>
+      <button type="button" id="diag-analizar">Analizar</button>
     </div>
-    <div class="aviso" id="diag-estado" style="margin-top:8px"></div>
+    <p class="rend-info" id="diag-estado" role="status"></p>
     <div id="diag-resultado" hidden>
-      <div id="diag-veredicto" class="diag-veredicto"></div>
+      <section id="diag-veredicto" class="rend-g mx-g diag-veredicto"></section>
       <div class="diag-graficos" id="diag-graficos">
-        <div class="diag-grafico">
-          <div class="diag-grafico-t">De dónde sale la diferencia <span>kg contra la base</span></div>
-          <div class="diag-chart"><canvas id="diag-ch-cascada"></canvas></div>
-        </div>
-        <div class="diag-grafico">
-          <div class="diag-grafico-t">Por rodeo <span>kg contra la base</span></div>
-          <div class="diag-chart"><canvas id="diag-ch-grupos"></canvas></div>
-        </div>
-        <div class="diag-grafico">
-          <div class="diag-grafico-t">Por ordeño <span>kg contra la base</span></div>
-          <div class="diag-chart"><canvas id="diag-ch-ordenos"></canvas></div>
-        </div>
-        <div class="diag-grafico diag-ancho" id="diag-linea-card">
-          <div class="diag-grafico-cab">
-            <div class="diag-grafico-t">Línea de tiempo <span>la producción día por día; el día analizado va resaltado y la base, sombreada</span></div>
-            <div class="diag-ctl">
-              <div class="segmentado" id="diag-serie">
-                <button class="seg" data-serie="total">Total</button>
-                <button class="seg activa" data-serie="grupos">Por rodeo</button>
-                <button class="seg" data-serie="sesiones">Por ordeño</button>
-              </div>
-              <div class="segmentado">
-                <button class="seg activa" data-medida="kg">kg</button>
-                <button class="seg" data-medida="kv">kg por vaca</button>
-              </div>
-            </div>
-          </div>
-          <div class="diag-chart diag-chart-alto"><canvas id="diag-ch-linea"></canvas></div>
-        </div>
-        <div class="diag-grafico diag-ancho" id="diag-barras-card">
-          <div class="diag-grafico-cab">
-            <div class="diag-grafico-t">Rodeos y ordeños <span>el día analizado contra el promedio de la base</span></div>
-            <div class="diag-ctl">
-              <div class="segmentado">
-                <button class="seg activa" data-medida="kg">kg</button>
-                <button class="seg" data-medida="kv">kg por vaca</button>
-              </div>
-            </div>
-          </div>
-          <div class="diag-leyenda">Barra clara: promedio de la base. Barra azul: el día analizado; roja si bajó 3 % o más, verde si subió 3 % o más.</div>
-          <div class="diag-chart diag-chart-alto"><canvas id="diag-ch-barras"></canvas></div>
-        </div>
+        <section class="rend-g diag-grafico"><h3>De dónde sale la diferencia</h3>
+          <p class="rend-que">Kg del día contra el promedio de comparación.</p>
+          <div class="diag-chart"><canvas id="diag-ch-cascada"></canvas></div></section>
+        <section class="rend-g diag-grafico"><h3>Por rodeo</h3>
+          <p class="rend-que">Kg de diferencia. Rodeos de 20 vacas o más.</p>
+          <div class="diag-chart"><canvas id="diag-ch-grupos"></canvas></div></section>
+        <section class="rend-g diag-grafico"><h3>Por ordeño</h3>
+          <p class="rend-que">Kg de diferencia, con la hora en que empezó.</p>
+          <div class="diag-chart"><canvas id="diag-ch-ordenos"></canvas></div></section>
+        <section class="rend-g diag-grafico diag-ancho" id="diag-linea-card"><h3>La producción, día por día</h3>
+          <p class="rend-que">En rojo, el día analizado. En celeste, los días de comparación.</p>
+          <div class="rend-elegir"><div class="lac-segment" role="group" id="diag-serie" aria-label="Qué mostrar"><button type="button" class="lac-segment__item" data-serie="total" aria-pressed="false">Todo el tambo</button><button type="button" class="lac-segment__item" data-serie="grupos" aria-pressed="true">Por rodeo</button><button type="button" class="lac-segment__item" data-serie="sesiones" aria-pressed="false">Por ordeño</button></div><div class="lac-segment" role="group" aria-label="Medida"><button type="button" class="lac-segment__item" data-medida="kg" aria-pressed="true">kg</button><button type="button" class="lac-segment__item" data-medida="kv" aria-pressed="false">kg por vaca</button></div></div>
+          <div class="diag-chart diag-chart-alto"><canvas id="diag-ch-linea"></canvas></div></section>
+        <section class="rend-g diag-grafico diag-ancho" id="diag-barras-card"><h3>Rodeos y ordeños contra su promedio</h3>
+          <p class="rend-que">Barra clara: el promedio de comparación. Barra azul: el día analizado, roja si bajó 3% o más y verde si subió 3% o más.</p>
+          <div class="rend-elegir"><div class="lac-segment" role="group" aria-label="Medida"><button type="button" class="lac-segment__item" data-medida="kg" aria-pressed="true">kg</button><button type="button" class="lac-segment__item" data-medida="kv" aria-pressed="false">kg por vaca</button></div></div>
+          <div class="diag-chart diag-chart-alto"><canvas id="diag-ch-barras"></canvas></div></section>
       </div>
-      <div class="diag-subtitulo">Cómo se ve la baja <span style="font-weight:400;color:var(--muted);font-size:.85em">(lo medido: dónde está, no por qué pasó)</span></div>
+      <h2 class="tb-tramo diag-subtitulo">Dónde se nota</h2>
       <div id="diag-sintomas"></div>
-      <div class="diag-subtitulo">Posibles causas, de más a menos peso</div>
+      <h2 class="tb-tramo diag-subtitulo">Qué pudo haber pasado</h2>
+      <p class="rend-que">De más a menos peso.</p>
       <div id="diag-causas"></div>
-      <details class="diag-informe-det">
+      <details class="explica-det diag-informe-det">
         <summary>Ver el informe completo en texto</summary>
         <pre id="diag-informe"></pre>
       </details>
-      <div class="controls" style="margin-top:10px">
-        <button class="secundario" id="diag-copiar">Copiar informe</button>
-        <button class="secundario" onclick="window.print()">Imprimir / PDF</button>
+      <div class="rend-elegir consultas-pie">
+        <button type="button" class="secundario" id="diag-copiar">Copiar informe</button>
+        <button type="button" class="secundario" onclick="window.print()">Imprimir o guardar PDF</button>
       </div>
     </div>
   </section>

@@ -5935,4 +5935,7 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
     el texto de las columnas sin `fmt`; una columna con `fmt` tiene que escapar lo suyo.
   * **Ficha Animal** (`ficha.js`, `ficha_merito_y_rentabilidad.js`, `tests/test_ficha_pantalla.py`): cada medida de «Test de leche» en su gráfico (`chartFichaTest` y
     `chartFichaRent` son listas). Los textos del servidor pasan por `fichaTexto` (escapa, fechas con día, coma decimal). `produccion_media_7d` es el promedio POR ORDEÑO, no por día, y así se rotula.
+  * **Consultas e IA** (`agente_ia.js`, `por_que_cambio.js`, resultado en `base.js`, `tests/test_consultas_pantalla.py`): al cambiar de tambo `olvidarConsultas()`
+    vacía la conversación, la consulta y el análisis; toda respuesta compara `consultasTurno` antes de pintar. Los textos de `veredicto_baja.py` pasan por
+    `diagTexto` (escapa y saca símbolos; NO toca los miles «1.864»). `#diag-card` tiene que seguir siendo hijo directo de `#page-consultas` (impresión).
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.
