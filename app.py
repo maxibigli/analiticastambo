@@ -87,6 +87,7 @@ import rebano
 import rentabilidad
 import tasa_prenez
 import reproduccion
+import respuesta_correo
 import resumen
 import rutina
 import sala_convencional
@@ -98,6 +99,7 @@ import tablero
 import tambos
 import unidades
 import unidades_config
+import versiones
 import informes_envios
 import telegram_bot
 import whatsapp
@@ -1167,7 +1169,8 @@ def index():
                             usuario=auth.usuario_actual(), rol=auth.rol_actual(),
                             paginas_visibles=[p for p in auth.paginas_visibles() if p != "iot" or instalacion],
                             ve_instalacion=instalacion, es_superadmin=auth.es_superadmin(),
-                            tambo_de_ingreso=session.pop("tambo_de_ingreso", ""), v=_version_estaticos())
+                            tambo_de_ingreso=session.pop("tambo_de_ingreso", ""), v=_version_estaticos(),
+                            version=versiones.para_la_pantalla())
 
 
 @app.get(pagina_web.RUTA)
@@ -2991,6 +2994,34 @@ def api_agente_preguntar():
         _registrar("agente", exc)
         return jsonify({"error": f"No se pudo responder: {agente.motivo_de_falla(exc)}"}), 502
     return jsonify(resultado)
+
+
+@app.post("/api/agente/correo")
+@auth.requiere_rol("admin")
+def api_agente_correo():
+    """Manda por correo una respuesta del chat, con sus gráficos, a la dirección que escribió el usuario (ver `respuesta_correo`)."""
+    if (request.content_length or 0) > respuesta_correo.MAX_CUERPO:
+        return jsonify({"error": "La respuesta es demasiado pesada para un correo. Guardala como PDF y adjuntala."}), 413
+    cuerpo = _cuerpo_json_o_400()
+    if cuerpo is None:
+        return jsonify({"error": "No se pudo leer el pedido."}), 400
+    tambo = _tambo_del_request()
+    try:
+        pedido = respuesta_correo.leer(cuerpo)
+    except respuesta_correo.PedidoInvalido as exc:
+        return jsonify({"error": str(exc)}), 400
+    if not correo.configurado():
+        return jsonify({"error": "El correo de LactIA no está configurado en este servidor."}), 503
+    nombre = tambos.nombre_de(tambo)
+    try:
+        correo.enviar_html(respuesta_correo.texto_plano(pedido, nombre), respuesta_correo.html(pedido, nombre),
+                           asunto=respuesta_correo.asunto(pedido, nombre), destino=pedido["para"],
+                           imagenes={g["id"]: g["png"] for g in pedido["graficos"]})
+    except correo.CorreoError as exc:
+        _registrar("agente_correo", exc)
+        return jsonify({"error": "El correo no salió: el servidor de correo no lo aceptó o no contestó." if exc.no_salio else
+                        "Se cortó la conexión mientras se mandaba: puede haber llegado. Fijate antes de mandarlo otra vez."}), 502
+    return jsonify({"ok": True, "para": pedido["para"]})
 
 
 def _cuerpo_json_o_400():

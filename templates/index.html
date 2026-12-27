@@ -79,6 +79,7 @@
     {% if 'checklist' in paginas_visibles %}<button class="nav-item" data-pagina="checklist"><svg class="nav-ico" aria-hidden="true"><use href="#i-checklist"/></svg><span>Check-list de control</span></button>{% endif %}
     {% if 'sensehub' in paginas_visibles %}<button class="nav-item" data-pagina="sensehub"><svg class="nav-ico" aria-hidden="true"><use href="#i-sensehub"/></svg><span>Collares SenseHub</span></button>{% endif %}
     {% if 'configuracion' in paginas_visibles %}<button class="nav-item" data-pagina="configuracion"><svg class="nav-ico" aria-hidden="true"><use href="#i-configuracion"/></svg><span>Configuración</span></button>{% endif %}
+    {% if version %}<button type="button" class="nav-version" id="nav-version" title="Ver qué trajo cada versión">Versión {{ version.numero }}<span>{{ 'Falta reiniciar' if version.falta_reiniciar else version.fecha }}</span></button>{% endif %}
   </nav>
   <div class="sidebar-fondo" id="sidebar-fondo"></div>
   {# Celular: lo de todos los días, abajo. `data-ir` es la página; las dos salas se resuelven en irAPagina. #}
@@ -3349,6 +3350,7 @@
      una, en las demás quedaría oculto. La misma ventana la usan las tablets de la sala. -->
 {% include '_historial_vaca.html' %}
 
+{% if version %}{% include '_version.html' %}{% endif %}
 <script src="/static/js/rotativa_dibujo.js?v={{ v }}"></script>
 <script src="/static/js/unidades_dibujo.js?v={{ v }}"></script>
 <script src="/static/js/sala_dibujo.js?v={{ v }}"></script>

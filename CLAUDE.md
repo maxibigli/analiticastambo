@@ -1961,6 +1961,26 @@ Probado con un cliente de mentira (`tests/test_agente.py`); **falta una pregunta
   * Los errores se cuentan en castellano (`agente.motivo_de_falla`), nunca con el texto de la excepción. Por WhatsApp una respuesta larga sale en varios
     mensajes (`whatsapp.partes`; Twilio rechaza más de 1.600 caracteres).
 
+## Número de versión al pie del menú (27/12/2026)
+
+`versiones.py` tiene el registro (`VERSIONES`); el menú muestra la última y, al tocarla, qué trajo cada una (`templates/_version.html`).
+**Cada commit que se sube agrega su entrada ARRIBA** (número siguiente, fecha y 1 a 4 renglones escritos para el tambo, sin nada
+privado). También compara el commit con el que arrancó LactIA contra el de la carpeta: si difieren dice «Falta reiniciar», que es el
+caso de `actualizar.bat` sin Administrador. Pruebas: `tests/test_versiones.py`.
+
+## Mandar una respuesta del chat: PDF, WhatsApp y correo (27/12/2026)
+
+Cada respuesta de «Preguntale a LactIA» lleva sus botones (`agenteAcciones` en `agente_ia.js`). **Nada sale solo ni usa Twilio.**
+
+  * **Imprimir o guardar PDF**: antes solo en los informes. La hoja lleva el tambo, la fecha y la pregunta.
+  * **WhatsApp**: abre `wa.me` con el texto escrito y la persona elige el contacto. Sin gráficos (un enlace no lleva archivos): los nombra. Las tablas
+    pasan a renglones y se corta en 3.000 caracteres, diciéndolo.
+  * **Compartir con gráficos**: solo donde el navegador puede pasar archivos (`navigator.canShare`, casi siempre el celular y con HTTPS).
+  * **Correo**: `POST /api/agente/correo` (admin), a UNA dirección que se escribe, con tablas y gráficos adentro. Sale de la cuenta `SMTP_*` del servidor;
+    sin ella avisa y ofrece abrirlo en el correo propio, sin gráficos. `respuesta_correo.py` arma el HTML en el servidor y escapa todo: **nunca
+    aceptar HTML del navegador**.
+  * Pruebas: `tests/test_respuesta_correo.py`. **Falta** un correo real y «Compartir» en un celular real.
+
 ## Agente de IA: preguntas del tambo en lenguaje natural (14/08/2026)
 
 `agente.py` + `POST /api/agente/preguntar` (gateado admin). Responde

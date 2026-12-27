@@ -110,6 +110,11 @@
   // Una página que algún día no esté en el mapa no desaparece: queda al final.
   Object.keys(items).filter(p => !usados.has(p)).forEach(p => frag.appendChild(items[p]));
   sidebar.appendChild(frag);
+  const version = document.getElementById('nav-version');   // la versión, siempre última
+  if (version) {
+    sidebar.appendChild(version);
+    version.addEventListener('click', () => document.getElementById('version-dialogo').showModal());
+  }
 
   let actual = null;
   function aplicarGrupos() {

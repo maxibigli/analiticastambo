@@ -17,6 +17,7 @@ import smtplib
 import ssl
 from email import encoders
 from email.mime.base import MIMEBase
+from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -170,16 +171,24 @@ def enviar_con_adjunto(asunto: str, texto: str, nombre: str, datos: bytes, mime:
     _mandar(msg, host, port, usuario, password, destino, timeout=TIMEOUT_ADJUNTO_S)
 
 
-def enviar_html(texto_plano: str, html: str, asunto: str | None = None) -> None:
+def enviar_html(texto_plano: str, html: str, asunto: str | None = None, destino: str | None = None, imagenes: dict | None = None) -> None:
     """Como enviar(), pero manda un mail multipart/alternative: una versión
     HTML (con badges de color reales, usada hoy para el resumen del Tablero
     de Diagnóstico) y una de texto plano de respaldo, para el cliente que no
-    pueda mostrar HTML."""
-    host, port, usuario, password, destino = _credenciales()
-    msg = MIMEMultipart("alternative")
+    pueda mostrar HTML. `imagenes`: {id: bytes de un PNG}, las que el HTML nombra como `cid:<id>`."""
+    host, port, usuario, password, destino = _credenciales(destino)
+    cuerpo = MIMEMultipart("alternative")
+    msg = MIMEMultipart("related") if imagenes else cuerpo
     msg["Subject"] = asunto or "LactIA — Alerta"
     msg["From"] = usuario
     msg["To"] = destino
-    msg.attach(MIMEText(_texto_plano(texto_plano), "plain", "utf-8"))
-    msg.attach(MIMEText(html, "html", "utf-8"))
-    _mandar(msg, host, port, usuario, password, destino)
+    cuerpo.attach(MIMEText(_texto_plano(texto_plano), "plain", "utf-8"))
+    cuerpo.attach(MIMEText(html, "html", "utf-8"))
+    if imagenes:
+        msg.attach(cuerpo)
+        for cid, datos in imagenes.items():
+            parte = MIMEImage(datos, "png")
+            parte.add_header("Content-ID", f"<{cid}>")
+            parte.add_header("Content-Disposition", "inline", filename=f"{cid}.png")
+            msg.attach(parte)
+    _mandar(msg, host, port, usuario, password, destino, timeout=TIMEOUT_ADJUNTO_S if imagenes else TIMEOUT_S)

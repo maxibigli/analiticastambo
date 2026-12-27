@@ -160,8 +160,12 @@
   .agente-grafico .agente-grafico-tit { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
   .agente-grafico .chart-box { height: 250px; }
   .agente-grafico .aviso.sin-origen { color: var(--warning); margin-top: 2px; }
-  .agente-acciones { display: flex; gap: 8px; margin-top: 12px; }
-  .agente-acciones button { padding: 6px 12px; font-size: 13px; }
+  .agente-acciones, .agente-correo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .agente-correo[hidden], .agente-correo [hidden] { display: none; }
+  .agente-acciones button, .agente-correo button { padding: 6px 12px; font-size: 13px; }
+  .agente-correo input { flex: 1 1 200px; min-width: 0; padding: 6px 10px; font: inherit; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; }
+  .agente-correo span { font-size: 13px; color: var(--text-secondary); }
+  .agente-correo a { font-size: 13px; color: var(--accent); }
   .agente-msg { max-width: min(88%, 85ch); padding: 9px 13px; border-radius: 12px; line-height: 1.5; font-size: 14.5px; }
   .agente-msg.usuario {
     align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 3px;
@@ -1044,7 +1048,27 @@
   .nav-subitem.activa::before {
     content: ''; position: absolute; left: -1px; top: 5px; bottom: 5px; width: 2px; border-radius: 2px; background: var(--side-acento);
   }
-  .nav-item:focus-visible, .nav-grupo-tit:focus-visible, .nav-subitem:focus-visible {
+  /* VERSIÓN: al pie, tenue. Al tocarla se ve qué trajo cada una. */
+  .nav-version {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; width: 100%; margin-top: 16px; padding: 10px;
+    background: transparent; border: none; border-top: 1px solid var(--side-linea); border-radius: 0; color: var(--side-tenue);
+    font: inherit; font-size: 13px; font-weight: 400; text-align: left; cursor: pointer;
+  }
+  .nav-version:hover { color: var(--side-fg-fuerte); }
+  .version-dialogo {
+    width: min(560px, 94vw); max-height: 86vh; overflow-y: auto; padding: 20px 22px; border: 1px solid var(--border);
+    border-radius: var(--lac-radius-card); background: var(--surface-1); color: var(--text-primary);
+  }
+  .version-dialogo::backdrop { background: rgba(0, 0, 0, .55); }
+  .version-dialogo h2 { margin: 0 0 14px; }
+  .version-dialogo h3 { margin: 16px 0 4px; font-size: 15px; }
+  .version-dialogo h3 span, .version-codigo { font-size: 13px; font-weight: 400; color: var(--text-secondary); }
+  .version-dialogo h3 span { margin-left: 8px; }
+  .version-dialogo ul { margin: 0; padding-left: 20px; line-height: 1.5; }
+  .version-aviso { padding: 10px 12px; border-left: 3px solid var(--warning); background: var(--page); }
+  .version-codigo { margin: 18px 0 0; }
+  .version-dialogo form { margin-top: 14px; }
+  .nav-version:focus-visible, .nav-item:focus-visible, .nav-grupo-tit:focus-visible, .nav-subitem:focus-visible {
     outline: 2px solid var(--side-acento); outline-offset: -2px;
   }
   /* Con el dedo (tablet, celular) las filas son más altas: 44px es lo mínimo cómodo para tocar. */

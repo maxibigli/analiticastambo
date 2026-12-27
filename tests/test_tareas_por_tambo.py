@@ -75,8 +75,10 @@ class PorTodosLosCaminos(unittest.TestCase):
         return {"columns": ["vaca"], "rows": []}
 
     def comprobar(self):
-        self.assertEqual(len(self.vistas), 1)
-        self.assertIn("g_tb.Herd = 1", self.vistas[0])
+        # Solo la suya: un proceso de fondo que dejó otra prueba también pasa por esta base de mentira.
+        propias = [s for s in list(self.vistas) if s == app._sql_de("tarea:para_inseminar", "ponderosa_local")]
+        self.assertEqual(len(propias), 1)
+        self.assertIn("g_tb.Herd = 1", propias[0])
 
     def test_en_segundo_plano(self):
         app._refresh_async("ponderosa_local", "tarea:para_inseminar")

@@ -122,8 +122,7 @@ function agenteCrearGrafico(g) {
   if (g.valores_sin_origen && g.valores_sin_origen.length) {
     const av = document.createElement('div');
     av.className = 'aviso sin-origen';
-    av.textContent = 'Estos valores no figuran tal cual en los datos consultados (puede ser un cálculo del ' +
-      'asistente): ' + g.valores_sin_origen.map(v => v.toLocaleString('es-AR')).join(', ') + '.';
+    av.textContent = agenteAvisoSinOrigen(g);
     box.appendChild(av);
   }
   new Chart(cv, agenteConfigGrafico(g, false));
@@ -143,31 +142,140 @@ function agenteColocarGraficos(div, graficos) {
   for (const g of (graficos || [])) if (!usados.has(g.id)) div.appendChild(agenteCrearGrafico(g));
 }
 
+// Un gráfico como imagen, en los colores del tema claro: para el papel, el correo o compartir.
+function agenteImagen(g) {
+  const cv = document.createElement('canvas');
+  cv.width = 900; cv.height = 420;
+  const tmp = document.createElement('div');
+  tmp.style.cssText = 'position:fixed;left:-9999px;top:0;width:900px;height:420px';
+  tmp.appendChild(cv); document.body.appendChild(tmp);
+  const cfg = agenteConfigGrafico(g, true);
+  cfg.options.responsive = false; cfg.options.maintainAspectRatio = false;
+  // Fondo blanco: un PNG transparente no se lee en un correo o un chat con tema oscuro.
+  cfg.plugins = [{ id: 'fondo', beforeDraw: c => { c.ctx.save(); c.ctx.fillStyle = '#fff'; c.ctx.fillRect(0, 0, c.width, c.height); c.ctx.restore(); } }];
+  const ch = new Chart(cv, cfg), url = ch.toBase64Image('image/png', 1);
+  ch.destroy(); tmp.remove();
+  return url;
+}
+
+const agenteNombreTambo = () => document.getElementById('sel-tambo')?.selectedOptions?.[0]?.textContent.trim() || '';
+const agenteAvisoSinOrigen = g => 'Estos valores no figuran tal cual en los datos consultados (puede ser un cálculo del ' +
+  'asistente): ' + g.valores_sin_origen.map(v => v.toLocaleString('es-AR')).join(', ') + '.';
+
+// La respuesta como texto para WhatsApp (*negrita*) o para un correo sin formato. Una tabla no entra en un chat: cada fila
+// pasa a ser un renglón. Pasado `tope` se corta en un renglón entero y se dice (un enlace muy largo no abre).
+function agenteTexto(r, { negrita = '*', tope = 3000 } = {}) {
+  const titulos = Object.fromEntries((r.graficos || []).map(g => [g.id, g.titulo || '']));
+  const fuerte = t => t ? negrita + t.replace(/\*\*/g, '') + negrita : '';
+  const lineas = (r.texto || '').split('\n'), salida = [];
+  const esFila = l => /^\s*\|.*\|\s*$/.test(l || '');
+  const celdas = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.replace(/\*\*/g, '').trim());
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i], m = l.match(/^#{1,4}\s+(.*)/), g = l.trim().match(/^\[\[(g\d+)\]\]$/);
+    if (esFila(l) && /^[\s|:-]*--[\s|:-]*$/.test(lineas[i + 1] || '')) {
+      const cab = celdas(l);
+      for (i += 2; esFila(lineas[i]); i++) {
+        const f = celdas(lineas[i]);
+        salida.push(`- ${fuerte(f[0])}: ` + cab.slice(1).map((c, k) => `${c} ${f[k + 1] || 'sin dato'}`).join('; '));
+      }
+      i--;
+    } else if (g) { if (titulos[g[1]]) salida.push(`(Gráfico «${titulos[g[1]]}»: se ve en LactIA)`); }
+    else if (m) salida.push(fuerte(m[1]));
+    else salida.push(l.replace(/\[\[g\d+\]\]/g, '').replace(/\*\*(.+?)\*\*/g, (_, t) => fuerte(t)));
+  }
+  const cabeza = [fuerte(['LactIA', agenteNombreTambo()].filter(Boolean).join(', ')), r.pregunta].filter(Boolean).join('\n');
+  const todo = (cabeza + '\n\n' + salida.join('\n')).replace(/\n{3,}/g, '\n\n').trim();
+  if (todo.length <= tope) return todo;
+  const corte = todo.lastIndexOf('\n', tope);
+  return todo.slice(0, corte > tope / 2 ? corte : tope).trim() + '\n\n(Sigue en LactIA: la respuesta es más larga.)';
+}
+
+function agenteArchivos(r) {
+  return (r.graficos || []).map((g, i) => {
+    const bytes = Uint8Array.from(atob(agenteImagen(g).split(',')[1]), c => c.charCodeAt(0));
+    return new File([bytes], `lactia-grafico-${i + 1}.png`, { type: 'image/png' });
+  });
+}
+
+// El celular (y algunos Windows) puede pasarle archivos a WhatsApp o al correo. Se pregunta con un archivo de mentira.
+function agentePuedeCompartirArchivos() {
+  try { return !!navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }); } catch (e) { return false; }
+}
+
+// Los botones de cada respuesta. Nada sale solo: WhatsApp se abre con el texto escrito y la persona elige a quién mandarlo.
+function agenteAcciones(div, r) {
+  const caja = document.createElement('div');
+  caja.className = 'agente-acciones';
+  const boton = (texto, hacer) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'secundario'; b.textContent = texto;
+    b.addEventListener('click', hacer);
+    caja.appendChild(b);
+    return b;
+  };
+  boton('Imprimir o guardar PDF', () => agenteImprimir(div));
+  boton('WhatsApp', () => window.open('https://wa.me/?text=' + encodeURIComponent(agenteTexto(r)), '_blank', 'noopener'));
+  const correo = boton('Correo', () => {
+    form.hidden = !form.hidden;
+    correo.setAttribute('aria-expanded', String(!form.hidden));
+    if (!form.hidden) { para.focus(); form.scrollIntoView({ block: 'nearest' }); }
+  });
+  correo.setAttribute('aria-expanded', 'false');
+  if (r.graficos.length && agentePuedeCompartirArchivos()) {
+    boton('Compartir con gráficos', async () => {
+      try { await navigator.share({ files: agenteArchivos(r), text: agenteTexto(r) }); }
+      catch (e) { if (e.name !== 'AbortError') alert('No se pudo compartir desde este equipo. Probá con WhatsApp o Correo.'); }
+    });
+  }
+  const form = document.createElement('form');
+  form.className = 'agente-correo'; form.hidden = true;
+  const para = document.createElement('input');
+  para.type = 'email'; para.required = true; para.placeholder = 'nombre@dominio.com'; para.autocomplete = 'email';
+  para.setAttribute('aria-label', 'Dirección de correo');
+  const mandar = document.createElement('button');
+  mandar.type = 'submit'; mandar.textContent = 'Enviar';
+  const nota = document.createElement('span');
+  nota.setAttribute('role', 'status');
+  const propio = document.createElement('a');
+  propio.textContent = 'Abrirlo en mi correo (sin gráficos)'; propio.hidden = true;
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (mandar.disabled) return;
+    mandar.disabled = true; propio.hidden = true; nota.textContent = 'Enviando…';
+    try {
+      const j = await pedirJSON('/api/agente/correo?tambo=' + encodeURIComponent(tamboActual), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ para: para.value.trim(), pregunta: r.pregunta, respuesta: r.texto,
+          graficos: r.graficos.map(g => ({ id: g.id, titulo: g.titulo || '', png: agenteImagen(g).split(',')[1],
+            aviso: g.valores_sin_origen?.length ? agenteAvisoSinOrigen(g) : '' })) }),
+      });
+      nota.textContent = 'Enviado a ' + j.para + '.';
+    } catch (e) {
+      nota.textContent = e.message;
+      propio.href = 'mailto:' + encodeURIComponent(para.value.trim()) + '?subject=' + encodeURIComponent('LactIA: ' + r.pregunta.slice(0, 90)) +
+        '&body=' + encodeURIComponent(agenteTexto(r, { negrita: '', tope: 1200 }).replace(/\n/g, '\r\n'));
+      propio.hidden = false;
+    } finally { mandar.disabled = false; }
+  });
+  for (const e of [para, mandar, nota, propio]) form.appendChild(e);
+  div.appendChild(caja); div.appendChild(form);
+}
+
 // Informe para imprimir o guardar como PDF: una ventana con el contenido en tema
 // claro y los gráficos redibujados como imagen (los lienzos de la pantalla usan
 // los colores del tema oscuro y no se leerían sobre papel).
 function agenteImprimir(burbuja) {
   const clon = burbuja.cloneNode(true);
-  clon.querySelectorAll('.agente-acciones').forEach(e => e.remove());
+  clon.querySelectorAll('.agente-acciones, .agente-correo').forEach(e => e.remove());
   const porId = Object.fromEntries((burbuja._graficos || []).map(g => [g.id, g]));
   clon.querySelectorAll('.agente-grafico').forEach(caja => {
     const g = porId[caja.dataset.gid];
     const original = burbuja.querySelector(`.agente-grafico[data-gid="${caja.dataset.gid}"]`);
-    const cv = document.createElement('canvas');
-    cv.width = 900; cv.height = 420;
-    const tmp = document.createElement('div');
-    tmp.style.cssText = 'position:fixed;left:-9999px;top:0;width:900px;height:420px';
-    tmp.appendChild(cv); document.body.appendChild(tmp);
     let img = null;
     if (g) {
-      const cfg = agenteConfigGrafico(g, true);
-      cfg.options.responsive = false; cfg.options.maintainAspectRatio = false;
-      const ch = new Chart(cv, cfg);
       img = document.createElement('img');
-      img.src = ch.toBase64Image('image/png', 1); img.style.maxWidth = '100%';
-      ch.destroy();
+      img.src = agenteImagen(g); img.style.maxWidth = '100%';
     }
-    tmp.remove();
     const nuevo = document.createElement('div');
     nuevo.className = 'g';
     const tit = original && original.querySelector('.agente-grafico-tit');
@@ -180,7 +288,9 @@ function agenteImprimir(burbuja) {
   const w = window.open('', '_blank');
   if (!w) { alert('El navegador bloqueó la ventana del informe. Permitila para este sitio e intentá de nuevo.'); return; }
   const hoy = valorTarea(hoyISO());
-  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe LactIA</title><style>
+  // El título es también el nombre que propone el navegador para el PDF.
+  const titulo = ['LactIA', agenteNombreTambo()].filter(Boolean).join(', '), pregunta = burbuja._pregunta || '';
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escHtml(titulo)} ${hoyISO()}</title><style>
     body { font: 13px/1.5 Arial, Helvetica, sans-serif; color: #111; max-width: 800px; margin: 24px auto; padding: 0 16px; }
     .cab { border-bottom: 2px solid #0072CE; padding-bottom: 6px; margin-bottom: 14px; display: flex; justify-content: space-between; }
     .cab b { color: #0072CE; font-size: 18px; } .cab span { color: #555; }
@@ -190,14 +300,16 @@ function agenteImprimir(burbuja) {
     th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; } th { background: #eaf3fb; }
     td.num { text-align: right; white-space: nowrap; }
     .g { margin: 8px 0 14px; break-inside: avoid; } .gt { font-weight: 600; margin-bottom: 4px; }
+    .preg { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
     .av { color: #9a5b00; font-size: 11px; }
     @media print { body { margin: 0; max-width: none; } }
-  </style></head><body><div class="cab"><b>Informe de LactIA</b><span>${hoy}</span></div>${clon.innerHTML}</body></html>`);
+  </style></head><body><div class="cab"><b>${escHtml(titulo)}</b><span>${hoy}</span></div>${pregunta ? `<p class="preg">${escHtml(pregunta)}</p>` : ''}${clon.innerHTML}</body></html>`);
   w.document.close(); w.focus();
   setTimeout(() => w.print(), 400);
 }
 
-function agenteAgregarMensaje(rol, texto, extraClase, graficos, conAcciones) {
+// `pregunta`: con ella, la respuesta lleva los botones para imprimirla y mandarla.
+function agenteAgregarMensaje(rol, texto, extraClase, graficos, pregunta) {
   const log = document.getElementById('agente-log');
   const div = document.createElement('div');
   div.className = `agente-msg ${rol}${extraClase ? ' ' + extraClase : ''}`;
@@ -207,13 +319,9 @@ function agenteAgregarMensaje(rol, texto, extraClase, graficos, conAcciones) {
   if (rol !== 'usuario') {
     div._graficos = graficos || [];
     agenteColocarGraficos(div, graficos);
-    if (conAcciones) {
-      const ac = document.createElement('div');
-      ac.className = 'agente-acciones';
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'secundario'; b.textContent = 'Imprimir o guardar PDF';
-      b.addEventListener('click', () => agenteImprimir(div));
-      ac.appendChild(b); div.appendChild(ac);
+    if (pregunta) {
+      div._pregunta = pregunta;
+      agenteAcciones(div, { pregunta, texto, graficos: graficos || [] });
     }
   }
   log.appendChild(div);
@@ -247,7 +355,7 @@ async function agentePreguntar() {
     // Es un informe si el usuario lo pidió o si la respuesta se armó con secciones.
     const esInforme = formato === 'informe' || ((r.respuesta || '').match(/^#{1,4}\s/gm) || []).length >= 3;
     agenteAgregarMensaje('bot', r.respuesta || 'No hubo respuesta. Probá de nuevo.', esInforme ? 'informe' : '',
-                         r.graficos || [], esInforme);
+                         r.graficos || [], r.respuesta ? pregunta : '');
     agenteMensajes = r.mensajes || agenteMensajes;
   } catch (e) {
     if (turno !== consultasTurno) return;

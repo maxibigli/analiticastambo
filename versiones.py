@@ -1,0 +1,74 @@
+# -*- coding: utf-8 -*-
+"""El registro de versiones de LactIA: el número que se ve al pie del menú y qué trajo cada una.
+
+**Cada tanda que se sube a GitHub agrega su entrada ARRIBA de VERSIONES**, en el mismo commit. El segundo número sube con cada
+tanda; el primero, con un cambio grande. Los textos los lee el tambo: qué cambió para quien usa la pantalla, sin nombres de
+archivos ni nada privado (el repositorio es público).
+
+Además se lee qué commit hay en la carpeta. El que había al arrancar es el que está corriendo: si después cambió, los archivos se
+actualizaron pero falta reiniciar, y se dice."""
+import datetime as dt
+import os
+
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+_DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+
+VERSIONES = (
+    ("2.2", "2026-12-27", (
+        "Consultas e IA: cada respuesta se puede imprimir, guardar en PDF y mandar por WhatsApp o por correo.",
+        "El número de versión y lo que trajo cada una, al pie del menú.",
+    )),
+    ("2.1", "2026-12-27", (
+        "Tareas pendientes: cada tambo ve solo sus vacas, y «Vacas para inseminar» usa la espera voluntaria configurada.",
+        "La inteligencia artificial usa modelos más nuevos en el chat, los avisos y los informes, y ya no corta las respuestas.",
+    )),
+    ("2.0", "2026-12-27", (
+        "Diseño nuevo en todas las pantallas, en la computadora y en el celular.",
+        "Las pantallas cargan más rápido, y un cálculo que falla se avisa.",
+        "Análisis de Rentabilidad: costo de la recría y la vaquillona.",
+        "Conciliación de grupos: un renglón por rodeo y un solo lugar para elegir su lote.",
+    )),
+    ("1.0", "2026-12-21", (
+        "Análisis de Rentabilidad: costo por litro, punto de equilibrio y los últimos 12 meses.",
+        "Desde acá se lleva el registro; lo anterior no tiene número.",
+    )),
+)
+
+
+def _leer(ruta: str) -> str:
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def commit_en_disco(raiz: str = RAIZ) -> str:
+    """Los primeros 7 caracteres del commit de la carpeta, o "" si no se puede saber. Sin llamar a git: puede no estar en el PATH."""
+    git = os.path.join(raiz, ".git")
+    cabeza = _leer(os.path.join(git, "HEAD"))
+    if not cabeza.startswith("ref: "):
+        return cabeza[:7]
+    rama = cabeza[5:]
+    suelto = _leer(os.path.join(git, *rama.split("/")))
+    if suelto:
+        return suelto[:7]
+    for linea in _leer(os.path.join(git, "packed-refs")).splitlines():
+        if linea.endswith(" " + rama):
+            return linea[:7]
+    return ""
+
+
+COMMIT = commit_en_disco()  # el que está corriendo: se lee una vez, al arrancar
+
+
+def fecha_legible(iso: str) -> str:
+    f = dt.date.fromisoformat(iso)
+    return f"{_DIAS[f.weekday()]} {f:%d/%m/%Y}"
+
+
+def para_la_pantalla() -> dict:
+    en_disco = commit_en_disco()
+    return {"numero": VERSIONES[0][0], "fecha": fecha_legible(VERSIONES[0][1]), "commit": COMMIT,
+            "falta_reiniciar": bool(COMMIT and en_disco and en_disco != COMMIT),
+            "historial": [{"numero": n, "fecha": fecha_legible(f), "cambios": c} for n, f, c in VERSIONES]}

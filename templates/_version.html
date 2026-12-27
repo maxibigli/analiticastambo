@@ -1,0 +1,13 @@
+{# Qué trajo cada versión (ver versiones.py). Se abre desde el pie del menú. Lo arma el servidor: acá no hay nada que escapar a mano. #}
+<dialog class="version-dialogo" id="version-dialogo" aria-labelledby="version-titulo">
+  <h2 id="version-titulo">Versiones de LactIA</h2>
+  {% if version.falta_reiniciar %}<p class="version-aviso">Los archivos ya se actualizaron, pero LactIA sigue corriendo con los anteriores. Hay que reiniciarla: correr actualizar.bat como Administrador.</p>{% endif %}
+  {% for x in version.historial %}
+  <section>
+    <h3>Versión {{ x.numero }} <span>{{ x.fecha }}</span></h3>
+    <ul>{% for c in x.cambios %}<li>{{ c }}</li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
+  {% if version.commit %}<p class="version-codigo">Código para soporte: {{ version.commit }}</p>{% endif %}
+  <form method="dialog"><button>Cerrar</button></form>
+</dialog>
