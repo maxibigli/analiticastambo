@@ -1,183 +1,233 @@
 {# Análisis de Rentabilidad › Recría y vaquillona (21/12/2026, etapa 2): cuánto cuesta cada vaquillona hasta su primer parto. Pide /api/rentabilidad/recria*
    (ver costos_recria.py: la cuenta se hace SOLO en el servidor, esta pantalla no recalcula nada) y define `window.recria`. Comparte los estilos `rt-*` de
-   _rentabilidad.html (van en la misma página) y usa los globales de index.html (pedirJSON, escHtml, tamboActual). Todo lo que viene del servidor entra escapado. #}
-<style>
-  .rc-san { display: grid; grid-template-columns: 1fr 130px 52px 84px 24px; gap: 4px; margin: 4px 0; }
-  .rc-san input, .rc-san select { width: 100%; padding: 4px 6px; min-width: 0; }
-  .rc-etapas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
-  .rc-nota { color: var(--muted); font-size: var(--lac-size-xs); margin-top: 4px; }
-  .rt-badge.delpro { color: var(--accent); border-color: var(--accent); margin-left: 4px; }
-</style>
-
+   _rentabilidad.html y usa los globales de la página (pedirJSON, escHtml, tamboActual, entNum, entCifras, dibujar). Todo lo que viene del servidor entra
+   escapado. Lo que se guarda va siempre al tambo con que se abrió el formulario (`abierto`). #}
 <div id="rc-bloque" hidden>
-  <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-    <button class="secundario" id="rc-guardar">Guardar la recría</button>
+  <div class="rutina-cab">
+    <button id="rc-guardar" disabled>Guardar la recría</button>
+    <button class="secundario" id="rc-delpro" disabled>Traer de DelPro</button>
     <button class="secundario" id="rc-borrar" hidden>Quitar lo guardado</button>
-    <button class="secundario" id="rc-delpro">Traer de DelPro</button>
-    <span class="aviso" id="rc-estado"></span>
   </div>
-  <p class="explica" style="margin-top:10px">
-    <b>Qué muestra.</b> Cuánto cuesta criar cada vaquillona desde que nace hasta que pare por primera vez, etapa por etapa, con lo que se pierde en el camino
-    (terneras que mueren, vaquillonas vacías que se venden, preñeces que se caen). Dice si conviene criarla o comprarla preñada, si alcanza para reponer el rodeo y
-    qué número llevar al costo por litro. De DelPro se traen las terneras nacidas, la mortandad, la gestación y la edad al primer servicio; precios, sueldos, plan
-    sanitario y la comida de la recría los carga el tambo. Lo que no se cargó vale cero y la cuenta lo avisa: no se inventa ningún valor.
-  </p>
+  <div class="rend-info" id="rc-estado" role="status"></div>
   <div class="rt-grid">
-    <div class="rt-panel" id="rc-form"><span class="aviso">Cargando…</span></div>
-    <div id="rc-resultado"></div>
+    <section class="rend-g rt-form" id="rc-form" hidden></section>
+    <div class="rt-sale">
+      <div id="rc-resultado"></div>
+      <section class="rend-g" id="rc-meses" style="margin-top:16px" hidden><h3>Lo que lleva gastado, mes a mes de vida</h3>
+        <p class="rend-que">De una vaquillona que llega a parir, sin repartirle las que se pierden.</p>
+        <div class="chart-box" style="height:240px"><canvas id="chart-rc-meses"></canvas></div>
+        <details class="explica-det"><summary>Ver los números</summary><div class="rend-tabla rcs-lista" id="rc-meses-tabla"></div></details></section>
+    </div>
   </div>
+  <div id="rc-matriz"></div>
+  <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+    <p><b>La cuenta.</b> Lo que cuesta cada etapa, por las cabezas que llegan a ella, repartido entre las que terminan pariendo. Se resta lo que se cobra por las vacías.
+      Las que mueren en la recría cuentan con la etapa entera, así que el costo puede dar algo de más.</p>
+    <p><b>De dónde sale.</b> De DelPro se traen las terneras nacidas, la mortandad, la gestación y la edad al primer servicio. Precios, sueldos, plan sanitario y
+      comida los carga el tambo. Lo que no se cargó vale cero.</p>
+    <p><b>Criar o comprar.</b> Se compara hasta el diagnóstico de preñez. Mirá una vaquillona de la misma preñez y genética: a la comprada también hay que darle de comer hasta el parto.</p>
+  </details>
 </div>
 
 <script>
 (() => {
-  let datos = null, grupos = [], gEtapa = [], et = {}, etapasSan = [], calculo = null, existe = false, previa = 0, timer = null, ctx = null;
-  const num = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const pesos = (v, d = 0) => v == null ? '—' : '$ ' + num(v, d);
+  let abierto = null, datos = null, grupos = [], gEtapa = [], et = {}, etapasSan = [], calculo = null, ctx = null, grafico = null;
+  let turno = 0, cuenta = 0, cambios = 0, sinGuardar = false, timer = null;
   const $ = id => document.getElementById(id);
   const estado = t => { $('rc-estado').textContent = t || ''; };
-  const url = (ruta, extra = '') => `/api/rentabilidad/recria${ruta}?tambo=${encodeURIComponent(tamboActual)}${extra}`;
+  const pesos = v => v == null ? '—' : `${v < 0 ? '−' : ''}$${entNum(Math.abs(v))}`;
+  const url = (ruta, extra = '') => `/api/rentabilidad/recria${ruta}?tambo=${encodeURIComponent(abierto.tambo)}${extra}`;
   const POST = cuerpo => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
 
   function campo(clave) {
     const e = et[clave] || { rotulo: clave, unidad: '' };
-    const delpro = datos.origen && datos.origen[clave] === 'delpro' ? '<span class="rt-badge delpro">DelPro</span>' : '';
-    return `<label class="rt-campo"><span>${escHtml(e.rotulo)}${delpro}<small>${escHtml(e.unidad)}</small></span>
-      <input type="number" step="any" min="0" data-c="${escHtml(clave)}" value="${datos[clave] ? escHtml(String(datos[clave])) : ''}" placeholder="0"></label>`;
+    const delpro = datos.origen && datos.origen[clave] === 'delpro' ? '<span class="rt-delpro">. De DelPro</span>' : '';
+    return `<label class="rt-campo"><span>${escHtml(e.rotulo)}<small>${escHtml(e.unidad)}${delpro}</small></span>
+      <input type="number" step="any" min="0" data-c="${escHtml(clave)}" value="${+datos[clave] ? escHtml(datos[clave]) : ''}" placeholder="0"></label>`;
   }
 
   function pintarForm() {
-    const sec = grupos.map((g, i) => `<details class="rt-sec" ${i < 2 ? 'open' : ''}><summary>${escHtml(g.titulo)}</summary>${g.campos.map(campo).join('')}</details>`).join('');
-    const etapas = gEtapa.map(g => `<details class="rt-sec"><summary>Recría: ${escHtml(g.titulo)} (por cabeza)</summary>${g.campos.map(campo).join('')}</details>`).join('');
-    const san = (datos.sanidad || []).map((s, i) => `<div class="rc-san">
-      <input data-s="${i}" data-k="nombre" value="${escHtml(s.nombre)}" placeholder="Vacuna o tratamiento">
-      <select data-s="${i}" data-k="etapa">${etapasSan.map(x => `<option ${x === s.etapa ? 'selected' : ''}>${escHtml(x)}</option>`).join('')}</select>
-      <input type="number" step="any" min="0" data-s="${i}" data-k="dosis" value="${s.dosis || ''}" placeholder="Dosis">
-      <input type="number" step="any" min="0" data-s="${i}" data-k="precio" value="${s.precio || ''}" placeholder="$ dosis">
-      <button class="secundario" data-sacar="${i}" title="Quitar" style="padding:0 6px">×</button></div>`).join('');
-    $('rc-form').innerHTML = `${sec}${etapas}<details class="rt-sec"><summary>Plan sanitario</summary>
-      <div class="rt-chico">Una fila por vacuna o tratamiento: etapa, dosis por cabeza y precio de la dosis. Armalo con el veterinario; empieza vacío.</div>${san}
-      <button class="secundario" id="rc-san-mas" style="margin-top:6px">+ Agregar</button></details>${contexto()}`;
+    const antes = [...document.querySelectorAll('#rc-form details')].map(x => x.open);
+    let n = 0;
+    const seccion = (titulo, cuerpo) => { const i = n++; return `<details class="rt-sec" ${(antes.length ? antes[i] : i < 2) ? 'open' : ''}><summary>${escHtml(titulo)}</summary>${cuerpo}</details>`; };
+    const san = (datos.sanidad || []).map((s, i) => `<div class="rt-fila">
+      <div class="rt-entera"><input data-s="${i}" data-k="nombre" value="${escHtml(s.nombre)}" placeholder="Vacuna o tratamiento" aria-label="Vacuna o tratamiento"><button class="secundario" type="button" data-sacar="${i}">Quitar</button></div>
+      <label>Etapa<select data-s="${i}" data-k="etapa">${etapasSan.map(x => `<option ${x === s.etapa ? 'selected' : ''}>${escHtml(x)}</option>`).join('')}</select></label>
+      <label>Dosis por cabeza<input type="number" step="any" min="0" data-s="${i}" data-k="dosis" value="${+s.dosis ? escHtml(s.dosis) : ''}" placeholder="0"></label>
+      <label>$ por dosis<input type="number" step="any" min="0" data-s="${i}" data-k="precio" value="${+s.precio ? escHtml(s.precio) : ''}" placeholder="0"></label></div>`).join('');
+    $('rc-form').innerHTML = contexto() + grupos.map(g => seccion(g.titulo, g.campos.map(campo).join(''))).join('')
+      + gEtapa.map(g => seccion(`${g.titulo} (por cabeza)`, g.campos.map(campo).join(''))).join('')
+      + seccion('Plan sanitario', `<p>Una fila por vacuna o tratamiento. Armalo con el veterinario.</p>${san}
+        <button class="secundario" type="button" id="rc-san-mas" style="margin-top:10px">Agregar</button>`);
+    $('rc-form').hidden = false;
   }
 
   function contexto() {
     if (!ctx) return '';
-    const h = ctx.contexto && ctx.contexto.hoy, c = ctx.contexto && ctx.contexto.camada;
-    const partes = [];
-    if (h) partes.push(`Hoy hay ${num(h.total, 0)} hembras sin parir en DelPro: ${num(h.guachera, 0)} en guachera, ${num(h.recria1, 0)} en recría 1, ${num(h.recria2, 0)} en recría 2, ${num(h.servicio, 0)} para servir y ${num(h.prenadas, 0)} preñadas.`);
-    if (c) partes.push(`Camada medida: ${num(c.nacidas, 0)} nacidas, ${num(c.muertas_guachera, 0)} muertas en la guachera, ${num(c.muertas_recria, 0)} en la recría y ${num(c.otras_salidas, 0)} que salieron por otro motivo.`);
-    const av = (ctx.avisos || []).map(a => `<div class="rt-chico" style="color:var(--warning)">${escHtml(a)}</div>`).join('');
-    return partes.length || av ? `<div class="rt-chico" style="margin-top:10px;border-top:1px solid var(--border);padding-top:6px">${partes.map(escHtml).join('<br>')}</div>${av}` : '';
+    const h = ctx.contexto && ctx.contexto.hoy, c = ctx.contexto && ctx.contexto.camada, partes = [];
+    if (h) partes.push(`En DelPro hay ${entNum(h.total)} hembras sin parir: ${entNum(h.guachera)} en guachera, ${entNum(h.recria1)} en recría 1, ${entNum(h.recria2)} en recría 2, ${entNum(h.servicio)} para servir y ${entNum(h.prenadas)} preñadas.`);
+    if (c) partes.push(`La mortandad se midió en una camada de ${entNum(c.nacidas)}: ${entNum(c.muertas_guachera)} murieron en la guachera, ${entNum(c.muertas_recria)} en la recría y ${entNum(c.otras_salidas)} salieron por otro motivo.`);
+    return partes.concat(ctx.avisos || []).map(p => `<p>${escHtml(p)}</p>`).join('');
   }
 
   function leerForm() {
+    if (!datos) return;
     document.querySelectorAll('#rc-form [data-c]').forEach(el => { datos[el.dataset.c] = el.value === '' ? 0 : el.value; });
     document.querySelectorAll('#rc-form [data-s]').forEach(el => { datos.sanidad[+el.dataset.s][el.dataset.k] = el.dataset.k === 'nombre' || el.dataset.k === 'etapa' ? el.value : (el.value === '' ? 0 : el.value); });
   }
 
-  const kpi = (r, v, d) => `<div class="rt-kpi"><span>${escHtml(r)}</span><div class="rt-valor">${escHtml(v)}</div><span>${escHtml(d || '')}</span></div>`;
-
   function pintarResultado() {
     const c = calculo;
-    if (!c.completo) { $('rc-resultado').innerHTML = `<div class="rt-panel"><h3>Costo de la recría</h3><span class="aviso">${escHtml(c.falta)}</span></div>`; return; }
-    const s = c.supervivencia, t = c.tiempos;
-    const kpis = `<div class="rt-kpis">
-      ${kpi('Cada vaquillona parida cuesta', pesos(c.costo_parida), `con las pérdidas y las vacías vendidas`)}
-      ${kpi('Por cabeza por mes', pesos(c.por_mes), `hasta el primer parto (${num(t.edad_primer_parto, 1)} meses)`)}
-      ${kpi('Litros que cuesta', c.litros_equivalentes == null ? '—' : num(c.litros_equivalentes, 0) + ' L', c.litros_equivalentes == null ? 'falta el precio de la usina' : 'a lo que paga la usina')}</div>`;
-    const cab = c.cabezas_por_etapa;
-    const filas = c.rubros.map(r => `<tr><td>${escHtml(r.nombre)}</td>${r.etapas.map(v => `<td class="num">${v ? pesos(v) : '—'}</td>`).join('')}
-      <td class="num">${pesos(r.por_cabeza)}</td><td class="num"><b>${pesos(r.por_parida)}</b></td><td class="num">${r.pct == null ? '—' : num(r.pct, 0) + ' %'}</td></tr>`).join('');
-    const matriz = `<div class="rt-panel" style="margin-top:12px"><h3>Costo por etapa y rubro</h3><div class="tabla-scroll"><table class="lac-table"><thead><tr><th>Rubro</th>
-      ${c.columnas.map(x => `<th class="num">${escHtml(x)}</th>`).join('')}<th class="num">Por cabeza</th><th class="num">Por parida</th><th class="num">Peso</th></tr></thead><tbody>${filas}
-      <tr><td><b>Total por cabeza</b></td>${c.totales_etapa.map(v => `<td class="num"><b>${pesos(v)}</b></td>`).join('')}<td class="num"><b>${pesos(c.por_cabeza_total)}</b></td><td></td><td></td></tr>
-      <tr><td>Cabezas que pagan la etapa</td>${cab.map(v => `<td class="num">${num(v, 2)}</td>`).join('')}<td></td><td></td><td></td></tr>
-      <tr><td>Menos: lo que se recupera por las vacías</td><td colspan="6"></td><td class="num">${pesos(c.recupero_vacias)}</td><td></td></tr>
-      <tr><td><b>Por vaquillona parida</b></td><td colspan="6"></td><td class="num"><b>${pesos(c.costo_parida)}</b></td><td></td></tr></tbody></table></div>
-      <div class="rt-chico" style="margin-top:6px">«Por cabeza» no cuenta las pérdidas; «Por parida» sí: reparte lo que cuestan las que se mueren o quedan vacías entre las que paren. Las muertas en la recría se cuentan con la etapa entera (cuenta conservadora).</div></div>`;
-    const embudo = `<div class="rt-panel"><h3>De cada 100 terneras que entran</h3><div class="rt-chico">
-      ${num(100 * s.sobreviven_guachera, 0)} salen de la guachera · ${num(100 * s.llegan_servicio, 0)} llegan al servicio · ${num(100 * s.prenadas, 0)} quedan preñadas ·
-      <b>${num(100 * s.paren, 0)} llegan a parir</b> · ${num(100 * s.vacias, 0)} quedan vacías y se venden.
-      Hay ${num(c.cabezas.a_cargo, 1)} cabezas en el campo un día cualquiera (${num(c.cabezas.terneras_guachera, 1)} en la guachera).</div>
-      ${c.peso.ganancia_diaria == null ? '' : `<div class="rt-chico" style="margin-top:6px">Para llegar a ${num(c.peso.servicio, 0)} kg al servicio hace falta ganar ${num(c.peso.ganancia_diaria, 2)} kg por día desde el desleche. Si la recría no gana eso, el servicio se atrasa y la vaquillona cuesta más.</div>`}</div>`;
-    const cc = c.criar_o_comprar, rep = c.reposicion;
-    const comparar = `<div class="rt-kpis" style="margin-top:12px">
-      ${kpi('Criarla hasta el diagnóstico de preñez', cc.criar == null ? '—' : pesos(cc.criar), 'con pérdidas y vacías, sin la etapa de preñez')}
-      ${kpi('Comprarla preñada', cc.comprar == null ? 'sin precio' : pesos(cc.comprar), cc.diferencia == null ? 'cargá el precio para comparar' : (cc.diferencia >= 0 ? `criarla sale ${pesos(cc.diferencia)} menos` : `comprarla sale ${pesos(-cc.diferencia)} menos`))}
-      ${kpi('Reposición', (rep.balance >= 0 ? '+' : '−') + num(Math.abs(rep.balance), 1) + ' vaquillonas', `paren ${num(rep.paren_anio, 1)} por año contra ${num(rep.necesarias, 1)} que hacen falta`)}</div>
-      <div class="rt-chico" style="margin-top:4px">Compará con una vaquillona de la misma edad de preñez y genética: la comprada también hay que alimentarla hasta el parto.</div>`;
-    const p = c.para_el_costo;
-    const alCosto = `<div class="rt-panel" style="margin-top:12px"><h3>Para el costo por litro</h3><div class="rt-chico">
-      La recría cuesta ${pesos(c.anual.costo)} al año (${pesos(c.anual.por_mes)} por mes) con ${num(p.recria_cabezas, 1)} cabezas a cargo: <b>${pesos(p.recria_mes_cabeza)} por cabeza por mes</b>.
-      Guardá la recría y, en «Costo por litro», tocá «Traer de la recría» para llevar esos dos números al mes.</div></div>`;
-    const maxAc = Math.max(...c.mes_a_mes.map(m => m.acumulado), 1);
-    const meses = `<div class="rt-panel" style="margin-top:12px"><h3>Mes a mes de una vaquillona viva</h3><div class="tabla-scroll"><table class="lac-table"><thead><tr><th class="num">Mes de vida</th><th>Etapa</th>
-      <th class="num">Costo del mes</th><th class="num">Acumulado</th><th></th></tr></thead><tbody>${c.mes_a_mes.map(m => `<tr><td class="num">${m.mes}</td><td>${escHtml(m.etapa)}</td><td class="num">${pesos(m.costo)}</td>
-      <td class="num">${pesos(m.acumulado)}</td><td style="min-width:90px"><div class="rt-barra" style="width:${Math.max(2, 100 * m.acumulado / maxAc)}%"></div></td></tr>`).join('')}</tbody></table></div>
-      <div class="rt-chico" style="margin-top:6px">Sin contar muertes ni vacías: el último acumulado es el «Por cabeza» de la tabla de arriba.</div></div>`;
-    $('rc-resultado').innerHTML = kpis + matriz + `<div style="margin-top:12px">${embudo}</div>` + comparar + alCosto + meses;
+    $('rc-meses').hidden = !(c && c.completo);
+    $('rc-matriz').innerHTML = '';
+    if (!c) { $('rc-resultado').innerHTML = ''; return; }
+    if (!c.completo) { $('rc-resultado').innerHTML = `<p class="rend-info">${escHtml(c.falta)}</p>`; return; }
+    const s = c.supervivencia, cc = c.criar_o_comprar, rep = c.reposicion, p = c.para_el_costo;
+    const de100 = v => entNum(100 * v), cero = c.rubros.filter(r => !r.por_cabeza).map(r => r.nombre.toLowerCase());
+    const filas = c.rubros.map(r => `<tr><td>${escHtml(r.nombre)}</td>${r.etapas.map(v => `<td>${v ? pesos(v) : '—'}</td>`).join('')}
+      <td>${r.por_cabeza ? pesos(r.por_cabeza) : 'Sin cargar'}</td><td>${r.por_cabeza ? pesos(r.por_parida) : '—'}</td></tr>`).join('');
+    const vacias = '<td></td>'.repeat(c.columnas.length + 1);
+    $('rc-resultado').innerHTML = (cero.length ? `<p class="rend-que">${escHtml(`Sin cargar: ${cero.join(', ')}. El costo real es mayor.`)}</p>` : '')
+      + `<div class="rcs-cifras">${entCifras([
+        ['Cada vaquillona parida cuesta', pesos(c.costo_parida), `Pare a los ${entNum(c.tiempos.edad_primer_parto, 1)} meses. Incluye las que se pierden.`],
+        c.litros_equivalentes == null ? null : ['En leche', `${entNum(c.litros_equivalentes)} litros`, 'A lo que paga la usina.'],
+        ['Criarla hasta la preñez', pesos(cc.criar), cc.diferencia == null ? 'Cargá el precio de una preñada para comparar.'
+          : `Comprarla sale ${pesos(cc.comprar)}: ${cc.diferencia >= 0 ? 'criarla' : 'comprarla'} cuesta ${pesos(Math.abs(cc.diferencia))} menos.`],
+        ['Paren por año', entNum(rep.paren_anio, 1), !rep.necesarias ? 'Cargá las vacas y la reposición para saber si alcanza.'
+          : `Hacen falta ${entNum(rep.necesarias, 1)}: ${rep.balance >= 0 ? 'sobran' : 'faltan'} ${entNum(Math.abs(rep.balance), 1)}.`],
+        ['Para el costo por litro', `${pesos(p.recria_mes_cabeza)} por mes`, `Por cabeza, con ${entNum(p.recria_cabezas, 1)} a cargo. Guardala y traela desde «Costo por litro».`]])}</div>
+      <section class="rend-g"><h3>De cada 100 terneras, ${de100(s.paren)} llegan a parir</h3>
+        <p class="rend-que" style="margin:0">Salen de la guachera ${de100(s.sobreviven_guachera)}, llegan al servicio ${de100(s.llegan_servicio)} y quedan preñadas ${de100(s.prenadas)}. Las ${de100(s.vacias)} vacías se venden.${
+          c.peso.ganancia_diaria == null ? '' : ` Para llegar al servicio con ${entNum(c.peso.servicio)} kg tienen que ganar ${entNum(c.peso.ganancia_diaria, 2)} kg por día desde el desleche.`}</p></section>`;
+    $('rc-matriz').innerHTML = `<section class="rend-g" style="margin-top:16px"><h3>En qué se va, etapa por etapa</h3><div class="rend-tabla"><table class="lac-table rcs-tabla"><thead><tr><th>Gasto</th>
+        ${c.columnas.map(x => `<th>${escHtml(x)}</th>`).join('')}<th>Por cabeza</th><th>Por parida</th></tr></thead><tbody>${filas}
+        <tr><td>Total por cabeza</td>${c.totales_etapa.map(v => `<td>${pesos(v)}</td>`).join('')}<td>${pesos(c.por_cabeza_total)}</td><td>${pesos(c.sin_recupero)}</td></tr>
+        <tr><td>Cabezas que la pagan, de cada 100</td>${c.cabezas_por_etapa.map(v => `<td>${de100(v)}</td>`).join('')}<td></td><td></td></tr>
+        <tr><td>Menos la venta de las vacías</td>${vacias}<td>${c.recupero_vacias ? pesos(c.recupero_vacias) : '—'}</td></tr>
+        <tr class="total"><td>Por vaquillona parida</td>${vacias}<td>${pesos(c.costo_parida)}</td></tr></tbody></table></div></section>`;
+    const mm = c.mes_a_mes, o = baseOpts(false);
+    o.scales.y.title = { display: true, text: '$ acumulados' };
+    o.scales.x.title = { display: true, text: 'Mes de vida' };
+    o.plugins.tooltip = { callbacks: { title: its => its.length ? `Mes ${mm[its[0].dataIndex].mes}, ${mm[its[0].dataIndex].etapa.toLowerCase()}` : '',
+      label: it => ` ${pesos(it.parsed.y)}, ${pesos(mm[it.dataIndex].costo)} en ese mes` } };
+    grafico = dibujar('chart-rc-meses', grafico, { type: 'line', options: o, data: { labels: mm.map(m => m.mes),
+      datasets: [{ label: 'Acumulado', data: mm.map(m => m.acumulado), borderColor: SERIES[0], backgroundColor: SERIES[0], borderWidth: 2, pointRadius: 3, tension: 0 }] } });
+    $('rc-meses-tabla').innerHTML = `<table class="lac-table rcs-tabla"><thead><tr><th>Mes de vida</th><th class="texto">Etapa</th><th>En el mes</th><th>Acumulado</th></tr></thead><tbody>${
+      mm.map(m => `<tr><td>${entNum(m.mes)}</td><td class="texto">${escHtml(m.etapa)}</td><td>${pesos(m.costo)}</td><td>${pesos(m.acumulado)}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function habilitar(si) { ['rc-guardar', 'rc-delpro'].forEach(id => { $(id).disabled = !si; }); }
+
+  function vaciar() {
+    turno++; cuenta++;
+    clearTimeout(timer);
+    abierto = datos = calculo = ctx = null; sinGuardar = false;
+    habilitar(false);
+    $('rc-borrar').hidden = true; $('rc-form').hidden = true;
+    $('rc-form').innerHTML = '';
+    pintarResultado();
   }
 
   function aplicar(r) {
-    datos = r.datos; grupos = r.grupos; gEtapa = r.grupos_etapa; et = r.etiquetas; etapasSan = r.etapas_sanidad; calculo = r.calculo; existe = r.guardado;
-    $('rc-borrar').hidden = !existe;
-    estado(existe ? 'Recría guardada.' : 'Recría sin guardar.');
+    datos = r.datos; grupos = r.grupos; gEtapa = r.grupos_etapa; et = r.etiquetas; etapasSan = r.etapas_sanidad; calculo = r.calculo; sinGuardar = false;
+    $('rc-borrar').hidden = !r.guardado;
+    estado(r.guardado ? 'La recría guardada de este tambo.' : 'Este tambo todavía no tiene una recría guardada.');
   }
 
   async function cargar() {
-    estado('Cargando…');
-    try { aplicar(await pedirJSON(url(''))); pintarForm(); pintarResultado(); } catch (e) { estado('Error: ' + e.message); }
+    const tambo = tamboActual, perdio = sinGuardar;
+    vaciar();
+    const este = turno, vigente = () => este === turno && tambo === tamboActual;
+    abierto = { tambo };
+    estado('Leyendo la recría…');
+    try {
+      const r = await pedirJSON(url(''));
+      if (!vigente()) return;
+      aplicar(r); habilitar(true); pintarForm(); pintarResultado();
+      if (perdio) estado('Los cambios que no se habían guardado se descartaron. ' + $('rc-estado').textContent);
+    } catch (e) { if (vigente()) estado('No se pudo leer la recría: ' + e.message); }
   }
 
   async function recalcular() {
-    const este = ++previa;
+    if (!datos) return;
+    clearTimeout(timer);
+    const este = ++cuenta;
     leerForm();
+    sinGuardar = true;
     try {
       const r = await pedirJSON(url('/calcular'), POST({ datos }));
-      if (este !== previa) return;
-      calculo = r.calculo; pintarResultado(); estado('Sin guardar.');
-    } catch (e) { if (este === previa) estado('Error: ' + e.message); }
+      if (este !== cuenta) return;
+      calculo = r.calculo; pintarResultado(); estado('Cambios sin guardar.');
+    } catch (e) { if (este === cuenta) { calculo = null; pintarResultado(); estado('No se pudo calcular: ' + e.message); } }
   }
 
   async function guardar() {
-    leerForm(); estado('Guardando…');
-    try { aplicar(await pedirJSON(url(''), POST({ datos }))); pintarResultado(); } catch (e) { estado('Error: ' + e.message); }
+    if (!datos) return;
+    clearTimeout(timer);
+    leerForm();
+    const este = turno, van = cambios;
+    cuenta++;
+    $('rc-guardar').disabled = true;
+    estado('Guardando…');
+    try {
+      const r = await pedirJSON(url(''), POST({ datos }));
+      if (este !== turno) return;
+      if (van !== cambios) { $('rc-borrar').hidden = false; await recalcular(); }
+      else { aplicar(r); pintarForm(); pintarResultado(); estado('Recría guardada.'); }
+    } catch (e) { if (este === turno) { sinGuardar = true; estado('No se guardó: ' + e.message); } }
+    finally { if (este === turno) $('rc-guardar').disabled = false; }
   }
 
   // Trae de DelPro solo lo que está vacío (o ya venía de DelPro): lo que el tambo cargó a mano no se pisa.
   async function traer() {
-    leerForm(); estado('Leyendo DelPro… puede tardar un poco.');
+    if (!datos) return;
+    leerForm();
+    const este = turno;
+    $('rc-delpro').disabled = true;
+    estado('Leyendo DelPro. Puede tardar un poco.');
     const q = ['dias_guachera', 'edad_recria2', 'edad_servicio'].map(k => `&${k}=${encodeURIComponent(datos[k] || 0)}`).join('');
     try {
-      ctx = await pedirJSON(url('/delpro', q));
+      const r = await pedirJSON(url('/delpro', q));
+      if (este !== turno) return;
+      leerForm();                       // lo que se escribió mientras DelPro contestaba no se pierde
+      ctx = r;
       const puestos = [], respetados = [];
       Object.entries(ctx.sugerencias || {}).forEach(([k, s]) => {
         const rot = (et[k] || { rotulo: k }).rotulo;
-        if (!(+datos[k]) || (datos.origen && datos.origen[k] === 'delpro')) { datos[k] = s.valor; datos.origen = datos.origen || {}; datos.origen[k] = 'delpro'; puestos.push(rot); }
-        else respetados.push(`${rot} (DelPro dice ${num(s.valor, 1)})`);
+        datos.origen = datos.origen || {};
+        if (!(+datos[k]) || datos.origen[k] === 'delpro') { datos[k] = s.valor; datos.origen[k] = 'delpro'; puestos.push(rot.toLowerCase()); }
+        else respetados.push(`${rot.toLowerCase()} (DelPro dice ${entNum(s.valor, 1)})`);
       });
-      pintarForm(); await recalcular();
-      estado((puestos.length ? `Traído de DelPro: ${puestos.join(', ')}. ` : 'No había nada para traer. ') + (respetados.length ? `No se cambió lo ya cargado: ${respetados.join(', ')}.` : '') + ' Revisalo antes de guardar.');
-    } catch (e) { estado('Error: ' + e.message); }
+      pintarForm();
+      if (puestos.length) await recalcular();
+      if (este !== turno || (puestos.length && !calculo)) return;
+      estado([puestos.length ? `Traído de DelPro, sin guardar: ${puestos.join(', ')}.` : 'DelPro no tenía nada para completar.',
+        respetados.length ? `Quedó lo que ya estaba cargado: ${respetados.join(', ')}.` : ''].filter(Boolean).join(' '));
+    } catch (e) { if (este === turno) estado('No se pudo leer DelPro: ' + e.message); }
+    finally { if (este === turno) $('rc-delpro').disabled = false; }
   }
 
   document.addEventListener('click', ev => {
+    if (!datos) return;
     if (ev.target.id === 'rc-san-mas') { leerForm(); if (datos.sanidad.length < 40) datos.sanidad.push({ nombre: '', etapa: etapasSan[0], dosis: 0, precio: 0 }); pintarForm(); return; }
     const q = ev.target.closest('[data-sacar]');
-    if (q) { leerForm(); datos.sanidad.splice(+q.dataset.sacar, 1); pintarForm(); recalcular(); }
+    if (q) { leerForm(); datos.sanidad.splice(+q.dataset.sacar, 1); cambios++; pintarForm(); recalcular(); }
   });
   document.addEventListener('input', ev => {
-    const el = ev.target.closest('#rc-form [data-c]');
-    if (ev.target.closest('#rc-form') === null) return;
-    if (el && datos.origen && datos.origen[el.dataset.c]) { delete datos.origen[el.dataset.c]; const b = el.closest('label').querySelector('.rt-badge.delpro'); if (b) b.remove(); }
+    if (!datos || !ev.target.closest('#rc-form')) return;
+    const el = ev.target.closest('[data-c]');
+    if (el && datos.origen && datos.origen[el.dataset.c]) { delete datos.origen[el.dataset.c]; el.closest('label').querySelector('.rt-delpro')?.remove(); }
+    cambios++; sinGuardar = true;
     clearTimeout(timer); timer = setTimeout(recalcular, 400);
   });
   $('rc-guardar').addEventListener('click', guardar);
   $('rc-delpro').addEventListener('click', traer);
   $('rc-borrar').addEventListener('click', async () => {
-    if (!confirm('¿Quitar la recría guardada de este tambo? No se puede deshacer.')) return;
-    try { await pedirJSON(url('/borrar'), POST({})); ctx = null; cargar(); } catch (e) { estado('Error: ' + e.message); }
+    if (!abierto || !confirm('¿Quitar la recría guardada de este tambo? No se puede deshacer.')) return;
+    const este = turno;
+    try { await pedirJSON(url('/borrar'), POST({})); if (este === turno) { sinGuardar = false; cargar(); } } catch (e) { if (este === turno) estado('No se pudo quitar: ' + e.message); }
   });
 
-  window.recria = { abrir() { ctx = null; cargar(); } };
+  window.recria = { abrir() { if (!(sinGuardar && abierto && abierto.tambo === tamboActual)) cargar(); } };
 })();
 </script>
