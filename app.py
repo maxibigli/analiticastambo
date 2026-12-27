@@ -418,6 +418,15 @@ _SQL: dict[str, str] = {cid: c["sql"] for cid, c in CONSULTAS.items()}
 _SQL.update({f"tarea:{tid}": t["sql"] for tid, t in TAREAS.items()})
 _SQL[tareas.ID_PODAL] = tareas.SQL_PODAL_RECIENTE      # no es una tarjeta: dice qué vacas con renguera ya tienen un tratamiento en DelPro
 _SQL["ordeno"] = ORDENO_SQL
+
+
+def _sql_de(consulta_id: str, tambo: str) -> str:
+    """La consulta registrada, lista para ese tambo: las de Tareas llevan su rebaño y su espera voluntaria. Todo lo que corra
+    algo de `_SQL` pasa por acá."""
+    texto = _SQL[consulta_id]
+    return tareas.consulta(texto, tambo) if consulta_id.startswith("tarea") else texto
+
+
 _SQL["ordeno_vivo"] = ORDENO_VIVO_SQL
 _SQL["ordeno_inc"] = ORDENO_INC_SQL
 _SQL["ordeno_alarmas"] = ORDENO_ALARMAS_SQL
@@ -752,7 +761,7 @@ def _refresh_async(tambo: str, consulta_id: str, sql=None):
     def worker():
         try:
             texto = sql() if callable(sql) else sql
-            resultado = db.run_query(texto if texto is not None else _SQL[consulta_id], tambo=tambo)
+            resultado = db.run_query(texto if texto is not None else _sql_de(consulta_id, tambo), tambo=tambo)
         except db.TablaNoDisponibleError as exc:
             with _cache_lock:
                 _errores_tabla[key] = str(exc)
@@ -857,7 +866,7 @@ def _run_consulta(consulta_id: str, tambo: str, sql: str | None = None) -> dict:
         if not fresh:
             _refresh_async(tambo, consulta_id, sql)
         return value
-    data = db.run_query(sql if sql is not None else _SQL[consulta_id], tambo=tambo)
+    data = db.run_query(sql if sql is not None else _sql_de(consulta_id, tambo), tambo=tambo)
     _cache_set(key, data)
     _anotar_resultado(key, True)
     return data
@@ -873,7 +882,7 @@ def _consulta_al_dia(consulta_id: str, tambo: str, sql: str | None = None, **opc
     key = _clave(tambo, consulta_id)
     data, _ = _cache_get(key)
     if data is None:
-        data = db.run_query(sql if sql is not None else _SQL[consulta_id], tambo=tambo, **opciones)
+        data = db.run_query(sql if sql is not None else _sql_de(consulta_id, tambo), tambo=tambo, **opciones)
         _cache_set(key, data)
     return data
 

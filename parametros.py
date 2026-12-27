@@ -58,7 +58,7 @@ PARAMETROS = {
 USADO_EN = {
     "dias_gestacion": ["Proyección de Rebaños", "Partos y Secados", "Indicadores de Preñez"],
     "dias_secado": ["Proyección de Rebaños", "Partos y Secados", "Análisis Reproductivo"],
-    "espera_voluntaria": ["Análisis Reproductivo", "Tasa de preñez por ciclo"],
+    "espera_voluntaria": ["Análisis Reproductivo", "Tareas: vacas para inseminar", "Tasa de preñez por ciclo"],
     "ciclo_celo": ["Análisis Reproductivo", "Tasa de preñez por ciclo"],
 }
 

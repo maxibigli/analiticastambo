@@ -330,6 +330,11 @@ así que una tarea se cierra cuando DelPro muestra la acción, no con un botón 
   * **Límites**: el tratamiento se busca por NOMBRE del diagnóstico (lista de `merito`): un diagnóstico de pata con otro nombre no cierra la
     tarea. En SERVER-DELPRO la base es un backup restaurado: una vaca atendida hoy sigue en la lista hasta que entre el backup siguiente. Las
     otras tareas (preñez, inseminar, secar) ya se cerraban así. La tarjeta de renguera sale primero.
+  * **Cada tambo ve solo sus vacas (27/12/2026).** Las consultas de `tareas.py` son plantillas: `tareas.consulta(plantilla, tambo)` les pone el
+    rebaño del tambo y, en «Vacas para inseminar», su espera voluntaria (`parametros.valor`; antes 50 días fijos y todos los rebaños de la
+    base). **Todo lo que corra algo de `_SQL` pasa por `app._sql_de`.** Tratamientos, retiro de leche y patas conservan a la vaca que quedó
+    sin rodeo (`filtro_del_animal`). Copia de La Ponderosa al 20/11/2026, antes → después: para inseminar 706 → 168, para secar 121 → 40,
+    chequeos 576 → 542; celos, tratamientos y retiro, igual. Prueba: `tests/test_tareas_por_tambo.py`.
   * Pruebas: `tests/test_tareas_renguera.py`. Visto en el navegador con datos inventados. **Falta** `actualizar.bat` en SERVER-DELPRO y verlo con la
     base real (las dos consultas nuevas solo pasaron el validador de solo lectura).
 

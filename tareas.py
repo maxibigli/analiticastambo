@@ -3,19 +3,26 @@
 
 DelPro no guarda las tareas en una tabla (la tabla `Task` está vacía): las
 DERIVA del estado reproductivo y sanitario. Estas consultas reconstruyen las
-categorías principales. Los umbrales (p. ej. período de espera voluntario de
-50 días para inseminar) son aproximaciones de la configuración de DelPro; se
-pueden ajustar aquí si el tambo usa otros valores.
+categorías principales.
+
+LAS CONSULTAS DE ESTE MÓDULO SON PLANTILLAS: la base puede tener rebaños de
+varios tambos, así que cada una lleva una marca (`DEL_TAMBO`, `DEL_TAMBO_O_SIN_RODEO`,
+`ESPERA`) que `consulta()` cambia por el rebaño del tambo y por su espera
+voluntaria. Nunca se corren sin pasar por ahí (`app._sql_de`).
 
 Todas usan tablas livianas (AnimalReproductionInfo, BasicAnimal,
 DiagnosisTreatmentEvent) para no saturar el SQL Express.
 """
 
 import merito
+import parametros
+import rebano
 import reporte_repro
+import tambos
 
-# Período de espera voluntario post-parto antes de habilitar para inseminar.
-ESPERA_VOLUNTARIA_DIAS = 50
+DEL_TAMBO = "/*del tambo*/"                              # la vaca está hoy en un rodeo del tambo
+DEL_TAMBO_O_SIN_RODEO = "/*del tambo o sin rodeo*/"      # también la que quedó sin rodeo (cuenta el último que tuvo)
+ESPERA = "/*espera voluntaria*/"
 
 # Celo sin inseminar: cuánto hacia atrás se mira. Pasado ese tiempo el momento de inseminar ya se fue (la vaca vuelve al celo a los ~21
 # días); un celo más viejo es un dato del historial, no una tarea.
@@ -37,7 +44,7 @@ TAREAS = {
                   GROUP BY ae.BasicAnimal) h
             JOIN BasicAnimal b ON b.OID = h.animal
             LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
-            WHERE b.GCRecord IS NULL AND b.ExitDate IS NULL AND b.Number > 0 AND COALESCE(r.IsPregnant, 0) = 0
+            WHERE b.GCRecord IS NULL AND b.ExitDate IS NULL AND {DEL_TAMBO} AND b.Number > 0 AND COALESCE(r.IsPregnant, 0) = 0
               AND NOT EXISTS (SELECT 1 FROM EventInsemination ei
                               JOIN AbstractAnimalEvent ai ON ai.OID = ei.OID
                               WHERE ai.BasicAnimal = h.animal AND ai.GCRecord IS NULL AND ai.DateAndTime >= h.celo)
@@ -49,14 +56,14 @@ TAREAS = {
         "titulo": "Chequeos de preñez pendientes",
         "descripcion": "Vacas inseminadas sin confirmar preñez, con fecha de "
                        "chequeo ya alcanzada (inseminación de los últimos 120 días).",
-        "sql": """
+        "sql": f"""
             SELECT b.Number AS vaca, r.LactationNumber AS lactancia,
                    CAST(r.ExpectedPregnancyCheckDate AS date) AS fecha_chequeo,
                    DATEDIFF(day, r.ExpectedPregnancyCheckDate, GETDATE()) AS dias_atraso,
                    DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche
             FROM AnimalReproductionInfo r
             JOIN BasicAnimal b ON b.OID = r.Animal
-            WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL
+            WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL AND {DEL_TAMBO}
               AND b.Number > 0 AND r.IsInseminated = 1 AND r.IsPregnant = 0
               AND r.ExpectedPregnancyCheckDate BETWEEN DATEADD(day, -120, GETDATE()) AND GETDATE()
             ORDER BY r.ExpectedPregnancyCheckDate
@@ -64,31 +71,31 @@ TAREAS = {
     },
     "para_inseminar": {
         "titulo": "Vacas para inseminar",
-        "descripcion": "Vacas paridas hace más de 50 días, vacías, sin inseminar "
-                       "y sin estar en secado.",
-        "sql": """
+        "descripcion": "Vacas que ya cumplieron la espera voluntaria configurada en los "
+                       "parámetros reproductivos, vacías, sin inseminar y sin estar en secado.",
+        "sql": f"""
             SELECT b.Number AS vaca, r.LactationNumber AS lactancia,
                    CAST(r.LastLactationChangeDate AS date) AS ultimo_parto,
                    DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche
             FROM AnimalReproductionInfo r
             JOIN BasicAnimal b ON b.OID = r.Animal
-            WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL
+            WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL AND {DEL_TAMBO}
               AND b.Number > 0 AND r.IsPregnant = 0 AND r.IsInseminated = 0
               AND r.IsDryingOff = 0 AND r.LastLactationChangeDate IS NOT NULL
-              AND r.LastLactationChangeDate <= DATEADD(day, -50, GETDATE())
+              AND r.LastLactationChangeDate <= DATEADD(day, -{ESPERA}, GETDATE())
             ORDER BY r.LastLactationChangeDate
         """,
     },
     "para_secar": {
         "titulo": "Vacas para secar",
         "descripcion": "Vacas preñadas marcadas en proceso de secado.",
-        "sql": """
+        "sql": f"""
             SELECT b.Number AS vaca, r.LactationNumber AS lactancia,
                    CAST(r.LastLactationChangeDate AS date) AS ultimo_parto,
                    DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche
             FROM AnimalReproductionInfo r
             JOIN BasicAnimal b ON b.OID = r.Animal
-            WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL
+            WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL AND {DEL_TAMBO}
               AND b.Number > 0 AND r.IsDryingOff = 1
             ORDER BY b.Number
         """,
@@ -96,7 +103,7 @@ TAREAS = {
     "tratamiento_curso": {
         "titulo": "Tratamientos en curso",
         "descripcion": "Tratamientos sanitarios activos, con fecha de fin pendiente.",
-        "sql": """
+        "sql": f"""
             SELECT b.Number AS vaca,
                    COALESCE(NULLIF(LTRIM(RTRIM(tn.ItemValue)), ''),
                             NULLIF(LTRIM(RTRIM(dg.Description)), ''),
@@ -108,7 +115,7 @@ TAREAS = {
             JOIN BasicAnimal b ON b.OID = a.BasicAnimal
             LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
             LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
-            WHERE a.GCRecord IS NULL AND b.GCRecord IS NULL
+            WHERE a.GCRecord IS NULL AND b.GCRecord IS NULL AND {DEL_TAMBO_O_SIN_RODEO}
               AND e.IsTreatmentStopped = 0 AND e.TreatmentEndDate >= GETDATE()
             ORDER BY e.TreatmentEndDate
         """,
@@ -117,7 +124,7 @@ TAREAS = {
         "titulo": "Retiro de leche vigente",
         "descripcion": "Vacas cuya leche NO debe enviarse: período de retiro por "
                        "tratamiento aún vigente.",
-        "sql": """
+        "sql": f"""
             SELECT b.Number AS vaca,
                    COALESCE(NULLIF(LTRIM(RTRIM(tn.ItemValue)), ''),
                             NULLIF(LTRIM(RTRIM(dg.Description)), ''),
@@ -129,7 +136,7 @@ TAREAS = {
             JOIN BasicAnimal b ON b.OID = a.BasicAnimal
             LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
             LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
-            WHERE a.GCRecord IS NULL AND b.GCRecord IS NULL
+            WHERE a.GCRecord IS NULL AND b.GCRecord IS NULL AND {DEL_TAMBO_O_SIN_RODEO}
               AND e.MilkWithholdEndDate >= GETDATE()
             ORDER BY e.MilkWithholdEndDate
         """,
@@ -159,13 +166,25 @@ def _sql_podal() -> str:
         JOIN BasicAnimal b ON b.OID = a.BasicAnimal
         LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
         LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
-        WHERE a.GCRecord IS NULL AND b.GCRecord IS NULL AND b.Number > 0
+        WHERE a.GCRecord IS NULL AND b.GCRecord IS NULL AND b.Number > 0 AND {DEL_TAMBO_O_SIN_RODEO}
           AND a.DateAndTime >= DATEADD(day, -{PODAL_DIAS}, GETDATE()) AND {condicion}
         OPTION (MAXDOP 1)
     """
 
 
 SQL_PODAL_RECIENTE = _sql_podal()
+
+
+def consulta(plantilla: str, tambo: str) -> str:
+    """La consulta de una tarea para ESE tambo. Puede leer los parámetros reproductivos de la base: llamarla desde el hilo que consulta."""
+    herd = rebano.por_defecto(tambo)
+    if herd is None and tambos.tipo_sala(tambo) == "convencional":
+        herd = rebano.TODOS          # deducir el rebaño necesita una tabla que solo tiene la rotativa
+    sql = plantilla.replace(DEL_TAMBO, rebano.filtro("b", herd)) \
+                   .replace(DEL_TAMBO_O_SIN_RODEO, rebano.filtro_del_animal("b.OID", herd))
+    if ESPERA in sql:
+        sql = sql.replace(ESPERA, str(int(parametros.valor("espera_voluntaria", tambo))))
+    return sql
 
 COLUMNAS_RENGUERA = ["vaca", "pasadas_marcadas", "peor_puntaje", "ultima_pasada_marcada", "ultimo_puntaje"]
 
