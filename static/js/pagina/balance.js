@@ -58,7 +58,7 @@ function pintarBalanceTarjetas(d) {
     : `En todo el período ningún tramo se pasa del ${entNum(d.umbral)}%.`);
   if (t.valor_dif_camion != null) notas.push('La plata no es una pérdida confirmada: puede ser la calibración del caudalímetro, una carga que cambió de día o merma.');
   else if (d.tanque_disponible && d.comprador_disponible && t.lts_dif_camion != null && !p.valor)
-    notas.push('Falta el precio de la leche para pasar la diferencia a plata: se carga en ⚙ Configuración.');
+    notas.push('Falta el precio de la leche para pasar la diferencia a plata: se carga en Configuración.');
   document.getElementById('balance-cascada').innerHTML = (notas.length ? `<p class="rend-que">${escHtml(notas.join(' '))}</p>` : '')
     + `<div class="rcs-cifras">${entCifras(cifras)}</div>`;
 }

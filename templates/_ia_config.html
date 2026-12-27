@@ -2,9 +2,8 @@
    `tambosInfo`, `fechaCortaIot` y `enlaceRP` del script principal recién al abrirse. Lo que se enciende y sus parámetros están en
    ia_analiticas.py; lo que mide el equipo de visión, en ia_eventos.py. #}
 {% raw %}
-<section class="card" id="config-ia-analiticas-card" hidden>
+<section class="cfg-sec" id="config-ia-analiticas-card" hidden>
   <style>
-    #config-ia-analiticas-card h3 { margin: 20px 0 4px; font-size: 14px; color: var(--accent); }
     #config-ia-analiticas-card code { font-size: 12px; word-break: break-all; }
     #config-ia-analiticas-card .iaan-fila { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--grid); border-radius: 10px; }
     #config-ia-analiticas-card .iaan-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
@@ -24,7 +23,7 @@
     #config-ia-analiticas-card .iaan-tabla td, #config-ia-analiticas-card .iaan-tabla th { text-align: right; }
     #config-ia-analiticas-card .iaan-tabla td:first-child, #config-ia-analiticas-card .iaan-tabla th:first-child { text-align: left; }
   </style>
-  <h2>🧠 IA</h2>
+  <h2>IA</h2>
   <span class="aviso">Los análisis con inteligencia artificial de <b id="iaan-tambo"></b>. Cada uno se enciende por tambo y lo hace el
     equipo de visión del tambo (una Jetson con las cámaras); LactIA recibe lo que mide, lo cruza con DelPro y lo muestra.</span>
   <div id="iaan-aviso" class="aviso" role="status" style="margin-top:8px"></div>
@@ -92,7 +91,7 @@
     if (mio !== pedido) return;
     M = { tambo, catalogo: r.catalogo, config: r.config, contacto: r.contacto, ahora: r.ahora, problema: r.problema,
           sucio: false, ediciones: 0, clave: null, errorClave: '', renguera: null, form: formDe(r.catalogo, r.config) };
-    $('iaan-aviso').innerHTML = r.problema ? `<div class="iaan-problema">⚠ ${escHtml(r.problema)}</div>` : '';
+    $('iaan-aviso').innerHTML = r.problema ? `<div class="iaan-problema">${escHtml(r.problema)}</div>` : '';
     pintar();
     leerRenguera();
   }
@@ -144,7 +143,7 @@
       const min = minutosDesde(c.ultimo, M.ahora);
       const vivo = min <= CONECTADO_MIN;
       estado = `<span class="lac-badge ${vivo ? 'lac-badge--ok' : 'lac-badge--warn'}">${vivo ? 'Conectado' : 'Sin novedades'}</span>
-        <span class="aviso">Último mensaje: ${escHtml(fechaCortaIot(c.ultimo))} (${haceCuanto(min)})${c.equipo ? ` · equipo ${escHtml(c.equipo)}` : ''}${c.modelo ? ` · modelo ${escHtml(c.modelo)}` : ''}</span>`;
+        <span class="aviso">Último mensaje: ${escHtml(fechaCortaIot(c.ultimo))} (${haceCuanto(min)})${c.equipo ? `, equipo ${escHtml(c.equipo)}` : ''}${c.modelo ? `, modelo ${escHtml(c.modelo)}` : ''}</span>`;
     }
     const problema = c && c.ultimo_error
       ? `<div class="iaan-problema">Último problema (${escHtml(fechaCortaIot(c.ultimo_error_en))}): ${escHtml(c.ultimo_error)}</div>` : '';
@@ -174,7 +173,7 @@
       <div class="iaan-fila" data-fila="${escHtml(a.clave)}">
         <label class="iaan-titulo">
           <input type="checkbox" data-campo="habilitada" data-a="${escHtml(a.clave)}"${a.disponible ? '' : ' disabled'}${M.form[a.clave].habilitada ? ' checked' : ''}>
-          <span class="iaan-num">${i + 1}</span><span aria-hidden="true">${escHtml(a.icono)}</span><b>${escHtml(a.nombre)}</b>
+          <span class="iaan-num">${i + 1}</span><b>${escHtml(a.nombre)}</b>
           ${a.disponible ? '<span class="lac-badge lac-badge--ok">Disponible</span>' : '<span class="lac-badge lac-badge--idle">Próximamente</span>'}
         </label>
         <div class="aviso iaan-desc">${escHtml(a.descripcion)}</div>
@@ -194,7 +193,7 @@
           <input class="iaan-corto" data-campo="parametro" data-a="${escHtml(clave)}" data-p="${escHtml(p.clave)}" inputmode="decimal"
             value="${escHtml(M.form[clave].parametros[p.clave])}" placeholder="${escHtml(conComa(p.defecto))}">
           ${p.unidad ? escHtml(p.unidad) : ''}</label>
-        <span class="aviso">de fábrica: ${escHtml(conComa(p.defecto))}${p.ayuda ? ` · ${escHtml(p.ayuda)}` : ''}</span>
+        <span class="aviso">de fábrica: ${escHtml(conComa(p.defecto))}${p.ayuda ? `. ${escHtml(p.ayuda)}` : ''}</span>
       </div>`).join('');
   }
 
@@ -202,7 +201,7 @@
     const caja = $('iaan-renguera');
     if (!caja) return;
     if (!M.config.analiticas.renguera.habilitada) { caja.innerHTML = ''; return; }
-    const titulo = '<h3>🦶 Renguera: vacas para revisar</h3>';
+    const titulo = '<h3>Renguera: vacas para revisar</h3>';
     const r = M.renguera;
     if (!r) { caja.innerHTML = `${titulo}<span class="aviso">Leyendo…</span>`; return; }
     if (r.error) { caja.innerHTML = `${titulo}<div class="iaan-problema">${escHtml(r.error)}</div>`; return; }
@@ -212,7 +211,7 @@
     }
     const resumen = [pasadasContadas(r.pasadas), `${r.vacas_medidas} ${r.vacas_medidas === 1 ? 'vaca medida' : 'vacas medidas'}`,
       r.sin_identificar ? `${r.sin_identificar} sin identificar` : '',
-      r.descartadas ? pasadasDescartadas(r.descartadas) : ''].filter(Boolean).join(' · ');
+      r.descartadas ? pasadasDescartadas(r.descartadas) : ''].filter(Boolean).join(', ');
     const filas = r.a_revisar.map(v => `<tr>
       <td>${enlaceRP(v.vaca) || escHtml(v.vaca)}</td><td>${escHtml(v.marcadas)} de ${escHtml(v.pasadas)}</td><td>${escHtml(conComa(v.maximo))}</td>
       <td>${escHtml(conComa(v.ultimo))}</td><td>${escHtml(fechaCortaIot(v.ultima_vez))}</td></tr>`).join('');

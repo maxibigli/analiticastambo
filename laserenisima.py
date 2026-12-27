@@ -36,7 +36,7 @@ BASE = "https://www.pmpl-laserenisima.com.ar"
 LOGIN_URL = BASE + "/pages/publico/login2.aspx"
 # Los tambos de `tambos.py` cuyo número ya se conoce (La Ponderosa, en vivo y en la copia local): andan sin cargar nada.
 TAMBOS_CONOCIDOS = {"ponderosa": "1565", "ponderosa_local": "1565"}
-_DONDE = "⚙ Configuración › Entrega de leche"
+_DONDE = "Configuración › Entrega de leche"
 
 _lock = threading.Lock()
 

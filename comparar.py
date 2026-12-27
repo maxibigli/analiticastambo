@@ -176,7 +176,7 @@ INDICADORES = (
         "Unidades de ordeño",
         _indicador("unidades_fallas", "Unidades con fallas", "%", 0, "unidades", "fallas", "unidades",
                    "Unidades que salen en «Unidades con fallas» sobre las que ordeñaron. Se usan los criterios de "
-                   "fábrica en todos los tambos (no los de ⚙ Configuración de cada uno), para medir a todos con la "
+                   "fábrica en todos los tambos (no los de Configuración de cada uno), para medir a todos con la "
                    "misma vara.", mejor="bajo", factor=100.0),
         _indicador("puntaje", "Puntaje medio de las unidades", "puntos", 1, "unidades", "puntaje", "puntaje_n",
                    "Cada unidad tiene por día un puntaje de 0 a 100 contra las demás de su sala (100 es que no pierde "

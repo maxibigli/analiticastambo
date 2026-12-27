@@ -36,7 +36,7 @@ import informes_motor
 log = logging.getLogger("informes_lenguaje")
 
 FRASE_MAX = 500
-MAX_TOKENS = 1500
+MAX_TOKENS = 6000                                # incluye lo que el modelo razona antes de escribir
 TIMEOUT_S = 45                                   # leer la respuesta
 CONEXION_S = 5                                   # conectar: con internet intermitente no se espera 45 s para enterarse de que no hay
 PEDIDOS_POR_HORA = 20
@@ -1036,7 +1036,7 @@ def armar(frase, hoy=None, cliente=None, catalogo=None, reloj=None) -> dict:
     cliente = _sin_reintentos(cliente or agente._client())
     marca = _tomar_turno(reloj or time.monotonic)
     gastado = False                                                            # ¿la API ya contestó algo? Entonces el turno se pagó
-    prompt, formato = sistema(dia, catalogo), {"format": {"type": "json_schema", "schema": esquema(catalogo)}}
+    prompt, formato = sistema(dia, catalogo), {"effort": "medium", "format": {"type": "json_schema", "schema": esquema(catalogo)}}
     mensajes = [{"role": "user", "content": texto}]
     for intento in range(2):
         try:

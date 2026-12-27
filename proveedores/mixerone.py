@@ -55,7 +55,7 @@ BASE = "https://mixerone.net/api/"
 VAR_USUARIO = "MIXERONE_USUARIO"
 VAR_PASSWORD = "MIXERONE_PASSWORD"
 PREFIJO_CLIENTE = "MIXERONE_CLIENTE_"
-_EN_CONFIGURACION = "⚙ Configuración › Alimentación"
+_EN_CONFIGURACION = "Configuración › Alimentación"
 
 TIMEOUT_S = 45                  # esperando la respuesta
 TIMEOUT_CONEXION_S = 10         # abriendo la conexión: con reintentos, 45 s por vez serían demasiado

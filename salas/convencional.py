@@ -85,7 +85,7 @@ PREP_SIN_UMBRAL = (
     "Esta sala no registra cuándo se COLOCA la pezonera: la vaca se identifica al entrar, "
     "así que el tramo hasta la leche incluye la caminata y la espera en el puesto. Se puede "
     "medir igual, pero el objetivo NO es el de una rotativa (acá la mediana está en minutos, "
-    "no en segundos). Cargá el objetivo de esta sala en ⚙ Configuración para que se puntúe.")
+    "no en segundos). Cargá el objetivo de esta sala en Configuración para que se puntúe.")
 
 # CUIDADO: ESTO NO ES IGUAL EN TODAS LAS SALAS CONVENCIONALES. El encabezado de
 # este módulo documenta que en SAN JOSÉ `IdTime` SÍ era el tiempo de colocación,

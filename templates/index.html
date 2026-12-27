@@ -99,7 +99,7 @@
          convencional, sala_tablet.html), con las vacas para atender y la ficha al tocar una. Ver actualizarBotonTablet. #}
       <a id="btn-vista-tablet" href="/rotativa/revision" hidden
          title="Abre la sala en la pantalla para tablet o pantalla táctil: las vacas para revisar y, tocando una vaca, su ficha"
-         style="padding:6px 12px;border-radius:999px;font-size:14px;color:var(--accent);border:1px solid var(--border);text-decoration:none;white-space:nowrap">📱 Vista tablet</a>
+         style="padding:6px 12px;border-radius:999px;font-size:14px;color:var(--accent);border:1px solid var(--border);text-decoration:none;white-space:nowrap">Vista tablet</a>
       <span class="sub" id="ia-estado">{% if ia_disponible %}IA activa{% else %}IA sin activar{% endif %}</span>
       <span class="sub" style="margin-left:auto;display:flex;align-items:center;gap:10px">
         {% if ve_instalacion %}{% include '_vigilat_luz.html' %}{% endif %}
@@ -112,10 +112,10 @@
         <button id="btn-voz" type="button" hidden
                 title="Mantené apretado para hablar"
                 style="padding:6px 14px;border-radius:999px;font-size:13px">
-          🎤 Hablar
+          Hablar
         </button>
         <span class="sub" id="voz-estado" style="min-width:0"></span>
-        👤 {{ usuario }} ({{ rol }})
+        {{ usuario }} ({{ rol }})
         <a href="/logout" style="color:var(--accent)">Salir</a>
       </span>
     </header>
@@ -994,7 +994,7 @@
       la tarjeta queda en gris y dice qué falta — nunca un 0, que en un semáforo se pintaría de un
       color y se leería como una medición. Y si el número sale pero deja vacas afuera o usa un
       precio estimado, la tarjeta lo avisa con <b>⚠</b>.
-      <br><b>Los límites los ponés vos</b>, en ⚙ Configuración › Tablero de Diagnóstico. Los que
+      <br><b>Los límites los ponés vos</b>, en Configuración, en «Tablero de Diagnóstico». Los que
       vienen cargados son un punto de partida, no una recomendación técnica.
     </p>
     </details>
@@ -1060,7 +1060,7 @@
       <h2 style="margin:0">Unidades con fallas</h2>
       <span class="aviso">Todas juntas, las críticas primero.</span>
       {% if 'configuracion' in paginas_visibles %}
-      <button class="secundario" id="rot-ir-criterios" style="margin-left:auto">⚙ Cambiar criterios</button>
+      <button class="secundario" id="rot-ir-criterios" style="margin-left:auto">Cambiar criterios</button>
       {% endif %}
     </div>
     {# Las mismas tarjetas que en la sala convencional (static/js/unidades_dibujo.js). #}
@@ -1109,7 +1109,7 @@
         <label class="aviso" title="Marcado: la última vaca de cada puesto dentro de la ventana configurada. Sin marcar: el último ordeño completo.">
           <input type="checkbox" id="sala-vivo" checked> En vivo
         </label>
-        <button class="secundario" id="sala-config-toggle">⚙ Configurar</button>
+        <button class="secundario" id="sala-config-toggle">Configurar</button>
         <button class="secundario" id="sala-refrescar">Actualizar</button>
       </div>
     </div>
@@ -1206,7 +1206,7 @@
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;gap:12px;flex-wrap:wrap;align-items:center">
         {% if 'configuracion' in paginas_visibles %}
         <span class="aviso">Los pesos de la nota y el objetivo de colocación son de cada tambo.</span>
-        <button class="secundario" id="rutina-ir-calificacion">⏱️ Cambiar la calificación de este tambo</button>
+        <button class="secundario" id="rutina-ir-calificacion">Cambiar la calificación de este tambo</button>
         {% else %}
         <span class="aviso">Los pesos de la nota y el objetivo de colocación de cada tambo los carga un administrador.</span>
         {% endif %}
@@ -1347,7 +1347,7 @@
         <h3>Horas por día, por rodeo</h3>
         <p class="rend-que">El tiempo que la vaca está fuera del corral, sin comer ni descansar: arreo, espera y ordeño. La cantidad de vacas va en el eje derecho.</p>
         <div class="chart-box" style="height:280px"><canvas id="chart-rend-permanencia-grupo"></canvas></div>
-        <details class="explica-det"><summary>Cómo se calcula</summary><p>Por sesión se mide la ventana del grupo, desde que entra su primera vaca hasta que sale la última. Esa ventana se divide por <b>dos</b>: el rodeo llega completo al corral de espera y entra de a una, así que la primera vaca casi no espera, la última espera todo, y el promedio por vaca es la mitad. Al resultado se le suma el <b>arreo</b> de ⚙ Configuración, que lo viven todas las vacas por igual y no queda registrado en la base.</p><p>Si un día tuvo más de una sesión, las horas se SUMAN (son ordeños distintos el mismo día); las vacas NO se suman, es el mismo rodeo pasando varias veces. Promedio de los días del período elegido.</p></details>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Por sesión se mide la ventana del grupo, desde que entra su primera vaca hasta que sale la última. Esa ventana se divide por <b>dos</b>: el rodeo llega completo al corral de espera y entra de a una, así que la primera vaca casi no espera, la última espera todo, y el promedio por vaca es la mitad. Al resultado se le suma el <b>arreo</b> de Configuración, que lo viven todas las vacas por igual y no queda registrado en la base.</p><p>Si un día tuvo más de una sesión, las horas se SUMAN (son ordeños distintos el mismo día); las vacas NO se suman, es el mismo rodeo pasando varias veces. Promedio de los días del período elegido.</p></details>
       </div>
       <div class="rend-g">
         <h3>Horas por día, evolución</h3>
@@ -1578,7 +1578,7 @@
         <p class="rend-que">La línea gruesa es la nota general. Tildá los componentes que quieras comparar: el número es su promedio en el período. De entrada se ven los dos más bajos.</p>
         <div id="evolucion-chips" class="rod-chips" role="group" aria-label="Componentes a la vista"></div>
         <div class="chart-box" style="height:320px"><canvas id="chart-evolucion"></canvas></div>
-        <details class="explica-det"><summary>Cómo se calcula</summary><p>Es la misma nota de «Análisis de Rutina», día por día, con los pesos y objetivos de ⚙ Configuración. Un componente que esta sala no puntúa no aparece. Hasta unos 60 puntos: si el período es más largo se toma un día cada tantos, y arriba dice cada cuántos.</p></details>
+        <details class="explica-det"><summary>Cómo se calcula</summary><p>Es la misma nota de «Análisis de Rutina», día por día, con los pesos y objetivos de Configuración. Un componente que esta sala no puntúa no aparece. Hasta unos 60 puntos: si el período es más largo se toma un día cada tantos, y arriba dice cada cuántos.</p></details>
       </div>
     </div>
 
@@ -2457,69 +2457,69 @@
   </div>
 
   <div class="page" id="page-configuracion" hidden>
+  <h1 class="titulo-pagina">Configuración</h1>
+  <p class="rend-que">Todo lo que se ajusta en LactIA. Casi todo es del tambo elegido arriba.</p>
   <div class="lac-segment" id="config-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
-    <button class="lac-segment__item" data-tab="general" aria-pressed="true">⚙ Configuración</button>
-    {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="calificacion" aria-pressed="false">⏱️ Calificación de ordeño</button>{% endif %}
-    {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="ordeno_vivo" aria-pressed="false">🔧 Ordeño en vivo</button>{% endif %}
-    <button class="lac-segment__item" data-tab="tablero" aria-pressed="false">🚦 Tablero de Diagnóstico</button>
-    <button class="lac-segment__item" data-tab="checklist" aria-pressed="false">📋 Check-list de control</button>
-    <button class="lac-segment__item" data-tab="tambos" aria-pressed="false">🐄 Tambos</button>
-    <button class="lac-segment__item" data-tab="usuarios" aria-pressed="false">👥 Usuarios</button>
-    <button class="lac-segment__item" data-tab="parametros" aria-pressed="false">🧬 Parámetros Reproductivos</button>
-    <button class="lac-segment__item" data-tab="metas" aria-pressed="false">🎯 Calibración de Objetivos</button>
-    {% if 'devolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="devolucion" aria-pressed="false">📅 Devolución semanal</button>{% endif %}
-    <button class="lac-segment__item" data-tab="ia_whatsapp" aria-pressed="false">🤖 IA por WhatsApp</button>
-    <button class="lac-segment__item" data-tab="vigilante" data-instalacion aria-pressed="false">👁 Vigilat</button>
-    <button class="lac-segment__item" data-tab="iot_canales" data-instalacion aria-pressed="false">🔌 Entradas/Salidas</button>
-    <button class="lac-segment__item" data-tab="pantalla" data-instalacion aria-pressed="false">📲 Pantalla táctil</button>
-    <button class="lac-segment__item" data-tab="lavado_auto" data-instalacion aria-pressed="false">🧼 Lavado Automático</button>
-    <button class="lac-segment__item" data-tab="tv" data-superadmin aria-pressed="false">📺 Modo televisor</button>
-    <button class="lac-segment__item" data-tab="camaras" aria-pressed="false">🎥 Cámaras</button>
-    {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="ia_analiticas" aria-pressed="false">🧠 IA</button>{% endif %}
+    <button class="lac-segment__item" data-tab="general" aria-pressed="true">General</button>
+    {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="calificacion" aria-pressed="false">Calificación de ordeño</button>{% endif %}
+    {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="ordeno_vivo" aria-pressed="false">Ordeño en vivo</button>{% endif %}
+    <button class="lac-segment__item" data-tab="tablero" aria-pressed="false">Tablero de Diagnóstico</button>
+    <button class="lac-segment__item" data-tab="checklist" aria-pressed="false">Check-list</button>
+    <button class="lac-segment__item" data-tab="tambos" aria-pressed="false">Tambos</button>
+    <button class="lac-segment__item" data-tab="usuarios" aria-pressed="false">Usuarios</button>
+    <button class="lac-segment__item" data-tab="parametros" aria-pressed="false">Parámetros reproductivos</button>
+    <button class="lac-segment__item" data-tab="metas" aria-pressed="false">Objetivos</button>
+    {% if 'devolucion' in paginas_visibles %}<button class="lac-segment__item" data-tab="devolucion" aria-pressed="false">Devolución semanal</button>{% endif %}
+    <button class="lac-segment__item" data-tab="ia_whatsapp" aria-pressed="false">IA por WhatsApp</button>
+    <button class="lac-segment__item" data-tab="vigilante" data-instalacion aria-pressed="false">Vigilat</button>
+    <button class="lac-segment__item" data-tab="iot_canales" data-instalacion aria-pressed="false">Entradas/Salidas</button>
+    <button class="lac-segment__item" data-tab="pantalla" data-instalacion aria-pressed="false">Pantalla táctil</button>
+    <button class="lac-segment__item" data-tab="lavado_auto" data-instalacion aria-pressed="false">Lavado automático</button>
+    <button class="lac-segment__item" data-tab="tv" data-superadmin aria-pressed="false">Modo televisor</button>
+    <button class="lac-segment__item" data-tab="camaras" aria-pressed="false">Cámaras</button>
+    {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="ia_analiticas" aria-pressed="false">IA</button>{% endif %}
   </div>
 
-  <section class="card" id="config-tambos-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🐄 Tambos</h2>
+  <section class="cfg-sec" id="config-tambos-card" hidden>
+    <div class="cfg-cab">
+      <h2>Tambos</h2>
       <span class="aviso">Los tambos de esta instalación que tenés habilitados.</span>
     </div>
-    <p class="explica" style="margin-top:10px">
-      <b>Dar de baja</b> un tambo lo saca de las listas y corta sus envíos programados. No borra nada y se puede reactivar.
-      <span data-superadmin><br><b>Borrar</b> lo saca de la instalación para siempre (para entregar una instalación sin los
-      tambos de otro). El <b>principal</b> es el de las alertas, Vigilat y el Monitoreo IoT: no se borra sin elegir antes otro.</span>
-      <br>El nombre, la conexión y los proveedores se cambian en <b>⚙ Configuración</b> (botón «Configurar»). Quién ve cada
-      tambo se elige en <b>👥 Usuarios</b>.
-    </p>
+    <details class="explica-det"><summary>Dar de baja, borrar y tambo principal</summary>
+      <p><b>Dar de baja</b> un tambo lo saca de las listas y corta sus envíos programados. No borra nada y se puede reactivar. <span data-superadmin></p>
+      <p><b>Borrar</b> lo saca de la instalación para siempre (para entregar una instalación sin los tambos de otro). El <b>principal</b> es el de las alertas, Vigilat y el Monitoreo IoT: no se borra sin elegir antes otro.</span></p>
+      <p>El nombre, la conexión y los proveedores se cambian en «General» (botón «Configurar»). Quién ve cada tambo se elige en «Usuarios».</p>
+    </details>
     <div class="aviso" id="cfg-tam-estado" role="status" style="margin:8px 0"></div>
     <div style="overflow-x:auto"><table class="tabla" id="cfg-tam-tabla"></table></div>
     <form id="cfg-tam-form" data-superadmin style="margin-top:18px">
-      <div class="aviso" style="margin:0 0 6px;font-weight:600">Agregar un tambo</div>
-      <div class="controls" style="flex-wrap:wrap;gap:14px">
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Nombre del tambo
+      <h3>Agregar un tambo</h3>
+      <div class="cfg-campos">
+        <label class="cfg-campo">Nombre del tambo
           <input type="text" id="cfg-tam-nombre" maxlength="60" required autocomplete="off" style="width:220px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Rebaño en DelPro
+        <label class="cfg-campo">Rebaño en DelPro
           <input type="text" id="cfg-tam-rebanos" inputmode="numeric" required placeholder="1" autocomplete="off" style="width:110px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Tipo de sala
+        <label class="cfg-campo">Tipo de sala
           <select id="cfg-tam-sala" style="padding:7px 8px">
             <option value="rotativa">Rotativa</option>
             <option value="convencional">Convencional (espina de pescado)</option>
           </select>
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Servidor (IP o nombre)
+        <label class="cfg-campo">Servidor (IP o nombre)
           <input type="text" id="cfg-tam-ip" required autocomplete="off" placeholder="192.168.1.20" style="width:180px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Puerto
+        <label class="cfg-campo">Puerto
           <input type="number" id="cfg-tam-puerto" placeholder="1433" style="width:100px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario de SQL (vacío = Windows)
+        <label class="cfg-campo">Usuario de SQL (vacío = Windows)
           <input type="text" id="cfg-tam-usuario" autocomplete="off" style="width:180px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña
+        <label class="cfg-campo">Contraseña
           <input type="password" id="cfg-tam-clave" autocomplete="new-password" style="width:160px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Base de datos
+        <label class="cfg-campo">Base de datos
           <input type="text" id="cfg-tam-base" required autocomplete="off" placeholder="DDM" style="width:180px;padding:7px 8px">
         </label>
       </div>
@@ -2529,40 +2529,39 @@
     </form>
   </section>
 
-  <section class="card" id="config-general-card">
-    <h2 style="margin:0">⚙ Configuración</h2>
-    <span class="aviso">Conexión, hardware y proveedores del tambo seleccionado arriba.</span>
+  <section class="cfg-sec" id="config-general-card">
+    <h2>General</h2>
+    <span class="aviso">La conexión, los equipos y los proveedores del tambo elegido arriba.</span>
     <div class="aviso" id="config-estado" style="margin-top:8px"></div>
     <div class="aviso" id="config-bloqueo-nota" style="margin-top:8px;color:var(--warning)" hidden>La conexión, las cuentas de los
       proveedores y las planillas las cambia el superadministrador: acá se ven, pero no se pueden editar.</div>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Datos generales</div>
-    <div class="controls" style="flex-wrap:wrap;gap:14px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Nombre del tambo
+    <h3>Datos generales</h3>
+    <div class="cfg-campos">
+      <label class="cfg-campo">Nombre del tambo
         <input type="text" id="cfg-nombre" style="width:220px;padding:7px 8px">
       </label>
     </div>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Conexión a la base</div>
-    <span class="aviso" data-fabrica>Vacío = se sigue usando lo declarado en <code>tambos.py</code>.</span>
-    <span class="aviso" data-agregado hidden>Tambo agregado desde 🐄 Tambos: la conexión es solo la de acá (sin usuario,
-      autenticación de Windows).</span>
-    <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:6px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Dirección IP
+    <h3>Conexión a la base</h3>
+    <span class="aviso" data-fabrica>Lo que quede vacío usa el valor que ya trae la instalación.</span>
+    <span class="aviso" data-agregado hidden>Este tambo se agregó desde «Tambos»: la conexión es solo la de acá. Sin usuario, entra con la cuenta de Windows.</span>
+    <div class="cfg-campos">
+      <label class="cfg-campo">Dirección IP
         <input type="text" id="cfg-ip" data-origen="ip" placeholder="192.168.1.20" style="width:160px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Puerto
+      <label class="cfg-campo">Puerto
         <input type="number" id="cfg-puerto" data-origen="puerto" placeholder="1433" style="width:100px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario
+      <label class="cfg-campo">Usuario
         <input type="text" id="cfg-usuario" data-origen="usuario" style="width:160px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña
+      <label class="cfg-campo">Contraseña
         <input type="password" id="cfg-contrasena" data-origen="contrasena" placeholder="(sin cambios)" style="width:160px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Base de datos
+      <label class="cfg-campo">Base de datos
         <span style="display:flex;gap:6px">
-          <input type="text" id="cfg-base" data-origen="base_datos" list="cfg-bases-lista" placeholder="(la de tambos.py)" autocomplete="off"
+          <input type="text" id="cfg-base" data-origen="base_datos" list="cfg-bases-lista" placeholder="(la de siempre)" autocomplete="off"
                  style="width:200px;padding:7px 8px">
           <button type="button" class="secundario" id="cfg-bases-ver" data-origen="base_datos" title="Lista las bases del servidor a las que puede entrar el usuario guardado">Ver bases</button>
         </span>
@@ -2571,44 +2570,44 @@
     </div>
     <div class="aviso" id="config-contrasena-nota" style="margin-top:6px"></div>
     <div class="aviso" id="config-bases-nota" style="margin-top:4px">
-      <b>Base de datos</b><span data-fabrica>: vacío = la declarada en <code>tambos.py</code></span>. <b>Ver bases</b> muestra las que el usuario
+      «Ver bases» muestra las que el usuario
       <b>guardado</b> puede abrir (si cambiaste IP, usuario o contraseña, guardá primero). Al cambiarla se descarta lo
-      calculado con la base anterior. Si el servidor está ocupado, <b>Ver bases</b> puede tardar medio minuto.</div>
+      calculado con la base anterior. Si el servidor está ocupado puede tardar medio minuto.</div>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Hardware</div>
-    <div class="controls" style="flex-wrap:wrap;gap:18px">
-      <label class="aviso" style="display:flex;align-items:center;gap:6px">
+    <h3>Hardware</h3>
+    <div class="cfg-campos">
+      <label class="cfg-tilde">
         <input type="checkbox" id="cfg-tiene-bcs"> Tiene cámara de score corporal (BCS)
       </label>
-      <label class="aviso" style="display:flex;align-items:center;gap:6px">
+      <label class="cfg-tilde">
         <input type="checkbox" id="cfg-tiene-podal"> Tiene cámara podal
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Sistema de actividad
+      <label class="cfg-campo">Sistema de actividad
         <select id="cfg-sistema-actividad" style="padding:7px 8px"></select>
       </label>
     </div>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Entrega de leche</div>
-    <div class="controls" style="flex-wrap:wrap;gap:14px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Origen de las cargas (caudalímetro)
+    <h3>Entrega de leche</h3>
+    <div class="cfg-campos">
+      <label class="cfg-campo">Origen de las cargas (caudalímetro)
         <select id="cfg-caudalimetro" data-origen="caudalimetro" style="padding:7px 8px"></select>
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usina láctea
+      <label class="cfg-campo">Usina láctea
         <select id="cfg-usina-lactea" data-origen="usina_lactea" style="padding:7px 8px"></select>
       </label>
     </div>
     <!-- La Serenísima de ESTE tambo (07/12/2026): se ve solo si es la usina elegida. Los campos se llenan aunque estén
          ocultos, así que guardar otra cosa no los borra. `new-password`: como en MixerOne, más abajo. -->
     <div id="cfg-laser" hidden>
-      <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:10px">
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario de La Serenísima
+      <div class="cfg-campos">
+        <label class="cfg-campo">Usuario de La Serenísima
           <input type="text" id="cfg-laser-usuario" data-origen="laser_usuario" autocomplete="off" style="width:220px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña de La Serenísima
+        <label class="cfg-campo">Contraseña de La Serenísima
           <input type="password" id="cfg-laser-contrasena" data-origen="laser_contrasena" autocomplete="new-password" placeholder="(sin cambios)"
                  style="width:160px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Número de tambo en La Serenísima
+        <label class="cfg-campo">Número de tambo en La Serenísima
           <input type="text" id="cfg-laser-tambo" data-origen="laser_tambo" inputmode="numeric" autocomplete="off" placeholder="(sin cargar)"
                  style="width:110px;padding:7px 8px">
         </label>
@@ -2616,9 +2615,9 @@
       <div class="aviso" id="config-laser-nota" style="margin-top:6px"></div>
     </div>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Alimentación</div>
-    <div class="controls" style="flex-wrap:wrap;gap:14px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Sistema de alimentación
+    <h3>Alimentación</h3>
+    <div class="cfg-campos">
+      <label class="cfg-campo">Sistema de alimentación
         <select id="cfg-sistema-alimentacion" data-origen="sistema_alimentacion" style="padding:7px 8px"></select>
       </label>
     </div>
@@ -2626,15 +2625,15 @@
          llenan aunque estén ocultos, así que guardar otra cosa no los borra. `new-password` evita que el navegador
          complete acá la contraseña con la que se entra a LactIA. -->
     <div id="cfg-mixerone" hidden>
-      <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:10px">
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario de MixerOne
+      <div class="cfg-campos">
+        <label class="cfg-campo">Usuario de MixerOne
           <input type="text" id="cfg-mixerone-usuario" data-origen="mixerone_usuario" autocomplete="off" style="width:220px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña de MixerOne
+        <label class="cfg-campo">Contraseña de MixerOne
           <input type="password" id="cfg-mixerone-contrasena" data-origen="mixerone_contrasena" autocomplete="new-password" placeholder="(sin cambios)"
                  style="width:160px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Tambo en MixerOne (número)
+        <label class="cfg-campo">Tambo en MixerOne (número)
           <span style="display:flex;gap:6px">
             <input type="text" id="cfg-mixerone-cliente" data-origen="mixerone_cliente" inputmode="numeric" autocomplete="off" placeholder="(sin elegir)"
                    style="width:110px;padding:7px 8px">
@@ -2642,7 +2641,7 @@
                     title="Entra a MixerOne con la cuenta guardada y lista sus establecimientos (solo lectura)">Ver establecimientos</button>
           </span>
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Precios de MixerOne
+        <label class="cfg-campo">Precios de MixerOne
           <select id="cfg-mixerone-precios" style="padding:7px 8px">
             <option value="usd_tn">Usarlos (dólares por tonelada)</option>
             <option value="no">No usarlos: solo la planilla</option>
@@ -2655,19 +2654,19 @@
       <div class="aviso" id="config-mixerone-nota" style="margin-top:6px"></div>
     </div>
     <!-- De dónde salen la grasa, la proteína y la lactosa de la conversión (07/12/2026): ver composicion_leche.py. -->
-    <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:10px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Grasa, proteína y lactosa: tomarlas de
+    <div class="cfg-campos">
+      <label class="cfg-campo">Grasa, proteína y lactosa: tomarlas de
         <select id="cfg-solidos-fuente" style="padding:7px 8px"></select>
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Grasa a mano (%)
+      <label class="cfg-campo">Grasa a mano (%)
         <input type="text" id="cfg-solidos-grasa" inputmode="decimal" autocomplete="off" placeholder="(sin cargar)"
                style="width:110px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Proteína a mano (%)
+      <label class="cfg-campo">Proteína a mano (%)
         <input type="text" id="cfg-solidos-proteina" inputmode="decimal" autocomplete="off" placeholder="(sin cargar)"
                style="width:110px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Lactosa a mano (%, opcional)
+      <label class="cfg-campo">Lactosa a mano (%, opcional)
         <input type="text" id="cfg-solidos-lactosa" inputmode="decimal" autocomplete="off" placeholder="(sin cargar)"
                style="width:110px;padding:7px 8px">
       </label>
@@ -2677,71 +2676,60 @@
       fuente elegida le falta el dato se usa otra, y la pantalla dice cuál. Sin ninguna, la materia seca, la leche, el costo y
       los litros libres salen igual.</div>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Sala de ordeño</div>
-    <div class="controls" style="flex-wrap:wrap;gap:14px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Tipo de sala
+    <h3>Sala de ordeño</h3>
+    <div class="cfg-campos">
+      <label class="cfg-campo">Tipo de sala
         <select id="cfg-sala" style="padding:7px 8px"></select>
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Personas en el ordeño
+      <label class="cfg-campo">Personas en el ordeño
         <input type="number" id="cfg-personas" min="1" max="50" style="width:100px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Ordeños por día
+      <label class="cfg-campo">Ordeños por día
         <input type="number" id="cfg-ordenos-dia" min="1" max="6" style="width:110px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Arreo por sesión (min)
+      <label class="cfg-campo">Arreo por sesión (min)
         <input type="number" id="cfg-arreo" min="0" max="240" style="width:110px;padding:7px 8px">
       </label>
     </div>
-    <span class="aviso">Ninguno sale de DelPro, los carga el tambo. <b>Personas</b>
-      alimenta "vacas por persona"; <b>arreo</b> es lo que lleva traer el rodeo desde su corral
-      hasta el corral de espera — tiempo en que la vaca ya salió del corral pero todavía no hay
-      registro en la base. Los dos se usan en Rendimiento Sala.</span>
-    <br><span class="aviso"><b>Ordeños por día</b> (2 o 3) sirve para saber qué días quedaron
-      <b>incompletos</b> y dejarlos afuera de los promedios. La copia de la base corta a mitad de
-      un día, y ese día a medias entraba al promedio con el mismo peso que uno entero y lo tiraba
-      abajo: el 25/08/2026 tenía una sola sesión de 68 minutos contra las 13 a 14 horas de un día
-      normal. Un día con menos sesiones que este número no se promedia, y la tarjeta avisa cuántos
-      dejó afuera. Vacío = no se descarta ningún día.</span>
-    <br><span class="aviso">El objetivo hasta la leche, la sala parada que se tolera y cuánto pesa cada
-      componente de la nota están en la pestaña <b>⏱️ Calificación de ordeño</b>, arriba.</span>
+    <p class="aviso">Ninguno sale de DelPro: los carga el tambo. El objetivo hasta la leche y la nota se cambian en «Calificación de ordeño».</p>
+    <details class="explica-det"><summary>Para qué se usa cada uno</summary>
+      <p><b>Personas</b> alimenta «vacas por persona», en Rendimiento Sala.</p>
+      <p><b>Arreo</b> es lo que lleva traer el rodeo desde su corral hasta el corral de espera. La vaca ya salió del corral pero todavía no hay registro en la base.</p>
+      <p><b>Ordeños por día</b> (2 o 3) sirve para saber qué días quedaron incompletos y dejarlos afuera de los promedios: una copia de la base corta a mitad de un día. La pantalla avisa cuántos dejó afuera. Vacío, no se descarta ningún día.</p>
+    </details>
     <div id="config-puestos-cont" hidden style="margin-top:10px">
       <span class="aviso">Cantidad de lados y puestos por lado de la sala convencional.</span>
-      <div class="controls" style="flex-wrap:wrap;gap:14px;margin-top:6px">
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Lados
+      <div class="cfg-campos">
+        <label class="cfg-campo">Lados
           <input type="number" id="cfg-lados" min="1" max="10" style="width:80px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Puestos por lado
+        <label class="cfg-campo">Puestos por lado
           <input type="number" id="cfg-puestos-por-lado" min="1" max="100" style="width:100px;padding:7px 8px">
         </label>
-        <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Ventana "en vivo" (min)
+        <label class="cfg-campo">Ventana «en vivo» (min)
           <input type="number" id="cfg-ventana-vivo" min="1" max="200" style="width:100px;padding:7px 8px">
         </label>
       </div>
     </div>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Salud del rodeo</div>
-    <div class="controls" style="flex-wrap:wrap;gap:14px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Vacas a mostrar en "Atención"
+    <h3>Salud del rodeo</h3>
+    <div class="cfg-campos">
+      <label class="cfg-campo">Vacas a mostrar en «Atención»
         <input type="number" id="cfg-top-atencion" min="5" max="300" placeholder="15" style="width:100px;padding:7px 8px">
       </label>
     </div>
-    <span class="aviso">Techo de las tarjetas "Atención (clásico)" y "Atención (experimental)" — las
-      dos ya vienen ordenadas de peor a mejor, esto solo dice hasta dónde mostrar. Vacío = 15. No
-      cambia el índice ni lo hace más preciso: un rodeo grande con muchos casos reales se queda corto
-      con 15 fijas, así que se puede subir (por ejemplo a 50).</span>
+    <p class="aviso">Hasta cuántas vacas muestran las dos listas de «Atención», que ya vienen de peor a mejor. No cambia el índice. Vacío, muestra 15.</p>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Planillas del tambo (Excel)</div>
-    <span class="aviso">Los mantiene el tambo a mano: el valor genético de los toros <b>no está en ningún sistema
-      conectado</b> y los precios solo en parte (ver abajo). Dejá el campo vacío para usar los archivos que están junto a la aplicación.
-      Podés poner un <b>archivo</b> o una <b>carpeta</b> (ahí se buscan los nombres de siempre).</span>
+    <h3>Planillas del tambo (Excel)</h3>
+    <p class="aviso">Las mantiene el tambo a mano. Podés poner un archivo o una carpeta. Vacío, se usan los archivos que están junto a la aplicación.</p>
     <div class="controls" style="flex-direction:column;align-items:stretch;gap:10px;margin-top:8px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">
+      <label class="cfg-campo">
         Catálogo genético de toros
         <input type="text" id="cfg-ruta-toros" data-origen="ruta_toros" placeholder="D:\Tambo\Genetica  o  D:\Tambo\Toros.xlsx"
                style="padding:7px 8px">
         <span class="aviso" id="cfg-estado-toros"></span>
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">
+      <label class="cfg-campo">
         Precios de alimentos y de la leche
         <input type="text" id="cfg-ruta-precios" data-origen="ruta_precios" placeholder="D:\Tambo\Precios_alimentos.xlsx"
                style="padding:7px 8px">
@@ -2749,11 +2737,11 @@
       </label>
     </div>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Precio de la leche y dólar</div>
+    <h3>Precio de la leche y dólar</h3>
     <div class="controls" style="flex-wrap:wrap;gap:22px;align-items:flex-start">
       <div style="display:flex;flex-direction:column;gap:4px;max-width:440px">
         <label class="aviso" for="cfg-precio-leche">Precio de la leche ($ por litro)</label>
-        <div class="controls" style="gap:6px;flex-wrap:nowrap">
+        <div class="controls" style="gap:6px">
           <input type="text" inputmode="decimal" id="cfg-precio-leche" placeholder="vacío = el de la planilla"
                  style="width:170px;padding:7px 8px">
           <button type="button" class="secundario" id="cfg-buscar-leche" title="Trae el precio nacional al productor de OCLA">Buscar en OCLA</button>
@@ -2776,30 +2764,20 @@
         <span class="aviso" id="cfg-dolar-info"></span>
       </div>
     </div>
-    <span class="aviso" style="display:block;margin-top:8px">
-      Lo que cargues acá manda sobre la planilla de precios. El <b>precio de la leche</b> se usa en todo lo que valúa leche
-      (Balance de leche, Alimentación, Rentabilidad, informe de RCS) y deja de figurar como «estimado». El <b>dólar</b> convierte
-      todo lo que está en dólares (insumos en USD por tonelada, de MixerOne o de la planilla, y la leche en USD por litro).
-      Vacío = se usa la planilla.
-      «Buscar» solo trae el valor y lo muestra: <b>no se guarda hasta que apretés Guardar configuración</b>.
-      El precio de OCLA es el <b>promedio nacional</b> al productor, un dato de referencia: si tu usina te paga otro valor,
-      cargalo a mano.
-    </span>
-    <span class="aviso" style="display:block;margin-top:8px">
-      <b>Toros:</b> DelPro no trae valor genético (este rodeo no está genotipado), así que sale del
-      catálogo del proveedor. Alimenta el índice de salud y la herencia de la Ficha Animal.
-      <b>Precios:</b> con ellos la app calcula el costo de la ración y los <b>litros libres</b>. Los de
-      los insumos salen de MixerOne si así está elegido en «Precios de MixerOne» (arriba, en
-      Alimentación) y esta planilla completa los que falten; con Haasten, solo la planilla (sus
-      ingredientes vienen con precio 0). El precio de la leche va en la planilla o arriba.
-    </span>
+    <p class="aviso">«Buscar» trae el valor y lo muestra: no se guarda hasta que apretés «Guardar configuración». Vacío, se usa la planilla.</p>
+    <details class="explica-det"><summary>De dónde salen los toros, los precios y el dólar</summary>
+      <p><b>Precio de la leche.</b> Se usa en todo lo que valúa leche (Balance de leche, Alimentación, Rentabilidad, informe de RCS) y deja de figurar como «estimado». El de OCLA es el promedio nacional al productor: si tu usina te paga otro valor, cargalo a mano.</p>
+      <p><b>Dólar.</b> Convierte todo lo que está en dólares: insumos en dólares por tonelada, de MixerOne o de la planilla, y la leche en dólares por litro.</p>
+      <p><b>Toros.</b> DelPro no trae el valor genético, así que sale del catálogo del proveedor. Alimenta el índice de salud y la herencia de la Ficha Animal.</p>
+      <p><b>Precios de los insumos.</b> Con ellos se calcula el costo de la ración y los litros libres. Salen de MixerOne si así está elegido en «Precios de MixerOne», y la planilla completa los que falten. Con Haasten, solo la planilla. Lo que se carga acá manda sobre la planilla.</p>
+    </details>
 
     <div style="margin-top:18px">
       <button id="config-guardar">Guardar configuración</button>
     </div>
 
     <div style="margin-top:26px;padding-top:14px;border-top:1px solid var(--border)">
-      <div class="aviso" style="font-weight:600;margin-bottom:6px">Dar de baja o borrar este tambo</div>
+      <h3>Dar de baja o borrar este tambo</h3>
       <button type="button" class="secundario" id="cfg-baja-btn" disabled>Dar de baja este tambo</button>
       <div class="aviso" id="cfg-baja-motivo" style="margin-top:6px"></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
@@ -2814,32 +2792,30 @@
   {# La nota de rutina de CADA tambo (07/12/2026): ver calificacion.py. Los componentes, sus rótulos y los valores de
      fábrica llegan del servidor según la sala del tambo: acá no hay una segunda lista. #}
   {% if 'configuracion' in paginas_visibles %}
-  <section class="card" id="config-calificacion-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">⏱️ Calificación de ordeño</h2>
+  <section class="cfg-sec" id="config-calificacion-card" hidden>
+    <div class="cfg-cab">
+      <h2>Calificación de ordeño</h2>
       <span class="aviso" id="calif-tambo"></span>
     </div>
-    <p class="explica" style="margin-top:10px">
-      Con esto se arma la nota de cada sesión en <b>Rutina de ordeño</b>, en la Evolución, en el Tablero y en el aviso de
-      las horas fijas. <b>Es de este tambo</b>: cada uno tiene la suya y todos los que entran ven la misma nota. Al guardar
-      cambian también las notas de los días anteriores, porque se calculan cada vez que se miran.
-    </p>
+    <details class="explica-det"><summary>Dónde se usa esta nota</summary>
+      <p>Con esto se arma la nota de cada sesión en <b>Rutina de ordeño</b>, en la Evolución, en el Tablero y en el aviso de las horas fijas. <b>Es de este tambo</b>: cada uno tiene la suya y todos los que entran ven la misma nota. Al guardar cambian también las notas de los días anteriores, porque se calculan cada vez que se miran.</p>
+    </details>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Objetivo hasta la leche</div>
-    <label class="aviso" style="display:flex;flex-direction:column;gap:3px;width:fit-content">Segundos desde la identificación
+    <h3>Objetivo hasta la leche</h3>
+    <label class="cfg-campo cfg-solo">Segundos desde la identificación
       <input type="number" id="calif-umbral" min="10" max="600" style="width:130px;padding:7px 8px">
     </label>
     <span class="aviso" id="calif-umbral-ayuda" style="display:block;margin-top:6px"></span>
 
     <div id="calif-tolerancias-cont" hidden>
-      <div class="aviso" style="margin:18px 0 6px;font-weight:600">Sala parada que se tolera (segundos)</div>
+      <h3>Sala parada que se tolera (segundos)</h3>
       <div class="controls" id="calif-tolerancias" style="flex-wrap:wrap;gap:14px;align-items:flex-end"></div>
       <span class="aviso" style="display:block;margin-top:6px">Sala parada es el tiempo sin <b>ninguna vaca ordeñándose</b>,
         en los dos lados a la vez. Lo que pasa de lo tolerado baja el puntaje de «tiempos muertos», que llega a 0 con 15
-        minutos de exceso en la sesión. Vacío = el número en gris, que salió de medir San José.</span>
+        minutos de exceso en la sesión. Vacío, se usa el número en gris.</span>
     </div>
 
-    <div class="aviso" style="margin:18px 0 6px"><b>Cuánto pesa cada componente</b> <span id="calif-propios"></span></div>
+    <h3>Cuánto pesa cada componente <span class="aviso" id="calif-propios"></span></h3>
     <div id="calif-pesos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;align-items:end"></div>
     <div class="aviso" id="calif-suma" style="margin-top:10px;font-weight:600"></div>
     <span class="aviso" style="display:block;margin-top:4px">No hace falta que sumen 100: cada uno vale según su peso frente a
@@ -2854,28 +2830,27 @@
 
   {# Con qué criterios «Unidades con fallas» marca una unidad (ver unidades_config.py). Lo que se puede cargar y lo de
      fábrica llegan del servidor según la sala del tambo. Es también el único editor del puntaje de la pestaña «Unidades». #}
-  <section class="card" id="config-ordeno-vivo-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🔧 Ordeño en vivo</h2>
+  <section class="cfg-sec" id="config-ordeno-vivo-card" hidden>
+    <div class="cfg-cab">
+      <h2>Ordeño en vivo</h2>
       <span class="aviso" id="ov-tambo"></span>
     </div>
-    <p class="explica" style="margin-top:10px">
-      Con esto se arma <b>Unidades con fallas</b>: en Ordeño en vivo, en Sala en vivo, en las tablets y en la 🔧 de la rueda y
-      de la sala. <b>Es de este tambo.</b> Lo vacío usa lo de fábrica (el número en gris).
-    </p>
+    <details class="explica-det"><summary>Dónde se usan estos criterios</summary>
+      <p>Con esto se arma <b>Unidades con fallas</b>: en Ordeño en vivo, en Sala en vivo, en las tablets y en la llave de la rueda y de la sala. <b>Es de este tambo.</b> Lo vacío usa lo de fábrica, el número en gris.</p>
+    </details>
     <div class="aviso" id="ov-problema" style="color:var(--critical)"></div>
 
-    <label class="aviso" style="display:flex;flex-direction:column;gap:3px;width:fit-content;margin-top:14px">
+    <label class="cfg-campo cfg-solo">
       Con los ordeños de cuántos días se juzga cada unidad
       <input type="text" inputmode="numeric" id="ov-dias" style="width:110px;padding:7px 8px">
     </label>
     <span class="aviso" id="ov-dias-ayuda" style="display:block;margin-top:4px"></span>
 
-    <div class="aviso" style="margin:18px 0 6px;font-weight:600">Falla crítica: en más de qué porcentaje de los ordeños</div>
+    <h3>Falla crítica: en más de qué porcentaje de los ordeños</h3>
     <div id="ov-limites" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;align-items:end"></div>
     <span class="aviso" id="ov-limites-ayuda" style="display:block;margin-top:6px"></span>
 
-    <label class="aviso" style="display:flex;flex-direction:column;gap:3px;width:fit-content;margin-top:18px">
+    <label class="cfg-campo cfg-solo">
       Además, mostrar las unidades con menos de estos puntos
       <input type="text" inputmode="numeric" id="ov-corte" style="width:110px;padding:7px 8px">
     </label>
@@ -2895,26 +2870,18 @@
   </section>
   {% endif %}
 
-  <section class="card" id="config-tablero-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🚦 Tablero de Diagnóstico</h2>
+  <section class="cfg-sec" id="config-tablero-card" hidden>
+    <div class="cfg-cab">
+      <h2>Tablero de Diagnóstico</h2>
       <span class="aviso">Los límites de cada indicador.</span>
     </div>
-    <p class="explica" style="margin-top:10px">
-      <b>Cómo funciona.</b> Cada indicador tiene un valor que se pinta <b>verde</b> y otro que se
-      pinta <b>rojo</b>. Entre esos dos, el color pasa por naranja de forma continua. Los valores
-      fuera de la escala se quedan en el extremo.
-      <br><b>Cuál va primero depende del indicador</b>, y la pantalla te lo dice en cada fila: en
-      «costo por litro» más bajo es mejor, así que el verde es el número chico; en «calificación de
-      rutina» es al revés. Si los cargás al revés se rechaza el guardado, porque el tablero pintaría
-      de verde justo lo que hay que mirar.
-      <br><b>Los valores que vienen cargados son un punto de partida</b>, no una recomendación
-      técnica: poné los de tu tambo.
-      <br><b>Desactivar</b> un indicador lo saca del tablero sin perder sus límites.
-      <br><b>📲 Resumen</b>: tildá los indicadores que querés recibir por WhatsApp/Telegram/Email
-      en el resumen del horario configurado más abajo (junto con las alertas de temperatura/U.F.C./
-      rutina que ya existían). Ninguno viene tildado por defecto — vos elegís qué mandar.
-    </p>
+    <details class="explica-det"><summary>Cómo se cargan los límites</summary>
+      <p>Cada indicador tiene un valor que se pinta <b>verde</b> y otro que se pinta <b>rojo</b>. Entre esos dos, el color pasa por naranja de forma continua. Los valores fuera de la escala se quedan en el extremo.</p>
+      <p><b>Cuál va primero depende del indicador</b>, y la pantalla te lo dice en cada fila: en «costo por litro» más bajo es mejor, así que el verde es el número chico; en «calificación de rutina» es al revés. Si los cargás al revés se rechaza el guardado, porque el tablero pintaría de verde justo lo que hay que mirar.</p>
+      <p><b>Los valores que vienen cargados son un punto de partida</b>, no una recomendación técnica: poné los de tu tambo.</p>
+      <p><b>Desactivar</b> un indicador lo saca del tablero sin perder sus límites.</p>
+      <p><b>Resumen</b>: tildá los indicadores que querés recibir por WhatsApp/Telegram/Email en el resumen del horario configurado más abajo (junto con las alertas de temperatura/U.F.C./ rutina que ya existían). Ninguno viene tildado por defecto: vos elegís qué mandar.</p>
+    </details>
     <div class="aviso" id="config-tablero-estado" style="margin:8px 0"></div>
     <div style="overflow-x:auto"><table class="tabla" id="config-tablero-tabla"></table></div>
     <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -2925,10 +2892,10 @@
     </div>
   </section>
 
-  <section class="card" id="alertas-whatsapp-card" data-instalacion hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🔔 Alertas</h2>
-      <span class="aviso" id="alertas-horario-texto">Revisa a las 8:00 y 20:00: temp. caudalímetro &gt;5°C, U.F.C. &gt;40, score de rutina &lt;60%, incidencias de la rotativa.</span>
+  <section class="cfg-sec" id="alertas-whatsapp-card" data-instalacion hidden>
+    <div class="cfg-cab">
+      <h2>Alertas</h2>
+      <span class="aviso" id="alertas-horario-texto">Revisa a las 08:00 y 20:00.</span>
       <button class="secundario" id="whatsapp-probar" style="margin-left:auto">Probar envío</button>
       <button class="secundario" id="alertas-probar-ciclo">Probar ciclo completo ahora</button>
     </div>
@@ -2936,17 +2903,17 @@
     <div class="aviso" id="whatsapp-info" style="margin-top:8px"></div>
     <div class="aviso" id="alertas-ciclo-info" style="margin-top:4px"></div>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Cuándo revisar y avisar</div>
+    <h3>Cuándo revisar y avisar</h3>
     <div class="aviso">Días de la semana y hasta 5 horarios por día. Se aplica a las alertas de arriba y
       al resumen del Tablero de Diagnóstico (arriba).</div>
     <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px" id="alertas-dias">
-      <label class="aviso" style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-dia="0">Lun</label>
-      <label class="aviso" style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-dia="1">Mar</label>
-      <label class="aviso" style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-dia="2">Mié</label>
-      <label class="aviso" style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-dia="3">Jue</label>
-      <label class="aviso" style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-dia="4">Vie</label>
-      <label class="aviso" style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-dia="5">Sáb</label>
-      <label class="aviso" style="display:flex;align-items:center;gap:5px"><input type="checkbox" data-dia="6">Dom</label>
+      <label class="cfg-tilde"><input type="checkbox" data-dia="0">Lun</label>
+      <label class="cfg-tilde"><input type="checkbox" data-dia="1">Mar</label>
+      <label class="cfg-tilde"><input type="checkbox" data-dia="2">Mié</label>
+      <label class="cfg-tilde"><input type="checkbox" data-dia="3">Jue</label>
+      <label class="cfg-tilde"><input type="checkbox" data-dia="4">Vie</label>
+      <label class="cfg-tilde"><input type="checkbox" data-dia="5">Sáb</label>
+      <label class="cfg-tilde"><input type="checkbox" data-dia="6">Dom</label>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px" id="alertas-horas">
       <input type="time" style="padding:6px 8px">
@@ -2961,26 +2928,17 @@
     </div>
   </section>
 
-  <section class="card" id="config-checklist-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">📋 Check-list de control</h2>
+  <section class="cfg-sec" id="config-checklist-card" hidden>
+    <div class="cfg-cab">
+      <h2>Check-list</h2>
       <span class="aviso">Las tareas que carga el operario en el celular.</span>
       <span class="aviso" id="cfg-cl-version" style="margin-left:auto"></span>
     </div>
-    <p class="explica" style="margin-top:10px">
-      <b>La frecuencia es lo que más conviene pensar.</b> <b>Por ordeñe</b> son las que
-      pueden cambiar de un turno a otro y hay que mirar cada vez; <b>diario</b>, las de
-      inspección de equipo, que no cambian tres veces por día; <b>semanal</b>, el
-      mantenimiento. Cargar los 11 puntos diarios en cada ordeñe son 33 checks por día, y
-      eso termina en tildar OK sin mirar: el dato deja de servir. Menos tareas bien
-      elegidas valen más que muchas.
-      <br><b>Guardar crea una versión nueva</b> y no toca la anterior. Las cargas viejas
-      siguen mostrando lo que se preguntó ese día — si se editara en el lugar, un
-      cumplimiento del mes pasado pasaría a calcularse sobre preguntas que entonces no
-      existían. Por eso no hay forma de "romper" el histórico desde acá.
-      <br><b>Sacar una tarea no borra nada</b>: deja de pedirse de ahora en más, y lo ya
-      cargado sigue en el panel.
-    </p>
+    <details class="explica-det"><summary>Cómo elegir la frecuencia y qué pasa al guardar</summary>
+      <p><b>La frecuencia es lo que más conviene pensar.</b> <b>Por ordeñe</b> son las que pueden cambiar de un turno a otro y hay que mirar cada vez; <b>diario</b>, las de inspección de equipo, que no cambian tres veces por día; <b>semanal</b>, el mantenimiento. Cargar los 11 puntos diarios en cada ordeñe son 33 checks por día, y eso termina en tildar OK sin mirar: el dato deja de servir. Menos tareas bien elegidas valen más que muchas.</p>
+      <p><b>Guardar crea una versión nueva</b> y no toca la anterior. Las cargas viejas siguen mostrando lo que se preguntó ese día: si se editara en el lugar, un cumplimiento del mes pasado pasaría a calcularse sobre preguntas que entonces no existían. Por eso no hay forma de romper el histórico desde acá.</p>
+      <p><b>Sacar una tarea no borra nada</b>: deja de pedirse de ahora en más, y lo ya cargado sigue en el panel.</p>
+    </details>
     <div class="aviso" id="cfg-cl-estado" style="margin:8px 0"></div>
     <div style="overflow-x:auto"><table class="tabla" id="cfg-cl-tabla"></table></div>
     <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
@@ -2994,11 +2952,11 @@
     </div>
 
     <div data-instalacion>
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Resumen periódico</div>
-    <label class="aviso" style="display:flex;align-items:center;gap:6px">
+    <h3>Resumen periódico</h3>
+    <label class="cfg-tilde">
       <input type="checkbox" id="cfg-cl-resumen">
       Incluir las novedades del check-list (fallas abiertas y resueltas) en el resumen de
-      WhatsApp/Telegram/Email, en el horario configurado en 🚦 Tablero de Diagnóstico.
+      WhatsApp/Telegram/Email, en el horario elegido en «Tablero de Diagnóstico».
     </label>
     <div style="display:flex;gap:10px;margin-top:10px;align-items:center">
       <button class="secundario" id="cfg-cl-probar-resumen">Probar novedades ahora</button>
@@ -3007,24 +2965,18 @@
     </div>
   </section>
 
-  <section class="card" id="config-lugares-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">📍 Lugares con etiqueta (QR / NFC)</h2>
+  <section class="cfg-sec" id="config-lugares-card" hidden>
+    <div class="cfg-cab">
+      <h2>Lugares con etiqueta (QR / NFC)</h2>
       <span class="aviso">Para saber que el técnico estuvo ahí.</span>
-      <a class="aviso" id="cfg-lug-imprimir" href="/checklist/etiquetas" target="_blank" style="margin-left:auto">🖨 Imprimir todas las etiquetas</a>
+      <a class="aviso" id="cfg-lug-imprimir" href="/checklist/etiquetas" target="_blank" style="margin-left:auto">Imprimir todas las etiquetas</a>
     </div>
-    <p class="explica" style="margin-top:10px">
-      Cada lugar tiene su etiqueta. Al escanearla con la cámara del celular se abre la pantalla de ese
-      lugar, que pide cómo está (OK / NO), sus tareas y una <b>foto sacada en el momento</b> (no se
-      puede elegir una de la galería). Queda quién fue, cuándo y la foto.
-      <br><b>Las tareas de cada lugar</b> se eligen arriba, en la columna «Lugar». Se siguen pidiendo en
-      el check-list de siempre y además al escanear ese lugar. Las visitas <b>no cuentan</b> como el
-      check-list del ordeñe ni del día.
-      <br><b>El enlace se puede copiar o fotografiar</b>: la prueba de que estuvo es la foto. Si se
-      renombra un lugar, su etiqueta sigue sirviendo.
-      <br><b>NFC:</b> hay que grabar el mismo enlace en una etiqueta en blanco, con el botón «Grabar NFC»
-      (Chrome en un Android) o con una app como NFC Tools. Sobre metal hacen falta etiquetas «on metal».
-    </p>
+    <details class="explica-det"><summary>Cómo funcionan las etiquetas</summary>
+      <p>Cada lugar tiene su etiqueta. Al escanearla con la cámara del celular se abre la pantalla de ese lugar, que pide cómo está (OK / NO), sus tareas y una <b>foto sacada en el momento</b> (no se puede elegir una de la galería). Queda quién fue, cuándo y la foto.</p>
+      <p><b>Las tareas de cada lugar</b> se eligen arriba, en la columna «Lugar». Se siguen pidiendo en el check-list de siempre y además al escanear ese lugar. Las visitas <b>no cuentan</b> como el check-list del ordeñe ni del día.</p>
+      <p><b>El enlace se puede copiar o fotografiar</b>: la prueba de que estuvo es la foto. Si se renombra un lugar, su etiqueta sigue sirviendo.</p>
+      <p><b>NFC:</b> hay que grabar el mismo enlace en una etiqueta en blanco, con el botón «Grabar NFC» (Chrome en un Android) o con una app como NFC Tools. Sobre metal hacen falta etiquetas «on metal».</p>
+    </details>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
       <input id="cfg-lug-nombre" maxlength="80" placeholder="Nombre del lugar (ej.: Sala de vacío)" style="padding:7px 8px;min-width:260px">
       <button id="cfg-lug-crear">+ Crear lugar</button>
@@ -3033,23 +2985,17 @@
     <div id="cfg-lug-lista" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px"></div>
   </section>
 
-  <section class="card" id="config-usuarios-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">👥 Usuarios</h2>
+  <section class="cfg-sec" id="config-usuarios-card" hidden>
+    <div class="cfg-cab">
+      <h2>Usuarios</h2>
       <span class="aviso">Quién entra a LactIA y qué puede ver.</span>
     </div>
-    <p class="explica" style="margin-top:10px">
-      <b>Solo check-list</b>: carga el check-list y las visitas a los lugares con QR, y no ve nada más.
-      <b>Operario</b>: ordeño, rutina, tareas y consultas. <b>Administrador</b>: todo, incluida esta pantalla, pero solo de
-      sus tambos. <b>Superadministrador</b>: todos los tambos, también los que se agreguen, y las conexiones a las bases.
-      <br><b>Dar de baja o cambiar la contraseña corta el acceso en el momento</b>, aunque ese celular tuviera la
-      sesión abierta. Dar de baja no borra nada y se puede reactivar.
-      <br>Cada usuario ve solo los tambos que tenga marcados. Los del tambo se crean entrando por
-      <code>www.analiticastambo.com</code>.
-      <br><b>Tablet: revisión</b>: un usuario por tablet o pantalla táctil de la sala; no ve nada más que su pantalla. En una
-      rotativa, la rueda con las vacas para revisar al lado; en una sala convencional, la sala puesto por puesto con cómo va el
-      ordeño y lo que hay que atender. Al tocar una vaca muestra su historial, igual que en esta pantalla.
-    </p>
+    <details class="explica-det"><summary>Qué ve cada nivel de usuario</summary>
+      <p><b>Solo check-list</b>: carga el check-list y las visitas a los lugares con QR, y no ve nada más. <b>Operario</b>: ordeño, rutina, tareas y consultas. <b>Administrador</b>: todo, incluida esta pantalla, pero solo de sus tambos. <b>Superadministrador</b>: todos los tambos, también los que se agreguen, y las conexiones a las bases.</p>
+      <p><b>Dar de baja o cambiar la contraseña corta el acceso en el momento</b>, aunque ese celular tuviera la sesión abierta. Dar de baja no borra nada y se puede reactivar.</p>
+      <p>Cada usuario ve solo los tambos que tenga marcados. Los del tambo se crean entrando por <code>www.analiticastambo.com</code>.</p>
+      <p><b>Tablet: revisión</b>: un usuario por tablet o pantalla táctil de la sala; no ve nada más que su pantalla. En una rotativa, la rueda con las vacas para revisar al lado; en una sala convencional, la sala puesto por puesto con cómo va el ordeño y lo que hay que atender. Al tocar una vaca muestra su historial, igual que en esta pantalla.</p>
+    </details>
     <div class="aviso" style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       Enlace para el que carga el check-list:
       <b id="cfg-usu-enlace" style="user-select:all;overflow-wrap:anywhere"></b>
@@ -3072,22 +3018,14 @@
     <div style="overflow-x:auto"><table class="tabla" id="cfg-usu-tabla"></table></div>
   </section>
 
-  <section class="card" id="config-parametros-card" hidden>
-    <h2 style="margin:0">🧬 Parámetros Reproductivos</h2>
-    <p class="explica" style="margin-top:12px">
-      <b>Qué es.</b> Los valores que gobiernan <b>todos</b> los cálculos reproductivos de esta
-      aplicación: cuántos días dura la gestación, a los cuántos días se seca una vaca, cuánto
-      espera antes del primer servicio, cuánto dura un ciclo de celo.
-      <br><b>De dónde salen.</b> Se leen en vivo de DelPro (<code>ReproductionSetting</code>), pero
-      <b>se pueden pisar acá</b>. Cada tambo guarda los suyos y quedan para las próximas sesiones.
-      <br><b>Las tres columnas de valor.</b> <b>Por defecto</b> es lo que trae DelPro de fábrica.
-      <b>En DelPro</b> es lo que configuró este tambo en la rotativa. <b>En LactIA</b> es el
-      editable: si le ponés un número, los cálculos usan ese; si lo dejás vacío, usan el de DelPro.
-      <br><b>Para qué sirve pisarlo.</b> El caso concreto que apareció: las gestaciones reales de
-      este tambo promedian <b>276,8 días</b> y DelPro tiene <b>280</b>. Podés poner 277 acá y
-      proyectar con el número real, sin tocar la configuración de la rotativa. La última columna
-      dice qué pantallas dependen de cada parámetro.
-    </p>
+  <section class="cfg-sec" id="config-parametros-card" hidden>
+    <h2>Parámetros reproductivos</h2>
+    <details class="explica-det"><summary>De dónde salen y para qué cambiarlos</summary>
+      <p><b>Qué es.</b> Los valores que gobiernan <b>todos</b> los cálculos reproductivos de esta aplicación: cuántos días dura la gestación, a los cuántos días se seca una vaca, cuánto espera antes del primer servicio, cuánto dura un ciclo de celo.</p>
+      <p><b>De dónde salen.</b> Se leen de DelPro, pero se pueden cambiar acá para LactIA. Cada tambo guarda los suyos y quedan para las próximas sesiones.</p>
+      <p><b>Las tres columnas de valor.</b> <b>Por defecto</b> es lo que trae DelPro de fábrica. <b>En DelPro</b> es lo que configuró este tambo. <b>En LactIA</b> es el editable: si le ponés un número, los cálculos usan ese; si lo dejás vacío, usan el de DelPro.</p>
+      <p><b>Para qué sirve cambiarlo.</b> Por ejemplo, si las gestaciones reales promedian 277 días y DelPro tiene 280, ponés 277 acá y se proyecta con el número real, sin tocar DelPro. La última columna dice qué pantallas dependen de cada parámetro.</p>
+    </details>
     <div class="aviso" id="pm-info" style="margin-top:8px"></div>
     <div class="aviso" id="pm-alerta" style="margin-top:6px"></div>
     <div style="display:flex;gap:10px;margin-top:10px">
@@ -3097,26 +3035,19 @@
     <div style="overflow-x:auto;margin-top:12px" id="pm-tabla"></div>
 
     <div style="margin-top:20px">
-      <h3 class="g-titulo">Parámetros de MilkMetric</h3>
-      <p class="explica">
-        Estos <b>no están en la base de DelPro</b>: son configuración del módulo MilkMetric y hay
-        que mirarlos ahí. Se listan como referencia porque afectan a lo que muestra LactIA.
-      </p>
+      <h3>Parámetros de MilkMetric</h3>
+      <p class="rend-que">Estos <b>no están en la base de DelPro</b>: son configuración del módulo MilkMetric y hay que mirarlos ahí. Se listan como referencia porque afectan a lo que muestra LactIA.</p>
       <div style="overflow-x:auto" id="pm-milkmetric"></div>
     </div>
   </section>
 
-  <section class="card" id="config-metas-card" hidden>
-    <h2 style="margin:0">🎯 Calibración de Objetivos</h2>
-    <p class="explica" style="margin-top:12px">
-      <b>Qué es.</b> Los objetivos del tambo para cada indicador reproductivo. Es la misma pantalla
-      de Metas de DelPro: un valor y una condición que define si se cumple.
-      <br><b>Cómo se usa.</b> La <b>condición</b> dice para qué lado hay que estar:
-      <code>&gt;=</code> significa que cumplir es llegar o pasar la meta (por ejemplo, % de preñez);
-      <code>&lt;=</code> que cumplir es no pasarla (por ejemplo, días en leche o % de abortos).
-      Una meta vacía deja al indicador sin evaluar: se muestra el valor pero sin semáforo.
-      <br>Los cambios se guardan en el servidor y quedan para todos.
-    </p>
+  <section class="cfg-sec" id="config-metas-card" hidden>
+    <h2>Objetivos</h2>
+    <details class="explica-det"><summary>Cómo se cargan</summary>
+      <p><b>Qué es.</b> Los objetivos del tambo para cada indicador reproductivo. Es la misma pantalla de Metas de DelPro: un valor y una condición que define si se cumple.</p>
+      <p><b>Cómo se usa.</b> La <b>condición</b> dice para qué lado hay que estar: <code>&gt;=</code> significa que cumplir es llegar o pasar la meta (por ejemplo, % de preñez); <code>&lt;=</code> que cumplir es no pasarla (por ejemplo, días en leche o % de abortos). Una meta vacía deja al indicador sin evaluar: se muestra el valor pero sin semáforo.</p>
+      <p>Los cambios se guardan en el servidor y quedan para todos.</p>
+    </details>
     {% if not es_superadmin %}<div class="aviso" style="color:var(--warning)">Los objetivos son los mismos para todos los
       tambos: los cambia el superadministrador.</div>{% endif %}
     <div class="aviso" id="repro-metas-info" style="margin-top:8px"></div>
@@ -3127,20 +3058,15 @@
     <div style="overflow-x:auto;margin-top:14px" id="repro-metas-tabla"></div>
   </section>
 
-  <section class="card" id="config-ia-whatsapp-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🤖 IA por WhatsApp</h2>
+  <section class="cfg-sec" id="config-ia-whatsapp-card" hidden>
+    <div class="cfg-cab">
+      <h2>IA por WhatsApp</h2>
       <span class="aviso">Quién puede preguntarle a la IA de LactIA por WhatsApp.</span>
     </div>
-    <p class="explica" style="margin-top:10px">
-      Cada número queda atado a UN tambo fijo: lo que pregunte ese número siempre es sobre
-      ese tambo, sin tener que aclararlo en el mensaje. Usa el mismo agente que
-      "Preguntale a IA" del dashboard — por eso funciona incluso en tambos de producción, a
-      diferencia de las preguntas por SQL directo.
-      <br>Además de agregar el número acá, hace falta tener WhatsApp configurado y activado
-      (🚦 Tablero de Diagnóstico → 🔔 Alertas) y el webhook de Twilio apuntando a esta app —
-      ver INSTALL.md.
-    </p>
+    <details class="explica-det"><summary>Cómo funciona</summary>
+      <p>Cada número queda atado a UN tambo fijo: lo que pregunte ese número siempre es sobre ese tambo, sin tener que aclararlo en el mensaje. Usa el mismo agente que «Preguntale a LactIA».</p>
+      <p>Además de agregar el número acá, hace falta tener WhatsApp configurado y activado (en «Tablero de Diagnóstico», en «Alertas») y el número de Twilio apuntando a esta aplicación. Los pasos están en INSTALL.md.</p>
+    </details>
     <div class="aviso" id="config-ia-whatsapp-estado" style="margin:8px 0"></div>
     <div style="overflow-x:auto"><table class="tabla" id="config-ia-whatsapp-tabla"></table></div>
     <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
@@ -3157,21 +3083,16 @@
 
   {% if 'configuracion' in paginas_visibles %}{% include '_ia_config.html' %}{% include '_ia_equipo.html' %}{% endif %}
 
-  <section class="card" id="config-iot-canales-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🔌 Entradas y Salidas del Gateway IoT</h2>
+  <section class="cfg-sec" id="config-iot-canales-card" hidden>
+    <div class="cfg-cab">
+      <h2>Entradas/Salidas</h2>
       <span class="aviso">Hasta 32 entradas analógicas, 32 entradas digitales y 32 salidas, numeradas del 1 al 32.</span>
     </div>
-    <p class="explica" style="margin-top:10px">
-      Ponele nombre a cada canal del gateway PUSR M300; dejar el campo vacío vuelve al nombre genérico.
-      <b>Salidas</b>: el nombre es el que se dice en voz alta («prender bomba de agua») y el que aparece
-      en el selector de relés del Lavado Automático y en la pantalla táctil (que muestra las primeras 8
-      entradas y 8 salidas). <b>Entradas</b>: el nombre es el del borne y aparece al asignarlas a un
-      sensor. Que haya 32 de cada una es lo máximo que se puede nombrar: el gateway solo consulta las
-      entradas que tienen un nombre o un sensor, y solo maneja las salidas con nombre (o las 8 de siempre).
-    </p>
-    <div style="border:1px solid var(--card-border,#333);border-radius:10px;padding:14px;margin-bottom:16px">
-      <div style="font-weight:600;margin-bottom:8px">Dirección del gateway M300</div>
+    <details class="explica-det"><summary>Qué es cada canal</summary>
+      <p>Ponele nombre a cada canal del gateway PUSR M300; dejar el campo vacío vuelve al nombre genérico. <b>Salidas</b>: el nombre es el que se dice en voz alta («prender bomba de agua») y el que aparece en el selector de relés del lavado automático y en la pantalla táctil (que muestra las primeras 8 entradas y 8 salidas). <b>Entradas</b>: el nombre es el del borne y aparece al asignarlas a un sensor. Que haya 32 de cada una es lo máximo que se puede nombrar: el gateway solo consulta las entradas que tienen un nombre o un sensor, y solo maneja las salidas con nombre (o las 8 de siempre).</p>
+    </details>
+    <div class="cfg-bloque">
+      <h3>Dirección del gateway M300</h3>
       <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
         <label>IP <input type="text" id="config-iot-conexion-host" placeholder="192.168.1.1"
             style="width:150px;padding:6px;margin-left:6px"></label>
@@ -3180,10 +3101,7 @@
         <button class="secundario" id="config-iot-conexion-guardar">Guardar dirección</button>
         <span class="aviso" id="config-iot-conexion-estado"></span>
       </div>
-      <p class="explica" style="margin-top:10px">
-        Solo lo usa <code>iot_lavado.py</code> (el proceso que sondea el gateway) al arrancar --
-        si lo cambiás acá, hace falta reiniciar ese proceso para que tome el valor nuevo.
-      </p>
+      <p class="rend-que">Si la cambiás hay que reiniciar <code>iot_lavado.py</code>, el proceso que lee el gateway, para que tome la nueva.</p>
     </div>
 
     <div class="aviso" id="config-iot-canales-estado" style="margin:8px 0"></div>
@@ -3192,23 +3110,17 @@
       <button id="config-iot-canales-guardar" disabled>Guardar</button>
     </div>
 
-    <div id="config-iot-mapa" style="border:1px solid var(--card-border,#333);border-radius:10px;padding:14px;margin-top:22px">
-      <div style="font-weight:600;margin-bottom:8px">Dónde está cada canal en el equipo (mapa Modbus)</div>
-      <p class="explica">
-        Cómo se lee cada entrada digital y cómo se comanda cada salida del gateway. <b>Un campo en blanco es el valor de
-        fábrica del M300</b> (el que se usa hoy, y se ve en gris como ejemplo): si no tocás nada, todo sigue igual.
-        Las direcciones se pueden cargar como las muestra el equipo (10001, 30001, 40001) o como las usa el protocolo
-        (0, 2…): <code>10001</code> se guarda como <code>0</code>. Las bobinas (las salidas y las entradas tipo «bobina») se
-        cargan tal cual. «Contacto NC» se suma al del sensor: si los dos están tildados se anulan. El pulso detiene el
-        ciclo del gateway mientras dura (máximo <span id="config-iot-mapa-pulsomax">10</span> segundos). Dos canales no
-        pueden usar el mismo punto del equipo. Los cambios los toma el gateway solo, sin reiniciar.
-      </p>
+    <div id="config-iot-mapa" class="cfg-bloque">
+      <h3>Dónde está cada canal en el equipo (mapa Modbus)</h3>
+      <details class="explica-det"><summary>Cómo se cargan las direcciones</summary>
+      <p>Cómo se lee cada entrada digital y cómo se comanda cada salida del gateway. <b>Un campo en blanco es el valor de fábrica del M300</b> (el que se usa hoy, y se ve en gris como ejemplo): si no tocás nada, todo sigue igual. Las direcciones se pueden cargar como las muestra el equipo (10001, 30001, 40001) o como las usa el protocolo (0, 2…): <code>10001</code> se guarda como <code>0</code>. Las bobinas (las salidas y las entradas tipo «bobina») se cargan tal cual. «Contacto NC» se suma al del sensor: si los dos están tildados se anulan. El pulso detiene el ciclo del gateway mientras dura (máximo <span id="config-iot-mapa-pulsomax">10</span> segundos). Dos canales no pueden usar el mismo punto del equipo. Los cambios los toma el gateway solo, sin reiniciar.</p>
+    </details>
       <div class="aviso" id="config-iot-mapa-estado" style="margin:8px 0"></div>
-      <div style="font-weight:600;margin:10px 0 6px">Entradas digitales</div>
+      <h4>Entradas digitales</h4>
       <div style="overflow:auto;max-height:420px">
         <table class="tabla" id="config-iot-mapa-entradas" style="width:100%"></table>
       </div>
-      <div style="font-weight:600;margin:16px 0 6px">Salidas</div>
+      <h4>Salidas</h4>
       <div style="overflow:auto;max-height:420px">
         <table class="tabla" id="config-iot-mapa-salidas" style="width:100%"></table>
       </div>
@@ -3218,33 +3130,14 @@
       </div>
     </div>
 
-    <div id="config-iot-origenes" style="border:1px solid var(--card-border,#333);border-radius:10px;padding:14px;margin-top:22px">
-      <div style="font-weight:600;margin-bottom:8px">Otros equipos: mandan datos por HTTP (ESP32, LoRaWAN) o responden por Modbus TCP</div>
-      <p class="explica">
-        <b>Equipo Modbus TCP</b> (otro PLC o gateway): LactIA lo <b>consulta</b> cada pocos segundos, con su propia conexión, sin
-        reiniciar nada. Cargás su IP (y puerto y unit ID si no son 502 y 1) y, por cada canal, la función, la dirección (se puede
-        escribir como la muestra el equipo, 10001, 30001 o 40001, o como la usa el protocolo), el unit ID si es otro, y para un
-        valor analógico el tipo de dato (los decimales de 32 bits se leen «AB CD», como los del M300; si el equipo da 4-20 mA en
-        un registro, el factor y el offset los calculás vos). Un equipo que no responde no frena a los demás. Por ahora son
-        <b>solo de lectura</b>: no se comandan salidas de estos equipos.</p>
-      <p class="explica">
-        <b>Equipo que manda por HTTP:</b> un equipo que <b>manda</b> sus lecturas a LactIA (un ESP32, o un servidor LoRaWAN como ChirpStack) en vez de que
-        LactIA las lea por Modbus. Cada equipo tiene su dirección de envío, un token (la contraseña con la que se presenta) y
-        los canales que manda: cada uno es una <b>entrada digital</b> (un contacto) o una <b>entrada analógica</b> (un valor,
-        que se puede ajustar con <i>factor</i> y <i>offset</i>: valor = lo que llega × factor + offset) que alimenta un
-        sensor del panel. Los canales digitales se asignan después a una alarma, indicador o estado en «Sensores del tambo».
-        <b>La ventana</b> es cada cuántos minutos tiene que llegar algo de ese equipo para que no figure «Sin datos»: tiene
-        que ser mayor que cada cuánto manda (la sabés vos; LactIA no la inventa). El token se muestra <b>una sola vez</b>.
-        Un equipo que está dentro de la red del tambo tiene que usar la IP de esta PC en la dirección, no el nombre
-        público. <b>ChirpStack</b>: la dirección es de toda una <i>Application</i>, así que dos nodos con las mismas claves
-        en la misma Application se pisarían: usá una Application por nodo, o claves distintas en cada uno.
-        <b>Órdenes</b> (solo formato genérico): tildando «Puede recibir órdenes» el equipo tiene salidas (un relé) que se activan desde acá.
-        LactIA deja una orden, el equipo la <b>consulta</b> cada tanto, la ejecuta y avisa. <b>Vence a los (segundos)</b> es cuánto
-        puede esperar una orden a que el equipo la levante: tiene que ser mayor que cada cuánto consulta tu equipo (la sabés vos);
-        una orden vencida no se ejecuta nunca. Una salida de <b>pulso</b> se activa unos segundos y se suelta sola; una
-        <b>sostenida</b> queda prendida hasta que la apagás, y LactIA no ve el estado real del relé (solo cuál fue la última orden):
-        tu equipo tiene que apagar sus salidas al arrancar. Una orden que se entregó y no se confirmó NO se reenvía.
-      </p>
+    <div id="config-iot-origenes" class="cfg-bloque">
+      <h3>Otros equipos: mandan datos por HTTP (ESP32, LoRaWAN) o responden por Modbus TCP</h3>
+      <details class="explica-det"><summary>Equipos que LactIA consulta</summary>
+      <p><b>Equipo Modbus TCP</b> (otro PLC o gateway): LactIA lo <b>consulta</b> cada pocos segundos, con su propia conexión, sin reiniciar nada. Cargás su IP (y puerto y unit ID si no son 502 y 1) y, por cada canal, la función, la dirección (se puede escribir como la muestra el equipo, 10001, 30001 o 40001, o como la usa el protocolo), el unit ID si es otro, y para un valor analógico el tipo de dato (los decimales de 32 bits se leen «AB CD», como los del M300; si el equipo da 4-20 mA en un registro, el factor y el offset los calculás vos). Un equipo que no responde no frena a los demás. Por ahora son <b>solo de lectura</b>: no se comandan salidas de estos equipos.</p>
+    </details>
+      <details class="explica-det"><summary>Equipos que mandan solos</summary>
+      <p><b>Equipo que manda por HTTP:</b> un equipo que <b>manda</b> sus lecturas a LactIA (un ESP32, o un servidor LoRaWAN como ChirpStack) en vez de que LactIA las lea por Modbus. Cada equipo tiene su dirección de envío, un token (la contraseña con la que se presenta) y los canales que manda: cada uno es una <b>entrada digital</b> (un contacto) o una <b>entrada analógica</b> (un valor, que se puede ajustar con <i>factor</i> y <i>offset</i>: valor = lo que llega × factor + offset) que alimenta un sensor del panel. Los canales digitales se asignan después a una alarma, indicador o estado en «Sensores del tambo». <b>La ventana</b> es cada cuántos minutos tiene que llegar algo de ese equipo para que no figure «Sin datos»: tiene que ser mayor que cada cuánto manda (la sabés vos; LactIA no la inventa). El token se muestra <b>una sola vez</b>. Un equipo que está dentro de la red del tambo tiene que usar la IP de esta PC en la dirección, no el nombre público. <b>ChirpStack</b>: la dirección es de toda una <i>Application</i>, así que dos nodos con las mismas claves en la misma Application se pisarían: usá una Application por nodo, o claves distintas en cada uno. <b>Órdenes</b> (solo formato genérico): tildando «Puede recibir órdenes» el equipo tiene salidas (un relé) que se activan desde acá. LactIA deja una orden, el equipo la <b>consulta</b> cada tanto, la ejecuta y avisa. <b>Vence a los (segundos)</b> es cuánto puede esperar una orden a que el equipo la levante: tiene que ser mayor que cada cuánto consulta tu equipo (la sabés vos); una orden vencida no se ejecuta nunca. Una salida de <b>pulso</b> se activa unos segundos y se suelta sola; una <b>sostenida</b> queda prendida hasta que la apagás, y LactIA no ve el estado real del relé (solo cuál fue la última orden): tu equipo tiene que apagar sus salidas al arrancar. Una orden que se entregó y no se confirmó NO se reenvía.</p>
+    </details>
       <div class="aviso" id="config-iot-origenes-estado" style="margin:8px 0"></div>
       <div id="config-iot-origenes-token"></div>
       <div id="config-iot-origenes-lista" style="display:flex;flex-direction:column;gap:14px"></div>
@@ -3267,49 +3160,32 @@
         <button type="button" class="secundario" id="config-iot-origenes-cancelar">Cancelar</button>
       </div>
       <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
-        <button class="secundario" id="config-iot-origenes-agregar" type="button">➕ Agregar equipo</button>
-        <button class="secundario" id="config-iot-origenes-actualizar" type="button" title="Vuelve a leer el estado y los últimos valores recibidos">↻ Actualizar</button>
+        <button class="secundario" id="config-iot-origenes-agregar" type="button">+ Agregar equipo</button>
+        <button class="secundario" id="config-iot-origenes-actualizar" type="button" title="Vuelve a leer el estado y los últimos valores recibidos">Actualizar</button>
       </div>
     </div>
 
-    <div style="border:1px solid var(--card-border,#333);border-radius:10px;padding:14px;margin-top:22px">
-      <div style="font-weight:600;margin-bottom:8px">Sensores del tambo</div>
-      <p class="explica">
-        La lista de lo que se ve en Monitoreo IoT. Agregá o sacá los que necesites; las entradas físicas las fija el
-        gateway y no se agregan (6 analógicas y 2 digitales reales). <b>Analógico</b>: un valor medido (temperatura,
-        humedad, vacío…) con su unidad y la escala de su dial; se conecta a una entrada más abajo, en «Entradas
-        analógicas». <b>Digital</b>: un contacto de dos estados. <b>Alarma</b> = activo es un problema (rojo «ALARMA», verde
-        «Normal»). <b>Indicador</b> = un fin de carrera, un portón… con el texto y el color que quieras para cada estado;
-        si un estado es rojo, también cuenta como alarma. «Contacto NC» es el normalmente cerrado: el cable cortado se lee
-        como activo. «Avisar» manda un mensaje por los canales de alerta cuando entra en rojo y cuando vuelve.
-        Un sensor se puede renombrar pero no cambiar de analógico a digital. No se puede sacar uno que tenga una entrada
-        analógica asignada. Lo que ya se midió no se borra.
-      </p>
+    <div class="cfg-bloque">
+      <h3>Sensores del tambo</h3>
+      <details class="explica-det"><summary>Tipos de sensor</summary>
+      <p>La lista de lo que se ve en Monitoreo IoT. Agregá o sacá los que necesites; las entradas físicas las fija el gateway y no se agregan (6 analógicas y 2 digitales reales). <b>Analógico</b>: un valor medido (temperatura, humedad, vacío…) con su unidad y la escala de su dial; se conecta a una entrada más abajo, en «Entradas analógicas». <b>Digital</b>: un contacto de dos estados. <b>Alarma</b> = activo es un problema (rojo «ALARMA», verde «Normal»). <b>Indicador</b> = un fin de carrera, un portón… con el texto y el color que quieras para cada estado; si un estado es rojo, también cuenta como alarma. «Contacto NC» es el normalmente cerrado: el cable cortado se lee como activo. «Avisar» manda un mensaje por los canales de alerta cuando entra en rojo y cuando vuelve. Un sensor se puede renombrar pero no cambiar de analógico a digital. No se puede sacar uno que tenga una entrada analógica asignada. Lo que ya se midió no se borra.</p>
+    </details>
       <div class="aviso" id="config-iot-sen-estado" style="margin:8px 0"></div>
       <div id="config-iot-sen-lista" style="display:flex;flex-direction:column;gap:8px"></div>
       <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
-        <button class="secundario" id="config-iot-sen-agregar-an" type="button">➕ Sensor analógico</button>
-        <button class="secundario" id="config-iot-sen-agregar-dig" type="button">➕ Alarma o indicador digital</button>
-        <button class="secundario" id="config-iot-sen-agregar-est" type="button" title="Un equipo que, mientras está activo, cambia el cartel de estado de la rotativa">➕ Estado de un equipo</button>
+        <button class="secundario" id="config-iot-sen-agregar-an" type="button">+ Sensor analógico</button>
+        <button class="secundario" id="config-iot-sen-agregar-dig" type="button">+ Alarma o indicador digital</button>
+        <button class="secundario" id="config-iot-sen-agregar-est" type="button" title="Un equipo que, mientras está activo, cambia el cartel de estado de la rotativa">+ Estado de un equipo</button>
         <button id="config-iot-sen-guardar" type="button" disabled>Guardar sensores</button>
       </div>
     </div>
 
-    <div style="border:1px solid var(--card-border,#333);border-radius:10px;padding:14px;margin-top:22px">
-      <div style="font-weight:600;margin-bottom:8px">Entradas analógicas (4-20 mA) → vúmetros del panel</div>
-      <p class="explica">
-        Asigná cada entrada analógica a un sensor: apenas llega la señal, el vúmetro de ese sensor se enciende
-        solo en Monitoreo IoT (y en la pantalla del tambo). Cada sensor va en una sola entrada.
-        <br><b>Para calibrar</b> con un simulador: ponelo en 4 mA y apretá «tomar» en «Crudo a 4 mA»; ponelo en
-        20 mA y apretá «tomar» en «Crudo a 20 mA». Mirá en «En vivo» en qué unidad llega el número: si con 6,4 mA
-        ves ~6404 son microamperios y «Escala en µA» carga 4000 y 20000; si ves ~6,4 son mA y cargás 4 y 20 a mano.
-        «Valor a 4 / 20 mA» es el rango del transmisor (en blanco usa el del sensor).
-        Cada entrada es un decimal de 32 bits, o sea <b>2 registros</b>: la dirección es la del punto en la tabla de
-        mapeo Modbus del M300 (tipo 3X). Podés cargarla como la muestra el M300 (30001, 30003…) o como la usa el
-        protocolo (0, 2…): <b>30001 se guarda como 0</b>. La siguiente entrada tiene que estar al menos 2 más allá.
-        Los cambios los toma el gateway solos, sin reiniciar. Una lectura de menos de 3,5 mA (cable cortado) no
-        se guarda.
-      </p>
+    <div class="cfg-bloque">
+      <h3>Entradas analógicas (4-20 mA)</h3>
+      <details class="explica-det"><summary>Cómo se asigna y se calibra</summary>
+      <p>Asigná cada entrada analógica a un sensor: apenas llega la señal, el vúmetro de ese sensor se enciende solo en Monitoreo IoT (y en la pantalla del tambo). Cada sensor va en una sola entrada.</p>
+      <p><b>Para calibrar</b> con un simulador: ponelo en 4 mA y apretá «tomar» en «Crudo a 4 mA»; ponelo en 20 mA y apretá «tomar» en «Crudo a 20 mA». Mirá en «En vivo» en qué unidad llega el número: si con 6,4 mA ves ~6404 son microamperios y «Escala en µA» carga 4000 y 20000; si ves ~6,4 son mA y cargás 4 y 20 a mano. «Valor a 4 / 20 mA» es el rango del transmisor (en blanco usa el del sensor). Cada entrada es un decimal de 32 bits, o sea <b>2 registros</b>: la dirección es la del punto en la tabla de mapeo Modbus del M300 (tipo 3X). Podés cargarla como la muestra el M300 (30001, 30003…) o como la usa el protocolo (0, 2…): <b>30001 se guarda como 0</b>. La siguiente entrada tiene que estar al menos 2 más allá. Los cambios los toma el gateway solos, sin reiniciar. Una lectura de menos de 3,5 mA (cable cortado) no se guarda.</p>
+    </details>
       <div class="aviso" id="config-iot-ana-estado" style="margin:8px 0"></div>
       <div style="overflow-x:auto"><table class="tabla" id="config-iot-ana-tabla"></table></div>
       <div style="margin-top:14px">
@@ -3317,15 +3193,11 @@
       </div>
     </div>
 
-    <div style="border:1px solid var(--card-border,#333);border-radius:10px;padding:14px;margin-top:22px">
-      <div style="font-weight:600;margin-bottom:8px">Vúmetros del panel IoT: estilo y zonas de color</div>
-      <p class="explica">
-        Cada sensor se puede mostrar como <b>número</b> (digital) o con un <b>dial</b> (analógico). Los cuatro límites son
-        opcionales: rojo si baja de X, amarillo si baja de Y, amarillo si sube de Z y rojo si sube de W. El verde es lo que
-        queda en el medio. Por ejemplo, para la leche: «amarillo si sube de» 4 y «rojo si sube de» 6, y dejás los dos de
-        abajo en blanco. <b>Sin ningún límite la tarjeta no tiene color</b>: no hay valores de fábrica. «Dial desde / hasta»
-        es la escala del dial (en blanco usa la de siempre). Al hacer clic en una tarjeta se abre su historial.
-      </p>
+    <div class="cfg-bloque">
+      <h3>Vúmetros del panel IoT: estilo y zonas de color</h3>
+      <details class="explica-det"><summary>Cómo se eligen los límites</summary>
+      <p>Cada sensor se puede mostrar como <b>número</b> (digital) o con un <b>dial</b> (analógico). Los cuatro límites son opcionales: rojo si baja de X, amarillo si baja de Y, amarillo si sube de Z y rojo si sube de W. El verde es lo que queda en el medio. Por ejemplo, para la leche: «amarillo si sube de» 4 y «rojo si sube de» 6, y dejás los dos de abajo en blanco. <b>Sin ningún límite la tarjeta no tiene color</b>: no hay valores de fábrica. «Dial desde / hasta» es la escala del dial (en blanco usa la de siempre). Al hacer clic en una tarjeta se abre su historial.</p>
+    </details>
       <div class="aviso" id="config-iot-vu-estado" style="margin:8px 0"></div>
       <div style="overflow-x:auto"><table class="tabla" id="config-iot-vu-tabla"></table></div>
       <div style="margin-top:14px">
@@ -3334,17 +3206,14 @@
     </div>
   </section>
 
-  <section class="card" id="config-lavado-auto-card" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🧼 Lavado Automático</h2>
+  <section class="cfg-sec" id="config-lavado-auto-card" hidden>
+    <div class="cfg-cab">
+      <h2>Lavado automático</h2>
       <span class="aviso">Etapas del ciclo que se arranca desde la pantalla táctil.</span>
     </div>
-    <p class="explica" style="margin-top:10px">
-      Hasta 3 etapas, cada una prende uno o más relés de salida del M300 durante una
-      duración fija (en segundos) y después los apaga y pasa a la siguiente. No hay un
-      tiempo por defecto: ajustalo según lo que tarde la vuelta de la rotativa en este
-      tambo. Una etapa sin ningún relé tildado queda sin usar.
-    </p>
+    <details class="explica-det"><summary>Cómo se arman las etapas</summary>
+      <p>Hasta 3 etapas, cada una prende uno o más relés de salida del M300 durante una duración fija (en segundos) y después los apaga y pasa a la siguiente. No hay un tiempo por defecto: ajustalo según lo que tarde la vuelta de la rotativa en este tambo. Una etapa sin ningún relé tildado queda sin usar.</p>
+    </details>
     <div class="aviso" id="config-lavado-auto-estado" style="margin:8px 0"></div>
     <div id="config-lavado-auto-etapas"></div>
     <div style="margin-top:14px">
@@ -3352,23 +3221,18 @@
     </div>
   </section>
 
-  <section class="card" id="config-tv-card" hidden>
-    <h2 style="margin:0">📺 Modo televisor</h2>
-    <span class="aviso">Una pantalla colgada en el tambo, prendida todo el día, rotando
-      entre vistas. Se abre con la dirección de abajo y no necesita usuario ni contraseña.</span>
+  <section class="cfg-sec" id="config-tv-card" hidden>
+    <h2>Modo televisor</h2>
+    <span class="aviso">Una pantalla colgada en el tambo, prendida todo el día, que va cambiando de vista. Se abre con la dirección de abajo, sin usuario ni contraseña.</span>
 
-    <div class="aviso" style="margin-top:14px;font-weight:600">Dirección para la pantalla</div>
+    <h3>Dirección para la pantalla</h3>
     <div class="controls" style="margin-top:6px">
       <input type="text" id="tv-url" readonly style="flex:1 1 460px;min-width:280px;padding:8px">
       <button class="secundario" id="tv-copiar">Copiar</button>
       <button class="secundario" id="tv-abrir">Abrir</button>
     </div>
     <span class="aviso" style="display:block;margin-top:8px">
-      <b>Esa dirección es la llave: quien la tenga ve los datos del tambo.</b> Cargala una
-      sola vez en el televisor — al abrirla, la pantalla se la guarda y la saca de la barra
-      de direcciones, así no queda a la vista de quien pase por delante. Si se filtró,
-      generá una nueva acá abajo: la pantalla vieja deja de funcionar en el próximo refresco
-      y hay que volver a cargarle la dirección.
+      <b>Esa dirección es la llave: quien la tenga ve los datos del tambo.</b> Cargala una sola vez en el televisor: la pantalla se la guarda y la saca de la barra de direcciones. Si se filtró, generá una nueva acá abajo; la pantalla vieja deja de andar y hay que cargarle la nueva.
     </span>
 
     {# Transmitir por Chromecast, UN SECTOR FIJO por transmisión. Reusa la
@@ -3379,9 +3243,9 @@
        se fija mandándole un mensaje al receiver YA CARGADO, no relanzando la
        app con otra URL — ver `transmitirCanal` y el listener de tv.html. #}
     <div id="tv-cast-bloque" hidden style="margin-top:16px">
-      <div class="aviso" style="font-weight:600">Transmitir a Chromecast</div>
+      <h3>Transmitir a Chromecast</h3>
       <span class="aviso" style="display:block;margin-top:4px">
-        Cada botón manda ESE sector fijo — sin rotar — al Chromecast que elijas. Para tener
+        Cada botón manda esa vista fija al Chromecast que elijas. Para tener
         varias transmisiones a la vez (una pantalla con el ordeño en vivo, otra con las
         alertas), abrí esta página en una pestaña por Chromecast: cada pestaña sostiene
         una sola transmisión.
@@ -3398,19 +3262,18 @@
        app y el MISMO namespace que un sector fijo (ver `transmitirSeccion`
        más abajo), mandando `{pasos: [...]}` en vez de `{vista}`. #}
     <div id="tv-secciones-bloque" hidden style="margin-top:20px">
-      <div class="aviso" style="font-weight:600">Secciones (rondas propias por Chromecast)</div>
+      <h3>Secciones (rondas propias por Chromecast)</h3>
       <span class="aviso" style="display:block;margin-top:4px">
         Cada sección es una ronda propia: elegís qué vistas entran, en qué orden y cuántos
-        segundos dura cada una — independiente de "Qué muestra y cada cuánto" de abajo, que
-        es solo para la rotación general. Guardá los cambios y después tocá "Transmitir" para
+        segundos dura cada una. No depende de «Qué muestra y cada cuánto», que es de la rotación general. Guardá los cambios y después tocá «Transmitir» para
         mandarla al Chromecast que elijas.
       </span>
       <div id="tv-secciones"></div>
     </div>
 
-    <div class="aviso" style="margin-top:16px;font-weight:600">Qué muestra y cada cuánto</div>
+    <h3>Qué muestra y cada cuánto</h3>
     <div class="controls" style="margin-top:6px;align-items:flex-start">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Segundos por vista
+      <label class="cfg-campo">Segundos por vista
         <input type="number" id="tv-segundos" min="5" max="300" style="width:110px;padding:7px 8px">
       </label>
       <div id="tv-vistas" style="display:flex;flex-wrap:wrap;gap:12px;padding-top:18px"></div>
@@ -3423,58 +3286,50 @@
     <div class="aviso" id="tv-estado" style="margin-top:8px"></div>
   </section>
 
-  <section class="card" id="config-camaras-card" hidden>
-    <h2 style="margin:0">🎥 Cámaras</h2>
-    <span class="aviso">Un solo NVR para hasta 16 cámaras. Cargá la conexión al grabador una
-      sola vez acá abajo; cada cámara de la lista es solo su sector y su número de canal. En
-      "Rutina de ordeño" alcanza con hacer click en un punto de la línea de tiempo de una
-      sesión para elegir una de estas cámaras y abrir su grabación en esa fecha y hora.</span>
+  <section class="cfg-sec" id="config-camaras-card" hidden>
+    <h2>Cámaras</h2>
+    <span class="aviso">Un solo grabador para hasta 16 cámaras. Después, en «Rutina de ordeño», tocando un punto de la línea de tiempo de una sesión se abre la grabación de esa fecha y hora.</span>
 
-    <div class="aviso" style="margin:16px 0 6px;font-weight:600">Datos del grabador (NVR)</div>
-    <div class="controls" style="flex-wrap:wrap;gap:14px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Dirección IP
+    <h3>Datos del grabador (NVR)</h3>
+    <div class="cfg-campos">
+      <label class="cfg-campo">Dirección IP
         <input type="text" id="cam-nvr-ip" placeholder="192.168.1.50" style="width:160px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Puerto
+      <label class="cfg-campo">Puerto
         <input type="number" id="cam-nvr-puerto" placeholder="554" style="width:100px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Usuario
+      <label class="cfg-campo">Usuario
         <input type="text" id="cam-nvr-usuario" style="width:160px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Contraseña
+      <label class="cfg-campo">Contraseña
         <input type="password" id="cam-nvr-contrasena" placeholder="(sin cambios)" style="width:160px;padding:7px 8px">
       </label>
     </div>
     <div class="aviso" id="cam-nvr-contrasena-nota" style="margin-top:6px"></div>
 
     <div class="aviso" style="margin-top:14px;display:flex;flex-direction:column;gap:3px">
-      Plantilla de link (avanzado — dejar como está salvo que tu NVR necesite otro formato)
+      Plantilla del enlace (avanzado: dejala como está salvo que tu grabador necesite otro formato)
       <textarea id="cam-nvr-plantilla" rows="2" style="padding:7px 8px;font-family:monospace;font-size:12px;width:100%;max-width:640px"></textarea>
     </div>
     <div class="aviso" style="margin-top:4px">
       <code>{IP}</code>, <code>{PUERTO}</code>, <code>{USUARIO}</code>, <code>{CONTRASENA}</code> y
       <code>{CANAL}</code> se completan con los datos de arriba y el canal de cada cámara.
       <code>{INICIO}</code>/<code>{FIN}</code> los pone la app con la fecha/hora del punto donde
-      hiciste click en la línea de tiempo, más el margen que pongas acá abajo. Formato de
-      fábrica: RTSP estándar de grabadores Dahua — si el tuyo es de otra marca o pide otra
-      sintaxis, editalo acá; probalo primero pegándolo en el navegador o en VLC contra tu NVR
-      ya instalado.
+      tocaste en la línea de tiempo, más el margen que pongas acá abajo. El de fábrica es el de los grabadores Dahua. Si el tuyo es de otra marca, probalo primero pegándolo en VLC.
     </div>
 
-    <div class="aviso" style="margin-top:14px">Margen alrededor del click</div>
+    <h3>Margen alrededor del momento</h3>
     <div class="controls" style="margin-top:4px">
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Segundos antes
+      <label class="cfg-campo">Segundos antes
         <input type="number" id="cam-nvr-seg-antes" min="0" max="300" placeholder="10" style="width:100px;padding:7px 8px">
       </label>
-      <label class="aviso" style="display:flex;flex-direction:column;gap:3px">Segundos después
+      <label class="cfg-campo">Segundos después
         <input type="number" id="cam-nvr-seg-despues" min="0" max="1800" placeholder="300" style="width:100px;padding:7px 8px">
       </label>
     </div>
-    <div class="aviso" style="margin-top:4px">Cuánto antes y después del momento exacto se pide
-      al grabador — de fábrica 10s antes (para no arrancar cuando el evento ya pasó) y 5min
-      después (para ver cómo sigue). Ajustalo si en la práctica lo ves corto o largo.</div>
+    <div class="aviso" style="margin-top:4px">Cuánto antes y después del momento exacto se le pide al grabador. De fábrica, 10 segundos antes y 5 minutos después.</div>
 
-    <div class="aviso" style="margin-top:18px;font-weight:600">Cámaras</div>
+    <h3>Cámaras</h3>
     <div id="cam-lista" style="margin-top:8px"></div>
     <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <button type="button" class="secundario" id="cam-agregar">+ Agregar cámara</button>

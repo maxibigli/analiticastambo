@@ -480,7 +480,7 @@ CUENTA_LM = [{"id": 801, "business_name": "La Martina", "is_active": True}]
 
 
 class TestCuentaPorTambo(Base):
-    """Cada tambo puede cargar en ⚙ Configuración su usuario, su contraseña y su establecimiento de MixerOne (pedido del
+    """Cada tambo puede cargar en Configuración su usuario, su contraseña y su establecimiento de MixerOne (pedido del
     07/12/2026: sumar a La Martina y a San José cada uno por separado). Lo cargado ahí manda sobre las variables de
     entorno del servidor, que siguen valiendo para el tambo que no cargó nada."""
 
@@ -561,7 +561,7 @@ class TestCuentaPorTambo(Base):
                 ok, motivo = self.p.disponible()
                 self.assertFalse(ok)
                 self.assertIn(falta, motivo)
-                self.assertIn("⚙ Configuración", motivo)
+                self.assertIn("Configuración", motivo)
                 with self.assertRaises(mixerone.MixerOneError):
                     self.p.lotes()
         self.assertEqual(self.api.llamadas, [])
@@ -582,7 +582,7 @@ class TestCuentaPorTambo(Base):
         self.cargar("lamartina_local", "martina", "clave-lm")      # la cuenta tiene uno solo: igual no se elige solo
         ok, motivo = self.lm.disponible()
         self.assertFalse(ok)
-        self.assertIn("⚙ Configuración", motivo)
+        self.assertIn("Configuración", motivo)
         with self.assertRaises(mixerone.MixerOneError) as cm:
             self.lm.lotes()
         self.assertIn("801 = La Martina", str(cm.exception))
@@ -592,7 +592,7 @@ class TestCuentaPorTambo(Base):
         self.cargar("lamartina_local", "martina", "clave-lm", "623")
         with self.assertRaises(mixerone.MixerOneError) as cm:
             self.lm.lotes()
-        for esperado in ("623", "801 = La Martina", "⚙ Configuración"):
+        for esperado in ("623", "801 = La Martina", "Configuración"):
             self.assertIn(esperado, str(cm.exception))
         self.assertEqual(self.consultas(), [])
 
@@ -601,7 +601,7 @@ class TestCuentaPorTambo(Base):
         with self.assertRaises(mixerone.MixerOneError) as cm:
             self.lm.lotes()
         mensaje = str(cm.exception)
-        self.assertIn("⚙ Configuración", mensaje)
+        self.assertIn("Configuración", mensaje)
         self.assertNotIn("MIXERONE_USUARIO", mensaje)          # las variables del servidor no tienen nada que ver
         self.assertNotIn("mala-secreta", mensaje)
 

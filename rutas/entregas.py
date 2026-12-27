@@ -210,7 +210,7 @@ def api_entregas_comparar():
     tambo = nucleo._tambo_del_request()
     if not nucleo._tambo_con_milky(tambo):
         return jsonify({"error": "Milky (el caudalímetro CICLA) no está configurado para este tambo "
-                                 "(⚙ Configuración › Entrega de leche)."}), 400
+                                 "(Configuración › Entrega de leche)."}), 400
     cicla_usuario, cicla_pw = cicla.credenciales()
     if not (cicla_usuario and cicla_pw):
         return jsonify({"error": "Faltan las variables de entorno de Milky (MILKY_USUARIO/MILKY_PASSWORD)."}), 400

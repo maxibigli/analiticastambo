@@ -1543,7 +1543,7 @@ def _iot_alarmas_tablero(ahora: datetime.datetime = None) -> dict:
         return {"valor": None, "falta": f"Error al leer el monitoreo IoT: {exc}"}
     if c["rojo"] + c["amarillo"] + c["verde"] + c["sin_datos"] == 0:
         return {"valor": None, "falta": "Ningún sensor tiene límites de color cargados todavía "
-                         "(⚙ Configuración › Entradas/Salidas)."}
+                         "(Configuración › Entradas/Salidas)."}
     partes = []
     if c["sin_lectura"]:
         partes.append("Sin datos: " + ", ".join(c["sin_lectura"]))
@@ -1642,7 +1642,7 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
             falta_solidos = None
             if res.get("grupos_confiables") and res.get("grupos_con_solidos") == 0:
                 falta_solidos = ("No hay grasa ni proteína del período (ni control lechero, ni usina, ni cargadas a "
-                                 "mano): se cargan en ⚙ Configuración › Alimentación.")
+                                 "mano): se cargan en Configuración › Alimentación.")
                 if res.get("conversion_leche_tambo"):
                     en_leche = f"{res['conversion_leche_tambo']:.2f}".replace(".", ",")
                     falta_solidos += f" En leche: {en_leche} kg por kg de materia seca."
@@ -1770,7 +1770,7 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
                 vacas_dia_prom = (round(sum(vacas_por_dia.values()) / len(vacas_por_dia))
                                   if vacas_por_dia else None)
                 falta_dot = ("Faltan los puestos o las personas del tambo en "
-                            "⚙ Configuración." if vacas_dia_prom is not None else sin_sesiones)
+                            "Configuración." if vacas_dia_prom is not None else sin_sesiones)
                 poner("vacas_puesto",
                       (round(vacas_dia_prom / puestos, 1)
                        if vacas_dia_prom and puestos else None),
@@ -2820,7 +2820,7 @@ def _balance_leche(tambo: str, desde: datetime.date, hasta: datetime.date) -> di
         avisos.append(f"No se pudieron leer los despachos de DelPro: {exc}")
     if not tiene_milky and comprador is None:
         raise BalanceError("Este tambo no tiene el caudalímetro de Milky ni datos del camión: el balance necesita "
-                           "los litros del tanque (⚙ Configuración → caudalímetro CICLA), los de La Serenísima o los "
+                           "los litros del tanque (Configuración › caudalímetro CICLA), los de La Serenísima o los "
                            "despachos de leche cargados en DelPro (menú Leche > Despachos de leche).", 400)
 
     milky = balance_leche.litros_milky_por_dia(cargas["cargas"])
@@ -2929,7 +2929,8 @@ def preguntar():
     try:
         plan = ai.pregunta_a_sql(pregunta)
     except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": f"Error generando la consulta: {exc}"}), 502
+        _registrar("preguntar", exc)
+        return jsonify({"error": f"No se pudo armar la consulta: {agente.motivo_de_falla(exc)}"}), 502
     try:
         data = db.run_query(plan["sql"], tambo=tambo)
     except db.UnsafeQueryError as exc:
@@ -2978,7 +2979,8 @@ def api_agente_preguntar():
         resultado = agente.responder(pregunta, tambo, historial=historial, formato=formato,
                                      sql_libre=_sql_libre_permitido(tambo))
     except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": f"No se pudo responder: {exc}"}), 502
+        _registrar("agente", exc)
+        return jsonify({"error": f"No se pudo responder: {agente.motivo_de_falla(exc)}"}), 502
     return jsonify(resultado)
 
 
@@ -3034,10 +3036,11 @@ def _responder_whatsapp_ia(origen: str, pregunta: str, tambo: str):
                                      sql_libre=tambo == tambos.PRINCIPAL_DE_FABRICA or _solo_sus_rebanos(tambo))
         respuesta = resultado.get("respuesta") or "No pude generar una respuesta."
     except Exception as exc:  # noqa: BLE001
-        respuesta = f"Hubo un error respondiendo: {exc}"
+        respuesta = f"No pude responder: {agente.motivo_de_falla(exc)}"
         _log_webhook(f"ERROR en agente.responder: {exc}")
     try:
-        whatsapp.enviar(respuesta, destino=origen)
+        for parte in whatsapp.partes(respuesta):
+            whatsapp.enviar(parte, destino=origen)
         _log_webhook(f"RESPONDIDO a {origen}: {respuesta[:120]!r}")
     except Exception as exc:  # noqa: BLE001
         _log_webhook(f"ERROR mandando la respuesta por WhatsApp: {exc}")

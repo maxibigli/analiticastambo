@@ -577,12 +577,12 @@ class AlAbrir(Base):
         self.assertEqual(p["pedidos"], ["GET /api/ia/equipo", "POST /api/ia/equipo/probar"])
         t = solo_texto(p["resultado"])
         self.assertIn("Conectada", t)
-        self.assertRegex(t, rf"127\.0\.0\.1:{jetson.puerto} · contestó en \d+ ms")
-        for esperado in ("Equipo jetson-1 · motor 0.2.0", "Tambo que atiende lamartina_local",
-                         "Sistema Ubuntu 24.04.5 LTS · 7.2.2-b56 (L4T R39.2.2)", "Modo de energía MAXN_SUPER",
+        self.assertRegex(t, rf"127\.0\.0\.1:{jetson.puerto}, contestó en \d+ ms")
+        for esperado in ("Equipo jetson-1, motor 0.2.0", "Tambo que atiende lamartina_local",
+                         "Sistema Ubuntu 24.04.5 LTS, 7.2.2-b56 (L4T R39.2.2)", "Modo de energía MAXN_SUPER",
                          "Encendida hace 1 h 30 min", "Temperatura 51,2 °C", "Memoria 6.200 MB libres de 7.600", "Disco 844 GB libres de 916",
                          "Video de las cámaras OpenCV", "Reloj -1,5 s respecto de LactIA",
-                         "Hacia LactIA 3 pendientes · 10 enviados · 0 rechazados · 0 en cuarentena",
+                         "Hacia LactIA 3 pendientes, 10 enviados, 0 rechazados, 0 en cuarentena",
                          "Último envío a LactIA dom 13/12 22:29"):
             self.assertIn(esperado, t)
         self.assertNotIn('class="mal"', p["resultado"])
@@ -1600,7 +1600,7 @@ class LaPagina(BaseEquipo):
         self.assertEqual(r.status_code, 200)
         pagina = pagina_web.unir(r.get_data(as_text=True))
         self.assertEqual(pagina.count('id="config-ia-equipo-card"'), 1)
-        self.assertRegex(pagina, r'<section class="card" id="config-ia-equipo-card" hidden>')
+        self.assertRegex(pagina, r'<section class="cfg-sec" id="config-ia-equipo-card" hidden>')
         self.assertIn("window.cargarIaEquipo = cargar;", pagina)
         self.assertNotIn("{% raw %}", pagina)
         self.assertNotIn("{% endraw %}", pagina)
@@ -1728,7 +1728,7 @@ class PonerleElNumeroConDelPro(BaseIdent):
                                          "cuerpo": {"analitica": "renguera", "dias": 3, "rehacer": False, "simular": False}}])
         s, t = real["resumen"], solo_texto(r["bloque"])
         self.assertGreater(s["identificadas"], 0)                         # que la prueba mire algo
-        self.assertIn(f"La última vez · {fecha_vista(s['cuando'])} · a pedido · 3 días", t)
+        self.assertIn(f"La última vez, {fecha_vista(s['cuando'])}, a pedido, 3 días", t)
         self.assertNotIn("Así saldría", t)
         self.assertEqual(cifras(r["bloque"]), cifras_esperadas(s))
         puso = real["identificacion"]["analiticas"]["renguera"]["pasadas"]["por_delpro"]
@@ -1744,7 +1744,7 @@ class PonerleElNumeroConDelPro(BaseIdent):
         real = self.identificar({"dias": 2}).get_json()
         b = self.bloque()                                                  # se abre de nuevo: lo de la última vez viene del servidor
         t = solo_texto(b)
-        self.assertIn(f"La última vez · {fecha_vista(real['resumen']['cuando'])} · a pedido · 2 días", t)
+        self.assertIn(f"La última vez, {fecha_vista(real['resumen']['cuando'])}, a pedido, 2 días", t)
         self.assertEqual(cifras(b), cifras_esperadas(real["resumen"]))
         self.assertNotIn("Todavía no se identificó nada.", t)
 
@@ -1764,7 +1764,7 @@ class PonerleElNumeroConDelPro(BaseIdent):
         base = {"analitica": "renguera", "dias": 7, "rehacer": False}
         self.assertEqual(r["cuerpos"], [{**base, "simular": True}, {**base, "simular": False}])
         t = solo_texto(r["probado"])
-        self.assertIn(f"Así saldría (no se guardó nada) · {fecha_vista(prueba['resumen']['cuando'])} · a pedido · 7 días", t)
+        self.assertIn(f"Así saldría (no se guardó nada), {fecha_vista(prueba['resumen']['cuando'])}, a pedido, 7 días", t)
         self.assertNotIn("La última vez", t)
         self.assertEqual(cifras(r["probado"]), cifras_esperadas(prueba["resumen"]))
         self.assertIn("Con el número que puso DelPro: 0.", t)              # lo guardado sigue igual: una prueba no escribe

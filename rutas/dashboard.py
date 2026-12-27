@@ -142,7 +142,7 @@ def api_tablero_probar_resumen():
                            sala=tambos.tipo_sala(tambo))
     texto = tablero.texto_resumen(armado, nombre_tambo=tambos.nombre_de(tambo))
     if not texto:
-        return jsonify({"error": "No tildaste ningún indicador en la columna \"📲 Resumen\"."}), 400
+        return jsonify({"error": "No tildaste ningún indicador en la columna «Resumen»."}), 400
     html = tablero.html_resumen(armado, nombre_tambo=tambos.nombre_de(tambo))
     try:
         nucleo._enviar_resumen_a_canales_activos(texto, html)
@@ -372,7 +372,7 @@ def _descripcion_unidades_a_revisar(limites: dict, por_unidad: bool = False) -> 
     espina, donde cada unidad atiende un puesto de cada lado, se lista por unidad y no por puesto."""
     nombres = {"deslizamientos": "deslizamiento", "bloqueos": "bloqueo"}
     partes = [f"{nombres[m]} en más del {f'{limite:g}'.replace('.', ',')} %" for m, limite in limites.items() if limite]
-    donde = "(⚙ Configuración › Ordeño en vivo)"
+    donde = "(Configuración › Ordeño en vivo)"
     if not partes:
         que = "ninguna unidad" if por_unidad else "ningún puesto"
         return f"Los límites de deslizamiento y de bloqueo están en 0 {donde}: no se lista {que}."

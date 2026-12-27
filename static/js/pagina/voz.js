@@ -15,8 +15,8 @@
   // explica por qué.
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     estado.textContent = window.isSecureContext
-      ? '🎤 sin micrófono disponible'
-      : '🎤 requiere https (o abrir desde la PC del tambo)';
+      ? 'Sin micrófono disponible'
+      : 'Requiere https (o abrir desde la PC del tambo)';
     estado.title = 'Los navegadores solo permiten usar el micrófono en sitios seguros.';
     return;
   }
@@ -71,7 +71,7 @@
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (e) {
-      decir('🎤 permiso denegado', 'var(--lac-danger)');
+      decir('Permiso denegado', 'var(--lac-danger)');
       return;
     }
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -85,7 +85,7 @@
     fuente.connect(procesador);
     procesador.connect(ctx.destination);
     grabando = true;
-    btn.textContent = '🔴 Escuchando...';
+    btn.textContent = 'Escuchando…';
     decir('hablá y soltá el botón', 'var(--lac-warn)');
     cortePorTiempo = setTimeout(frenar, MAX_SEGUNDOS * 1000);
   }
@@ -94,7 +94,7 @@
     if (!grabando) return;
     grabando = false;
     clearTimeout(cortePorTiempo);
-    btn.textContent = '🎤 Hablar';
+    btn.textContent = 'Hablar';
     try { procesador.disconnect(); fuente.disconnect(); } catch (e) {}
     if (stream) stream.getTracks().forEach(t => t.stop());
     if (ctx) ctx.close();

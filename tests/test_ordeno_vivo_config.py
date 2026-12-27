@@ -115,7 +115,7 @@ class LaPantalla(unittest.TestCase):
             "  ayuda: els['ov-limites-ayuda'].textContent, listo: !els['ov-guardar'].disabled }));",
             respuesta(guardado={"limites": {"deslizamientos": 7.5}, "dias_vivo": 7, "puntaje_corte": 0}))
         self.assertEqual(r["pedido"], "/api/rutina/unidades/config?tambo=ponderosa")
-        self.assertEqual(r["tambo"], "La Ponderosa · sala rotativa")
+        self.assertEqual(r["tambo"], "La Ponderosa, sala rotativa")
         self.assertEqual(r["limites"], [["deslizamientos", "7,5", "15"], ["bloqueos", "", "6"], ["patadas", "", "0"]])
         self.assertEqual((r["dias"], r["corte"], r["listo"]), (["7", 2], "0", True))
         self.assertIn("al menos 3 veces, con 20 ordeños o más", r["ayuda"])

@@ -55,10 +55,10 @@ import tambos
 
 MODEL = "claude-sonnet-5"
 MAX_TURNOS = 8                  # tope de ida-y-vuelta con herramientas por pregunta
-# Un informe pide varias herramientas, gráficos y texto largo: con 2.000 tokens la
-# respuesta se corta a mitad de una sección.
-MAX_TOKENS = 2000
-MAX_TOKENS_INFORME = 5000
+# Este modelo razona antes de contestar aunque no se le pida, y lo que razona cuenta en el mismo tope: con 2.000 (y
+# 5.000 para un informe) la respuesta podía salir cortada o vacía. Es un techo, no un gasto: se paga lo que se usa.
+MAX_TOKENS = 8000
+MAX_TOKENS_INFORME = 16000
 FORMATOS = ("auto", "grafico", "informe", "tabla")
 # Varios endpoints devuelven 202 "calentando" mientras arman el caché por primera
 # vez, y SQL Express en esta máquina es lento y compartido (ver CLAUDE.md). Medido
@@ -79,6 +79,26 @@ _LIMITE_TOOL_RESULT = 30000
 
 def api_disponible() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+
+def motivo_de_falla(exc: Exception) -> str:
+    """Por qué falló un pedido a la IA, para mostrar. El texto de la excepción (en inglés, con datos internos) no sale."""
+    if isinstance(exc, ai.RespuestaIncompleta):
+        return str(exc)
+    estado = getattr(exc, "status_code", None)
+    if estado in (401, 403):
+        return "la clave de la API de Claude no es válida o no tiene permiso. Hay que revisarla en el servidor."
+    if estado == 400:
+        return "la API de Claude rechazó el pedido. Puede ser falta de crédito en la cuenta o una charla muy larga: probá recargar la página."
+    if estado == 404:
+        return "el modelo de IA configurado no está disponible para esta cuenta."
+    if estado == 429:
+        return "se llegó al límite de uso de la IA. Probá de nuevo en unos minutos."
+    if isinstance(estado, int) and estado >= 500:
+        return "el servicio de IA está sobrecargado o caído. Probá de nuevo en unos minutos."
+    if isinstance(exc, anthropic.APIConnectionError):
+        return "no hubo conexión con el servicio de IA, o tardó demasiado. Revisá internet y probá de nuevo."
+    return "hubo una falla interna. Quedó anotada en el registro del servidor."
 
 
 def _client() -> anthropic.Anthropic:
@@ -597,9 +617,12 @@ def _llamar_endpoint(ruta: str, args: dict, tambo: str, client) -> dict:
         data = r.get_json(silent=True)
         if data is None:
             return {"error": f"Respuesta inesperada del servidor (HTTP {r.status_code})."}
-        if r.status_code == 202 or data.get("calentando"):
+        if r.status_code == 202 or (isinstance(data, dict) and data.get("calentando")):
             time.sleep(CALENTANDO_ESPERA_S)
             continue
+        if r.status_code >= 400:
+            motivo = data.get("error") if isinstance(data, dict) else None
+            return {"error": str(motivo or f"La consulta falló (HTTP {r.status_code}).")}
         return data
     return {"error": "El servidor está tardando en calcular esto (base de datos ocupada). "
                      "Probá de nuevo en un minuto, o preguntá algo más puntual."}
@@ -666,34 +689,52 @@ def _recortar(nombre: str, data) -> dict:
     return _recorte_generico(data)
 
 
-def _recorte_generico(data: dict) -> dict:
-    """Respaldo para lo que no tiene una poda específica (arriba) y de todos
-    modos superó el límite: acorta la lista MÁS PESADA del payload a sus
-    primeros elementos, en vez de cortar el texto JSON a la mitad.
+def _largo(x) -> int:
+    return len(json.dumps(x, ensure_ascii=False, default=str))
 
-    Cortar el texto crudo es tentador —es una línea— pero larga bien la mitad
-    de un objeto: el modelo recibiría JSON inválido y podría leer cualquier
-    cosa del fragmento roto. Acortar una lista entera deja SIEMPRE JSON válido,
-    y al ser la lista más pesada la que se acorta, es también la que más
-    probablemente sea una tabla de filas repetidas (donde las primeras N ya
-    dan la idea) y no un resumen agregado (que por chico ya entraba solo)."""
-    if not isinstance(data, dict):
-        return {"aviso": "El resultado es muy grande y no se pudo acortar automáticamente."}
-    listas = {k: v for k, v in data.items() if isinstance(v, list) and v}
-    if not listas:
-        return {"aviso": "El resultado es muy grande incluso sin listas para acortar; "
-                         "pedí algo más puntual."}
-    clave = max(listas, key=lambda k: len(json.dumps(listas[k], ensure_ascii=False, default=str)))
-    recortado = dict(data)
-    original = len(listas[clave])
-    n = original
-    while n > 1:
-        n = max(1, n // 2)
-        recortado[clave] = listas[clave][:n]
-        if len(json.dumps(recortado, ensure_ascii=False, default=str)) <= _LIMITE_TOOL_RESULT:
+
+def _lista_mas_pesada(obj):
+    """(peso, contenedor, clave) de la lista de 2 o más elementos que más ocupa, esté donde esté; `None` si no hay."""
+    mejor, pendientes = None, [obj]
+    while pendientes:
+        x = pendientes.pop()
+        for k, v in (x.items() if isinstance(x, dict) else enumerate(x)):
+            if isinstance(v, list) and len(v) > 1:
+                peso = _largo(v)
+                if mejor is None or peso > mejor[0]:
+                    mejor = (peso, x, k)
+            if isinstance(v, (dict, list)):
+                pendientes.append(v)
+    return mejor
+
+
+def _recorte_generico(data) -> dict:
+    """Respaldo para lo que no tiene una poda específica (arriba) y de todos modos superó el límite: acorta la lista
+    MÁS PESADA a su primera mitad, y repite hasta que entra. Vale para una lista metida adentro de otra cosa y para
+    varias a la vez (antes se acortaba una sola, la de arriba de todo, y el resultado podía seguir pasado).
+
+    Nunca se corta el texto JSON a la mitad: el modelo recibiría un objeto roto y podría leer cualquier cosa del
+    fragmento. Cada lista acortada deja su aviso con cuántos elementos había."""
+    raiz = {"datos": json.loads(json.dumps(data, ensure_ascii=False, default=str))}
+    originales, sin_lugar = {}, False
+    while _largo(raiz["datos"]) > _LIMITE_TOOL_RESULT - 300:
+        mayor = _lista_mas_pesada(raiz)
+        if mayor is None:
+            sin_lugar = True
             break
-    recortado[f"{clave}_aviso"] = f"se muestran {n} de {original} — pedí un rango más chico para ver el resto"
-    return recortado
+        _, contenedor, clave = mayor
+        lista = contenedor[clave]
+        original = originales.setdefault((id(contenedor), clave), len(lista))
+        contenedor[clave] = lista[:len(lista) // 2]
+        if isinstance(contenedor, dict) and contenedor is not raiz:
+            contenedor[f"{clave}_aviso"] = (f"se muestran {len(contenedor[clave])} de {original} — "
+                                            "pedí un rango más chico para ver el resto")
+    if sin_lugar:
+        return {"aviso": "El resultado es muy grande y no se pudo acortar; pedí algo más puntual."}
+    datos = raiz["datos"]
+    if isinstance(datos, dict):
+        return datos | {"aviso_recorte": "El resultado se acortó: mirá los campos que terminan en «_aviso»."}
+    return {"filas": datos, "aviso": f"se muestran {len(datos)} de {len(data)}"}
 
 
 def _ejecutar_herramienta(nombre: str, args: dict, tambo: str, client) -> dict:
@@ -750,15 +791,52 @@ con tus propias palabras. Si falta un dato, decilo simple ("ese número \
 todavía no está calculado, probá de nuevo en un rato") en vez de describir \
 el estado interno del sistema. Esto es de FORMA, no de fondo: seguís sin \
 inventar números ni redondear para que cierre.
+
+WhatsApp no dibuja tablas ni títulos: no uses |, # ni **. Para resaltar algo va entre un solo asterisco (*así*).
 """
+
+_DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 
 def _mensaje_sistema(tambo: str, estilo: str | None = None, formato: str | None = None) -> str:
-    base = _SYSTEM.format(tambo=tambos.nombre_de(tambo), hoy=datetime.date.today().isoformat())
+    hoy = datetime.date.today()
+    base = _SYSTEM.format(tambo=tambos.nombre_de(tambo), hoy=f"{_DIAS[hoy.weekday()]} {hoy:%d/%m/%Y} ({hoy.isoformat()})")
     if estilo == "whatsapp":
         # Por WhatsApp no se dibuja nada: ni gráficos ni informes (ver `responder`).
         return base + _ESTILO_WHATSAPP
     return base + _INSTRUCCIONES_GRAFICOS + "\n" + _FORMATO[formato if formato in _FORMATO else "auto"]
+
+
+_CACHE = {"type": "ephemeral"}
+
+
+def _con_marca_de_cache(mensajes: list) -> list:
+    """Los mismos mensajes con la marca de caché en el último bloque. Cada vuelta reenvía todo lo anterior: con la marca,
+    lo repetido se cobra como lectura de caché. Va en una copia: guardada en el historial se juntarían más marcas de las
+    que la API acepta."""
+    ultimo = mensajes[-1]
+    contenido = ultimo["content"]
+    bloques = [{"type": "text", "text": contenido}] if isinstance(contenido, str) else list(contenido)
+    bloques[-1] = {**bloques[-1], "cache_control": _CACHE}
+    return mensajes[:-1] + [{**ultimo, "content": bloques}]
+
+
+def _numeros_del_historial(historial: list, destino: list) -> None:
+    """Los números que ya habían devuelto las herramientas en esta charla. Sin ellos, «ahora hacé el gráfico» marcaba
+    como de origen desconocido datos leídos en la pregunta anterior."""
+    dibujos = set()
+    for m in historial:
+        contenido = m.get("content") if isinstance(m, dict) else None
+        for b in contenido if isinstance(contenido, list) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use" and b.get("name") == "graficar":
+                dibujos.add(b.get("id"))
+            elif b.get("type") == "tool_result" and b.get("tool_use_id") not in dibujos:
+                try:
+                    _numeros_de(json.loads(b.get("content")), destino)
+                except (TypeError, ValueError):
+                    pass
 
 
 def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: str | None = None,
@@ -777,16 +855,19 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
 
     `sql_libre=False` saca la herramienta de SQL: lee la base entera, que puede tener otros tambos (lo decide `app.py`)."""
     client = _cliente_interno(tambo)
-    mensajes = list(historial or []) + [{"role": "user", "content": pregunta}]
+    previos = list(historial or [])
+    mensajes = previos + [{"role": "user", "content": pregunta}]
     pasos = []
     graficos: list[dict] = []
-    numeros: list[float] = []          # todo número que devolvió una herramienta en ESTA pregunta
+    numeros: list[float] = []          # todo número que devolvió una herramienta en esta charla
+    _numeros_del_historial(previos, numeros)
     con_graficos = estilo != "whatsapp"
     herramientas = _TOOLS + [_TOOL_GRAFICAR] if con_graficos else _TOOLS
     if not sql_libre:
         herramientas = [h for h in herramientas if h["name"] != "sql_libre"]
     max_tokens = MAX_TOKENS_INFORME if (formato == "informe" and con_graficos) else MAX_TOKENS
-    system = _mensaje_sistema(tambo, estilo, formato)
+    system = [{"type": "text", "text": _mensaje_sistema(tambo, estilo, formato), "cache_control": _CACHE}]
+    api = _client()
     # La MISMA herramienta con los MISMOS argumentos, dos veces en una sola
     # respuesta, no es una segunda medición — es la misma pregunta otra vez.
     # Medido: el modelo llamó `reproduccion_resultados({})` dos veces seguidas
@@ -798,9 +879,12 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
 
     exigio_graficos = False
     for turno in range(MAX_TURNOS):
-        resp = _client().messages.create(
+        # En la última vuelta no puede pedir más herramientas: contesta con lo que ya leyó. Antes se perdía todo lo
+        # consultado y salía «no llegué a terminar».
+        cierre = {"tool_choice": {"type": "none"}} if turno + 1 == MAX_TURNOS else {}
+        resp = api.messages.create(
             model=MODEL, max_tokens=max_tokens, system=system,
-            tools=herramientas, messages=mensajes,
+            tools=herramientas, messages=_con_marca_de_cache(mensajes), **cierre,
         )
         bloques_salida = [b.model_dump() for b in resp.content]
         mensajes.append({"role": "assistant", "content": bloques_salida})
@@ -808,6 +892,12 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
         usos = [b for b in resp.content if b.type == "tool_use"]
         if not usos:
             texto = "".join(b.text for b in resp.content if b.type == "text")
+            if resp.stop_reason == "refusal" or not texto.strip():
+                # Un turno vacío no se guarda en la charla: la API rechazaría la pregunta siguiente.
+                aviso = {"refusal": "La IA no quiso contestar esa pregunta. Probá escribirla de otra forma.",
+                         "max_tokens": "La respuesta no entró. Probá con una pregunta más puntual o un período más corto.",
+                         }.get(resp.stop_reason, "La IA no devolvió una respuesta. Probá de nuevo.")
+                return {"respuesta": aviso, "pasos": pasos, "mensajes": previos, "graficos": []}
             # Medido en una corrida real: con "Informe" el modelo escribió [[g1]] y [[g2]]
             # en el texto sin haber llamado nunca a `graficar` — marcadores que no apuntan
             # a nada. Si el usuario pidió gráfico o informe y no hay ninguno, se le pide
@@ -833,6 +923,10 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
 
         resultados = []
         for bloque in usos:
+            if resp.stop_reason != "tool_use":     # se cortó a mitad del pedido: los argumentos pueden estar incompletos
+                resultados.append({"type": "tool_result", "tool_use_id": bloque.id, "is_error": True,
+                                   "content": "El pedido se cortó por largo y no se ejecutó. Hacelo de nuevo, más corto."})
+                continue
             args = bloque.input or {}
             clave = f"{bloque.name}:{json.dumps(args, sort_keys=True, default=str)}"
             repetida = clave in cache
@@ -848,9 +942,11 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
                 _numeros_de(resultado, numeros)
                 cache[clave] = resultado
             pasos.append({"herramienta": bloque.name, "args": bloque.input, "repetida": repetida})
+            fallo = isinstance(resultado, dict) and set(resultado) == {"error"}
             resultados.append({
                 "type": "tool_result", "tool_use_id": bloque.id,
                 "content": json.dumps(resultado, ensure_ascii=False, default=str),
+                **({"is_error": True} if fallo else {}),
             })
         mensajes.append({"role": "user", "content": resultados})
 

@@ -598,13 +598,13 @@ def _fallo_de_canal(canal: str, exc: Exception) -> tuple:
     if getattr(exc, "reintentable", False):
         return "fallido", f"No se pudo enviar por {nombre}.", True
     if isinstance(exc, envio_red.CanalNoDisponible):
-        return "fallido", f"{nombre} no está configurado o está apagado en ⚙ Configuración.", False             # se destildó mientras se calculaba: se SABE que no se llamó a nadie
+        return "fallido", f"{nombre} no está configurado o está apagado en Configuración.", False             # se destildó mientras se calculaba: se SABE que no se llamó a nadie
     if getattr(exc, "no_salio", False):
         motivo = getattr(exc, "motivo", None)                                                                       # un motivo de una lista cerrada (WhatsApp), nunca el texto de Twilio
         frase = _FRASE_DE_WHATSAPP.get(motivo) if isinstance(motivo, str) else None
         if frase:
             return "fallido", frase, False
-        return "fallido", f"{nombre} no aceptó el envío: revisá su configuración en ⚙ Configuración.", False
+        return "fallido", f"{nombre} no aceptó el envío: revisá su configuración en Configuración.", False
     return "sin_confirmar", f"No se pudo confirmar si salió por {nombre}: revisalo antes de volver a mandarlo.", False
 
 
@@ -731,7 +731,7 @@ def _atender(e: dict, slot: datetime.datetime, enviar, canales_disponibles, relo
                 if canal in disponibles:
                     a_mandar.append((canal, 1))
                 else:
-                    _cerrar(con, e["id"], slot, canal, "omitido", f"{NOMBRE_CANAL.get(canal, canal)} no está configurado o está apagado en ⚙ Configuración.", ahora)
+                    _cerrar(con, e["id"], slot, canal, "omitido", f"{NOMBRE_CANAL.get(canal, canal)} no está configurado o está apagado en Configuración.", ahora)
                     resumen["omitidos"].append((e["id"], _slot_iso(slot), canal))
                 continue
             fila = con.execute("SELECT id, estado, intentos, fin FROM envios_registro WHERE envio_id = ? AND slot = ? AND canal = ?", (e["id"], _slot_iso(slot), canal)).fetchone()
@@ -825,7 +825,7 @@ def probar(tambo: str, informe_id: int, enviar, canales, enviar_de_verdad: bool,
             disponibles = set(canales_disponibles())
             for canal in sorted(set(canales)):
                 if canal not in disponibles:
-                    enviado[canal] = f"error: {NOMBRE_CANAL[canal]} no está configurado o está apagado en ⚙ Configuración."
+                    enviado[canal] = f"error: {NOMBRE_CANAL[canal]} no está configurado o está apagado en Configuración."
                     continue
                 try:
                     enviar(canal, armado)

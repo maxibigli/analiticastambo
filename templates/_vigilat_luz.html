@@ -39,7 +39,7 @@
 
   const DETALLE = {
     ok: 'Está revisando y no hay avisos esperando confirmación.',
-    apagado: 'Está apagado: no revisa ni avisa. Se enciende en ⚙ Configuración › 👁 Vigilat.',
+    apagado: 'Está apagado: no revisa ni avisa. Se enciende en Configuración, en «Vigilat».',
     detenido: 'Está encendido pero hace rato que no revisa. Verificá que LactIA esté corriendo en el servidor.',
   };
 
@@ -47,7 +47,7 @@
     if (panel.hidden) return;
     if (!ultima) { panel.innerHTML = '<div>No se pudo consultar el estado de Vigilat.</div>'; return; }
     const lista = ultima.avisos.map(a => `<div class="vg-uno">
-      <b>#${a.id} · ${esc(a.regla)}</b><div class="vg-pie">${esc(a.cuando)}${a.sin_confirmar ? ' · ya se avisó a todos y nadie confirmó' : ''}</div>
+      <b>${esc(a.regla)}</b><div class="vg-pie">${esc(a.cuando)}, aviso ${a.id}${a.sin_confirmar ? '. Ya se avisó a todos y nadie confirmó' : ''}</div>
       <div class="vg-cuerpo">${esc(a.texto)}</div>
       <button type="button" data-confirmar="${a.id}">Confirmo que lo vi</button></div>`).join('');
     panel.innerHTML = (aviso ? `<div style="color:var(--critical);margin-bottom:6px">${esc(aviso)}</div>` : '')
@@ -65,7 +65,7 @@
     ultima = datos;
     boton.hidden = false;
     boton.dataset.estado = datos ? datos.estado : '';
-    boton.querySelector('span').textContent = datos ? (datos.estado === 'alarma' ? `ALARMA · ${datos.avisos.length}` : datos.texto) : 'Vigilat sin conexión';
+    boton.querySelector('span').textContent = datos ? (datos.estado === 'alarma' ? (datos.avisos.length === 1 ? '1 aviso sin confirmar' : `${datos.avisos.length} avisos sin confirmar`) : datos.texto) : 'Vigilat sin conexión';
     boton.title = datos ? datos.texto : 'No se pudo consultar el estado de Vigilat';
     pintarPanel();
   }

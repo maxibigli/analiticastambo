@@ -401,7 +401,7 @@ def hacer_principal(tambo_id: str) -> None:
         raise ValueError("Ese tambo no existe o está dado de baja.")
     datos = conexion(tambo_id)
     if not (datos.get("server") and datos.get("database")):
-        raise ValueError(f"«{nombre_de(tambo_id)}» todavía no tiene cargada la conexión: cargala antes en ⚙ Configuración.")
+        raise ValueError(f"«{nombre_de(tambo_id)}» todavía no tiene cargada la conexión: cargala antes en Configuración.")
     tambos_registro.modificar(lambda registro: registro.update(principal=tambo_id))
 
 

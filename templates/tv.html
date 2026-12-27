@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ nombre_tambo }} — LactIA</title>
+<title>{{ nombre_tambo }}, LactIA</title>
 <link rel="stylesheet" href="/static/css/lactia-tokens.css?v={{ v }}">
 <style>
   /*
@@ -23,7 +23,7 @@
   html, body { height: 100%; margin: 0; }
   body {
     background: var(--lac-bg, #0a1220);
-    color: var(--lac-text, #eef4fb);
+    color: var(--lac-fg, #eef4fb);
     font-family: var(--lac-font-body, system-ui, "Helvetica Neue", Arial, sans-serif);
     overflow: hidden;                       /* una pantalla fija no se scrollea */
   }
@@ -39,7 +39,7 @@
     font-size: 2.2vh; color: var(--lac-accent, #2b91e8); margin-left: 1.4vw;
     font-weight: 600;
   }
-  .cab .der { margin-left: auto; font-size: 2.2vh; color: var(--lac-text-muted, #8fa4bd); }
+  .cab .der { margin-left: auto; font-size: 2.2vh; color: var(--lac-fg-muted, #8fa4bd); }
   .cab .reloj { font-variant-numeric: tabular-nums; }
   .punto {
     display: inline-block; width: 1.1vh; height: 1.1vh; border-radius: 50%;
@@ -62,8 +62,8 @@
   .caja.warn  { border-top-color: var(--lac-warn, #e8b23a); }
   .caja.mal   { border-top-color: var(--lac-danger, #f2724b); }
   .caja .rot {
-    font-size: 1.9vh; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
-    color: var(--lac-text-muted, #8fa4bd);
+    font-size: 1.9vh; font-weight: 600;
+    color: var(--lac-fg-muted, #8fa4bd);
   }
   .caja .num {
     font-family: var(--lac-font-display, inherit);
@@ -71,9 +71,9 @@
     font-variant-numeric: tabular-nums; letter-spacing: -.02em;
   }
   .caja .num .u { font-size: .42em; font-weight: 500; opacity: .75; margin-left: .12em; }
-  .caja .pie { font-size: 2vh; color: var(--lac-text-muted, #8fa4bd); margin-top: .8vh; }
-  .caja .pie.sube { color: var(--lac-ok, #3ecf8e); }
-  .caja .pie.baja { color: var(--lac-danger, #f2724b); }
+  .caja .pie { font-size: 2vh; color: var(--lac-fg-muted, #8fa4bd); margin-top: .8vh; }
+  .caja .pie.sube { color: var(--lac-ok-fg, #3ecf8e); }
+  .caja .pie.baja { color: var(--lac-danger-soft-fg, #f2724b); }
 
   /* Caja ancha, para listas */
   .caja.ancha { flex: 1 1 100%; }
@@ -91,11 +91,11 @@
   .lista .sem.atencion { background: var(--lac-warn, #e8b23a); }
   .lista .val { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums;
                 padding-left: 1.5vw; }
-  .lista .men { color: var(--lac-text-muted, #8fa4bd); font-size: .8em; margin-left: 1vw; }
+  .lista .men { color: var(--lac-fg-muted, #8fa4bd); font-size: .8em; margin-left: 1vw; }
 
   /* Barras de los componentes del score */
   .barra-fila { display: flex; align-items: center; margin-bottom: 1.2vh; font-size: 2.2vh; }
-  .barra-fila .n { width: 26%; color: var(--lac-text-muted, #8fa4bd); }
+  .barra-fila .n { width: 26%; color: var(--lac-fg-muted, #8fa4bd); }
   .barra-riel { flex: 1 1 auto; height: 2.2vh; background: var(--lac-surface-sunken, #132339);
                 border-radius: 1.1vh; overflow: hidden; }
   .barra-relleno { height: 100%; background: var(--lac-accent, #0072CE); }
@@ -106,7 +106,7 @@
   .grande .num { font-size: 22vh; }
   .grande .rot { font-size: 2.6vh; }
 
-  .vacio { text-align: center; color: var(--lac-text-muted, #8fa4bd); font-size: 3.4vh; }
+  .vacio { text-align: center; color: var(--lac-fg-muted, #8fa4bd); font-size: 3.4vh; }
   .vacio .ok { color: var(--lac-ok, #3ecf8e); font-size: 6vh; display: block; margin-bottom: 1.5vh; }
 
   /* ---- pie: progreso de la rotacion ---- */
@@ -227,9 +227,17 @@
       '</div>';
   }
 
+  // "2026-12-26" -> "sáb 26/12": la cuenta va en UTC para que la zona del televisor no corra el día.
+  function fechaDia(iso) {
+    var p = String(iso || '').substring(0, 10).split('-');
+    if (p.length !== 3) return String(iso || '');
+    var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+    return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getUTCDay()] + ' ' + p[2] + '/' + p[1];
+  }
+
   function delta(v, unidad) {
     if (v === null || v === undefined) return '';
-    var signo = v > 0 ? '▲ +' : (v < 0 ? '▼ ' : '— ');
+    var signo = v > 0 ? '+' : (v < 0 ? '−' : '');
     return signo + num(Math.abs(v)) + (unidad || '');
   }
 
@@ -238,7 +246,7 @@
     var o = d.ordeno;
     if (!o) return sinDatos('Sin datos del ordeño en vivo.');
     if (!o.ordenando) {
-      return '<div class="vacio"><span class="ok">⏸</span>' +
+      return '<div class="vacio">' +
              'La sala no está ordeñando' +
              (o.hace ? '<div style="font-size:2.6vh;margin-top:1.5vh">Último dato ' + esc(o.hace) + '</div>' : '') +
              '</div>';
@@ -269,7 +277,7 @@
     h += '</div>';
     if (a.fecha) {
       h += '<div class="pie" style="text-align:center;margin-top:2vh;font-size:2vh;opacity:.7">' +
-           'Último día completo: ' + esc(a.fecha) + '</div>';
+           'Último día completo: ' + esc(fechaDia(a.fecha)) + '</div>';
     }
     return h;
   }
@@ -281,7 +289,7 @@
     var max = 0;
     for (var i = 0; i < lista.length; i++) if (lista[i].kg > max) max = lista[i].kg;
     var h = '<div class="caja ancha" style="padding:3vh 2.4vw">' +
-            '<div class="rot" style="margin-bottom:2.2vh">Producción media por grupo — últimos 30 días</div>';
+            '<div class="rot" style="margin-bottom:2.2vh">Producción media por grupo, últimos 30 días</div>';
     for (var j = 0; j < lista.length; j++) {
       var it = lista[j];
       var pct = max ? Math.max(4, Math.round(100 * it.kg / max)) : 0;
@@ -329,7 +337,7 @@
     var a = d.alertas || {};
     var tab = a.tablero || [], chk = a.checklist || [], bit = a.bitacora_puestos || [];
     if (!tab.length && !chk.length && !bit.length) {
-      return '<div class="vacio"><span class="ok">✔</span>Sin alertas ni pendientes</div>';
+      return '<div class="vacio">Sin alertas ni pendientes</div>';
     }
     var h = '<div class="fila">';
     if (tab.length) {
@@ -348,7 +356,7 @@
       for (var j = 0; j < chk.length && j < 5; j++) {
         h += '<li><span class="sem mal"></span>' + esc(chk[j].tarea) +
              (chk[j].sector ? '<span class="men">' + esc(chk[j].sector) + '</span>' : '') +
-             '<span class="val">' + (chk[j].dias !== null ? num(chk[j].dias) + ' d' : '') + '</span></li>';
+             '<span class="val">' + (chk[j].dias !== null ? num(chk[j].dias) + (chk[j].dias === 1 ? ' día' : ' días') : '') + '</span></li>';
       }
       if (bit.length) {
         h += '<li><span class="sem atencion"></span>Bitácora: puestos con reporte abierto' +

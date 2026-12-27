@@ -41,6 +41,19 @@ def configurado() -> bool:
     )
 
 
+LARGO_MAX = 1500          # Twilio rechaza entero un mensaje de WhatsApp de más de 1.600 caracteres
+
+
+def partes(texto: str, largo: int = LARGO_MAX) -> list:
+    """El texto en mensajes que entran, cortado donde termina un párrafo, un renglón o una palabra."""
+    salida, resto = [], texto.strip()
+    while len(resto) > largo:
+        corte = next((i for i in (resto.rfind(s, largo // 2, largo) for s in ("\n\n", "\n", " ")) if i > 0), largo)
+        salida.append(resto[:corte].strip())
+        resto = resto[corte:].strip()
+    return salida + [resto] if resto else salida
+
+
 def enviar(mensaje: str, destino: str | None = None) -> None:
     """`destino` opcional: si no se pasa, usa WHATSAPP_TELEFONO (el número fijo
     de las alertas). Se puede pasar otro para responderle a quien escribió

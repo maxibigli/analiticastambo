@@ -1015,7 +1015,7 @@ def api_reporte_repro_enviar():
     if dias is None:
         return jsonify({"error": "El período tiene que ser de 1 a 31 días."}), 400
     if not nucleo._canales_disponibles():
-        return jsonify({"error": "No hay ningún canal de alerta configurado y activado (⚙ Configuración › Alertas)."}), 409
+        return jsonify({"error": "No hay ningún canal de alerta configurado y activado (Configuración › Alertas)."}), 409
     try:
         reporte = nucleo._reporte_repro_leer(tambo, dias)
     except Exception as exc:  # noqa: BLE001

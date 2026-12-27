@@ -132,7 +132,7 @@ def _tramos(numeros: list) -> str:
     return _en_texto(partes)
 
 
-_CORREGIR = "Corregí los puestos por lado en ⚙ Configuración y volvé a abrir esta pestaña."
+_CORREGIR = "Corregí los puestos por lado en Configuración y volvé a abrir esta pestaña."
 
 
 # ------------------------------------------------------------------------------ armado
@@ -352,7 +352,7 @@ def totales(columnas, filas, sala: str) -> dict:
 def revisar_forma(puestos, anotados, lados: int, por_lado: int) -> tuple:
     """Para quien junta de a dos en el momento («Tareas», el diagnóstico): `(problema o None, puestos que se dejan
     afuera)`, con la misma revisión que la pestaña «Unidades». `puestos` y `anotados` (el lado) van uno por ordeño."""
-    corregir = "Corregí los puestos por lado en ⚙ Configuración."
+    corregir = "Corregí los puestos por lado en Configuración."
     problema, afuera = _revisar_sala(puestos, lados, por_lado, corregir)
     return problema or _revisar_lados(puestos, anotados, lados, por_lado, corregir), afuera
 

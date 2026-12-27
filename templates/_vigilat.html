@@ -2,13 +2,11 @@
    del navegador). El script va entero dentro de una función para no pisar nombres del script principal; usa su
    `pedirJSON` recién cuando se abre Configuración. #}
 {% raw %}
-<section class="card" id="config-vigilat-card" hidden>
+<section class="cfg-sec" id="config-vigilat-card" hidden>
   <style>
-    #config-vigilat-card h3 { margin: 22px 0 8px; font-size: 14px; color: var(--accent); }
     #config-vigilat-card input[type=number], #config-vigilat-card input[type=time],
     #config-vigilat-card input[type=date], #config-vigilat-card input[type=url] {
-      background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--baseline);
-      border-radius: 6px; padding: 7px 8px; font: inherit; }
+      padding: 7px 8px; }
     #config-vigilat-card .vg-fila { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
     #config-vigilat-card .vg-campo { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--text-secondary); }
     #config-vigilat-card .vg-tilde { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
@@ -41,11 +39,11 @@
       border-top: 1px solid var(--border); margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   </style>
 
-  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-    <h2 style="margin:0">👁 Vigilat</h2>
+  <div class="cfg-cab">
+    <h2>Vigilat</h2>
     <span class="aviso">Las reglas que miran el tambo y avisan, en orden de prioridad.</span>
   </div>
-  <p class="explica" style="margin-top:10px">
+  <p class="aviso">
     Cada regla dice qué mira, cuándo, qué hace y a quién avisa. Todo lo que avisa queda anotado en la
     <a href="/bitacora/" target="_blank" rel="noopener">Bitácora</a>. La <b>regla 1</b> avisa también en el horario de
     silencio; las demás esperan a que termine. Nunca escribe en DelPro ni en el mixer: solo lee.
@@ -146,7 +144,7 @@
     const partes = [cfg.general.activo ? 'Encendido.' : 'Apagado: no revisa ni avisa.',
                     'Mira el tambo ' + datos.tambo + '.'];
     if (datos.ultima_pasada) partes.push('Última vuelta: ' + cuandoTexto(datos.ultima_pasada.cuando) + ' (' + datos.ultima_pasada.resultado + ').');
-    if (datos.problema) partes.unshift('⚠ ' + datos.problema);
+    if (datos.problema) partes.unshift(datos.problema);
     $('vg-estado').textContent = partes.join(' ');
     $('vg-nuevo-tipo').innerHTML = Object.entries(datos.tipos)
       .map(([k, t]) => `<option value="${k}">${esc(t.nombre)}</option>`).join('');
@@ -165,7 +163,7 @@
   // --------------------------------------------------------------------- ajustes generales
   function pintarGeneral() {
     const g = cfg.general;
-    const salidas = [{ clave: '', nombre: '— ninguna —' }, ...datos.salidas];
+    const salidas = [{ clave: '', nombre: 'Ninguna' }, ...datos.salidas];
     if (g.salida_alarma && !salidas.some(s => s.clave === g.salida_alarma)) salidas.push({ clave: g.salida_alarma, nombre: g.salida_alarma });
     $('vg-general').innerHTML = `
       <label class="vg-tilde"><input type="checkbox" data-g="activo" ${g.activo ? 'checked' : ''}> <b>Vigilat encendido</b></label>
@@ -203,8 +201,8 @@
     if (c.dias.length < 7) cuando += ' (' + c.dias.map(d => DIAS[d]).join(' ') + ')';
     const hace = [r.acciones.mensaje && 'mensaje', r.acciones.alarma && 'alarma', r.acciones.audio && 'audio en sala']
       .filter(Boolean).join(' + ') || 'solo Bitácora';
-    const quien = r.acciones.mensaje ? ' → ' + (r.destinos.map(nombreDestino).join(', ') || 'nadie') : '';
-    return `${cuando} · ${hace}${quien}${r.confirmacion.requiere ? ' · pide confirmación' : ''}`;
+    const quien = r.acciones.mensaje ? ', y avisa a ' + (r.destinos.map(nombreDestino).join(', ') || 'nadie') : '';
+    return `${cuando}: ${hace}${quien}${r.confirmacion.requiere ? '. Pide confirmación' : ''}`;
   }
 
   function pintarReglas() {
@@ -233,7 +231,7 @@
     return `<div class="vg-grupo">
       ${una('generales', 'Canales generales')}
       ${cfg.rangos.map(x => una('rango:' + x, 'Todos: ' + x)).join('')}
-      ${cfg.personas.map(p => una('p:' + p.id, (p.nombre || '(sin nombre)') + ' · ' + p.rango + (p.activa ? '' : ' (inactiva)'))).join('')}
+      ${cfg.personas.map(p => una('p:' + p.id, (p.nombre || '(sin nombre)') + ', ' + p.rango + (p.activa ? '' : ' (inactiva)'))).join('')}
     </div>`;
   }
 
@@ -248,7 +246,7 @@
       detalle = `<label class="vg-campo">Minutos <input type="number" data-minutos min="5" max="1440" value="${c.minutos}" style="width:110px"></label>`;
     } else if (c.modo === 'horas') {
       detalle = `<div class="vg-grupo">${c.horas.map((h, i) => `<span class="vg-hora"><input type="time" data-hora="${i}" value="${esc(h)}">
-        <button class="secundario vg-chico" data-quitar-hora="${i}" aria-label="Quitar el horario">✕</button></span>`).join('')}
+        <button class="secundario vg-chico" data-quitar-hora="${i}" aria-label="Quitar el horario">Quitar</button></span>`).join('')}
         <button class="secundario vg-chico" data-agregar-hora>+ horario</button></div>`;
     }
     const dueno = cfg.personas.filter(p => p.activa && p.rango === cfg.rangos[0]).map(p => p.nombre);
@@ -396,7 +394,7 @@
         <td><div class="vg-apilado">
           <button class="secundario vg-chico" data-probar-persona title="Le manda un mensaje simple">Probar mensaje</button>
           <button class="secundario vg-chico" data-probar-confirmacion title="Le manda un aviso de prueba que tiene que confirmar">Probar confirmación</button>
-          <button class="secundario vg-chico" data-quitar-persona>✕ Quitar</button></div></td>
+          <button class="secundario vg-chico" data-quitar-persona>Quitar</button></div></td>
       </tr>`).join('') || '<tr><td colspan="8" class="aviso">Todavía no hay personas cargadas.</td></tr>'}</tbody>`;
   }
 
@@ -441,7 +439,7 @@
     $('vg-personas-estado').textContent = 'Mandando la prueba…';
     try {
       const r = await post('/api/vigilat/probar_contacto', { persona: p });
-      $('vg-personas-estado').textContent = p.nombre + ': ' + r.resultados.map(x => `${CANAL[x.canal]} ${x.ok ? '✔ enviado' : '✘ ' + x.detalle}`).join(' · ');
+      $('vg-personas-estado').textContent = p.nombre + ': ' + r.resultados.map(x => `${CANAL[x.canal]} ${x.ok ? 'enviado' : 'no salió, ' + x.detalle}`).join('; ');
     } catch (e) {
       $('vg-personas-estado').textContent = 'Error: ' + e.message;
     }
@@ -455,7 +453,7 @@
     try {
       const r = await post('/api/vigilat/probar_confirmacion', { persona: p.id });
       estado.textContent = `Aviso de prueba #${r.aviso} para ${r.persona}: `
-        + r.resultados.map(x => `${CANAL[x.canal]} ${x.ok ? '✔ enviado' : '✘ ' + x.detalle}`).join(' · ')
+        + r.resultados.map(x => `${CANAL[x.canal]} ${x.ok ? 'enviado' : 'no salió, ' + x.detalle}`).join('; ')
         + (r.resultados.some(x => x.ok)
           ? '. Se confirma con el enlace, respondiendo «OK ' + r.aviso + '» por WhatsApp, con la luz roja de arriba o en la pantalla táctil.'
           : '. No salió por ningún canal. La luz quedó en rojo igual: confirmalo arriba o en la pantalla táctil para probar esa parte.');
@@ -495,7 +493,7 @@
       <input type="text" data-rango="${i}" value="${esc(x)}" maxlength="40" aria-label="Rango" style="padding:6px;width:220px">
       <button class="secundario vg-chico" data-rango-mover="${i}" data-dir="-1" aria-label="Subir" ${i === 0 ? 'disabled' : ''}>↑</button>
       <button class="secundario vg-chico" data-rango-mover="${i}" data-dir="1" aria-label="Bajar" ${i === cfg.rangos.length - 1 ? 'disabled' : ''}>↓</button>
-      <button class="secundario vg-chico" data-rango-quitar="${i}" aria-label="Quitar" ${cfg.rangos.length === 1 ? 'disabled' : ''}>✕</button>
+      <button class="secundario vg-chico" data-rango-quitar="${i}" aria-label="Quitar" ${cfg.rangos.length === 1 ? 'disabled' : ''}>Quitar</button>
       ${i === 0 ? '<span class="aviso">dueño</span>' : ''}</div>`).join('');
   }
 
@@ -568,7 +566,7 @@
     b.disabled = true;
     try {
       const r = await post(alarma ? '/api/vigilat/probar_alarma' : '/api/vigilat/probar_audio', { salida: cfg.general.salida_alarma });
-      $('vg-sala-estado').textContent = (alarma ? 'Alarma: ' : 'Audio: ') + (r.ok ? '✔ ' : '✘ ') + r.detalle + '.';
+      $('vg-sala-estado').textContent = (alarma ? 'Alarma: ' : 'Audio: ') + (r.ok ? '' : 'no salió, ') + r.detalle + '.';
     } catch (e) {
       $('vg-sala-estado').textContent = 'Error: ' + e.message;
     }
@@ -601,12 +599,12 @@
     try {
       const { reglas } = await post('/api/vigilat/probar', { config: cfg, regla: reglaId || null });
       caja.innerHTML = reglas.map(r => {
-        const niveles = r.niveles.map((n, i) => `<div class="aviso">${r.niveles.length > 1 ? ['Primero', 'Si no confirma', 'Después', 'Por último'][i] || 'Después' : 'Le llegaría a'}: ${n.map(p => `${esc(p.nombre)} (${esc(p.canales.join(', ') || '—')})${p.problemas.length ? ` <span class="vg-mal">⚠ ${esc(p.problemas.join('; '))}</span>` : ''}`).join(' · ')}</div>`).join('');
-        const hallazgos = r.hallazgos.map(h => `<pre>${esc(h.texto)}</pre>${h.ya_avisado ? '<div class="aviso">Esto ya se avisó: no se repetiría.</div>' : ''}${r.acciones.audio ? `<div class="aviso">🔊 En la sala: «${esc(h.audio)}»</div>` : ''}`).join('');
+        const niveles = r.niveles.map((n, i) => `<div class="aviso">${r.niveles.length > 1 ? ['Primero', 'Si no confirma', 'Después', 'Por último'][i] || 'Después' : 'Le llegaría a'}: ${n.map(p => `${esc(p.nombre)} (${esc(p.canales.join(', ') || '—')})${p.problemas.length ? ` <span class="vg-mal">${esc(p.problemas.join('; '))}</span>` : ''}`).join('; ')}</div>`).join('');
+        const hallazgos = r.hallazgos.map(h => `<pre>${esc(h.texto)}</pre>${h.ya_avisado ? '<div class="aviso">Esto ya se avisó: no se repetiría.</div>' : ''}${r.acciones.audio ? `<div class="aviso">En la sala: «${esc(h.audio)}»</div>` : ''}`).join('');
         return `<div class="vg-prueba"><b>${r.numero}. ${esc(r.nombre)}</b>${r.activa ? '' : ' <span class="aviso">(en pausa)</span>'}
           <div class="aviso">${esc(r.nota)}</div>
           ${r.hallazgos.length ? hallazgos + niveles : '<div class="aviso">Ahora no avisaría nada.</div>' + niveles}
-          ${r.acciones.alarma ? `<div class="aviso">🚨 Haría sonar la alarma.${r.alarma_sin_salida ? ' <span class="vg-mal">⚠ falta elegir la salida</span>' : ''}</div>` : ''}</div>`;
+          ${r.acciones.alarma ? `<div class="aviso">Haría sonar la alarma.${r.alarma_sin_salida ? ' <span class="vg-mal">Falta elegir la salida.</span>' : ''}</div>` : ''}</div>`;
       }).join('') || '<div class="vg-prueba aviso">No hay reglas para probar.</div>';
     } catch (e) {
       caja.innerHTML = `<div class="vg-prueba aviso vg-mal">Error: ${esc(e.message)}</div>`;
@@ -628,8 +626,8 @@
           const fallas = a.envios.filter(e => ['fallido', 'incierto', 'retenido', 'vencido'].includes(e.estado)).length;
           return `<tr><td>${a.id}</td><td style="white-space:nowrap">${cuandoTexto(a.creado)}</td>
             <td style="width:100%"><details><summary>${esc(a.regla_nombre)}</summary><pre>${esc(a.texto)}</pre>
-              ${a.eventos.map(e => `<div class="aviso">${esc(e.cuando.slice(11, 16))} · ${esc(e.texto)}</div>`).join('')}</details></td>
-            <td style="white-space:nowrap">${ESTADO[a.estado] || esc(a.estado)}${a.confirmado_por ? ' · ' + esc(a.confirmado_por) : ''}
+              ${a.eventos.map(e => `<div class="aviso">${esc(e.cuando.slice(11, 16))} ${esc(e.texto)}</div>`).join('')}</details></td>
+            <td style="white-space:nowrap">${ESTADO[a.estado] || esc(a.estado)}${a.confirmado_por ? ' por ' + esc(a.confirmado_por) : ''}
               ${a.estado === 'pendiente' ? `<div class="aviso">paso ${a.nivel} de ${a.niveles}</div>` : ''}
               ${fallas ? `<div class="aviso vg-mal">${fallas} envío(s) sin entregar</div>` : ''}</td>
             <td>${abierto ? `<button class="secundario vg-chico" data-confirmar="${a.id}">Confirmar</button>` : ''}</td></tr>`;

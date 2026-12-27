@@ -267,7 +267,7 @@
   function leyendaVacas(o) {
     const v = o.vacas_h_verde, r = o.vacas_h_rojo;
     if (v == null && r == null) {
-      return 'Sin objetivo de vacas por hora: no se pinta (se carga en ⚙ Configuración › 📅 Devolución semanal)';
+      return 'Sin objetivo de vacas por hora: no se pinta (se carga en Configuración, en «Devolución semanal»)';
     }
     const partes = [];
     if (v != null) partes.push(`${ficha('verde', '')} ${numero(v)} o más`);
@@ -528,7 +528,7 @@
     let cuerpo;
     if (!d.sectores.length) {
       cuerpo = `<p class="aviso">Para ver cómo trabaja cada operario hay que cargar en cuántos sectores se reparte la fosa
-        (y, si se quiere, quién está en cada uno): ⚙ Configuración › 📅 Devolución semanal.</p>`;
+        (y, si se quiere, quién está en cada uno): en Configuración, en «Devolución semanal».</p>`;
     } else if (!d.operarios.length) {
       cuerpo = '<p class="aviso">No hay bretes con registro completo para comparar en esta semana.</p>';
     } else {

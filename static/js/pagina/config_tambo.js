@@ -32,9 +32,9 @@ async function cotizBuscar(cual) {
     campo.value = cotizNum(r.valor);
     cotizOrigen[cual] = r.origen || '';
     const fuente = esLeche
-      ? `${escHtml(r.fuente)} · período ${escHtml(r.etiqueta)}`
-      : `${escHtml(r.fuente)} · ${escHtml(r.tipo_rotulo)}${r.actualizado ? ' · actualizado ' + escHtml(r.actualizado) : ''}`;
-    cotizInfo(cual, `<b>${cotizNum(r.valor)}</b> · ${fuente}. <b>Falta guardar.</b>` +
+      ? `${escHtml(r.fuente)}, período ${escHtml(r.etiqueta)}`
+      : `${escHtml(r.fuente)}, ${escHtml(r.tipo_rotulo)}${r.actualizado ? ', actualizado ' + escHtml(r.actualizado) : ''}`;
+    cotizInfo(cual, `<b>${cotizNum(r.valor)}</b>, ${fuente}. <b>Falta guardar.</b>` +
       (r.aviso ? `<br><span style="color:var(--warning)">${escHtml(r.aviso)}</span>` : ''));
   } catch (e) {
     cotizInfo(cual, escHtml(e.message), 'error');
@@ -123,7 +123,7 @@ function pintarLaser(cfg) {
 function pintarAyudaConexion(d) {
   document.querySelectorAll('#config-general-card [data-fabrica]').forEach(e => { e.hidden = !!d.agregado; });
   document.querySelectorAll('#config-general-card [data-agregado]').forEach(e => { e.hidden = !d.agregado; });
-  document.getElementById('cfg-base').placeholder = d.agregado ? 'DDM' : '(la de tambos.py)';
+  document.getElementById('cfg-base').placeholder = d.agregado ? 'DDM' : '(la de siempre)';
   document.getElementById('cfg-nombre').placeholder = tambosInfo[tamboActual]?.nombre || '';   // vacío = queda este
   if (d.agregado && !d.config.contrasena_configurada) {
     document.getElementById('config-contrasena-nota').textContent = 'Sin contraseña guardada.';
@@ -145,8 +145,8 @@ async function cargarConfiguracion() {
     document.getElementById('cfg-bases-lista').innerHTML = '';
     document.getElementById('cfg-contrasena').value = '';
     document.getElementById('config-contrasena-nota').textContent = cfg.contrasena_configurada
-      ? 'Ya hay una contraseña guardada — dejá el campo vacío para conservarla.'
-      : 'Sin contraseña guardada (se usa la variable de entorno de tambos.py, si hay).';
+      ? 'Ya hay una contraseña guardada: dejá el campo vacío para conservarla.'
+      : 'Sin contraseña guardada (se usa la del servidor, si hay).';
     pintarAyudaConexion(d);
     document.getElementById('cfg-tiene-bcs').checked = !!cfg.tiene_bcs;
     document.getElementById('cfg-tiene-podal').checked = !!cfg.tiene_podal;
@@ -157,7 +157,7 @@ async function cargarConfiguracion() {
     // Estos dos aceptan "sin override" (cfg.sistema_alimentacion/sala === null,
     // cae al defecto de código) — se agrega una opción explícita para eso, en
     // vez de tildar el primero de la lista y sugerir un valor que no se guardó.
-    const SIN_OVERRIDE = { id: '', label: '— Usar el valor por defecto —' };
+    const SIN_OVERRIDE = { id: '', label: 'El de siempre' };
     _llenarSelect('cfg-sistema-alimentacion', [SIN_OVERRIDE, ...cat.sistema_alimentacion],
                   cfg.sistema_alimentacion || '');
     pintarMixerOne(cfg);

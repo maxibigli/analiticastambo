@@ -27,7 +27,7 @@ PRODUCCION = ("baja_ordeno", "vacas_faltantes", "comida_atrasada")
 MAX_LINEAS_HALLAZGO = 6
 MAX_CAUSAS = 4
 TIMEOUT_IA_S = 20
-MAX_TOKENS_IA = 600
+MAX_TOKENS_IA = 3000            # incluye lo que el modelo razona antes de escribir: con 600 podía volver vacío
 
 SISTEMA = """Sos el redactor de avisos de LactIA, el sistema de un tambo argentino. Te paso hechos YA medidos \
 (en JSON) sobre uno o más ordeños del día en curso y escribís el aviso que va por WhatsApp.
@@ -177,7 +177,10 @@ def redactar(hallazgos: list, ahora: datetime.datetime, con_aviso_demora: bool =
                              for h in prod], ensure_ascii=False)
         resp = cliente.messages.create(
             model=agente.MODEL, max_tokens=MAX_TOKENS_IA, system=SISTEMA, timeout=TIMEOUT_IA_S,
+            output_config={"effort": "low"},
             messages=[{"role": "user", "content": f"Hechos medidos:\n{hechos}"}])
+        if getattr(resp, "stop_reason", None) in ("max_tokens", "refusal"):      # a medio escribir: no se manda
+            return determ
         texto = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
         if not texto or not _texto_ia_valido(texto, prod, ahora):
             return determ

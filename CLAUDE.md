@@ -1898,7 +1898,7 @@ exige nada: una pregunta de un dato suelto no necesita gráfico.
 
 **Informe = documento para leer e imprimir**, con secciones fijas en el prompt (Resumen, Cómo
 evolucionó, Dónde está el problema, Impacto económico, Qué conviene mirar, Datos y límites).
-Usa más tokens (`MAX_TOKENS_INFORME` 5.000 contra 2.000) y avisa si la respuesta se cortó por
+Usa más tokens (`MAX_TOKENS_INFORME` 16.000 contra 8.000) y avisa si la respuesta se cortó por
 largo. El botón **🖨 Imprimir / guardar PDF** abre una ventana en tema CLARO con los gráficos
 redibujados como imagen: los lienzos de la pantalla usan los colores del tema oscuro y sobre
 papel blanco los textos no se verían (verificado mirando el render). Las tablas son markdown
@@ -1937,6 +1937,21 @@ toca el cálculo de RCS en `index.html`, hay que tocarlo también acá y volver 
     descarte, y toma 1 kg = 1 litro, como Rentabilidad.
 
 Los controles lecheros son MENSUALES: un período de menos de 2 meses trae un solo punto.
+
+## Revisión de la IA interna (27/12/2026)
+
+Probado con un cliente de mentira (`tests/test_agente.py`); **falta una pregunta real**, que se paga.
+
+  * **El modelo razona antes de contestar aunque no se le pida, y eso cuenta en `max_tokens`**: con los topes de antes una respuesta podía salir
+    cortada o vacía. Topes nuevos en `agente.py`, `informes_lenguaje.py` y `vigilante_aviso.py`. Los avisos van con esfuerzo `low` (tienen 20 s para
+    contestar) y el armado de informes con `medium`; el chat, con el de fábrica (`high`).
+  * **Un aviso cortado por largo no se manda**: sale el texto fijo.
+  * **La última vuelta va sin herramientas** (`tool_choice: none`): contesta con lo leído en vez de perderlo todo.
+  * Una herramienta pedida a medias (respuesta cortada) no se ejecuta. Una respuesta vacía o rechazada se explica y no queda en la charla.
+  * **Caché de la API** en las instrucciones y en el último mensaje (`_con_marca_de_cache`, sobre una copia: el historial va sin marcas).
+  * `_recorte_generico` acorta listas a cualquier profundidad hasta que entra. Un gráfico con datos de la pregunta anterior ya no sale como «sin origen».
+  * Los errores se cuentan en castellano (`agente.motivo_de_falla`), nunca con el texto de la excepción. Por WhatsApp una respuesta larga sale en varios
+    mensajes (`whatsapp.partes`; Twilio rechaza más de 1.600 caracteres).
 
 ## Agente de IA: preguntas del tambo en lenguaje natural (14/08/2026)
 
@@ -5949,4 +5964,7 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
   * **Monitoreo IoT** (`#page-iot`, `static/js/pagina/iot.js`, `tests/test_iot_diseno.py`): el estado de la sala, una línea con lo que hay que mirar y las
     tarjetas; los sensores sin instalar van plegados. Si deja de responder, las tarjetas quedan grises. Para una vista previa con sensores inventados hay que cambiar
     también `iot_lavado._conectar_db.__defaults__`: con solo `RUTA_DB` se escribe en la base de verdad.
+  * **Configuración** (`.cfg-*` en `pagina.css`, `config_*.js`, `tests/test_configuracion_diseno.py`), **modo televisor** (`tv.html`, con JavaScript viejo a
+    propósito), **confirmación de Vigilat** y la barra de arriba: hechos la noche del dom 27/12/2026. En el celular la tabla de límites del Tablero son tarjetas.
+    En los textos de la app se dice «Configuración», sin el ⚙.
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.

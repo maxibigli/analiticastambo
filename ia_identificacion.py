@@ -525,7 +525,7 @@ def _proceso(tambo: str, analitica: str, ruta: str | None) -> dict:
     proceso = jetson["procesos"].get(analitica) or ia_equipo.proceso_de_fabrica()
     if proceso["identificacion"] != "delpro":
         raise IdentificacionError("Este análisis no está configurado para identificar a las vacas con DelPro "
-                                  "(⚙ Configuración › 🧠 IA › Jetson y cámaras › «Cómo se identifica la vaca»).")
+                                  "(Configuración › IA › Jetson y cámaras › «Cómo se identifica la vaca»).")
     return proceso
 
 

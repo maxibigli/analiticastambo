@@ -932,10 +932,10 @@ class Despliegue:
             self.aj["bases_automaticas"] = {**(self.aj.get("bases_automaticas") or {}), nuevo: True}
         (guardar or guardar_ajustes)(self.aj)
         self.log(f"LISTO: «{alta['nombre']}» quedó dado de alta (rebaño {', '.join(map(str, rebanos))}, sala {sala}, "
-                 f"base [{alta['base']}]). Falta darle acceso a los usuarios en 👥 Usuarios.")
+                 f"base [{alta['base']}]). Falta darle acceso a los usuarios en «Usuarios».")
         falla = (probar or alta_tambo.probar_acceso)(nuevo)
         if falla:
-            self.log("AVISO: delpro_lectura no pudo entrar a la base. Revisá la contraseña en ⚙ Configuración de ese "
+            self.log("AVISO: delpro_lectura no pudo entrar a la base. Revisá la contraseña en Configuración de ese "
                      f"tambo. SQL Server contestó: {falla}")
         return {**alta, "id": nuevo}
 

@@ -187,7 +187,7 @@ class ElPanelDeUsuarios(SalaConvencional):
         d = self.jefe().get("/api/usuarios").get_json()
         base = "https://tambo.ejemplo.invalid"
         esperados = [{"rol": ROL, "nombre": "Tablet: revisión", "url": f"{base}/rotativa/{ROL}"}] + [
-            {"rol": ROL, "nombre": f"Tablet: revisión · {t['nombre']}", "url": f"{base}/sala/{ROL}?tambo={t['id']}"}
+            {"rol": ROL, "nombre": f"Tablet: revisión, {t['nombre']}", "url": f"{base}/sala/{ROL}?tambo={t['id']}"}
             for t in tambos.lista() if t["sala"] == "convencional"]
         self.assertEqual(len(esperados), 3)
         self.assertEqual(d["enlaces_tablets"], esperados)

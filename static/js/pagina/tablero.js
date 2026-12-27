@@ -17,25 +17,25 @@ function pintarConfigTablero() {
     // Se dice EN CADA FILA para qué lado va la escala. Es el error que la
     // validación rechaza, así que conviene evitarlo antes de que ocurra.
     const dir = i.direccion === 'bajo_mejor'
-      ? '<span class="chip">más bajo es mejor</span>'
-      : '<span class="chip">más alto es mejor</span>';
+      ? 'Más bajo es mejor'
+      : 'Más alto es mejor';
     return `<tr data-clave="${escHtml(i.clave)}">
       <td><input type="checkbox" class="tb-cfg-activo" ${c.activo === false ? '' : 'checked'}
             title="Mostrar esta tarjeta en el tablero"></td>
-      <td><b>${escHtml(i.nombre)}</b><br>
-          <span class="aviso">${dir} ${escHtml(i.unidad)} · ${escHtml(i.destino)}</span><br>
-          <span class="aviso" style="opacity:.8">${escHtml(i.ayuda)}</span></td>
-      <td><input type="number" step="any" class="tb-cfg-verde" value="${c.verde ?? i.verde ?? ''}"
+      <td class="tb-cfg-que"><b>${escHtml(i.nombre)}</b><br>
+          <span class="aviso">${dir}, en ${escHtml(i.unidad)}. Se ve en ${escHtml(i.destino)}.</span><br>
+          <span class="aviso" >${escHtml(i.ayuda)}</span></td>
+      <td data-rot="Verde"><input type="number" step="any" class="tb-cfg-verde" value="${c.verde ?? i.verde ?? ''}"
             ${i.verde == null ? 'placeholder="sin límite" title="Vacío: la tarjeta se ve sin color. Cargá los dos límites o ninguno."' : ''}
             style="width:92px;padding:5px 7px" ${i.color_propio ? 'disabled title="El color sale de los vúmetros"' : ''}></td>
-      <td><input type="number" step="any" class="tb-cfg-rojo" value="${c.rojo ?? i.rojo ?? ''}"
+      <td data-rot="Rojo"><input type="number" step="any" class="tb-cfg-rojo" value="${c.rojo ?? i.rojo ?? ''}"
             ${i.rojo == null ? 'placeholder="sin límite" title="Vacío: la tarjeta se ve sin color. Cargá los dos límites o ninguno."' : ''}
             style="width:92px;padding:5px 7px" ${i.color_propio ? 'disabled title="El color sale de los vúmetros"' : ''}></td>
-      <td class="aviso" style="white-space:nowrap">${i.color_propio ? 'color de los vúmetros'
+      <td class="aviso tb-cfg-fab">${i.color_propio ? 'color de los vúmetros'
         : (i.verde == null ? 'sin límites' : `${i.verde} / ${i.rojo}`)}
           ${c.modificado ? '<br><span class="chip rojo">cambiado</span>' : ''}</td>
-      <td><div class="tb-escala" style="width:110px"></div></td>
-      <td style="text-align:center">
+      <td><div class="tb-escala" style="width:90px"></div></td>
+      <td data-rot="Resumen" style="text-align:center">
         <input type="checkbox" class="tb-cfg-resumen" ${c.incluir_resumen ? 'checked' : ''}
             title="Incluir en el resumen periódico por WhatsApp/Telegram/Email (8:00 y 20:00)"></td>
     </tr>`;
@@ -44,7 +44,7 @@ function pintarConfigTablero() {
     `<thead><tr><th title="Mostrar en el tablero">Ver</th><th>Indicador</th>
        <th style="color:var(--good)">Verde</th><th style="color:var(--critical)">Rojo</th>
        <th>Por defecto</th><th>Escala</th>
-       <th title="Incluir en el resumen periódico por WhatsApp/Telegram/Email">📲 Resumen</th>
+       <th title="Incluir en el resumen periódico por WhatsApp/Telegram/Email">Resumen</th>
        </tr></thead><tbody>${filas}</tbody>`;
 }
 
@@ -90,9 +90,9 @@ document.getElementById('config-tablero-probar-resumen').addEventListener('click
     await pedirJSON('/api/tablero/config/probar_resumen?tambo=' + encodeURIComponent(tamboActual), {
       method: 'POST', headers: {'Content-Type': 'application/json'},
     });
-    est.innerHTML = '<b style="color:var(--good)">✔ Resumen enviado.</b>';
+    est.innerHTML = '<b style="color:var(--good)">Resumen enviado.</b>';
   } catch (e) {
-    est.innerHTML = `<b style="color:var(--critical)">✗ ${escHtml(e.message)}</b>`;
+    est.innerHTML = `<b style="color:var(--critical)">${escHtml(e.message)}</b>`;
   }
 });
 
@@ -117,7 +117,7 @@ document.getElementById('cfg-cl-resumen').addEventListener('change', async ev =>
     est.textContent = '';
   } catch (e) {
     chk.checked = !chk.checked;
-    est.innerHTML = `<b style="color:var(--critical)">✗ ${escHtml(e.message)}</b>`;
+    est.innerHTML = `<b style="color:var(--critical)">${escHtml(e.message)}</b>`;
   } finally {
     chk.disabled = false;
   }
@@ -130,9 +130,9 @@ document.getElementById('cfg-cl-probar-resumen').addEventListener('click', async
     await pedirJSON('/api/checklist/config/probar_resumen?tambo=' + encodeURIComponent(tamboActual), {
       method: 'POST', headers: {'Content-Type': 'application/json'},
     });
-    est.innerHTML = '<b style="color:var(--good)">✔ Novedades enviadas.</b>';
+    est.innerHTML = '<b style="color:var(--good)">Novedades enviadas.</b>';
   } catch (e) {
-    est.innerHTML = `<b style="color:var(--critical)">✗ ${escHtml(e.message)}</b>`;
+    est.innerHTML = `<b style="color:var(--critical)">${escHtml(e.message)}</b>`;
   }
 });
 document.getElementById('config-tablero-reset').addEventListener('click', async () => {
@@ -218,7 +218,7 @@ function tarjetaTablero(t) {
   // que separa "esto es de ahora" de "esto es de ayer", y sin eso un número
   // viejo se lee como actual.
   const leido = t.leido
-    ? `<div class="tb-leido${t.viejo ? ' viejo' : ''}">${t.viejo ? '⏳ ' : ''}última lectura: ` +
+    ? `<div class="tb-leido${t.viejo ? ' viejo' : ''}">${t.viejo ? '' : ''}última lectura: ` +
       `${escHtml(fechaHora(t.leido))}${t.hace ? ` <span style="opacity:.75">(${escHtml(t.hace)})</span>` : ''}</div>`
     : '';
   return `<button class="tb-card${hayValor ? '' : ' sin'}${t.viejo ? ' viejo' : ''}"
@@ -233,7 +233,7 @@ function tarjetaTablero(t) {
       hayValor ? `<small>${escHtml(t.unidad)}</small>` : ''}</div>
     ${contadores}
     <div class="tb-sub">${sub}</div>
-    ${hayValor && t.aviso ? `<div class="tb-aviso">⚠ ${escHtml(t.aviso)}</div>` : ''}
+    ${hayValor && t.aviso ? `<div class="tb-aviso">${escHtml(t.aviso)}</div>` : ''}
     ${marca}
     ${leido}
     <div class="tb-ir">Ver ${escHtml(t.destino)}</div>

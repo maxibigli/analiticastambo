@@ -798,7 +798,7 @@ function pintarDetalleTarea() {
   }
   if (t.id === 'unidades') {
     const idx = Object.fromEntries(t.columns.map((c, i) => [c, i]));
-    const limites = t.limites || {};                    // los de ⚙ Configuración › Ordeño en vivo; 0 = no se usa
+    const limites = t.limites || {};                    // los de Configuración › Ordeño en vivo; 0 = no se usa
     const pct = (v, limite) => v == null ? '—'
       : limite && v > limite ? `<span style="color:var(--critical);font-weight:700">⚠ ${v}%</span>` : `${v}%`;
     // En la espina se lista la unidad, con los dos puestos que atiende (`por_unidad`); en la rotativa, el puesto.

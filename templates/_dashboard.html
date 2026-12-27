@@ -107,7 +107,7 @@
 <div class="db-barra">
   <h2>Indicadores del tambo</h2>
   <div class="aviso" id="db-fecha"></div>
-  <button type="button" class="secundario" id="db-personalizar">⚙ Personalizar</button>
+  <button type="button" class="secundario" id="db-personalizar">Personalizar</button>
 </div>
 <div class="aviso" id="db-estado"></div>
 <section class="db-kpis" id="db-kpis"></section>
@@ -474,7 +474,7 @@ function lectura(item) {
   try {
     if (item.clave.startsWith('tab:')) {
       const t = (f.d.tarjetas || []).find(x => x.clave === item.clave.slice(4));
-      if (!t) return { nada: 'Está apagado en el Tablero (⚙ Configuración › 🚦 Tablero).' };
+      if (!t) return { nada: 'Está apagado: se prende en Configuración, en «Tablero de Diagnóstico».' };
       return { dato: { valor: t.valor == null ? null : Number(Number(t.valor).toFixed(t.decimales || 0)), unidad: t.unidad, color: t.color,
                        detalle: [t.falta, t.calculando ? 'calculando…' : '', t.detalle, t.viejo && t.hace ? `leído ${t.hace}` : ''].filter(Boolean).join(' · ') } };
     }
@@ -613,7 +613,7 @@ function armar() {
   const caja = (t, clase) => `<div class="${clase} db-ancho-${Number(t.ancho) || 1}" id="db-w-${esc(t.clave)}"></div>`;
   id('db-kpis').innerHTML = vivas.filter(t => info(t.clave).forma === 'numero').map(t => caja(t, 'db-kpi')).join('');
   id('db-grilla').innerHTML = vivas.filter(t => info(t.clave).forma === 'grafico').map(t => caja(t, 'db-panel')).join('');
-  id('db-estado').textContent = vivas.length ? '' : 'No hay nada elegido para mostrar: tocá «⚙ Personalizar».';
+  id('db-estado').textContent = vivas.length ? '' : 'No hay nada elegido para mostrar: tocá «Personalizar».';
   vivas.forEach(pintarTarjeta);
   pedirFuentes();
   pintarPortada();

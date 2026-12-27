@@ -40,7 +40,7 @@ def pantalla_tv_vista():
     tok = request.args.get("token")
     if not _tv_autorizado():
         return ("Pantalla no autorizada. Pedile la dirección al administrador "
-                "en ⚙ Configuración → Modo televisor."), 403
+                "en Configuración › Modo televisor."), 403
     tambo = nucleo._tambo_del_request()
     vista = request.args.get("vista")
     if vista not in pantalla_tv.VISTAS:

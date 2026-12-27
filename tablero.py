@@ -181,7 +181,7 @@ INDICADORES = [
                   "Los días INCOMPLETOS no se promedian: la copia de la base corta a "
                   "mitad de un día y ese día a medias tiraba el número abajo. Un día "
                   "entra si tiene al menos los «ordeños por día» que carga el tambo "
-                  "en ⚙ Configuración; el detalle de la tarjeta dice sobre cuántos "
+                  "en Configuración; el detalle de la tarjeta dice sobre cuántos "
                   "días promedió y cuántos dejó afuera."),
     },
     {
@@ -265,7 +265,7 @@ INDICADORES = [
         "destino": "Rendimiento Sala",
         "grupo": "Ordeño",
         "ayuda": ("Vacas distintas ordeñadas por día sobre los puestos de la sala "
-                  "(⚙ Configuración). Uso de la capacidad instalada."),
+                  "(Configuración). Uso de la capacidad instalada."),
     },
     {
         "clave": "vacas_persona",
@@ -276,7 +276,7 @@ INDICADORES = [
         "destino": "Rendimiento Sala",
         "grupo": "Ordeño",
         "ayuda": ("Vacas distintas ordeñadas por día sobre la cantidad de personas "
-                  "del ordeño (⚙ Configuración). Productividad de la mano de obra."),
+                  "del ordeño (Configuración). Productividad de la mano de obra."),
     },
     {
         "clave": "mortandad_terneros",
@@ -363,7 +363,7 @@ INDICADORES = [
         # naranja si hay amarillos, verde si no). Y no se rellena con una lectura vieja: es del gateway local.
         "color_propio": True, "sin_ultima_lectura": True,
         "ayuda": ("Cuántos sensores del Monitoreo IoT están en rojo, amarillo y verde según los límites de "
-                  "color que se cargan en ⚙ Configuración › Entradas/Salidas, y cuántos están sin datos (no mandaron "
+                  "color que se cargan en Configuración › Entradas/Salidas, y cuántos están sin datos (no mandaron "
                   "nada en los últimos 30 minutos: eso cuenta como alarma, tengan límites o no). El color de la "
                   "tarjeta es el del sensor más grave."),
     },

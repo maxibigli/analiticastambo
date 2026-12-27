@@ -24,7 +24,7 @@ function filaCamara(cam) {
            value="${escHtml(cam.nombre || '')}" style="flex:1 1 220px">
     <input type="number" class="cam-canal" placeholder="Canal" min="1" max="${MAX_CAMARAS}"
            value="${cam.canal ?? ''}" style="flex:0 0 90px">
-    <button type="button" class="secundario cam-quitar" title="Quitar esta cámara">✕</button>
+    <button type="button" class="secundario cam-quitar" >Quitar</button>
   </div>`;
 }
 
@@ -113,7 +113,7 @@ async function cargarConfigCamaras() {
     document.getElementById('cam-nvr-usuario').value = cfg.nvr_usuario || '';
     document.getElementById('cam-nvr-contrasena').value = '';
     document.getElementById('cam-nvr-contrasena-nota').textContent = cfg.nvr_contrasena_configurada
-      ? 'Ya hay una contraseña guardada — dejá el campo vacío para conservarla.'
+      ? 'Ya hay una contraseña guardada: dejá el campo vacío para conservarla.'
       : 'Sin contraseña guardada todavía.';
     document.getElementById('cam-nvr-plantilla').value = cfg.nvr_plantilla || NVR_PLANTILLA_DEFECTO_FRONT;
     document.getElementById('cam-nvr-seg-antes').value = cfg.camara_seg_antes ?? '';
@@ -139,7 +139,7 @@ document.getElementById('cam-guardar').addEventListener('click', async () => {
       body: JSON.stringify(datos),
     });
     await cargarConfigCamaras();   // recarga: refleja contrasena_configurada y la plantilla efectiva
-    estado.textContent = '✔ Guardado.';
+    estado.textContent = 'Guardado.';
   } catch (e) {
     estado.textContent = 'Error al guardar: ' + e.message;
   }
@@ -172,8 +172,8 @@ async function cargarLavadoAuto() {
 function pintarLavadoAuto() {
   const cont = document.getElementById('config-lavado-auto-etapas');
   cont.innerHTML = lavadoAutoEtapas.map((etapa, i) => `
-    <div style="border:1px solid var(--card-border,#333);border-radius:10px;padding:14px;margin-bottom:12px">
-      <div style="font-weight:600;margin-bottom:10px">Etapa ${i + 1}</div>
+    <div class="cfg-bloque">
+      <h3>Etapa ${i + 1}</h3>
       <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px">
         ${lavadoAutoReles.map(r => `
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
@@ -223,7 +223,7 @@ document.getElementById('config-lavado-auto-guardar').addEventListener('click', 
     });
     lavadoAutoOriginal = JSON.stringify(lavadoAutoEtapas);
     pintarLavadoAuto();
-    estado.textContent = '✔ Guardado.';
+    estado.textContent = 'Guardado.';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
   }
@@ -240,21 +240,21 @@ function pintarEstadoArchivos(d) {
 
   const t = a.toros || {}, g = d.genetica || {};
   let ht = [];
-  if (t.configurada && !t.existe) ht.push(rojo('⚠ La ruta que pusiste no existe.'));
+  if (t.configurada && !t.existe) ht.push(rojo('La ruta que pusiste no existe.'));
   ht.push(t.archivos && t.archivos.length
     ? `Leyendo: <b>${t.archivos.map(escHtml).join(' + ')}</b>`
     : rojo('No se encontró ningún catálogo de toros.'));
-  if (g.error) ht.push(rojo('⚠ ' + escHtml(g.error)));
+  if (g.error) ht.push(rojo('' + escHtml(g.error)));
   else if (g.toros != null) ht.push(`${g.toros} toros, ${g.con_riesgo} con datos de salud`);
-  if (g.aviso_simulado) ht.push(rojo('⚠ ' + escHtml(g.aviso_simulado)));
-  document.getElementById('cfg-estado-toros').innerHTML = ht.join(' · ');
+  if (g.aviso_simulado) ht.push(rojo('' + escHtml(g.aviso_simulado)));
+  document.getElementById('cfg-estado-toros').innerHTML = ht.join('<br>');
 
   const p = a.precios || {}, pr = d.precios || {};
   let hp = [];
-  if (p.configurada && !p.existe) hp.push(rojo('⚠ La ruta que pusiste no existe.'));
+  if (p.configurada && !p.existe) hp.push(rojo('La ruta que pusiste no existe.'));
   hp.push(p.archivo ? `Leyendo: <b>${escHtml(p.archivo)}</b>`
                     : rojo('No se encontró la planilla de precios.'));
-  if (pr.error) hp.push(rojo('⚠ ' + escHtml(pr.error)));
+  if (pr.error) hp.push(rojo('' + escHtml(pr.error)));
   else {
     if (pr.insumos != null) hp.push(`${pr.insumos} insumos con precio`);
     // Sin el precio de la leche hay costo en pesos pero no litros libres, y eso
@@ -265,9 +265,9 @@ function pintarEstadoArchivos(d) {
         (pr.leche_via === 'configuracion' ? ' (la de Configuración)' : '')
       : rojo('falta el precio de la leche: sin él no hay litros libres'));
     if (pr.tipo_cambio) hp.push(`TC $${Number(pr.tipo_cambio).toLocaleString('es-AR')}`);
-    if (pr.aviso_estimado) hp.push(rojo('⚠ ' + escHtml(pr.aviso_estimado)));
+    if (pr.aviso_estimado) hp.push(rojo('' + escHtml(pr.aviso_estimado)));
   }
-  document.getElementById('cfg-estado-precios').innerHTML = hp.join(' · ');
+  document.getElementById('cfg-estado-precios').innerHTML = hp.join('<br>');
 }
 
 async function _actualizarPuestosConfig(mostrar) {
@@ -319,7 +319,7 @@ document.getElementById('cfg-mixerone-ver').addEventListener('click', async () =
     if (tambo !== tamboActual) return;        // mientras contestaba se cambió de tambo
     lista.innerHTML = d.establecimientos.length
       ? 'Tambos de esta cuenta, tocá el de acá: ' + d.establecimientos.map(e =>
-          `<button type="button" class="secundario" data-id="${escHtml(e.id)}">${escHtml(e.id)} · ${escHtml(e.nombre)}</button>`).join(' ')
+          `<button type="button" class="secundario" data-id="${escHtml(e.id)}">${escHtml(e.id)}, ${escHtml(e.nombre)}</button>`).join(' ')
       : 'La cuenta no tiene ningún establecimiento.';
   } catch (e) {
     if (tambo === tamboActual) lista.textContent = e.message;

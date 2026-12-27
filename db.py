@@ -40,7 +40,7 @@ def _conn_str(tambo_id: str, base: str | None = None) -> tuple[str, str]:
     if not server or not base:
         falta = "el servidor" if not server else "el nombre de la base"
         raise RuntimeError(f"El tambo «{nombre_de(tid)}» todavía no tiene cargado {falta}: "
-                           "se carga en «⚙ Configuración › Conexión a la base».")
+                           "se carga en «Configuración › Conexión a la base».")
     partes = [
         "DRIVER={ODBC Driver 18 for SQL Server}",
         f"SERVER={server}",
@@ -53,7 +53,7 @@ def _conn_str(tambo_id: str, base: str | None = None) -> tuple[str, str]:
         if not pwd:
             raise RuntimeError(
                 f"Falta la contraseña del tambo '{tid}'. Definila en la página "
-                f"«⚙ Configuración», o con la variable de entorno "
+                f"«Configuración», o con la variable de entorno "
                 f"{nombre_variable_password(tid)} (reiniciando la aplicación "
                 f"después) — ver INSTALL.md."
             )

@@ -135,7 +135,7 @@ document.getElementById('config-iot-mapa-salidas').addEventListener('click', asy
   try {
     const r = await pedirJSON('/api/iot/mapa/probar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ canal: clave }) });
     pedido = r.pedido;
-    estado.textContent = '⏳ Pulso a «' + nombre + '» en cola, esperando al gateway…';
+    estado.textContent = 'Pulso a «' + nombre + '» en cola, esperando al gateway…';
     let res = null;
     for (let i = 0; i < 20; i++) {                       // el gateway revisa los pedidos cada ~3 s
       await new Promise(ok => setTimeout(ok, 1000));
@@ -143,16 +143,16 @@ document.getElementById('config-iot-mapa-salidas').addEventListener('click', asy
       if (res.ejecutado) break;
     }
     if (res && res.ejecutado) {
-      estado.textContent = res.resultado === 'ok' ? '✔ Pulso enviado a «' + nombre + '».'
-        : '✖ «' + nombre + '»: ' + (res.resultado || 'sin detalle');
+      estado.textContent = res.resultado === 'ok' ? 'Pulso enviado a «' + nombre + '».'
+        : '«' + nombre + '»: ' + (res.resultado || 'sin detalle');
     } else {
       const c = await pedirJSON('/api/iot/mapa/probar/' + pedido, { method: 'DELETE' });
       estado.textContent = c.cancelado
-        ? '✖ El gateway no tomó el pedido en 20 s (¿está corriendo iot_lavado.py?). Se canceló: no se va a disparar después.'
-        : '⏳ El gateway justo lo tomó: mirá el relé y volvé a tocar «Probar» si hace falta.';
+        ? 'El gateway no tomó el pedido en 20 s (¿está corriendo iot_lavado.py?). Se canceló: no se va a disparar después.'
+        : 'El gateway justo lo tomó: mirá el relé y volvé a tocar «Probar» si hace falta.';
     }
   } catch (e) {
-    estado.textContent = '✖ ' + e.message;
+    estado.textContent = '' + e.message;
   } finally {
     mapaProbando = false;
     document.querySelectorAll('[data-mapa-probar]').forEach(b => { b.disabled = !b.dataset.estabaActivo; });
@@ -190,7 +190,7 @@ document.getElementById('config-iot-mapa-guardar').addEventListener('click', asy
       body: JSON.stringify({ entradas: armar('entradas'), salidas: armar('salidas') }),
     });
     await cargarMapaModbus();
-    estado.textContent = '✔ Guardado.';
+    estado.textContent = 'Guardado.';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;   // lo escrito queda como está para corregirlo
   }
@@ -303,13 +303,13 @@ function orgFilaModbus(id, c, i) {
     nc = '<td></td>';
   }
   const funciones = dig ? (orgDatos.funciones_entrada || []) : (orgDatos.funciones_analogica || []);
-  const ult = !ultimo ? '—' : (dig ? (ultimo.valor ? 'activo' : 'inactivo') : fmt(ultimo.valor)) + ' · ' + orgFecha(ultimo.fecha_hora);
+  const ult = !ultimo ? '—' : (dig ? (ultimo.valor ? 'activo' : 'inactivo') : fmt(ultimo.valor)) + ', ' + orgFecha(ultimo.fecha_hora);
   return '<tr><td>' + campo('clave', c.clave, 90, 'maxlength="40"') + '</td><td>' + (ORG_TIPOS[c.grupo] || c.grupo) + '</td><td>'
     + campo('nombre', c.nombre, 110, 'maxlength="40"') + '</td><td>' + lista('funcion', funciones, c.funcion) + '</td><td>'
     + campo('direccion', c.direccion, 64, 'inputmode="numeric" placeholder="obligatoria"') + '</td><td>'
     + campo('unit_id', c.unit_id, 44, 'inputmode="numeric" placeholder="' + escHtml(orgEdit[id].unit_id) + '"') + '</td>' + analogico + nc
     + '<td>' + sensor + '</td><td class="aviso" style="margin:0">' + escHtml(ult) + '</td><td><button class="secundario" type="button" '
-    + 'data-org-accion="borrar-canal" ' + attrs + ' title="Sacar este canal">✕</button></td></tr>';
+    + 'data-org-accion="borrar-canal" ' + attrs + ' >Sacar</button></td></tr>';
 }
 
 function orgBloqueModbus(o) {
@@ -335,8 +335,8 @@ function orgBloqueModbus(o) {
     + entrada('ventana', e.ventana, 80, 'inputmode="numeric"') + '</label></div>'
     + '<div class="aviso" style="margin:6px 0 2px">' + escHtml(estado) + '</div>' + error + canales
     + '<div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">'
-    + '<button class="secundario" type="button" data-org-accion="canal-an" data-org="' + id + '">➕ Canal analógico</button>'
-    + '<button class="secundario" type="button" data-org-accion="canal-dig" data-org="' + id + '">➕ Canal digital</button>'
+    + '<button class="secundario" type="button" data-org-accion="canal-an" data-org="' + id + '">+ Canal analógico</button>'
+    + '<button class="secundario" type="button" data-org-accion="canal-dig" data-org="' + id + '">+ Canal digital</button>'
     + '<button type="button" data-org-accion="guardar" data-org="' + id + '"' + (orgCambiado(o.id) ? '' : ' disabled') + '>Guardar equipo</button>'
     + '<button class="secundario" type="button" data-org-accion="eliminar" data-org="' + id + '">Eliminar equipo</button></div></div>';
 }
@@ -349,7 +349,7 @@ const ESTADO_ORDEN = {
 // «pulso, ejecutada · lun, 23/11/2026, 10:15»: lo que se SABE de la última orden. Nunca el estado real de un relé: LactIA no lo ve.
 function orgTextoOrden(o) {
   const cuando = orgFecha(o.resuelta || o.entregada || o.creada);
-  return o.accion + ', ' + (ESTADO_ORDEN[o.estado] || o.estado) + ' · ' + cuando + (o.estado === 'error' && o.resultado ? ': ' + o.resultado : '');
+  return o.accion + ', ' + (ESTADO_ORDEN[o.estado] || o.estado) + ', ' + cuando + (o.estado === 'error' && o.resultado ? ': ' + o.resultado : '');
 }
 
 function orgFilaSalida(id, c, i) {
@@ -367,12 +367,12 @@ function orgFilaSalida(id, c, i) {
   const deshab = listo ? '' : ' disabled title="Guardá el equipo primero"';
   const boton = (que, texto) => '<button type="button" class="secundario" data-org-accion="orden" data-org="' + escHtml(id) + '" data-canal="'
     + escHtml(c.clave) + '" data-orden="' + que + '"' + deshab + '>' + texto + '</button>';
-  const botones = c.modo === 'pulso' ? boton('pulso', '⚡ Pulso') : (c.modo === 'sostenida' ? boton('prender', 'Prender') + ' ' + boton('apagar', 'Apagar') : '');
+  const botones = c.modo === 'pulso' ? boton('pulso', 'Pulso') : (c.modo === 'sostenida' ? boton('prender', 'Prender') + ' ' + boton('apagar', 'Apagar') : '');
   const ultima = guardado && guardado.ultima_orden ? orgTextoOrden(guardado.ultima_orden) : 'sin órdenes todavía';
   return '<tr><td>' + campo('clave', c.clave, 96, 'maxlength="40"') + '</td><td>Salida</td><td>' + campo('nombre', c.nombre, 120, 'maxlength="40"')
     + '</td><td>' + modo + '</td><td>' + pulso + '</td><td><span class="aviso" style="margin:0">—</span></td><td>' + botones
     + '<div class="aviso" style="margin:2px 0 0">última orden: ' + escHtml(ultima) + '</div></td><td><button class="secundario" type="button" '
-    + 'data-org-accion="borrar-canal" ' + attrs + ' title="Sacar este canal">✕</button></td></tr>';
+    + 'data-org-accion="borrar-canal" ' + attrs + ' >Sacar</button></td></tr>';
 }
 
 function orgTablaOrdenes(o) {
@@ -425,11 +425,11 @@ function orgFilaCanal(id, c, i) {
     ajuste = '<td>' + campo('factor', c.factor, 56, 'inputmode="decimal" placeholder="1"') + '</td><td>'
       + campo('offset', c.offset, 56, 'inputmode="decimal" placeholder="0"') + '</td>';
   }
-  const ult = !ultimo ? '—' : (dig ? (ultimo.valor ? 'activo' : 'inactivo') : fmt(ultimo.valor)) + ' · ' + orgFecha(ultimo.fecha_hora);
+  const ult = !ultimo ? '—' : (dig ? (ultimo.valor ? 'activo' : 'inactivo') : fmt(ultimo.valor)) + ', ' + orgFecha(ultimo.fecha_hora);
   return '<tr><td>' + campo('clave', c.clave, 96, 'maxlength="40"') + '</td><td>' + (ORG_TIPOS[c.grupo] || c.grupo) + '</td><td>'
     + campo('nombre', c.nombre, 120, 'maxlength="40"') + '</td>' + ajuste + '<td>' + sensor + '</td><td class="aviso" style="margin:0">'
     + escHtml(ult) + '</td><td><button class="secundario" type="button" data-org-accion="borrar-canal" ' + attrs
-    + ' title="Sacar este canal">✕</button></td></tr>';
+    + ' >Sacar</button></td></tr>';
 }
 
 function pintarOrigenes() {
@@ -438,12 +438,12 @@ function pintarOrigenes() {
     const e = orgEdit[o.id], id = escHtml(o.id), st = o.estado || {};
     const fila = 'style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"';
     let estado = !st.ultima_recepcion ? 'Todavía no llegó nada.'
-      : 'Última recepción: ' + orgFecha(st.ultima_recepcion, true) + ' · ' + (st.recibidas || 0) + ' recibidas · ' + (st.ignorados || 0) + ' ignoradas';
+      : 'Última recepción: ' + orgFecha(st.ultima_recepcion, true) + ', con ' + (st.recibidas || 0) + ' recibidas y ' + (st.ignorados || 0) + ' ignoradas';
     const error = st.ultimo_error ? '<div class="aviso" style="margin:4px 0;color:var(--lac-danger,#e5534b)">Último error ('
       + escHtml(orgFecha(st.error_fecha, true)) + '): ' + escHtml(st.ultimo_error) + '</div>' : '';
     const canales = e.canales.length
-      ? '<div style="overflow:auto"><table class="tabla" style="width:100%"><thead><tr><th>Clave</th><th>Tipo</th><th>Nombre</th><th>Factor · Modo</th><th>Offset · Pulso (s)</th>'
-        + '<th>Sensor</th><th>Último valor recibido · Órdenes</th><th></th></tr></thead><tbody>' + e.canales.map((c, i) => orgFilaCanal(o.id, c, i)).join('')
+      ? '<div style="overflow:auto"><table class="tabla" style="width:100%"><thead><tr><th>Clave</th><th>Tipo</th><th>Nombre</th><th>Factor o modo</th><th>Offset o pulso (s)</th>'
+        + '<th>Sensor</th><th>Último valor u órdenes</th><th></th></tr></thead><tbody>' + e.canales.map((c, i) => orgFilaCanal(o.id, c, i)).join('')
         + '</tbody></table></div>'
       : '<div class="aviso">Sin canales todavía: agregá los que manda el equipo (la clave es la que usa el equipo en su envío).</div>';
     return '<div style="border:1px solid var(--border);border-radius:8px;padding:10px"><div ' + fila + '>'
@@ -463,16 +463,16 @@ function pintarOrigenes() {
         + escHtml(e.vencimiento) + '" style="width:90px;padding:6px"></label>' : '') + '</div>'
       + '<div class="aviso" style="margin:8px 0 2px">Dirección de envío: <code style="user-select:all;word-break:break-all">' + escHtml(orgUrl(o))
       + '</code> <button class="secundario" type="button" data-org-accion="copiar-url" data-org="' + id + '">Copiar</button>'
-      + (orgNombrePublico() ? '<div style="margin-top:4px">⚠ Esta dirección usa el nombre con el que abriste LactIA. Un equipo dentro de la red del tambo tiene que usar la IP de esta PC en su lugar (y, en ChirpStack, el token no debería viajar por internet).</div>' : '')
+      + (orgNombrePublico() ? '<div style="margin-top:4px">Ojo: esta dirección usa el nombre con el que abriste LactIA. Un equipo dentro de la red del tambo tiene que usar la IP de esta PC en su lugar (y, en ChirpStack, el token no debería viajar por internet).</div>' : '')
       + '</div>'
       + '<details style="margin:4px 0"><summary class="aviso" style="cursor:pointer">Ejemplo para probar con curl</summary>'
       + '<pre style="white-space:pre-wrap;word-break:break-all;margin:6px 0">' + escHtml(orgCurl(o)) + '</pre>'
       + '<button class="secundario" type="button" data-org-accion="copiar-curl" data-org="' + id + '">Copiar ejemplo</button></details>'
       + '<div class="aviso" style="margin:6px 0 2px">' + escHtml(estado) + '</div>' + error + canales + orgTablaOrdenes(o)
       + '<div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">'
-      + '<button class="secundario" type="button" data-org-accion="canal-an" data-org="' + id + '">➕ Canal analógico</button>'
-      + '<button class="secundario" type="button" data-org-accion="canal-dig" data-org="' + id + '">➕ Canal digital</button>'
-      + (e.puede_comandar ? '<button class="secundario" type="button" data-org-accion="canal-sal" data-org="' + id + '">➕ Salida</button>' : '')
+      + '<button class="secundario" type="button" data-org-accion="canal-an" data-org="' + id + '">+ Canal analógico</button>'
+      + '<button class="secundario" type="button" data-org-accion="canal-dig" data-org="' + id + '">+ Canal digital</button>'
+      + (e.puede_comandar ? '<button class="secundario" type="button" data-org-accion="canal-sal" data-org="' + id + '">+ Salida</button>' : '')
       + '<button type="button" data-org-accion="guardar" data-org="' + id + '"' + (orgCambiado(o.id) ? '' : ' disabled') + '>Guardar equipo</button>'
       + '<button class="secundario" type="button" data-org-accion="token" data-org="' + id + '">Nuevo token</button>'
       + '<button class="secundario" type="button" data-org-accion="eliminar" data-org="' + id + '">Eliminar equipo</button></div></div>';
@@ -503,7 +503,7 @@ async function orgCopiar(texto, boton) {
   }
   if (boton) {
     const antes = boton.textContent;
-    boton.textContent = ok ? '✔ Copiado' : 'Seleccionalo y copialo a mano';
+    boton.textContent = ok ? 'Copiado' : 'Seleccionalo y copialo a mano';
     setTimeout(() => { boton.textContent = antes; }, 2000);
   }
 }
@@ -591,7 +591,7 @@ ORG_LISTA.addEventListener('click', async ev => {
       orgOriginal[id] = JSON.stringify(e);      // lo guardado deja de contar como «cambiado» aunque falle la relectura
       await cargarOrigenes();
       await orgRefrescarSensores();
-      estado.textContent = '✔ Guardado.';
+      estado.textContent = 'Guardado.';
     } else if (accion === 'orden') {
       const canal = b.dataset.canal, que = b.dataset.orden;
       const texto = { pulso: 'un PULSO en', prender: 'PRENDER', apagar: 'APAGAR' }[que] || que;
@@ -600,14 +600,14 @@ ORG_LISTA.addEventListener('click', async ev => {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ canal: canal, accion: que }),
       });
       await cargarOrigenes();
-      estado.textContent = '✔ Orden enviada: queda pendiente hasta que el equipo la consulte.';
+      estado.textContent = 'Orden enviada: queda pendiente hasta que el equipo la consulte.';
       orgVigilarOrdenes();
     } else if (accion === 'cancelar-orden') {
       const n = b.dataset.ordenId;
       if (!confirm('¿Cancelar la orden n.º ' + n + '? Si el equipo ya la levantó, puede haberla ejecutado igual (queda «sin confirmar»).')) return;
       await pedirJSON('/api/iot/origenes/' + encodeURIComponent(id) + '/ordenes/' + encodeURIComponent(n), { method: 'DELETE' });
       await cargarOrigenes();
-      estado.textContent = '✔ Orden cancelada.';
+      estado.textContent = 'Orden cancelada.';
     } else if (accion === 'token') {
       if (!confirm('El token anterior deja de servir YA: el equipo no va a poder mandar datos hasta que le cargues el nuevo. ¿Seguir?')) return;
       const r = await pedirJSON('/api/iot/origenes/' + encodeURIComponent(id) + '/token', { method: 'POST' });
@@ -620,7 +620,7 @@ ORG_LISTA.addEventListener('click', async ev => {
       delete orgEdit[id];
       await cargarOrigenes();
       await orgRefrescarSensores();
-      estado.textContent = '✔ Equipo eliminado.';
+      estado.textContent = 'Equipo eliminado.';
     }
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;     // lo escrito queda como está para corregirlo
@@ -671,8 +671,8 @@ document.getElementById('config-iot-origenes-crear').addEventListener('click', a
     if (r.token) orgToken = { nombre: r.origen.nombre, token: r.token };     // solo los equipos HTTP tienen token
     orgCerrarAlta();
     await cargarOrigenes();
-    estado.textContent = r.token ? '✔ Equipo creado. Copiá el token de arriba: no se vuelve a mostrar.'
-      : '✔ Equipo creado. Agregale los canales que querés leer.';
+    estado.textContent = r.token ? 'Equipo creado. Copiá el token de arriba: no se vuelve a mostrar.'
+      : 'Equipo creado. Agregale los canales que querés leer.';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
   }
@@ -693,11 +693,11 @@ function anaTexto(v) { return v == null ? '' : String(v); }
 
 function anaEnVivo(c) {
   if (c.raw == null) return 'sin lectura';
-  if (c.sin_senal) return `${c.raw} · ⚠ sin señal (${String(c.ma).replace('.', ',')} mA)`;
-  if (c.ma == null) return `${c.raw} · sin calibrar`;
+  if (c.sin_senal) return `${c.raw}, sin señal (${String(c.ma).replace('.', ',')} mA)`;
+  if (c.ma == null) return `${c.raw}, sin calibrar`;
   const sens = anaSensores.find(s => s.clave === c.sensor);
-  const valor = c.valor == null ? '' : ` · ${fmt(c.valor)}${sens && sens.unidad ? ' ' + sens.unidad : ''}`;
-  return `${c.raw} · ${String(c.ma).replace('.', ',')} mA${valor}`;
+  const valor = c.valor == null ? '' : `, ${fmt(c.valor)}${sens && sens.unidad ? ' ' + sens.unidad : ''}`;
+  return `${c.raw}, ${String(c.ma).replace('.', ',')} mA${valor}`;
 }
 
 function anaCambiado() { return JSON.stringify(anaActual) !== anaOriginal; }
@@ -709,7 +709,7 @@ function pintarAnalogicas() {
       style="width:${ancho}px;padding:6px">`;
   t.innerHTML = `
     <thead><tr><th>Entrada</th><th>Sensor</th><th>Dirección Modbus (3X)</th><th>Crudo a 4 mA</th>
-      <th>Crudo a 20 mA</th><th>Valor a 4 mA</th><th>Valor a 20 mA</th><th>En vivo (crudo · mA · valor)</th>
+      <th>Crudo a 20 mA</th><th>Valor a 4 mA</th><th>Valor a 20 mA</th><th>En vivo (crudo, mA y valor)</th>
       <th></th></tr></thead>
     <tbody>${anaCanales.map(c => {
       const a = anaActual[c.clave];
@@ -807,14 +807,14 @@ document.getElementById('config-iot-ana-guardar').addEventListener('click', asyn
   estado.textContent = 'Guardando…';
   // Las direcciones largas del M300 (30001…39999) el servidor las guarda como la de protocolo (30001 -> 0).
   const convertidas = Object.values(anaActual).map(c => Number(c.direccion))
-    .filter(d => d >= 30001 && d <= 39999).map(d => `${d} → ${d - 30001}`);
+    .filter(d => d >= 30001 && d <= 39999).map(d => `${d} es ${d - 30001}`);
   try {
     await pedirJSON('/api/iot/analogicas', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ canales: anaActual }),
     });
     await cargarAnalogicas(true);   // vuelve a leer: el servidor completa el rango en blanco con el del sensor
-    estado.textContent = '✔ Guardado.' + (convertidas.length ? ` Direcciones convertidas: ${convertidas.join(', ')}.` : '');
+    estado.textContent = 'Guardado.' + (convertidas.length ? ` Direcciones convertidas: ${convertidas.join(', ')}.` : '');
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
   }
@@ -882,7 +882,7 @@ document.getElementById('config-iot-vu-guardar').addEventListener('click', async
     });
     await cargarVumetrosConfig();
     iotSensoresUltimo = '';       // que el panel IoT se redibuje con lo nuevo en el próximo refresco
-    estado.textContent = '✔ Guardado.';
+    estado.textContent = 'Guardado.';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
   }
@@ -922,7 +922,7 @@ function pintarSensoresConfig() {
     const enOrigen = s.clave && senAsignadosOrigen[s.clave];
     const enUso = s.clave && (senAsignados.includes(s.clave) || enOrigen);
     const borrar = `<button class="secundario" type="button" data-i="${i}" data-sen-borrar="1"
-        ${enUso ? 'disabled title="Tiene una entrada asignada: sacalo de ahí primero"' : 'title="Sacar este sensor"'}>✕</button>`;
+        ${enUso ? 'disabled title="Tiene una entrada asignada: sacalo de ahí primero"' : 'title="Sacar este sensor"'}>Sacar</button>`;
     // Las entradas digitales: las del M300 y las de cada equipo que manda por HTTP, cada grupo con su nombre. Una entrada
     // que el sensor tiene guardada y ya no existe (se sacó el canal o el equipo) se ve igual, marcada, en vez de desaparecer.
     const opcionEntrada = (e, texto) => `<option value="${escHtml(e.clave)}"${s.entrada === e.clave ? ' selected' : ''}>${escHtml(texto)}</option>`;
@@ -936,7 +936,7 @@ function pintarSensoresConfig() {
       + (Object.keys(gruposOrigen).length ? '<optgroup label="Equipo principal (M300)">' + delM300 + '</optgroup>' : delM300)
       + Object.values(gruposOrigen).map(g => '<optgroup label="' + escHtml(g.nombre) + '">' + g.filas.join('') + '</optgroup>').join('')
       + (s.entrada && !senEntradas.some(e => e.clave === s.entrada)
-        ? '<option value="' + escHtml(s.entrada) + '" selected>⚠ ' + escHtml(s.entrada) + ' (ya no existe)</option>' : '');
+        ? '<option value="' + escHtml(s.entrada) + '" selected>' + escHtml(s.entrada) + ' (ya no existe)</option>' : '');
     const lugar = `<span class="sen-asa" data-i="${i}" title="Arrastrá para cambiar de lugar (el orden de acá es el del panel)"
         style="cursor:grab;font-size:18px;line-height:1;user-select:none;padding:0 4px">⠿</span>
       <span style="display:flex;flex-direction:column;gap:2px">
@@ -959,7 +959,7 @@ function pintarSensoresConfig() {
     }
     const alarma = s.rol === 'alarma', equipo = s.rol === 'estado';
     // La prioridad de los estados de equipo es el orden de la lista: si dos están activos a la vez, gana el de más arriba.
-    const orden = equipo ? '<span class="aviso" style="margin:0" title="Si dos estados están activos a la vez, gana el que está más arriba en la lista">↑ gana el de arriba</span>' : '';
+    const orden = equipo ? '<span class="aviso" style="margin:0" title="Si dos estados están activos a la vez, gana el que está más arriba en la lista">gana el de arriba</span>' : '';
     return `<div class="sen-fila" data-i="${i}" style="border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         ${base}
         <span class="aviso" style="min-width:70px;font-weight:600;margin:0">Digital</span>
@@ -1075,7 +1075,7 @@ document.getElementById('config-iot-sen-guardar').addEventListener('click', asyn
     });
     await Promise.all([cargarSensoresConfig(), cargarAnalogicas(true), cargarVumetrosConfig()]);
     iotSensoresUltimo = '';       // que el panel IoT se redibuje con lo nuevo en el próximo refresco
-    estado.textContent = '✔ Guardado.';
+    estado.textContent = 'Guardado.';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
   }

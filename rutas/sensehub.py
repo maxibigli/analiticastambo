@@ -42,7 +42,7 @@ def api_sensehub_cruce():
     ip = cfg.get("sensehub_ip")
     if not ip:
         return jsonify({"error": "Este tambo no tiene configurada la IP del controlador "
-                                 "SenseHub (⚙ Configuración)."}), 400
+                                 "SenseHub (Configuración)."}), 400
 
     salida = {"tambo": tambo, "ip": ip,
               "usuario_env": sensehub.variable_usuario(tambo),

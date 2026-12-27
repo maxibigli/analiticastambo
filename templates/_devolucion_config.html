@@ -2,9 +2,8 @@
    _devolucion.html, usa `pedirJSON`, `escHtml`, `tamboActual` y `tambosInfo` del script principal recién al abrirse.
    Guarda en devolucion_config.json (fuera de git: tiene nombres de personas). #}
 {% raw %}
-<section class="card" id="config-devolucion-card" hidden>
+<section class="cfg-sec" id="config-devolucion-card" hidden>
   <style>
-    #config-devolucion-card h3 { margin: 20px 0 4px; font-size: 14px; color: var(--accent); }
     #config-devolucion-card .devo-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
     #config-devolucion-card label { font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
     #config-devolucion-card input, #config-devolucion-card select { padding: 6px 8px; }
@@ -17,7 +16,7 @@
     #config-devolucion-card .devo-problema { margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
       background: color-mix(in srgb, var(--critical) 16%, transparent); }
   </style>
-  <h2>📅 Devolución semanal</h2>
+  <h2>Devolución semanal</h2>
   <span class="aviso">Cómo se arma la pestaña «Devolución semanal» de Rutina de ordeño, para <b id="devocfg-tambo"></b>.</span>
   <div id="devocfg-aviso" class="aviso" role="status" style="margin-top:8px"></div>
   <div id="devocfg-cuerpo"></div>
@@ -44,7 +43,7 @@
       ['pct_lentos', 'Bretes lentos: menos de (%)', 'p'], ['pct_sin_id', 'Sin identificar: hasta (%)', 'p']],
     rotativa: [
       ['vacas_h_verde', 'Vacas por hora: verde desde', 'n'], ['vacas_h_rojo', 'Vacas por hora: rojo por debajo de', 'n'],
-      ['vuelta_s', 'Duración de la vuelta', 't'], ['id_pezonera_s', 'Identificación → pezonera', 't'],
+      ['vuelta_s', 'Duración de la vuelta', 't'], ['id_pezonera_s', 'De la identificación a la pezonera', 't'],
       ['pct_forzadas', 'Retiradas forzadas: hasta (%)', 'p'], ['pct_sin_id', 'Sin identificar: hasta (%)', 'p']],
   };
 
@@ -119,7 +118,7 @@
       const v = (cfg.objetivos || {})[clave];
       M.objetivos[clave] = formato === 't' ? mss(v) : conComa(v);
     });
-    $('devocfg-aviso').innerHTML = r.problema ? `<div class="devo-problema">⚠ ${escHtml(r.problema)}</div>` : '';
+    $('devocfg-aviso').innerHTML = r.problema ? `<div class="devo-problema">${escHtml(r.problema)}</div>` : '';
     if (!M.turnos.size) [1, 2, 3].forEach(n => Object.assign(turnoDe(n), { provisorio: true }));
     pintar();
     buscarTurnos(tambo, mio, 40);
@@ -186,7 +185,7 @@
             value="${escHtml(t.sectores[i] || '')}" aria-label="Turno ${n}, sector ${i + 1}"></td>`).join('')}</tr>`;
     }).join('');
     caja.innerHTML = `<table><thead><tr><th>Turno</th><th>Nombre del turno</th>
-      ${sect.map(([a, z], i) => `<th>Sector ${i + 1} · puestos ${a} a ${z}${M.lados > 1
+      ${sect.map(([a, z], i) => `<th>Sector ${i + 1}, puestos ${a} a ${z}${M.lados > 1
         ? ` y ${a + M.porLado} a ${z + M.porLado}` : ''}</th>`).join('')}</tr></thead><tbody>${filas}</tbody></table>`;
   }
 
@@ -204,7 +203,7 @@
         <select data-campo="reemplazo" data-k="${k}" data-prop="sector" aria-label="Sector">
           ${opciones(Array.from({ length: Math.max(cuantos, Number(x.sector) || 0) }, (_, i) => i + 1), x.sector, i => `Sector ${i}`)}</select>
         <input maxlength="40" data-campo="reemplazo" data-k="${k}" data-prop="nombre" value="${escHtml(x.nombre)}" placeholder="Quién estuvo">
-        <button type="button" class="secundario" data-accion="quitar" data-k="${k}" aria-label="Quitar este reemplazo">✕</button>
+        <button type="button" class="secundario" data-accion="quitar" data-k="${k}" aria-label="Quitar este reemplazo">Quitar</button>
       </div>`).join('');
     caja.innerHTML = `<h3>Reemplazos de un día</h3>
       <span class="aviso">Cuando ese día estuvo otra persona en un sector.</span>${filas}

@@ -248,7 +248,7 @@ def _evento(crudo, habilitadas: set, ahora: datetime.datetime) -> tuple:
         raise EventoInvalido("«analitica» no es un análisis que LactIA conozca.")
     if analitica not in habilitadas:
         nombre = next(a["nombre"] for a in ia_analiticas.ANALITICAS if a["clave"] == analitica)
-        raise EventoInvalido(f"«{nombre}» no está encendido en este tambo (⚙ Configuración › 🧠 IA).")
+        raise EventoInvalido(f"«{nombre}» no está encendido en este tambo (Configuración › IA).")
     valor = VALIDADORES[analitica](crudo.get("valor"))
     confianza = None
     if crudo.get("confianza") is not None:

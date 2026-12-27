@@ -33,7 +33,7 @@ function pintarCalificacion(d, tambo) {
   califDatos = d;
   califTambo = tambo;
   const nombre = (tambosInfo[tambo] || {}).nombre || tambo;
-  document.getElementById('calif-tambo').textContent = `${nombre} · sala ${d.sala}`;
+  document.getElementById('calif-tambo').textContent = `${nombre}, sala ${d.sala}`;
   const umbral = document.getElementById('calif-umbral');
   umbral.value = d.umbral_prep_s ?? '';
   umbral.placeholder = d.umbral_prep_defecto ?? 'sin objetivo';
@@ -43,12 +43,12 @@ function pintarCalificacion(d, tambo) {
       + 'suele ser de minutos y no hay un número que sirva para todos. Vacío = la colocación no se puntúa y su peso se reparte entre los demás.';
   document.getElementById('calif-tolerancias-cont').hidden = !d.tolerancias.length;
   document.getElementById('calif-tolerancias').innerHTML = d.tolerancias.map(t => `
-    <label class="aviso" style="display:flex;flex-direction:column;gap:3px">${escHtml(t.label)}
+    <label class="cfg-campo">${escHtml(t.label)}
       <input type="number" min="10" max="3600" data-clave="${escHtml(t.clave)}" value="${t.valor ?? ''}" placeholder="${t.defecto}" style="width:130px;padding:7px 8px">
     </label>`).join('');
   document.getElementById('calif-propios').textContent = d.propios ? '· pesos propios de este tambo' : '· los de fábrica';
   document.getElementById('calif-pesos').innerHTML = d.componentes.map(c => `
-    <label class="aviso" style="display:flex;flex-direction:column;gap:3px">${escHtml(c.label)}
+    <label class="cfg-campo">${escHtml(c.label)}
       <input type="number" min="0" max="100" data-clave="${escHtml(c.clave)}" value="${c.peso}" style="width:100px;padding:7px 8px">
       <span style="color:var(--muted);font-size:11px">de fábrica: ${c.defecto}</span>
     </label>`).join('');
@@ -165,7 +165,7 @@ function pintarOrdenoVivo(d, tambo) {
   ovTambo = tambo;
   const guardado = d.config.guardado || {};
   const nombre = (tambosInfo[tambo] || {}).nombre || tambo;
-  document.getElementById('ov-tambo').textContent = `${nombre} · sala ${d.sala}`;
+  document.getElementById('ov-tambo').textContent = `${nombre}, sala ${d.sala}`;
   document.getElementById('ov-problema').textContent = d.problema || '';
   [['ov-dias', guardado.dias_vivo, d.dias_fabrica], ['ov-corte', guardado.puntaje_corte, d.puntaje_corte_fabrica]]
     .forEach(([id, valor, fabrica]) => {
@@ -177,7 +177,7 @@ function pintarOrdenoVivo(d, tambo) {
     'con ordeños. Con pocos se entera antes y puede ser casualidad; con muchos tarda más en notar un arreglo.';
   const limites = guardado.limites || {};
   document.getElementById('ov-limites').innerHTML = d.limites.map(l => `
-    <label class="aviso" style="display:flex;flex-direction:column;gap:3px">${escHtml(l.nombre)}
+    <label class="cfg-campo">${escHtml(l.nombre)}
       <span><input type="text" inputmode="decimal" data-limite="${escHtml(l.medida)}" value="${ovTexto(limites[l.medida])}"
         placeholder="${ovTexto(l.fabrica)}" aria-label="Límite de ${escHtml(l.nombre)}" style="width:90px;padding:7px 8px"> %</span>
     </label>`).join('');
@@ -191,15 +191,15 @@ function pintarOrdenoVivo(d, tambo) {
       <input type="text" inputmode="decimal" data-tolerancia="${escHtml(m)}" aria-label="Tolerancia de ${escHtml(d.medidas[m].nombre)}"
         value="${ovTexto((guardado.tolerancias || {})[m])}" placeholder="${ovTexto(d.medidas[m].piso)}" style="width:80px;padding:6px 8px">
       <span class="aviso">${d.medidas[m].unidad === '%' ? 'puntos' : escHtml(d.medidas[m].unidad)}</span></td></tr>`).join('');
-  const compartir = d.sala !== 'convencional' ? '' : `<label class="aviso" style="display:flex;gap:6px;align-items:center;margin-top:10px">
+  const compartir = d.sala !== 'convencional' ? '' : `<label class="cfg-tilde" style="margin-top:10px">
       <input type="checkbox" id="ov-compartidas"${d.config.compartidas ? ' checked' : ''}>
       Los dos lados comparten unidades (la 1 atiende el puesto 1 y el ${d.por_lado + 1})</label>
     <span class="aviso" style="display:block">La sala está cargada como ${d.lados} lados × ${d.por_lado} puestos.</span>`;
   document.getElementById('ov-puntaje').innerHTML = `
-    <p class="aviso" style="margin-top:8px">Es el puntaje de «Unidades con fallas» y el de Rutina de ordeño › 🔧 Unidades.
+    <p class="aviso" style="margin-top:8px">Es el puntaje de «Unidades con fallas» y el de la pestaña «Unidades» de Rutina de ordeño.
       Cada factor resta puntos cuando la unidad se aparta de lo esperado más que su tolerancia.</p>
     ${compartir}
-    <label class="aviso" style="display:flex;flex-direction:column;gap:3px;width:fit-content;margin-top:10px">
+    <label class="cfg-campo cfg-solo">
       Ordeños mínimos para puntuar una unidad
       <input type="text" inputmode="numeric" id="ov-min" value="${ovTexto(guardado.min_ordenos)}"
         placeholder="${d.min_ordenos_fabrica}" style="width:110px;padding:7px 8px"></label>

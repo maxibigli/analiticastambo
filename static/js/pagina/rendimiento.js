@@ -426,7 +426,7 @@ async function cargarRendimiento() {
     // que decirlo, si no un promedio sobre 6 días se lee como si fuera sobre 7.
     const notas = [];
     if (faltan.length)
-      notas.push('Falta configurar ' + faltan.join(' y ') + ' — en ⚙ Configuración → Sala de ordeño.');
+      notas.push('Falta configurar ' + faltan.join(' y ') + ' en Configuración, en «General».');
     if (diasParciales)
       notas.push(`Se dejaron afuera ${diasParciales} día(s) con menos de ${ordenosDia} `
                  + `sesiones (incompletos): los promedios por día son sobre `
@@ -880,7 +880,7 @@ async function cargarRendimiento() {
     // el mismo dato, así que la tabla no puede discrepar del gráfico.
     document.getElementById('rend-perm-arreo-nota').textContent = arreoMin
       ? ` El arreo configurado es de ${arreoMin} min por sesión.`
-      : ' ⚠ No hay arreo configurado (⚙ Configuración → Sala de ordeño): las horas salen de menos.';
+      : ' ⚠ No hay arreo configurado (se carga en Configuración, en «General»): las horas salen de menos.';
     const filasPerm = Object.values(detallePerm).map(d => {
       const perm = d.permanencias.reduce((a, b) => a + b, 0);
       const arreo = arreoMin * d.permanencias.length;

@@ -7,7 +7,7 @@
 // que poder abrir la cámara igual, sin necesitar el rol admin.
 let rutinaCamaras = [];
 // Ventana alrededor del click (segundos antes/después) para pedirle al NVR --
-// editable por tambo en ⚙ Configuración → 🎥 Cámaras (configuracion_tambo.
+// editable por tambo en Configuración, en «Cámaras» (configuracion_tambo.
 // CAMARA_SEG_ANTES_DEFECTO/CAMARA_SEG_DESPUES_DEFECTO son solo el valor de
 // fábrica; estos dos son los que de verdad se usan, ver construirLinkCamara).
 let camaraSegAntes = 10, camaraSegDespues = 300;
@@ -204,11 +204,11 @@ function _conectarStreamCamara() {
       try { detalle = (await r.json()).error; } catch (e) { /* no era JSON: el stream sí abrió y se cortó después */ }
       estado.textContent = detalle
         ? `No se pudo conectar: ${detalle}`
-        : 'No se pudo conectar (el servidor no dio más detalle). Probá el 📋 '
+        : 'No se pudo conectar (el servidor no dio más detalle). Probá «Copiar» '
           + '(copiar link) del menú de cámaras y pegalo en VLC para comparar.';
     }).catch(() => {
       estado.textContent = 'No se pudo conectar, y tampoco se pudo pedir el motivo. '
-        + 'Probá el 📋 (copiar link) del menú de cámaras y pegalo en VLC para comparar.';
+        + 'Probá «Copiar» del menú de cámaras y pegalo en VLC para comparar.';
     });
     estado.hidden = false;
   };
@@ -258,16 +258,16 @@ function mostrarPopoverCamaras(clientX, clientY, iso) {
         // ffmpeg no está instalado o falla la conexión al NVR.
         ? `<div class="cam-pop-fila">
              <button type="button" class="cam-pop-item" data-i="${i}">📹 ${escHtml(c.nombre || 'Cámara ' + (i + 1))}</button>
-             <button type="button" class="cam-pop-copiar" data-i="${i}" title="Copiar link (para pegar en VLC)">📋</button>
+             <button type="button" class="cam-pop-copiar" data-i="${i}" title="Copiar link (para pegar en VLC)">Copiar</button>
            </div>`
         // Sin url: faltan los datos del NVR o el canal de ESTA cámara (ver
         // configuracion_tambo.plantilla_camara) -- se muestra igual, apagada,
         // para que no parezca que la cámara desapareció de la lista.
         : `<div class="aviso" style="padding:7px 8px;opacity:.6">📹 ${escHtml(c.nombre || 'Cámara ' + (i + 1))} — sin configurar</div>`
-      ).join('') + `<div class="cam-pop-ayuda">¿No carga el video? Copiá el link con 📋 y
+      ).join('') + `<div class="cam-pop-ayuda">¿No carga el video? Copiá el enlace con «Copiar» y
         pegalo en VLC (Reproducir → Abrir volcado de red) para probar directo contra el NVR.</div>`
     : `<div class="cam-pop-titulo">${horaTxt}</div>
-       <div class="aviso">Sin cámaras configuradas — se cargan en ⚙ Configuración → 🎥 Cámaras.</div>`;
+       <div class="aviso">Sin cámaras configuradas: se cargan en Configuración, en «Cámaras».</div>`;
   pop.querySelectorAll('.cam-pop-item').forEach(b => b.addEventListener('click', () => {
     const cam = rutinaCamaras[Number(b.dataset.i)];
     if (cam && cam.url) mostrarVideoCamara(cam.nombre || 'Cámara', cam.url, iso);
@@ -287,7 +287,7 @@ function mostrarPopoverCamaras(clientX, clientY, iso) {
       document.execCommand('copy'); ta.remove();
     });
     b.textContent = '✓';
-    setTimeout(() => { b.textContent = '📋'; }, 1200);
+    setTimeout(() => { b.textContent = 'Copiar'; }, 1200);
   }));
   pop.hidden = false;
   // El ancho/alto reales solo se conocen una vez visible (arriba); recién

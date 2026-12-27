@@ -290,7 +290,7 @@ def _aviso_del_mixer(datos: dict) -> str | None:
                 f"se usaron solo los de la planilla.")
     if datos.get("mixer_sin_dolar"):
         return ("Los precios de MixerOne están en dólares y no hay tipo de cambio: cargá el dólar en "
-                "⚙ Configuración (o en la planilla). Mientras tanto se usan solo los de la planilla en pesos.")
+                "Configuración (o en la planilla). Mientras tanto se usan solo los de la planilla en pesos.")
     return None
 
 

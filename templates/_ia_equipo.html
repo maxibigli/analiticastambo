@@ -3,9 +3,8 @@
    ia_equipo.py; las rutas, en app.py (`/api/ia/equipo…`). La contraseña de una cámara NO se guarda en LactIA: se manda a la Jetson en el
    momento y acá solo vive tipeada, en la memoria de la página, hasta que se envía. #}
 {% raw %}
-<section class="card" id="config-ia-equipo-card" hidden>
+<section class="cfg-sec" id="config-ia-equipo-card" hidden>
   <style>
-    #config-ia-equipo-card h3 { margin: 20px 0 4px; font-size: 14px; color: var(--accent); }
     #config-ia-equipo-card code { font-size: 12px; word-break: break-all; }
     #config-ia-equipo-card input[type=text], #config-ia-equipo-card input[type=password], #config-ia-equipo-card select {
       background: var(--page); color: var(--text-primary); border: 1px solid var(--baseline); border-radius: 8px;
@@ -45,7 +44,7 @@
     #config-ia-equipo-card table.iaeq-tabla th { color: var(--text-secondary); font-weight: 600; }
     #config-ia-equipo-card table.iaeq-tabla td.num { text-align: right; white-space: nowrap; }
   </style>
-  <h2>🎥 Jetson y cámaras</h2>
+  <h2>Jetson y cámaras</h2>
   <span class="aviso">El equipo de visión de <b id="iaeq-tambo"></b>: la Jetson con las cámaras del tambo. Desde acá se carga su dirección, se ve
     cómo anda y se le configuran las cámaras y lo que mira cada análisis.</span>
   <div id="iaeq-aviso" class="aviso" role="status" style="margin-top:8px"></div>
@@ -207,7 +206,7 @@
           identificacion: r.identificacion || null, ident: elegido, identSucio: false };
     E.form = formDe(E.guardado, E.catalogo);
     recalcularPendiente();
-    $('iaeq-aviso').innerHTML = r.problema ? `<div class="iaeq-problema">⚠ ${escHtml(r.problema)}</div>` : '';
+    $('iaeq-aviso').innerHTML = r.problema ? `<div class="iaeq-problema">${escHtml(r.problema)}</div>` : '';
     pintar();
     if (puedeHablar()) probarConexion({ silencioso: !!previa });
   }
@@ -253,9 +252,9 @@
     const reloj = l.reloj_desfase_s;
     const cola = l.cola || {};
     const datos = [
-      ['Equipo', [m.equipo, m.version ? 'motor ' + m.version : null].filter(Boolean).join(' · ') || SIN_DATO, false],
+      ['Equipo', [m.equipo, m.version ? 'motor ' + m.version : null].filter(Boolean).join(', ') || SIN_DATO, false],
       ['Tambo que atiende', m.tambo || SIN_DATO, !!(m.tambo && m.tambo !== E.tambo)],
-      ['Sistema', [s.so, s.jetpack].filter(Boolean).join(' · ') || SIN_DATO, false],
+      ['Sistema', [s.so, s.jetpack].filter(Boolean).join(', ') || SIN_DATO, false],
       ['Modo de energía', s.modo_energia || SIN_DATO, false],
       ['Encendida hace', duracion(s.encendido_hace_s), false],
       ['Temperatura', s.temperatura_c == null ? SIN_DATO : conComa(s.temperatura_c) + ' °C', false],
@@ -266,7 +265,7 @@
       ['Hacia LactIA', ['pendientes', 'enviados', 'rechazados', 'en cuarentena'].map((t, i) => {
         const n = cola[['pendiente', 'enviado', 'rechazado', 'cuarentena'][i]];
         return (n == null ? SIN_DATO : miles(n)) + ' ' + t;
-      }).join(' · '), (cola.rechazado || 0) > 0 || (cola.cuarentena || 0) > 0],
+      }).join(', '), (cola.rechazado || 0) > 0 || (cola.cuarentena || 0) > 0],
       ['Último envío a LactIA', fecha(l.ultimo_envio_ok), false],
     ];
     return datos;
@@ -309,7 +308,7 @@
           ${sucio ? '<span class="aviso">Hay cambios sin guardar: usá «Guardar y aplicar».</span>' : ''}</div>`
       : `<div class="iaeq-linea"><span class="aviso">La Jetson tiene la configuración al día (n.º ${escHtml(c.version_guardada)}${desde}).</span></div>`;
     caja.innerHTML = `<div class="iaeq-linea"><span class="lac-badge lac-badge--ok">Conectada</span>
-        <span class="aviso">${escHtml(E.guardado.host)}:${escHtml(E.guardado.puerto)} · contestó en ${escHtml(c.ms)} ms</span></div>
+        <span class="aviso">${escHtml(E.guardado.host)}:${escHtml(E.guardado.puerto)}, contestó en ${escHtml(c.ms)} ms</span></div>
       <div class="iaeq-datos">${datos}</div>${problemas}${pendiente}`;
   }
 
@@ -436,7 +435,7 @@
             <select data-a="${escHtml(a.clave)}" data-c="camara">${camarasDe}</select></label>`;
       const marcas = puertas.map(n => `<label class="iaeq-tilde"><input type="checkbox" data-a="${escHtml(a.clave)}" data-puerta="${n}"${p.puertas.includes(n) ? ' checked' : ''}> ${n}</label>`).join('');
       return `<div class="iaeq-proceso">
-        <div class="iaeq-cab"><span aria-hidden="true">${escHtml(a.icono)}</span><b>${escHtml(a.nombre)}</b><span id="iaeq-proc-estado-${escHtml(a.clave)}"></span></div>
+        <div class="iaeq-cab"><b>${escHtml(a.nombre)}</b><span id="iaeq-proc-estado-${escHtml(a.clave)}"></span></div>
         <div class="iaeq-fila">
           ${campoCamara}
           <label class="iaeq-campo">Cómo se le pone el número a la vaca
@@ -525,7 +524,7 @@
     const cab = [simulada ? 'Así saldría (no se guardó nada)' : 'La última vez', fecha(r.cuando), ORIGEN_IDENT[r.origen] || null,
                  r.dias + ' ' + plural(r.dias, 'día', 'días'),
                  r.puertas.length ? 'puertas ' + r.puertas.join(', ') : null,
-                 r.desfase_a_mano != null ? 'diferencia de hora cargada: ' + conComa(r.desfase_a_mano) + ' s' : null].filter(Boolean).join(' · ');
+                 r.desfase_a_mano != null ? 'diferencia de hora cargada: ' + conComa(r.desfase_a_mano) + ' s' : null].filter(Boolean).join(', ');
     if (!r.pasadas) return `<div class="iaeq-ult"><b>${escHtml(cab)}</b><div class="iaeq-linea"><span class="aviso">No había pasadas sin número en esos días.</span></div></div>`;
     const alcance = r.ultima_lectura ? 'La base de DelPro llega hasta ' + fecha(r.ultima_lectura) + '.' : 'DelPro no tiene lecturas de la puerta de selección.';
     return `<div class="iaeq-ult"><b>${escHtml(cab)}</b>${htmlDeCifras(r, simulada)}<span class="aviso">${escHtml(alcance)}</span>${htmlDeOrdenos(r)}</div>`;

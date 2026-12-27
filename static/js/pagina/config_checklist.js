@@ -27,7 +27,7 @@ function _clAplicar(d) {
   cfgClLugares = d.lugares || [];
   cfgClOriginal = JSON.stringify(cfgClItems);
   document.getElementById('cfg-cl-version').textContent =
-    `Versión ${d.version} · ${cfgClItems.length} tareas`;
+    `Versión ${d.version}, con ${cfgClItems.length} tareas`;
   document.getElementById('cfg-cl-versiones').innerHTML = (d.versiones || []).length ? `
     <table><thead><tr><th>Versión</th><th>Creada</th><th>Por</th><th>Tareas</th><th>Cargas con esta versión</th></tr></thead>
     <tbody>${d.versiones.map(v => `<tr>
@@ -51,8 +51,8 @@ function pintarConfigChecklist() {
     .map(l => `<option value="${l.id}"${l.id === actual ? ' selected' : ''}>${escHtml(l.nombre)}${l.activo ? '' : ' (de baja)'}</option>`)
     .join('');
   t.innerHTML = `
-    <thead><tr><th style="width:150px">Frecuencia</th><th style="width:150px">Sector</th>
-      <th>Tarea</th><th style="width:170px">Lugar</th><th style="width:110px"></th></tr></thead>
+    <thead><tr><th style="width:115px">Frecuencia</th><th style="width:120px">Sector</th>
+      <th>Tarea</th><th style="width:120px">Lugar</th><th style="width:110px"></th></tr></thead>
     <tbody>${cfgClItems.map((it, k) => `<tr>
       <td><select data-campo="frecuencia" data-k="${k}" style="width:100%;padding:6px">
         ${orden.map(m => `<option value="${m}"${it.frecuencia === m ? ' selected' : ''}>${CL_MOMENTO_LABEL[m]}</option>`).join('')}
@@ -61,12 +61,12 @@ function pintarConfigChecklist() {
       <td><input data-campo="tarea" data-k="${k}" value="${escHtml(it.tarea)}" style="width:100%;padding:6px"></td>
       <td><select data-campo="lugar_id" data-k="${k}" style="width:100%;padding:6px">${opcionesLugar(it.lugar_id)}</select></td>
       <td style="white-space:nowrap">
-        <button class="secundario" data-mover="${k}" data-dir="-1" title="Subir" ${k === 0 ? 'disabled' : ''}>↑</button>
-        <button class="secundario" data-mover="${k}" data-dir="1" title="Bajar" ${k === cfgClItems.length - 1 ? 'disabled' : ''}>↓</button>
-        <button class="secundario" data-quitar="${k}" title="Sacar">✕</button>
+        <button class="secundario cfg-ico" data-mover="${k}" data-dir="-1" title="Subir" aria-label="Subir" ${k === 0 ? 'disabled' : ''}>↑</button>
+        <button class="secundario cfg-ico" data-mover="${k}" data-dir="1" title="Bajar" aria-label="Bajar" ${k === cfgClItems.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="secundario" data-quitar="${k}">Sacar</button>
       </td></tr>`).join('')}
     </tbody>
-    <tfoot><tr><td colspan="5" class="aviso">${cuenta.join(' · ')}</td></tr></tfoot>`;
+    <tfoot><tr><td colspan="5" class="aviso">${cuenta.join(', ')}</td></tr></tfoot>`;
   const cambiado = JSON.stringify(cfgClItems) !== cfgClOriginal;
   document.getElementById('cfg-cl-guardar').disabled = !cambiado;
   document.getElementById('cfg-cl-deshacer').disabled = !cambiado;
@@ -161,16 +161,16 @@ async function cargarLugares(nuevoId) {
 function pintarLugares(nuevoId) {
   document.getElementById('cfg-lug-imprimir').href = lugHoja();
   document.getElementById('cfg-lug-lista').innerHTML = cfgLugares.length ? cfgLugares.map(l => `
-    <div class="card" data-lugar="${l.id}" style="margin:0;padding:12px;${l.activo ? '' : 'opacity:.65;'}${
+    <div class="cfg-bloque" data-lugar="${l.id}" style="margin:0;padding:12px;${l.activo ? '' : 'opacity:.65;'}${
       l.id === nuevoId ? 'outline:2px solid var(--accent);' : ''}">
       <b style="overflow-wrap:anywhere">${escHtml(l.nombre)}</b>${l.activo ? '' : ' <span class="aviso">(de baja)</span>'}
-      <div class="aviso">${l.tareas} tarea(s) · ${l.ultima_visita
-        ? `última visita ${fechaCortaIot(l.ultima_visita.tomada_en)} · ${escHtml(l.ultima_visita.usuario)}`
+      <div class="aviso">${l.tareas === 1 ? '1 tarea' : `${l.tareas} tareas`}, ${l.ultima_visita
+        ? `última visita ${fechaCortaIot(l.ultima_visita.tomada_en)}, ${escHtml(l.ultima_visita.usuario)}`
         : 'sin visitas'}</div>
       ${l.activo && l.qr ? `<div class="cfg-lug-qr">${l.qr}</div>` : ''}
       <div class="aviso" style="overflow-wrap:anywhere;user-select:all">${escHtml(l.url)}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">
-        ${l.activo ? `<a href="${escHtml(lugHoja(l.id))}" target="_blank">🖨 Imprimir</a>
+        ${l.activo ? `<a href="${escHtml(lugHoja(l.id))}" target="_blank">Imprimir</a>
         <button class="secundario" data-acc="copiar">Copiar enlace</button>
         <button class="secundario" data-acc="nfc">Grabar NFC</button>` : ''}
         <button class="secundario" data-acc="renombrar">Renombrar</button>

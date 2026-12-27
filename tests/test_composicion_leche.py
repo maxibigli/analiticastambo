@@ -574,7 +574,7 @@ class ElTableroDiceDeDondeSalio(vencidos.TableroBase):
         lce = self.detalles({"conversion_lce_tambo": None, "grupos_confiables": 3, "grupos_con_solidos": 0,
                              "fuentes_usadas": [], "pct_lactosa_medida": None, "conversion_leche_tambo": 1.74})
         self.assertIsNone(lce["valor"])
-        self.assertIn("⚙ Configuración", lce["falta"])
+        self.assertIn("Configuración", lce["falta"])
         self.assertIn("1,74 kg por kg de materia seca", lce["falta"])       # nunca queda sin el análisis del mixer
 
 

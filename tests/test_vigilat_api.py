@@ -210,7 +210,7 @@ class TestHistorialYBitacora(Base):
 
     def test_las_pantallas_incluyen_lo_nuevo(self):
         pagina = pagina_web.unir(self.admin.get("/").get_data(as_text=True))
-        for parte in ("config-vigilat-card", "👁 Vigilat", "window.cargarVigilat", "cargarVigilat();"):
+        for parte in ("config-vigilat-card", 'data-tab="vigilante"', "window.cargarVigilat", "cargarVigilat();"):
             self.assertIn(parte, pagina)
         self.assertNotIn("config-vigilante-card", pagina)
         self.assertIn("vigilat-avisos", self.operario.get("/bitacora/").get_data(as_text=True))

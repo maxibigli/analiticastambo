@@ -74,6 +74,7 @@ class Base(unittest.TestCase):
                        mock.patch.object(checklist, "DIR_FOTOS", en("fotos")),
                        mock.patch.object(bitacora, "_DB_PATH", en("bitacora.db")),
                        mock.patch.object(bitacora, "DIR_FOTOS", en("bitacora_fotos")),
+                       mock.patch.object(app.tablero, "_RUTA_LECTURAS", en("tablero_lecturas.json")),
                        mock.patch.object(db, "_conn_str", sin_base),
                        mock.patch.object(socket.socket, "connect", sin_red),
                        mock.patch.object(socket, "create_connection", sin_red),

@@ -48,7 +48,7 @@ def _borrar(tambo_id: str, nombre_escrito, por: str) -> str:
         raise ValueError("No existe ese tambo.")
     nombre = tambos.nombre_de(tambo_id)
     if tambo_id == tambos.principal():
-        raise ValueError(f"«{nombre}» es el tambo principal: antes elegí otro como principal en 🐄 Tambos.")
+        raise ValueError(f"«{nombre}» es el tambo principal: antes elegí otro como principal en «Tambos».")
     if not isinstance(nombre_escrito, str) or nombre_escrito.strip().casefold() != nombre.strip().casefold():
         raise ValueError(f"No se borró: para borrarlo hay que escribir su nombre, «{nombre}».")
     _copiar({"id": tambo_id, "nombre": nombre, "cuando": datetime.datetime.now().isoformat(timespec="seconds"), "por": por,

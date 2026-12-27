@@ -2,7 +2,7 @@
    (ver `pantalla_firmware.py`). Va incluida en index.html; el script va dentro de una función y se carga al abrir
    Configuración. Las consultas de refresco usan `fetch` a secas para no encender el cartel de «Calculando…». #}
 {% raw %}
-<section class="card" id="config-pantalla-card" hidden>
+<section class="cfg-sec" id="config-pantalla-card" hidden>
   <style>
     #config-pantalla-card .pt-estado { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
     #config-pantalla-card .pt-estado.pt-bien { border-color: var(--good); }
@@ -14,7 +14,7 @@
     #config-pantalla-card .pt-subir label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
     @media (max-width: 560px) { #config-pantalla-card dl { grid-template-columns: 1fr; gap: 2px; } #config-pantalla-card dd { margin-bottom: 8px; } }
   </style>
-  <h2 style="margin:0">📲 Pantalla táctil</h2>
+  <h2>Pantalla táctil</h2>
   <span class="aviso">El programa de la pantalla de la sala, que se actualiza por WiFi.</span>
   <div class="pt-estado" id="pt-estado" role="status">Cargando…</div>
   <dl>
@@ -44,10 +44,10 @@
   const ESTADOS = {
     sin_publicar: ['', 'No hay ningún programa publicado.'],
     sin_consultas: ['', 'Publicado. La pantalla todavía no preguntó: la primera vez hay que grabarla por cable con el programa que sabe actualizarse.'],
-    pendiente: ['', '⏳ Se instala sola cuando nadie toque la pantalla durante un minuto. Tarda unos minutos.'],
-    probando: ['', '⏳ Instalado. La pantalla lo prueba unos 3 minutos antes de darlo por bueno.'],
-    instalada: ['pt-bien', '✔ La pantalla ya tiene el programa publicado.'],
-    rechazada: ['pt-mal', '✖ La pantalla no pudo instalarlo (la firma no es la del proyecto, o no anduvo y volvió al anterior). Sigue con el que tenía. Para que lo intente de nuevo, volvé a publicarlo.'],
+    pendiente: ['', 'Se instala sola cuando nadie toque la pantalla durante un minuto. Tarda unos minutos.'],
+    probando: ['', 'Instalado. La pantalla lo prueba unos 3 minutos antes de darlo por bueno.'],
+    instalada: ['pt-bien', 'La pantalla ya tiene el programa publicado.'],
+    rechazada: ['pt-mal', 'La pantalla no pudo instalarlo (la firma no es la del proyecto, o no anduvo y volvió al anterior). Sigue con el que tenía. Para que lo intente de nuevo, volvé a publicarlo.'],
   };
   let reloj = null;
 
@@ -64,7 +64,7 @@
     const c = d.pantalla, p = d.publicado;
     const callada = !!c && new Date(d.ahora) - new Date(c.cuando) > SIN_CONSULTAR_MS;
     $('pt-estado').className = 'pt-estado ' + (callada ? 'pt-mal' : clase);
-    $('pt-estado').textContent = (callada ? '⚠ La pantalla no pregunta desde el ' + cuando(c.cuando) + ': revisá que esté encendida y con WiFi. ' : '') + texto;
+    $('pt-estado').textContent = (callada ? 'La pantalla no pregunta desde el ' + cuando(c.cuando) + ': revisá que esté encendida y con WiFi. ' : '') + texto;
     $('pt-tiene').textContent = c && c.id ? `${programa(c)}. Preguntó por última vez el ${cuando(c.cuando)} desde ${c.ip}.` : 'Todavía no preguntó.';
     $('pt-publicado').textContent = p ? `${programa(p)}. Lo publicó ${p.quien} el ${cuando(p.cuando)}.` : 'Nada.';
     $('pt-retirar').hidden = !p;

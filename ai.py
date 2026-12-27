@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Traducción de preguntas en lenguaje natural a SQL y análisis de resultados
-usando la API de Claude (modelo claude-opus-4-8)."""
+usando la API de Claude (el modelo está en MODEL)."""
 import json
 import os
 
@@ -58,6 +58,19 @@ def api_disponible() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
+class RespuestaIncompleta(ValueError):
+    """La IA contestó, pero lo que mandó no sirve. El texto se puede mostrar."""
+
+
+def _texto_completo(response) -> str:
+    texto = "".join(b.text for b in response.content if b.type == "text")
+    if response.stop_reason == "refusal":
+        raise RespuestaIncompleta("la IA no quiso contestar esa pregunta. Probá escribirla de otra forma.")
+    if response.stop_reason == "max_tokens" or not texto.strip():
+        raise RespuestaIncompleta("la respuesta de la IA llegó incompleta. Probá con una pregunta más puntual.")
+    return texto
+
+
 def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic()
 
@@ -75,8 +88,10 @@ def pregunta_a_sql(pregunta: str) -> dict:
         output_config={"format": {"type": "json_schema", "schema": _CHART_SCHEMA}},
         messages=[{"role": "user", "content": pregunta}],
     )
-    text = next(b.text for b in response.content if b.type == "text")
-    return json.loads(text)
+    try:
+        return json.loads(_texto_completo(response))
+    except json.JSONDecodeError:
+        raise RespuestaIncompleta("la IA contestó con un formato que no se pudo leer. Probá de nuevo.") from None
 
 
 def analizar_resultados(pregunta: str, columns: list, rows: list) -> str:
@@ -100,4 +115,4 @@ def analizar_resultados(pregunta: str, columns: list, rows: list) -> str:
             ),
         }],
     )
-    return next((b.text for b in response.content if b.type == "text"), "")
+    return _texto_completo(response)

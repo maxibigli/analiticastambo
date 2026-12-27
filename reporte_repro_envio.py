@@ -36,7 +36,7 @@ HORA_POR_DEFECTO = "07:00"
 DIAS_POR_DEFECTO = [0]                                  # los lunes
 PERIODO_POR_DEFECTO = 7
 _HORA = re.compile(r"([01][0-9]|2[0-3]):([0-5][0-9])")  # fullmatch: con `$` un salto de línea final pasaba como otro horario
-FRASE_FALLO = "No salió por ningún canal: revisá los canales de ⚙ Configuración › Alertas."
+FRASE_FALLO = "No salió por ningún canal: revisá los canales de Configuración › Alertas."
 FRASE_ERROR = "No se pudo armar el reporte (la base no contestó)."
 _lock = threading.Lock()
 

@@ -534,7 +534,7 @@ class LasVacasParaRevisar(Base):
         self.assertNotIn('href="#ficha/11"', html)                        # solo la 10 cumple
         self.assertIn("<td>2 de 3</td><td>4</td><td>1,5</td>", re.sub(r"\s+", " ", html).replace("> <", "><"))
         self.assertIn("<b>1</b> vaca para revisar", html)
-        self.assertIn("6 pasadas contadas · 3 vacas medidas · 1 sin identificar.", html)
+        self.assertIn("6 pasadas contadas, 3 vacas medidas, 1 sin identificar.", html)
         r = ia_eventos.renguera(TAMBO, {**{c["clave"]: c["defecto"] for c in ia_analiticas.PARAMETROS["renguera"]}})
         d = datetime.date.fromisoformat(r["desde"])
         self.assertIn(f"Desde el {DIAS_SEMANA[d.weekday()]} {d:%d/%m}:", html)           # siempre con el día de la semana
@@ -556,17 +556,17 @@ class LasVacasParaRevisar(Base):
         html = self.vacas()
         self.assertIn("Ninguna vaca cumple los criterios de arriba.", html)
         self.assertIn("<b>0</b> vacas para revisar", html)
-        self.assertIn("2 pasadas contadas · 2 vacas medidas.", html)
+        self.assertIn("2 pasadas contadas, 2 vacas medidas.", html)
 
     def test_una_sola_pasada_y_una_sola_vaca_van_en_singular(self):
         self.preparar(self.pasada(10, 2.0))
         html = self.vacas()
-        self.assertIn("1 pasada contada · 1 vaca medida.", html)
+        self.assertIn("1 pasada contada, 1 vaca medida.", html)
 
     def test_las_descartadas_por_confianza_se_cuentan_aparte(self):
         self.preparar(self.pasada(10, 4.0, confianza=0.2), self.pasada(10, 4.0, confianza=0.9), self.pasada(11, 1.0, confianza=0.1))
         html = self.vacas()
-        self.assertIn("1 pasada contada · 1 vaca medida · 2 pasadas descartadas por confianza baja.", html)
+        self.assertIn("1 pasada contada, 1 vaca medida, 2 pasadas descartadas por confianza baja.", html)
 
     def test_sin_ninguna_pasada_lo_dice_con_los_dias_que_mira(self):
         self.preparar()

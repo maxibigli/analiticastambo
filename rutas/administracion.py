@@ -32,7 +32,7 @@ def _enlaces_de_tablets(base: str) -> list:
             continue
         if any(t["sala"] == "rotativa" for t in todos):
             enlaces.append({"rol": rol, "nombre": nombre, "url": f"{base}/rotativa/{rol}"})
-        enlaces += [{"rol": rol, "nombre": f"{nombre} · {t['nombre']}", "url": f"{base}/sala/{rol}?tambo={quote(t['id'])}"}
+        enlaces += [{"rol": rol, "nombre": f"{nombre}, {t['nombre']}", "url": f"{base}/sala/{rol}?tambo={quote(t['id'])}"}
                     for t in todos if t["sala"] == "convencional"]
     return enlaces
 

@@ -247,7 +247,7 @@ function pintarBajaDelTambo() {
   const poner = (id, texto) => { document.getElementById(id).textContent = texto; };
   document.getElementById('cfg-baja-btn').disabled = !t?.puede_baja;
   poner('cfg-baja-motivo', !t ? ''
-    : t.puede_baja ? `Dar de baja no borra ningún dato: «${t.nombre}» deja de verse y de mandar avisos, y se puede reactivar desde 🐄 Tambos.`
+    : t.puede_baja ? `Dar de baja no borra ningún dato: «${t.nombre}» deja de verse y de mandar avisos, y se puede reactivar desde «Tambos».`
     : !t.activo ? `«${t.nombre}» está dado de baja.`
     : t.por_defecto ? `No se puede dar de baja: «${t.nombre}» es el tambo principal de la instalación.`
     : `No se puede dar de baja: «${t.nombre}» es tu único tambo, lo tiene que hacer otro administrador.`);
@@ -287,7 +287,7 @@ async function cambiarTambos(ruta, cuerpo, hecho, aviso = tamAviso) {
 }
 
 const darDeBaja = (t, aviso) => confirm(`Dar de baja «${t.nombre}»: deja de verse y de mandar avisos. No se borra nada y se puede reactivar. ¿Seguir?`)
-  ? cambiarTambos('/api/tambos/baja', { tambo: t.id }, `«${t.nombre}» quedó de baja. Se reactiva desde 🐄 Tambos.`, aviso)
+  ? cambiarTambos('/api/tambos/baja', { tambo: t.id }, `«${t.nombre}» quedó de baja. Se reactiva desde «Tambos».`, aviso)
   : null;
 const hacerPrincipal = (t, aviso) => confirm(`Hacer de «${t.nombre}» el tambo principal: las alertas, Vigilat, el Monitoreo IoT y la pantalla táctil pasan a ser de este tambo. ¿Seguir?`)
   ? cambiarTambos('/api/tambos/principal', { tambo: t.id }, `«${t.nombre}» es ahora el tambo principal.`, aviso)
@@ -346,7 +346,7 @@ document.getElementById('cfg-tam-form').addEventListener('submit', async ev => {
   const d = await cambiarTambos('/api/tambos/agregar', {
     nombre, rebanos: v('cfg-tam-rebanos'), sala: v('cfg-tam-sala'), ip: v('cfg-tam-ip'), puerto: v('cfg-tam-puerto'),
     usuario: v('cfg-tam-usuario'), contrasena: document.getElementById('cfg-tam-clave').value, base_datos: v('cfg-tam-base'),
-  }, `Tambo «${nombre}» agregado. Con «Configurar» se le cargan los proveedores; en 👥 Usuarios se elige quién lo ve.`);
+  }, `Tambo «${nombre}» agregado. Con «Configurar» se le cargan los proveedores; en «Usuarios» se elige quién lo ve.`);
   if (d) form.reset();
 });
 

@@ -34,7 +34,7 @@ function pintarWhatsappIa() {
         ${opcionesTambo.map(op => `<option value="${op.id}"${it.tambo === op.id ? ' selected' : ''}>
           ${escHtml(op.nombre)}</option>`).join('')}
       </select></td>
-      <td><button class="secundario" data-quitar="${k}" title="Sacar">✕</button></td></tr>`).join('')}
+      <td><button class="secundario" data-quitar="${k}" >Sacar</button></td></tr>`).join('')}
     </tbody>` + (iaWaItems.length ? '' : '<tfoot><tr><td colspan="4" class="aviso">Nadie autorizado todavía.</td></tr></tfoot>');
   const cambiado = JSON.stringify(iaWaItems) !== iaWaOriginal;
   document.getElementById('config-ia-whatsapp-guardar').disabled = !cambiado;
@@ -78,7 +78,7 @@ document.getElementById('config-ia-whatsapp-guardar').addEventListener('click', 
     });
     iaWaOriginal = JSON.stringify(iaWaItems);
     pintarWhatsappIa();
-    estado.textContent = '✔ Guardado.';
+    estado.textContent = 'Guardado.';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
   }
@@ -106,7 +106,7 @@ document.getElementById('config-iot-conexion-guardar').addEventListener('click',
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ host, port }),
     });
-    estado.textContent = '✔ Guardado (reiniciá iot_lavado.py para aplicarlo).';
+    estado.textContent = 'Guardado (reiniciá iot_lavado.py para aplicarlo).';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
   }
@@ -132,7 +132,7 @@ async function cargarConfigTv() {
     document.getElementById('tv-segundos').value = d.segundos ?? '';
     const activas = d.vistas_activas || [];
     document.getElementById('tv-vistas').innerHTML = (d.vistas || []).map(v =>
-      `<label class="aviso" style="display:flex;align-items:center;gap:6px">
+      `<label class="cfg-tilde">
          <input type="checkbox" class="tv-vista" value="${v.clave}"
                 ${activas.includes(v.clave) ? 'checked' : ''}> ${v.label}
        </label>`).join('');
@@ -248,9 +248,9 @@ function actualizarBotonCast() {
 function pintarCanalesCast(vistas) {
   const cont = document.getElementById('tv-canales');
   if (!cont) return;
-  const opciones = [{ clave: '', label: '🔁 Rotación completa' }, ...(vistas || [])];
+  const opciones = [{ clave: '', label: 'Rotación completa' }, ...(vistas || [])];
   cont.innerHTML = opciones.map(v =>
-    `<button class="secundario" type="button" data-vista="${escHtml(v.clave)}" data-label="${escHtml(v.label)}">📡 ${escHtml(v.label)}</button>`).join('');
+    `<button class="secundario" type="button" data-vista="${escHtml(v.clave)}" data-label="${escHtml(v.label)}">${escHtml(v.label)}</button>`).join('');
   cont.querySelectorAll('button').forEach(btn =>
     btn.addEventListener('click', () => transmitirCanal(btn.dataset.vista, btn.dataset.label)));
 }
@@ -272,7 +272,7 @@ async function transmitirCanal(vista, label) {
     // sector que se hubiera fijado antes) hasta el próximo click: conectar
     // solo no alcanza para fijar el sector.
     if (sesion) await sesion.sendMessage(CAST_NS, { vista: vista || null });
-    estado.textContent = `✔ Transmitiendo: ${label}.`;
+    estado.textContent = `Transmitiendo: ${label}.`;
   } catch (e) {
     // Cerrar el selector de dispositivos sin elegir uno también cae acá
     // ('cancel'): no es un error real, no hace falta mostrar nada.
@@ -302,11 +302,11 @@ function filaPasoTv(paso) {
     <input type="number" class="tv-paso-segundos" value="${paso.segundos}" min="5" max="300"
            style="width:75px;padding:6px 8px">
     <span class="aviso">seg</span>
-    <button type="button" class="secundario tv-paso-quitar" style="padding:4px 10px">✕</button>
+    <button type="button" class="secundario tv-paso-quitar" style="padding:4px 10px">Quitar</button>
   </div>`;
 }
 
-const AVISO_SIN_PASOS = '<span class="aviso">Sin pasos — agregá al menos uno para poder transmitir esta sección.</span>';
+const AVISO_SIN_PASOS = '<span class="aviso">Sin pasos: agregá al menos uno para poder transmitir esta sección.</span>';
 
 function pintarPasosTv(indice, pasos) {
   const cont = document.getElementById(`tv-seccion-${indice}-pasos`);
@@ -333,7 +333,7 @@ function marcarSeccionCambiada(indice) {
 
 function plantillaSeccionTv(indice, s) {
   return `<div class="tv-seccion" data-indice="${indice}"
-      style="border:1px solid var(--baseline);border-radius:10px;padding:12px;margin-top:10px">
+      style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:10px">
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <input type="text" class="tv-seccion-nombre" value="${escHtml(s.nombre)}"
              style="font-weight:600;flex:1 1 160px;padding:6px 8px">
@@ -344,7 +344,7 @@ function plantillaSeccionTv(indice, s) {
     <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" class="secundario tv-seccion-agregar" style="padding:6px 12px">+ Agregar paso</button>
       <button type="button" class="tv-seccion-guardar" disabled>Guardar</button>
-      <button type="button" class="secundario tv-seccion-transmitir">📡 Transmitir</button>
+      <button type="button" class="secundario tv-seccion-transmitir">Transmitir</button>
     </div>
     <span class="aviso tv-seccion-estado" style="display:block;margin-top:6px"></span>
   </div>`;
@@ -418,7 +418,7 @@ async function transmitirSeccionTv(indice) {
     // nativo de Chrome sigue apareciendo igual la próxima vez, el SDK no deja
     // saltearlo.
     const dispositivo = sesion && sesion.getCastDevice ? sesion.getCastDevice().friendlyName : null;
-    estado.textContent = `✔ Transmitiendo: ${nombre}` + (dispositivo ? ` → ${dispositivo}.` : '.');
+    estado.textContent = `Transmitiendo: ${nombre}` + (dispositivo ? ` en ${dispositivo}.` : '.');
     if (dispositivo) {
       pedirJSON(`/api/tv/secciones/${indice}/dispositivo`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -516,7 +516,7 @@ document.getElementById('config-iot-canales-guardar').addEventListener('click', 
       body: JSON.stringify({ nombres: canalesGatewayActual }),
     });
     canalesGatewayOriginal = JSON.stringify(canalesGatewayActual);
-    estado.textContent = '✔ Guardado.';
+    estado.textContent = 'Guardado.';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;
   }
