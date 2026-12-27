@@ -8,6 +8,7 @@ import re
 import unittest
 from unittest import mock
 
+import performance
 import preneces
 import reproduccion
 from tests.test_podal_pantalla import DOM, MALO
@@ -188,6 +189,82 @@ class IndicadoresDePrenez(Pagina):
             sueltas[1]({json.dumps(dict(d, hasta="2026-11-30"))}); await nueva; sueltas[0]({json.dumps(d)}); await vieja;
             console.log(JSON.stringify(prenDatos.hasta));""")
         self.assertEqual(r, "2026-11-30")
+
+
+def _tabla(columnas, filas):
+    return {"columns": columnas.split(), "rows": filas}
+
+
+def pico(filas=None, comparacion=None):
+    c = "tramo lact kg dias_vaca vacas"
+    filas = [["0-15", "l1", 25, 10, 5], ["45-60", "l1", 38, 10, 5], ["+305", "l1", 22, 10, 5]] if filas is None else filas
+    d = performance.armar_peak(_tabla(c, filas), _tabla("lact vacas kg_arranque kg_peak dia_peak rel_arranque_peak",
+                               [["l1", 40, 27, 41.5, 62, 66]] if filas else []), None if comparacion is None else _tabla(c, comparacion))
+    return dict(d, reporte="peak", desde="2025-12-24", hasta="2026-12-24",
+                comp_desde="2024-12-24" if comparacion is not None else None, comp_hasta="2025-12-24")
+
+
+def distribucion(nombre="Rodeo 1"):
+    c = "segmento vacas kg_total kg_vaca_dia dias_vaca"
+    return dict(performance.armar_distribucion(
+        {"lactancia": _tabla(c, [["1ra lactancia", 60, 3000, 30, 100], ["2da lactancia", 50, 5000, 50, 100]]),
+         "grupo": _tabla(c, [[nombre, 100, 8000, 40, 200]]), "deo": _tabla(c, [["+305", 100, 8000, 40, 200]])},
+        _tabla("decimo vacas kg kg_prom", [[1, 10, 600, 60], [2, 10, 200, 20]])), reporte="distribucion", desde="2025-12-24", hasta="2026-12-24")
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class Performance(Pagina):
+    def ver(self, d, dim="lactancia"):
+        return self.correr(f"""globalThis.linea = (label, data, c, x) => ({{ label, data, ...x }}); const cfgs = {{}}; let oculto = false;
+            document.getElementById('perf-cuerpo').hidden = true;
+            globalThis.dibujar = (id, r, cfg) => {{ oculto ||= els['perf-cuerpo'].hidden; cfgs[id] = cfg.data; return {{ destroy() {{}} }}; }};
+            perfDatos = {json.dumps(d)}; perfDim = {json.dumps(dim)}; pintarPerformance();
+            const h = id => els[id] ? els[id].innerHTML : '', t = id => els[id] ? els[id].textContent : '';
+            console.log(JSON.stringify({{ cifras: h('perf-cifras'), tabla: h('perf-tabla'), dist: h('perf-dist-tabla'), aviso: t('perf-aviso'),
+              info: t('perf-info'), cuerpo: els['perf-cuerpo'].hidden, oculto, cfgs }}));""")
+
+    def test_pico_en_palabras_y_fechas_con_dia(self):
+        r = self.ver(pico())
+        self.assertIn("41,5 kg", r["cifras"])
+        self.assertIn("a los 62 días", r["cifras"])
+        self.assertIn("Sin vacas con el pico medido", r["cifras"])
+        self.assertIn("Del mié 24/12/2025 al jue 24/12/2026", r["info"])
+        self.assertEqual(r["cfgs"]["chart-perf-curva"]["labels"][-1], "más de 305")
+        self.assertFalse(r["oculto"])
+        self.assertNotRegex(r["cifras"] + r["tabla"], r"undefined|NaN|null| %")
+
+    def test_sin_anio_anterior_lo_dice_y_no_agrega_lineas_vacias(self):
+        r = self.ver(pico(comparacion=[]))
+        self.assertIn("No hay producción cargada del año anterior", r["aviso"])
+        self.assertEqual(len(r["cfgs"]["chart-perf-curva"]["datasets"]), 4)
+        r = self.ver(pico(comparacion=[["0-15", "l1", 20, 10, 5]]))
+        self.assertEqual((r["aviso"], len(r["cfgs"]["chart-perf-curva"]["datasets"])), ("", 8))
+
+    def test_sin_produccion_no_dibuja_nada(self):
+        r = self.ver(pico(filas=[]))
+        self.assertTrue(r["cuerpo"])
+        self.assertEqual(r["cfgs"], {})
+        self.assertIn("No hay producción cargada", r["info"])
+
+    def test_contra_el_rodeo_y_sin_sumar_dos_veces_la_misma_vaca(self):
+        r = self.ver(distribucion())
+        self.assertIn("25% más", r["dist"])
+        self.assertIn("25% menos", r["dist"])
+        self.assertNotIn("110", r["dist"])
+        self.assertIn("cuenta en cada una", r["dist"])
+        r = self.ver(distribucion(MALO), "grupo")
+        self.assertIn("Igual", r["dist"])
+        self.assertNotIn("<img", r["dist"])
+        self.assertNotIn("cuenta en cada una", r["dist"])
+
+    def test_si_cambia_el_informe_la_respuesta_vieja_no_pisa_a_la_nueva(self):
+        r = self.correr(f"""globalThis.linea = () => ({{}}); globalThis.dibujar = () => ({{ destroy() {{}} }}); reproRebanos = [];
+            const sueltas = []; responder = () => new Promise(si => sueltas.push(si));
+            document.getElementById('perf-reporte').value = 'peak'; const vieja = cargarPerformance(); await pausa();
+            els['perf-reporte'].value = 'distribucion'; const nueva = cargarPerformance(); await pausa();
+            sueltas[1]({json.dumps(distribucion())}); await nueva; sueltas[0]({json.dumps(pico())}); await vieja;
+            console.log(JSON.stringify([perfDatos.reporte, els['perf-peak'].hidden]));""")
+        self.assertEqual(r, ["distribucion", True])
 
 
 if __name__ == "__main__":

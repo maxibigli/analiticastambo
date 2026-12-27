@@ -111,169 +111,161 @@ document.getElementById('gs-aplicar').addEventListener('click', cargarGestacion)
 document.getElementById('gs-rebano').addEventListener('change', cargarGestacion);
 
 // --- Performance -------------------------------------------------------------
-let chartPerfCurva = null, chartPerfPers = null, chartPerfDist = null, chartPerfConc = null;
-let perfDatos = null, perfDim = 'lactancia', perfReintento = null;
+let chartPerfCurva = null, chartPerfPers = null, chartPerfDist = null, chartPerfConc = null, chartPerfPartes = null;
+let perfDatos = null, perfDim = 'lactancia', perfReintento = null, perfPedido = 0;
 
-const PERF_LACT = [['l1', '1ra lactancia', 0], ['l2', '2da lactancia', 2],
-                   ['l3', '3ra y más', 3], ['todas', 'Todas', 4]];
+const PERF_LACT = [['l1', 'Primera lactancia', 0], ['l2', 'Segunda', 1], ['l3', 'Tercera y más', 6], ['todas', 'Todas', null]];
+const PERF_CORTE = { lactancia: 'Lactancia', grupo: 'Rodeo de hoy', deo: 'Días en ordeñe' };
+const perfPct = v => v == null ? '—' : fmt(v) + '%';
+const perfKg = v => v == null ? '—' : fmt(v) + ' kg';
+const perfTramo = t => String(t).replace(/^\+(\d+)$/, 'más de $1');      // «+305» → «más de 305»
+const perfCifra = (titulo, valor, texto) => `<section><h3>${escHtml(titulo)}</h3><p><b>${valor}</b><span>${texto}</span></p></section>`;
 
 function pintarPerfPeak(d) {
-  const oCur = baseOpts(true);
-  oCur.interaction = { mode: 'index', intersect: false };
-  oCur.scales.y.title = { display: true, text: 'kg/día por vaca' };
-  oCur.scales.y.beginAtZero = false;
-  oCur.scales.x.title = { display: true, text: 'Días en ordeñe' };
-  const ds = PERF_LACT.map(([k, lbl, ci]) =>
-    linea(lbl, d.curva[k], SERIES[ci], { borderWidth: k === 'todas' ? 3 : 2 }));
-  if (d.comparacion) {
-    PERF_LACT.forEach(([k, lbl, ci]) => ds.push(
-      linea(lbl + ' (año anterior)', d.comparacion[k], SERIES[ci],
-            { borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5 })));
-  }
-  chartPerfCurva = dibujar('chart-perf-curva', chartPerfCurva, {
-    type: 'line', data: { labels: d.tramos, datasets: ds }, options: oCur,
-  });
+  const nombre = k => (PERF_LACT.find(x => x[0] === k) || [k, k])[1];
+  const tabla = d.tabla || [], a = d.arranque || {};
+  document.getElementById('perf-cifras').innerHTML = tabla.filter(t => t.clave !== 'todas').map(t =>
+    perfCifra(nombre(t.clave), perfKg(t.kg_peak), t.kg_peak == null ? 'Sin vacas con el pico medido.'
+      : `de pico promedio${t.dia_peak == null ? '' : `, a los ${fmt(Math.round(t.dia_peak))} días`}.${t.caida_mes_pct == null ? '' :
+        ` Después pierde ${perfPct(t.caida_mes_pct)} por mes.`}`)).join('');
 
-  const a = d.arranque || {};
-  document.getElementById('perf-tabla').innerHTML = `<table class="lac-table">
-    <thead><tr><th>Lactancia</th><th class="num">Vacas</th>
-    <th class="num">Arranque ${a.desde}-${a.hasta} DEO</th><th class="num">Pico</th>
-    <th class="num">Día del pico</th><th class="num">Arranque / pico</th>
-    <th class="num">Pico de la curva</th><th class="num">Caída por mes</th></tr></thead>
-    <tbody>${(d.tabla || []).map(t => `<tr${t.clave === 'todas' ? ' style="font-weight:600"' : ''}>
-      <td>${t.lactancia}</td><td class="num">${fmt(t.vacas)}</td>
-      <td class="num">${t.kg_arranque == null ? '—' : fmt(t.kg_arranque) + ' kg'}</td>
-      <td class="num">${t.kg_peak == null ? '—' : fmt(t.kg_peak) + ' kg'}</td>
-      <td class="num">${t.dia_peak == null ? '—' : fmt(t.dia_peak) + ' d'}</td>
-      <td class="num">${t.rel_arranque_peak == null ? '—' : fmt(t.rel_arranque_peak) + ' %'}</td>
-      <td class="num">${t.pico_kg == null ? '—' : fmt(t.pico_kg) + ' kg @ ' + t.pico_tramo}</td>
-      <td class="num">${t.caida_mes_pct == null ? '—' :
-        fmt(t.caida_mes_pct) + ' % (' + fmt(t.caida_mes_kg) + ' kg)'}</td></tr>`).join('')}
+  const o = baseOpts(true);
+  o.interaction = { mode: 'index', intersect: false };
+  o.scales.y.title = { display: true, text: 'kg por vaca y día' };
+  o.scales.y.beginAtZero = false;
+  o.scales.x.title = { display: true, text: 'Días en ordeñe' };
+  const comp = d.comparacion, hayComp = !!comp && PERF_LACT.some(([k]) => (comp[k] || []).some(v => v != null));
+  const color = ci => ci == null ? css('--text-secondary') : SERIES[ci];
+  const ds = PERF_LACT.map(([k, lbl, ci]) => linea(lbl, d.curva[k], color(ci), { tension: 0, borderWidth: k === 'todas' ? 3 : 2 }));
+  if (hayComp) PERF_LACT.forEach(([k, lbl, ci]) => ds.push(
+    linea(lbl + ', año anterior', comp[k], color(ci), { tension: 0, borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5 })));
+  document.getElementById('perf-aviso').textContent = comp && !hayComp ? 'No hay producción cargada del año anterior para comparar.' : '';
+  chartPerfCurva = dibujar('chart-perf-curva', chartPerfCurva, { type: 'line', data: { labels: d.tramos.map(perfTramo), datasets: ds }, options: o });
+
+  document.getElementById('perf-tabla').innerHTML = `<table class="lac-table rcs-tabla">
+    <thead><tr><th>Lactancia</th><th>Vacas</th><th>Arranque, día ${escHtml(a.desde)} a ${escHtml(a.hasta)}</th><th>Pico de cada vaca</th>
+    <th>Arranque sobre pico</th><th>Pico de la curva</th><th>Pierde por mes</th></tr></thead>
+    <tbody>${tabla.map(t => `<tr${t.clave === 'todas' ? ' class="total"' : ''}><td>${escHtml(nombre(t.clave))}</td><td>${fmt(t.vacas)}</td>
+      <td>${perfKg(t.kg_arranque)}</td><td>${perfKg(t.kg_peak)}${t.dia_peak == null ? '' : `<small>día ${fmt(Math.round(t.dia_peak))}</small>`}</td>
+      <td>${perfPct(t.rel_arranque_peak)}</td>
+      <td>${perfKg(t.pico_kg)}${t.pico_tramo == null ? '' : `<small>día ${escHtml(perfTramo(t.pico_tramo))}</small>`}</td>
+      <td>${perfPct(t.caida_mes_pct)}${t.caida_mes_kg == null ? '' : `<small>${perfKg(t.caida_mes_kg)}</small>`}</td></tr>`).join('')}
     </tbody></table>`;
 
   const oP = baseOpts(false);
-  oP.scales.y.title = { display: true, text: '% de caída por mes' };
-  chartPerfPers = dibujar('chart-perf-persistencia', chartPerfPers, {
-    type: 'bar',
-    data: {
-      labels: (d.tabla || []).map(t => t.lactancia),
-      datasets: [{ label: 'Caída mensual', data: (d.tabla || []).map(t => t.caida_mes_pct),
-        backgroundColor: (d.tabla || []).map((_t, i) => SERIES[i % SERIES.length]),
-        borderWidth: 0, maxBarThickness: 60, borderRadius: 3 }],
-    },
-    options: oP,
-  });
+  oP.scales.y.title = { display: true, text: '% que pierde por mes' };
+  chartPerfPers = dibujar('chart-perf-persistencia', chartPerfPers, { type: 'bar', options: oP, data: {
+    labels: tabla.map(t => nombre(t.clave)),
+    datasets: [{ label: 'Pierde por mes', data: tabla.map(t => t.caida_mes_pct), backgroundColor: SERIES[0],
+      borderWidth: 0, maxBarThickness: 60, borderRadius: 3 }] } });
 }
 
 function pintarPerfDist() {
   const d = perfDatos;
   const corte = d[perfDim] || { segmentos: [] };
-  const segs = corte.segmentos;
-  const labels = segs.map(s => s.segmento);
+  const segs = corte.segmentos, labels = segs.map(s => perfTramo(s.segmento));
+  const conc = d.concentracion || [], ultimo = conc[conc.length - 1];
+  document.getElementById('perf-aviso').textContent = '';
+  document.getElementById('perf-cifras').innerHTML = perfCifra('Rodeo entero', perfKg(corte.kg_vaca_dia_rodeo), 'por vaca y por día.')
+    + (conc.length > 1 ? perfCifra('El mejor décimo', perfPct(conc[0].pct_kg), `de la leche, con ${perfKg(conc[0].kg_prom)} por vaca y día.`)
+      + perfCifra('El último décimo', perfPct(ultimo.pct_kg), `de la leche, con ${perfKg(ultimo.kg_prom)} por vaca y día.`) : '');
+
+  const oK = baseOpts(true);
+  oK.interaction = { mode: 'index', intersect: false };
+  oK.scales.y.title = { display: true, text: 'kg por vaca y día' };
+  chartPerfDist = dibujar('chart-perf-dist', chartPerfDist, { data: { labels, datasets: [
+    { type: 'line', label: 'Rodeo entero', data: segs.map(() => corte.kg_vaca_dia_rodeo), borderColor: css('--text-secondary'),
+      backgroundColor: css('--text-secondary'), borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0 },
+    { type: 'bar', label: 'Cada parte', data: segs.map(s => s.kg_vaca_dia), backgroundColor: SERIES[0],
+      borderWidth: 0, maxBarThickness: 44, borderRadius: 3 },
+  ] }, options: oK });
 
   const oD = baseOpts(true);
   oD.interaction = { mode: 'index', intersect: false };
   oD.scales.y.title = { display: true, text: '% del rodeo' };
-  oD.scales.y1 = {
-    position: 'right', beginAtZero: true, grid: { drawOnChartArea: false },
-    border: { display: false }, title: { display: true, text: 'índice (1 = promedio)' },
+  chartPerfPartes = dibujar('chart-perf-partes', chartPerfPartes, { type: 'bar', data: { labels, datasets: [
+    { label: '% de las vacas', data: segs.map(s => s.pct_vacas), backgroundColor: SERIES[1], borderWidth: 0, maxBarThickness: 34, borderRadius: 3 },
+    { label: '% de los kilos', data: segs.map(s => s.pct_kg), backgroundColor: SERIES[0], borderWidth: 0, maxBarThickness: 34, borderRadius: 3 },
+  ] }, options: oD });
+
+  // El índice es kg por vaca y día contra el rodeo entero. Va en palabras y sin semáforo: rendir menos al final de la
+  // lactancia o en primera es lo esperable, no una falla.
+  const contra = i => {
+    if (i == null) return '—';
+    const p = Math.round((i - 1) * 100);
+    return p === 0 ? 'Igual' : `${Math.abs(p)}% ${p > 0 ? 'más' : 'menos'}`;
   };
-  chartPerfDist = dibujar('chart-perf-dist', chartPerfDist, {
-    type: 'bar',
-    data: { labels, datasets: [
-      { type: 'bar', label: '% de vacas', data: segs.map(s => s.pct_vacas),
-        backgroundColor: SERIES[1], borderWidth: 0, maxBarThickness: 40, borderRadius: 3 },
-      { type: 'bar', label: '% de los kilos', data: segs.map(s => s.pct_kg),
-        backgroundColor: SERIES[0], borderWidth: 0, maxBarThickness: 40, borderRadius: 3 },
-      { type: 'line', label: 'Índice de rendimiento', yAxisID: 'y1',
-        data: segs.map(s => s.indice), borderColor: SERIES[3], backgroundColor: SERIES[3],
-        borderWidth: 2, pointRadius: 4, tension: .2 },
-    ] },
-    options: oD,
-  });
+  // Por lactancia y por días en ordeñe una misma vaca pasa por varias partes: la suma no es la cantidad de vacas.
+  const unaSola = perfDim === 'grupo';
+  document.getElementById('perf-dist-tabla').innerHTML = `<table class="lac-table rcs-tabla">
+    <thead><tr><th>${PERF_CORTE[perfDim]}</th><th>kg por vaca y día</th>
+    <th>Contra el rodeo entero</th><th>Vacas</th><th>Parte de los kilos</th></tr></thead>
+    <tbody>${segs.map((s, i) => `<tr><td>${escHtml(labels[i])}</td><td>${perfKg(s.kg_vaca_dia)}</td><td>${contra(s.indice)}</td>
+      <td>${fmt(s.vacas)}<small>${perfPct(s.pct_vacas)}</small></td><td>${perfPct(s.pct_kg)}</td></tr>`).join('')}
+    <tr class="total"><td>Rodeo entero</td><td>${perfKg(corte.kg_vaca_dia_rodeo)}</td><td></td><td>${unaSola ? fmt(corte.vacas) : ''}</td><td>100%</td></tr>
+    </tbody></table>${unaSola ? '' : '<p class="rend-que" style="margin-top:8px">Una vaca que cambió de parte en el período cuenta en cada una por la que pasó.</p>'}`;
 
-  const marca = i => i == null ? '' :
-    (i >= 1.05 ? ' <span style="color:var(--good)">▲</span>'
-     : i <= 0.95 ? ' <span style="color:var(--critical)">▼</span>' : '');
-  document.getElementById('perf-dist-tabla').innerHTML = `<table class="lac-table">
-    <thead><tr><th>Segmento</th><th class="num">Vacas</th><th class="num">% vacas</th>
-    <th class="num">% kilos</th><th class="num">kg/vaca/día</th>
-    <th class="num">Índice</th></tr></thead>
-    <tbody>${segs.map(s => `<tr><td>${s.segmento}</td><td class="num">${fmt(s.vacas)}</td>
-      <td class="num">${fmt(s.pct_vacas)} %</td><td class="num">${fmt(s.pct_kg)} %</td>
-      <td class="num">${fmt(s.kg_vaca_dia)}</td>
-      <td class="num">${s.indice == null ? '—' : fmt(s.indice) + marca(s.indice)}</td></tr>`).join('')}
-    </tbody>
-    <tfoot><tr><th>Rodeo entero</th><th class="num">${fmt(corte.vacas)}</th><th class="num">100 %</th>
-    <th class="num">100 %</th><th class="num">${fmt(corte.kg_vaca_dia_rodeo)}</th>
-    <th class="num">1,00</th></tr></tfoot></table>`;
-
-  const conc = d.concentracion || [];
   const oC = baseOpts(true);
   oC.interaction = { mode: 'index', intersect: false };
   oC.scales.y.title = { display: true, text: '% de la leche' };
-  oC.scales.x.title = { display: true, text: 'Décimo del rodeo (1 = las mejores)' };
+  oC.scales.x.title = { display: true, text: 'Décimos del rodeo, de la que más da a la que menos' };
   oC.scales.y1 = {
     position: 'right', beginAtZero: true, max: 100, grid: { drawOnChartArea: false },
     border: { display: false }, title: { display: true, text: '% acumulado' },
   };
-  chartPerfConc = dibujar('chart-perf-conc', chartPerfConc, {
-    type: 'bar',
-    data: { labels: conc.map(x => 'D' + x.decimo), datasets: [
-      { type: 'bar', label: '% de la leche', data: conc.map(x => x.pct_kg),
-        backgroundColor: SERIES[0], borderWidth: 0, maxBarThickness: 44, borderRadius: 3 },
-      { type: 'line', label: '% acumulado', yAxisID: 'y1', data: conc.map(x => x.acumulado),
-        borderColor: SERIES[4], backgroundColor: SERIES[4], borderWidth: 2, pointRadius: 3, tension: .2 },
-    ] },
-    options: oC,
-  });
+  chartPerfConc = dibujar('chart-perf-conc', chartPerfConc, { type: 'bar', options: oC, data: { labels: conc.map(x => x.decimo + '.º'), datasets: [
+    { type: 'line', label: 'Acumulado', yAxisID: 'y1', data: conc.map(x => x.acumulado), borderColor: css('--text-secondary'),
+      backgroundColor: css('--text-secondary'), borderWidth: 2, pointRadius: 3, tension: 0 },
+    { type: 'bar', label: '% de la leche', data: conc.map(x => x.pct_kg), backgroundColor: SERIES[0], borderWidth: 0, maxBarThickness: 44, borderRadius: 3 },
+  ] } });
 }
 
 function pintarPerformance() {
   if (!perfDatos) return;
-  const esPeak = perfDatos.reporte === 'peak';
+  const d = perfDatos, esPeak = d.reporte === 'peak', info = document.getElementById('perf-info');
+  const hay = esPeak ? d.curva.todas.some(v => v != null) : !!(d.lactancia?.segmentos || []).length;
+  document.getElementById('perf-cuerpo').hidden = !hay;       // a la vista antes de dibujar
+  if (!hay) { info.textContent = 'No hay producción cargada en este período.'; return; }
   document.getElementById('perf-peak').hidden = !esPeak;
   document.getElementById('perf-distribucion').hidden = esPeak;
-  document.getElementById('perf-comp-caja').style.display = esPeak ? '' : 'none';
-  if (esPeak) pintarPerfPeak(perfDatos); else pintarPerfDist();
-  const c = perfDatos.concentracion;
-  document.getElementById('perf-info').textContent =
-    `${perfDatos.desde} a ${perfDatos.hasta}.` +
-    (perfDatos.comp_desde ? ` Comparado con ${perfDatos.comp_desde} a ${perfDatos.comp_hasta}.` : '') +
-    (c && c.length ? ` El mejor décimo hace el ${fmt(c[0].pct_kg)}% de la leche y el último el ${fmt(c[c.length - 1].pct_kg)}%.` : '');
+  info.textContent = `Del ${valorTarea(d.desde)} al ${valorTarea(d.hasta)}.` +
+    (d.comp_desde ? ` En punteado, del ${valorTarea(d.comp_desde)} al ${valorTarea(d.comp_hasta)}.` : '');
+  if (esPeak) pintarPerfPeak(d); else pintarPerfDist();
 }
 
 async function cargarPerformance() {
   clearTimeout(perfReintento);
-  const info = document.getElementById('perf-info'), vigente = mismoTambo();
+  const este = ++perfPedido;
+  const info = document.getElementById('perf-info');
+  const reporte = document.getElementById('perf-reporte').value;
+  document.getElementById('perf-comp-caja').style.display = reporte === 'peak' ? '' : 'none';
+  perfDatos = null;                                           // lo de los filtros anteriores no queda al lado de los nuevos
+  document.getElementById('perf-cuerpo').hidden = true;
+  info.textContent = 'Calculando…';
   await cargarRebanos();
-  if (!vigente()) return;
+  if (este !== perfPedido) return;
   const sel = document.getElementById('perf-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(r => r.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(r =>
-      `<option value="${r.herd}"${r.herd === def ? ' selected' : ''}>${escHtml(r.nombre)}</option>`).join('');
+      `<option value="${escHtml(r.herd)}"${r.herd === def ? ' selected' : ''}>${escHtml(r.nombre)}</option>`).join('');
   }
   const g = (id, def) => { const e = document.getElementById(id); if (!e.value) e.value = def; return e.value; };
   const hasta = g('perf-hasta', hoyISO());
   const desde = g('perf-desde', menosDias(hasta, 365));
-  const reporte = document.getElementById('perf-reporte').value;
-  let extra = '';
-  if (reporte === 'peak' && document.getElementById('perf-comparar').checked) {
-    extra = `&comp_desde=${menosDias(desde, 365)}&comp_hasta=${menosDias(hasta, 365)}`;
-  }
-  info.textContent = 'Calculando…';
+  const extra = reporte === 'peak' && document.getElementById('perf-comparar').checked
+    ? `&comp_desde=${menosDias(desde, 365)}&comp_hasta=${menosDias(hasta, 365)}` : '';
   try {
     const d = await pedirJSON(`/api/reproduccion/performance?reporte=${reporte}` +
       `&desde=${desde}&hasta=${hasta}&rebano=${encodeURIComponent(sel.value)}${extra}` +
       `&tambo=${encodeURIComponent(tamboActual)}`);
-    if (!vigente()) return;
+    if (este !== perfPedido) return;
     perfDatos = d;
     pintarPerformance();
   } catch (e) {
-    if (!vigente()) return;
+    if (este !== perfPedido) return;
     if (e.calentando) { info.textContent = e.message; perfReintento = setTimeout(cargarPerformance, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    info.textContent = 'No se pudo calcular: ' + e.message;
   }
 }
 document.getElementById('perf-aplicar').addEventListener('click', cargarPerformance);
@@ -296,7 +288,7 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
     b.setAttribute('aria-pressed', String(b === btn)));
   const tab = btn.dataset.tab;
   document.getElementById('repro-panel-resultados').hidden = tab !== 'resultados';
-  document.getElementById('repro-card').hidden = ['resultados', 'preneces', 'proyeccion'].includes(tab);
+  document.getElementById('repro-card').hidden = ['resultados', 'preneces', 'performance', 'proyeccion'].includes(tab);
   document.getElementById('repro-panel-preneces').hidden = tab !== 'preneces';
   document.getElementById('repro-panel-performance').hidden = tab !== 'performance';
   document.getElementById('repro-panel-partos').hidden = tab !== 'partos';

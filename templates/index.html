@@ -213,6 +213,87 @@
       </details>
     </div>
 
+    <div id="repro-panel-performance" hidden>
+      <p class="rend-que">Cómo es la lactancia de cada categoría y de dónde sale la leche.</p>
+      <div class="rend-elegir">
+        <label>Informe <select id="perf-reporte">
+          <option value="peak" selected>Pico de producción</option>
+          <option value="distribucion">Distribución de producción</option>
+        </select></label>
+        <label>Rebaño <select id="perf-rebano"></select></label>
+        <label>Desde <input type="date" id="perf-desde"></label>
+        <label>Hasta <input type="date" id="perf-hasta"></label>
+        <label id="perf-comp-caja"><input type="checkbox" id="perf-comparar"> Comparar con el año anterior</label>
+        <button class="secundario" id="perf-aplicar">Aplicar</button>
+      </div>
+      <div class="rend-info" id="perf-info" role="status"></div>
+      <div id="perf-cuerpo" hidden>
+        <div class="rcs-cifras" id="perf-cifras"></div>
+        <p class="rend-que" id="perf-aviso"></p>
+        <div id="perf-peak">
+          <div class="rend-grilla">
+            <section class="rend-g rend-ancho">
+              <h3>Curva de lactancia</h3>
+              <p class="rend-que">Si arranca aplastada, mirar la transición y el preparto. Si cae a pico, la sanidad, el calor o la ración.</p>
+              <div class="chart-box" style="height:320px"><canvas id="chart-perf-curva"></canvas></div>
+            </section>
+            <section class="rend-g rend-ancho">
+              <h3>Arranque, pico y persistencia</h3>
+              <div class="rend-tabla" id="perf-tabla"></div>
+            </section>
+            <section class="rend-g rend-ancho">
+              <h3>Cuánto pierde por mes después del pico</h3>
+              <p class="rend-que">Cuanto más baja la barra, mejor sostiene la producción.</p>
+              <div class="chart-box" style="height:240px"><canvas id="chart-perf-persistencia"></canvas></div>
+            </section>
+          </div>
+          <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+            <p><b>Curva.</b> Promedio de los kg del día de cada vaca, según sus días en ordeñe y su número de lactancia. Los días sin
+              lectura no cuentan.</p>
+            <p><b>Arranque sobre pico.</b> Se hace vaca por vaca, cada una contra su propio pico, y después se promedia. Solo entran las
+              que tienen los dos datos: por eso «Vacas» es menos que el rodeo.</p>
+            <p><b>Pico de la curva.</b> Es el tramo más alto del promedio. Da menos que el pico de cada vaca, porque no todas llegan el
+              mismo día.</p>
+            <p><b>Pierde por mes.</b> Se mide sobre la curva, desde su tramo más alto hasta el último con datos.</p>
+          </details>
+        </div>
+        <div id="perf-distribucion" hidden>
+          <div class="lac-segment" id="perf-dim" role="group" aria-label="Cómo dividir el rodeo" style="margin-bottom:12px">
+            <button type="button" class="lac-segment__item" data-dim="lactancia" aria-pressed="true">Por lactancia</button>
+            <button type="button" class="lac-segment__item" data-dim="grupo" aria-pressed="false">Por rodeo</button>
+            <button type="button" class="lac-segment__item" data-dim="deo" aria-pressed="false">Por días en ordeñe</button>
+          </div>
+          <div class="rend-grilla">
+            <section class="rend-g">
+              <h3>Cuánto rinde cada parte</h3>
+              <div class="chart-box" style="height:300px"><canvas id="chart-perf-dist"></canvas></div>
+            </section>
+            <section class="rend-g">
+              <h3>Vacas contra kilos</h3>
+              <div class="chart-box" style="height:300px"><canvas id="chart-perf-partes"></canvas></div>
+            </section>
+            <section class="rend-g rend-ancho">
+              <h3>El detalle</h3>
+              <div class="rend-tabla" id="perf-dist-tabla"></div>
+            </section>
+            <section class="rend-g rend-ancho">
+              <h3>Qué parte del rodeo hace la leche</h3>
+              <p class="rend-que">Si el primer décimo hace mucho más que el último, el rodeo es desparejo y hay margen en las que menos dan.</p>
+              <div class="chart-box" style="height:300px"><canvas id="chart-perf-conc"></canvas></div>
+            </section>
+          </div>
+          <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+            <p><b>Contra el rodeo entero.</b> Los kg por vaca y día de cada parte, comparados con los de todo el rodeo. Rendir menos en
+              primera lactancia o al final es lo esperable.</p>
+            <p><b>Por rodeo.</b> Usa el rodeo que la vaca tiene hoy, no el de cada día. Por eso puede aparecer un rodeo de secas con
+              leche: es la que dieron cuando estaban en ordeñe. Las que ya se fueron van en «Dadas de baja».</p>
+            <p><b>Décimos.</b> Las vacas con al menos 5 días medidos, ordenadas por su promedio de kg por día y repartidas en diez
+              partes iguales.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+
   {# Las pestañas que todavía llevan el diseño anterior: una sola tarjeta con sus paneles. #}
   <section class="card" id="repro-card" hidden>
 
@@ -466,119 +547,6 @@
           <div class="chart-box" style="height:260px"><canvas id="bj-ch-motivo"></canvas></div></div>
       </div>
       <div style="overflow-x:auto;margin-top:16px" id="bj-tabla"></div>
-    </div>
-
-    <div id="repro-panel-performance" hidden>
-      <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Reporte
-          <select id="perf-reporte" style="padding:6px 8px">
-            <option value="peak" selected>Peak de producción</option>
-            <option value="distribucion">Distribución de producción</option>
-          </select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Rebaño
-          <select id="perf-rebano" style="padding:6px 8px"></select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="perf-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="perf-hasta" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px" id="perf-comp-caja"
-               title="Superpone la curva del período anterior, en punteado, para ver si el rodeo mejoró o empeoró.">
-          <input type="checkbox" id="perf-comparar"> Comparar con el año anterior
-        </label>
-        <button class="secundario" id="perf-aplicar">Aplicar</button>
-      </div>
-      <div class="aviso" id="perf-info" style="margin-top:8px"></div>
-
-      <div id="perf-peak">
-        <div style="margin-top:18px">
-          <h3 class="g-titulo">Curva de lactancia por DEO</h3>
-          <p class="explica">
-            <b>Qué busca.</b> Ver la forma de la lactancia de cada categoría. Una vaca adulta sana
-            sube rápido, pica alto y temprano, y después baja despacio. Una vaquillona de primer
-            parto pica más bajo y más tarde, pero sostiene mejor. Si la curva de una categoría
-            arranca aplastada, el problema está en el arranque (transición, calostro, dieta de
-            preparto); si cae a pico, el problema es de persistencia (sanidad, calor, ración).
-            <br><b>Cómo se calcula.</b> Promedio de kg del día de cada vaca, agrupado por su día de
-            lactancia y su número de lactancia. Se descartan los días sin lectura, que si no
-            hunden todos los promedios. Con "Comparar" se superpone en punteado el mismo período
-            del año anterior.
-          </p>
-          <div class="chart-box" style="height:320px"><canvas id="chart-perf-curva"></canvas></div>
-        </div>
-
-        <div style="margin-top:20px">
-          <h3 class="g-titulo">Arranque, pico y persistencia</h3>
-          <p class="explica">
-            <b>Qué busca.</b> Los tres números que gobiernan cuánta leche da una lactancia entera.
-            El <b>arranque</b> (kg promedio entre los 15 y 30 días) anticipa el resto: una vaca que
-            arranca mal rara vez se recupera. El <b>pico</b> y el <b>día del pico</b> dicen cuánto y
-            cuándo llegó al máximo. La <b>persistencia</b> —cuánto pierde por mes después del
-            pico— suele valer más leche total que el pico mismo: bajar un punto de caída mensual
-            rinde más que subir un kilo de pico.
-            <br><b>Cómo se calcula.</b> La relación arranque/pico se hace <b>vaca por vaca</b>,
-            cada una contra su propio pico, y recién después se promedia — DelPro promedia por
-            separado y le salen valores imposibles, como un pico a los 225 días en segunda
-            lactancia. La caída mensual se mide sobre la curva, desde el tramo de mayor producción
-            hasta el final.
-          </p>
-          <div style="overflow-x:auto" id="perf-tabla"></div>
-        </div>
-
-        <div style="margin-top:20px">
-          <h3 class="g-titulo">Persistencia por lactancia</h3>
-          <p class="explica">
-            Cuánto pierde cada categoría por mes después del pico, en porcentaje. Cuanto más baja
-            la barra, mejor sostiene la producción.
-          </p>
-          <div class="chart-box" style="height:260px"><canvas id="chart-perf-persistencia"></canvas></div>
-        </div>
-      </div>
-
-      <div id="perf-distribucion" hidden>
-        <div style="margin-top:18px">
-          <h3 class="g-titulo">¿De dónde sale la leche?</h3>
-          <p class="explica">
-            <b>Qué busca.</b> Localizar dónde está el rendimiento y dónde está el lastre. Para cada
-            corte se muestra qué porcentaje de las <b>vacas</b> y qué porcentaje de los <b>kilos</b>
-            representa cada segmento, pero lo que hay que mirar es el <b>índice</b>: los kg por vaca
-            y por día del segmento divididos por los del rodeo entero. Un <b>1,20</b> significa que
-            ese grupo rinde 20% por encima del promedio; un <b>0,85</b>, 15% por debajo. Un
-            promedio general aceptable puede estar tapando un grupo entero rindiendo mal.
-            <br><b>Ojo con el corte por grupo:</b> usa el rodeo <i>actual</i> de la vaca, no el que
-            tenía cada día. Por eso pueden aparecer grupos de secas o de preparto con producción:
-            es leche que esa vaca dio mientras estaba en ordeñe, atribuida a donde está hoy.
-          </p>
-          <div class="controls" style="margin-bottom:10px">
-            <div class="lac-segment" id="perf-dim" role="group" aria-label="Corte">
-              <button class="lac-segment__item" data-dim="lactancia" aria-pressed="true">Por lactancia</button>
-              <button class="lac-segment__item" data-dim="grupo" aria-pressed="false">Por grupo</button>
-              <button class="lac-segment__item" data-dim="deo" aria-pressed="false">Por DEO</button>
-            </div>
-          </div>
-          <div class="chart-box" style="height:300px"><canvas id="chart-perf-dist"></canvas></div>
-          <div style="overflow-x:auto;margin-top:12px" id="perf-dist-tabla"></div>
-        </div>
-
-        <div style="margin-top:20px">
-          <h3 class="g-titulo">Concentración: qué parte del rodeo hace la leche</h3>
-          <p class="explica">
-            <b>Qué busca.</b> Saber si la producción se apoya en pocas vacas buenas o está
-            repartida. Se ordena el rodeo de mayor a menor producción y se parte en diez, y se ve
-            cuánta leche hace cada décimo. Si el primer décimo hace mucho más que el último, el
-            rodeo es desparejo y hay margen concreto levantando la cola —esas vacas comen, ocupan
-            lugar en la sala y producen poco—. Si está parejo, el margen está en mover la media de
-            todo el rodeo, que es más caro.
-            <br><b>Cómo se calcula.</b> Promedio de kg/día de cada vaca en el período (solo las que
-            tienen al menos 5 días medidos), ordenadas de mayor a menor y repartidas en décimos.
-            La línea es el acumulado.
-          </p>
-          <div class="chart-box" style="height:300px"><canvas id="chart-perf-conc"></canvas></div>
-        </div>
-      </div>
     </div>
 
   </section>
