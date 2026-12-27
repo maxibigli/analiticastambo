@@ -792,64 +792,44 @@
     </div>
 
     <div id="alim-panel-libres" hidden>
-      <p class="explica" style="margin-top:12px">
-        <b>Qué contesta.</b> De los litros que produce una vaca, cuántos se van en pagarle la comida
-        y cuántos <b>le quedan libres</b>. Es la pregunta que la conversión no contesta: la
-        conversión dice si el rodeo transforma bien el alimento en sólidos, esto dice si eso alcanza
-        para que el litro deje plata.
-        <br><b>Solo descuenta el alimento.</b> No hay mano de obra, sanidad, amortizaciones ni
-        estructura. Es el «litros libres de alimentación» de siempre, no la rentabilidad del tambo.
-        <br><b>De dónde salen los precios.</b> Los de los ingredientes, de <b>MixerOne</b> en los
-        tambos que confirmaron que ahí los cargan en dólares por tonelada (⚙ Configuración ›
-        Alimentación); la planilla del tambo completa los que falten, y en los demás tambos salen
-        solo de ella. El de la leche lo carga el tambo, en la planilla o en ⚙ Configuración: la
-        usina publica litros y sólidos pero no importes.
-        <br><b>El costo por vaca es un reparto, no una medición.</b> El TMR se entrega al corral: a
-        todas las vacas del grupo se les imputa el mismo costo. Sirve para comparar <b>grupos entre
-        sí</b> y al tambo contra sí mismo en el tiempo. Dentro de un mismo grupo, ordenar por litros
-        libres es ordenar por producción con otro nombre — lo único que cambia entre esas vacas es
-        cuánta leche dan.
-        <br><b>Si falta el precio de un ingrediente, su receta no reporta costo</b> en vez de
-        contarlo como cero. Un costo incompleto siempre sale para abajo, y «la ración es barata» es
-        justo la conclusión equivocada. Abajo se lista qué falta cargar.
-      </p>
-      <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Período
-          <select id="ll-dias" style="padding:6px 8px">
-            <option value="14">2 semanas</option>
-            <option value="28" selected>4 semanas</option>
-            <option value="56">8 semanas</option>
-            <option value="84">12 semanas</option>
-          </select>
-        </label>
+      <p class="rend-que">De los litros que da una vaca, cuántos se van en pagarle la comida y cuántos quedan libres.</p>
+      <div class="rend-elegir">
+        <label>Período <select id="ll-dias">
+          <option value="14">2 semanas</option>
+          <option value="28" selected>4 semanas</option>
+          <option value="56">8 semanas</option>
+          <option value="84">12 semanas</option>
+        </select></label>
         <button class="secundario" id="ll-aplicar">Aplicar</button>
       </div>
-      <div class="aviso" id="ll-info" style="margin-top:8px"></div>
-      <div id="ll-aviso-precios" style="margin-top:8px"></div>
-      <section class="kpis" id="ll-kpis" style="margin-top:10px"></section>
-
-      <h3 class="g-titulo" style="margin-top:22px">En qué se va la producción de cada rodeo</h3>
-      <span class="aviso">Cada barra es la producción por vaca y por día, partida en dos: lo que se
-        va en pagar el alimento y lo que queda libre. La barra entera son los litros que da la vaca.
-        Los grupos con descargas sin registrar quedan afuera — su costo saldría bajo justamente por
-        estar mal cargado, y dibujaría el mejor margen del tambo.</span>
-      <div class="chart-box" style="height:280px;margin-top:8px"><canvas id="chart-ll-grupos"></canvas></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Cuánto cuesta producir un litro</h3>
-      <span class="aviso">El costo del alimento por litro producido, contra lo que paga la usina por
-        ese litro (línea). La distancia entre la barra y la línea es lo que queda por litro para
-        todo lo demás.</span>
-      <div class="chart-box" style="height:260px;margin-top:8px"><canvas id="chart-ll-litro"></canvas></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Por grupo — los números</h3>
-      <div style="overflow-x:auto;margin-top:8px" id="ll-tabla-grupos"></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Por vaca</h3>
-      <span class="aviso">Los litros son de cada animal; el costo es el de su grupo repartido en
-        partes iguales, y va atenuado para que no se confunda con un dato medido. Ordenada por litros
-        libres.</span>
-      <div style="overflow-x:auto;margin-top:8px" id="ll-tabla-vacas"></div>
-      <div class="aviso" id="ll-diagnostico" style="margin-top:14px"></div>
+      <p class="rend-info" id="ll-info" role="status"></p>
+      <div id="ll-cuerpo" hidden>
+        <div class="rcs-cifras" id="ll-kpis"></div>
+        <div id="ll-avisos"></div>
+        <div class="rend-grilla mx-g" id="ll-graficos">
+          <section class="rend-g"><h3>En qué se va la leche de cada rodeo</h3>
+            <p class="rend-que">Litros por vaca y por día. La barra entera es lo que da la vaca.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ll-grupos"></canvas></div></section>
+          <section class="rend-g"><h3>Alimento por litro producido</h3>
+            <p class="rend-que">La línea es el precio de la leche. Lo que falta para llegar a ella queda para todo lo demás.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ll-litro"></canvas></div></section>
+        </div>
+        <section class="rend-g mx-g"><h3>Cada grupo</h3>
+          <div class="rend-tabla" id="ll-tabla-grupos"></div></section>
+        <section class="rend-g mx-g" id="ll-vacas"><h3>Cada vaca</h3>
+          <p class="rend-que">Los litros son de cada animal. El costo es el de su grupo repartido en partes iguales: no descartes una vaca por este número.</p>
+          <div class="rend-tabla rcs-lista" id="ll-tabla-vacas"></div></section>
+      </div>
+      <details class="explica-det"><summary>Cómo se calcula</summary>
+        <p><b>Solo descuenta el alimento.</b> No hay mano de obra, sanidad, amortizaciones ni estructura: no es la rentabilidad del tambo.</p>
+        <p><b>Precios de los ingredientes.</b> Salen de MixerOne en los tambos que confirmaron que ahí los cargan en dólares por tonelada (Configuración, Alimentación),
+          y la planilla del tambo completa los que falten. En los demás tambos salen solo de la planilla.</p>
+        <p><b>Precio de la leche.</b> Lo carga el tambo, en la planilla o en Configuración.</p>
+        <p><b>El costo por vaca es un reparto.</b> La comida se entrega al corral y a todas las vacas del grupo se les imputa lo mismo.
+          Sirve para comparar grupos entre sí y al tambo contra sí mismo en el tiempo.</p>
+        <p><b>Si falta el precio de un ingrediente, su receta queda sin costo</b> en vez de contarlo como cero: un costo incompleto haría parecer barata la ración.</p>
+        <p id="ll-diagnostico"></p>
+      </details>
     </div>
 
     <div id="alim-panel-conciliacion">

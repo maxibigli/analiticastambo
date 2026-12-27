@@ -274,49 +274,7 @@ let cvMixer = null;             // las cifras de la pantalla de inicio del mixer
 // miles y los centavos son ruido a esa escala.
 const pesos = v => v == null ? '—'
   : '$' + Number(v).toLocaleString('es-AR', {maximumFractionDigits: 0});
-const litros = v => v == null ? '—' : Number(v).toFixed(1) + ' l';
-
-// De dónde sale la plata, y qué le falta. Va junto al diagnóstico de materia
-// seca porque es el mismo tipo de información: cómo se construyó el número.
-function pintarDiagnosticoPrecios(dg) {
-  const pr = dg.precios || {};
-  if (!pr.insumos && !pr.error && !pr.aviso_mixer) return '';
-  const cob = Object.entries(dg.cobertura_precios || {});
-  const flojas = cob.filter(([, p]) => p < 95);
-  const faltan = dg.ingredientes_sin_precio || [];
-  const planilla = `la planilla del tambo (<b>${escHtml(pr.archivo || '—')}</b>)`;
-  let h = `<br><br><b>De dónde sale el costo.</b> ` + (pr.usa_mixer
-    ? `El precio de cada ingrediente sale de <b>MixerOne</b> (en dólares por tonelada: ${(dg.ingredientes_del_mixer || []).length}
-       de los que se usaron) y ${planilla} completa los que faltan`
-    : `Los precios salen de ${planilla}: ${pr.insumos || 0} insumos`);
-  if (pr.precio_litro) {
-    h += `${pr.usa_mixer ? '. La leche se toma a' : ', leche a'} <b>${pesos(pr.precio_litro)}</b> el litro`;
-    if (pr.tipo_cambio) h += ` (tipo de cambio $${fmt(pr.tipo_cambio)})`;
-  }
-  h += `. El costo de cada receta es la suma de sus ingredientes por sus kg, y de ahí se imputa a
-    los kg descargados a cada lote. Se calcula sobre <b>kg frescos</b>, que es como se carga el
-    mixer y como se factura, no sobre materia seca.`;
-  if (pr.error) h += `<br><b style="color:var(--critical)">⚠ ${escHtml(pr.error)}</b>`;
-  if (pr.aviso_mixer) h += `<br><b style="color:var(--critical)">⚠ ${escHtml(pr.aviso_mixer)}</b>`;
-  if (pr.aviso_estimado) {
-    h += `<br><b style="color:var(--critical)">⚠ ${escHtml(pr.aviso_estimado)}</b>`;
-  }
-  // Una receta con precios incompletos NO reporta costo: mejor sin número que
-  // con uno que parece la ración entera y es una parte.
-  if (flojas.length) {
-    h += `<br>Recetas con precios incompletos, que por eso quedan sin costo: ` +
-      flojas.map(([n, p]) => `${escHtml(n)} <b>${p}%</b> de sus kg con precio`).join(' · ') + '.';
-  }
-  if (faltan.length) {
-    h += `<br>Ingredientes sin precio (cargalos en ${pr.usa_mixer ? 'MixerOne o en ' : ''}la planilla), del que más pesa al que menos: ` +
-      faltan.slice(0, 8).map(x => `${escHtml(x.ingrediente)} (${fmt(x.kg)} kg)`).join(' · ') +
-      (faltan.length > 8 ? ` y ${faltan.length - 8} más.` : '.');
-  }
-  h += `<br><b>Los litros libres solo descuentan el alimento</b>: no hay mano de obra, sanidad ni
-    estructura. Y el costo por vaca es un reparto del corral en partes iguales, no una medición
-    individual — sirve para comparar grupos, no vacas de un mismo grupo.`;
-  return h;
-}
+const litros = v => v == null ? '—' : fmtDec(v, 1) + ' l';
 
 // De dónde salieron la grasa, la proteína y la lactosa (ver composicion_leche.py).
 const CV_ORIGEN = { control: 'control', usina: 'La Serenísima', manual: 'a mano' };
@@ -558,151 +516,130 @@ document.getElementById('cv-aplicar').addEventListener('click', () => {
 // beneficio.
 // ---------------------------------------------------------------------------
 let llDatos = null, llReintento = null;
-let chartLlGrupos = null, chartLlLitro = null;
+let chartLlGrupos = null, chartLlLitro = null, llPedido = 0;
+
+function limpiarLitrosLibres() {
+  if (chartLlGrupos) { chartLlGrupos.destroy(); chartLlGrupos = null; }
+  if (chartLlLitro) { chartLlLitro.destroy(); chartLlLitro = null; }
+  ['ll-kpis', 'll-avisos', 'll-tabla-grupos', 'll-tabla-vacas', 'll-diagnostico'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+  document.getElementById('ll-tabla-vacas')._tabla = null;      // los filtros escritos eran para otras vacas
+  document.getElementById('ll-cuerpo').hidden = true;
+}
+
+// Lo que hay que saber antes de creer el número: precios que faltan o que son estimados, y vacas que no entraron.
+function llAvisos(ec, dg) {
+  const pr = dg.precios || {}, faltan = dg.ingredientes_sin_precio || [], lineas = [];
+  [pr.error, pr.aviso_mixer, pr.aviso_estimado].filter(Boolean).forEach(x => lineas.push(cvAviso(escHtml(x))));
+  if (ec.hay_costo && ec.vacas_sin_costo && ec.vacas_sin_costo / ec.vacas_analizadas >= 0.01) {
+    lineas.push(cvAviso(`No incluye ${fmt(ec.vacas_sin_costo)} de ${fmt(ec.vacas_analizadas)} vacas: su comida no se pudo valorizar.`));
+  }
+  // Una receta con precios incompletos no reporta costo: mejor sin número que con uno que parece la ración entera y es una parte.
+  const flojas = Object.entries(dg.cobertura_precios || {}).filter(([, p]) => p < 95);
+  if (flojas.length) {
+    lineas.push(`<b>Recetas sin costo:</b> ${flojas.map(([n, p]) => `${escHtml(n)} (${escHtml(String(p).replace('.', ','))}% de sus kg con precio)`).join(', ')}.`);
+  }
+  if (faltan.length) {
+    lineas.push(`<b>Ingredientes sin precio:</b> ${faltan.slice(0, 8).map(x => `${escHtml(x.ingrediente)} (${fmt(x.kg)} kg)`).join(', ')}` +
+      (faltan.length > 8 ? ` y ${faltan.length - 8} más.` : '.') + ` Cargalos en ${pr.usa_mixer ? 'MixerOne o en ' : ''}la planilla.`);
+  }
+  return lineas.map(x => `<p class="rend-info">${x}</p>`).join('');
+}
+
+function llOrigen(dg) {
+  const pr = dg.precios || {};
+  if (!pr.insumos && !pr.error && !pr.aviso_mixer) return '';
+  const planilla = `la planilla del tambo${pr.archivo ? ` (${escHtml(pr.archivo)})` : ''}`;
+  return '<b>En este período.</b> ' + (pr.usa_mixer
+    ? `MixerOne puso el precio de ${(dg.ingredientes_del_mixer || []).length} de los ingredientes usados y ${planilla} completa los que faltan.`
+    : `Los precios salen de ${planilla}, con ${fmt(pr.insumos || 0)} insumos.`) +
+    (pr.precio_litro ? ` La leche se toma a ${pesos(pr.precio_litro)} el litro${pr.tipo_cambio ? `, con el dólar a ${pesos(pr.tipo_cambio)}` : ''}.` : '') +
+    ' El costo de cada receta es la suma de sus ingredientes por sus kg frescos, como se carga el mixer, y de ahí pasa a los kg descargados a cada lote.';
+}
 
 function pintarLitrosLibres() {
-  const d = llDatos, ec = d.economia || {}, dg = d.diagnostico || {};
-  const pr = dg.precios || {};
+  const d = llDatos, ec = d.economia || {}, dg = d.diagnostico || {}, precio = ec.precio_litro;
+  document.getElementById('ll-cuerpo').hidden = false;          // antes de dibujar: oculto, el gráfico queda de 0 × 0
+  document.getElementById('ll-info').textContent =
+    `Del ${valorTarea(d.desde)} al ${valorTarea(d.hasta)}. Termina en el último día ` +
+    `${(d.dias_sin_total || []).includes(d.hasta) ? 'cargado' : 'completo'} de DelPro.` + textoDiasSinTotal(d.dias_sin_total) + avisoDeLectura(d);
+  document.getElementById('ll-kpis').innerHTML = ec.hay_costo ? entCifras([
+    ['Litros libres', litros(ec.litros_libres), ec.litros_libres == null ? 'Falta el precio de la leche.'
+      : `Por vaca y día. Queda el ${fmtDec(ec.pct_litros_libres, 1)}% de ${litros(ec.kg_leche_vaca_dia)}.`],
+    ['Se van en el alimento', litros(ec.litros_para_pagar), precio ? `Por vaca y día, con la leche a ${pesos(precio)}.` : 'Falta el precio de la leche.'],
+    ['Costo de la ración', pesos(ec.costo_vaca_dia), 'Por vaca y día.'],
+    ['Alimento por litro', pesos(ec.costo_por_litro), 'Por litro producido.'],
+    ['Vacas en la cuenta', fmt(ec.vacas), `En ${ec.grupos_con_costo} de ${ec.grupos_confiables} grupos analizados.`]])
+    : entCifras([['Litros libres', 'Sin datos', ec.falta || 'Falta la planilla de precios. La ruta se define en Configuración.']]);
+  document.getElementById('ll-avisos').innerHTML = llAvisos(ec, dg);
 
-  document.getElementById('ll-aviso-precios').innerHTML = [
-    pr.aviso_mixer ? `<b style="color:var(--critical)">⚠ ${escHtml(pr.aviso_mixer)}</b>` : '',
-    pr.aviso_estimado
-      ? `<span class="chip rojo">Estimado</span> <b style="color:var(--critical)">${escHtml(pr.aviso_estimado)}</b>`
-      : '',
-  ].filter(Boolean).join('<br>');
-
-  const kpis = document.getElementById('ll-kpis');
-  if (ec.hay_costo) {
-    kpis.innerHTML = [
-      ['Litros libres', litros(ec.litros_libres),
-        `de ${litros(ec.kg_leche_vaca_dia)} · queda el ${ec.pct_litros_libres}%`],
-      ['Se van en el alimento', litros(ec.litros_para_pagar),
-        `a ${pesos(ec.precio_litro)} el litro`],
-      ['Costo de la ración', pesos(ec.costo_vaca_dia),
-        `por vaca y por día · ${pesos(ec.costo_por_litro)} por litro`],
-      ['Sobre cuántas vacas', fmt(ec.vacas),
-        `${ec.grupos_con_costo} de ${ec.grupos_confiables} grupo(s) valorizados`],
-    ].map(([l, v, sub]) => `<div class="tile"><div class="label">${l}</div>` +
-      `<div class="value">${v}</div><div class="label">${sub}</div></div>`).join('');
-  } else {
-    // Un solo cartel que dice QUÉ falta y dónde se arregla, en vez de cuatro
-    // tarjetas con guiones que no explican nada.
-    kpis.innerHTML = `<div class="tile" style="grid-column:1/-1;border-top-color:var(--muted)">
-      <div class="label">Litros libres</div>
-      <div class="value" style="font-size:15px">Sin datos todavía</div>
-      <div class="label">${escHtml(ec.falta || 'Falta la planilla de precios.')}
-        La ruta se define en ⚙ Configuración.</div></div>`;
-  }
-
-  // Solo los confiables: un grupo con descargas sin registrar tiene costo bajo
-  // por estar mal cargado y dibujaría la barra de mejor margen del tambo.
+  // Solo los confiables: a un grupo con descargas sin registrar le sale barata la comida y dibujaría el mejor margen del tambo.
   const g = (d.grupos || []).filter(x => x.confiable && x.litros_libres != null)
     .sort((a, b) => (b.pct_litros_libres || 0) - (a.pct_litros_libres || 0));
+  document.getElementById('ll-graficos').hidden = !g.length;
+  if (g.length) {
+    const o1 = baseOpts(true), etiquetas = g.map(x => x.grupo);
+    o1.scales.x.stacked = o1.scales.y.stacked = true;
+    o1.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${litros(it.parsed.y)}` } };
+    chartLlGrupos = dibujar('chart-ll-grupos', chartLlGrupos, { type: 'bar', options: o1, data: { labels: etiquetas, datasets: [
+      { label: 'Se van en el alimento', data: g.map(x => x.litros_para_pagar), backgroundColor: SERIES[1], maxBarThickness: 56 },
+      { label: 'Litros libres', data: g.map(x => x.litros_libres), backgroundColor: SERIES[0], maxBarThickness: 56 }] } });
+    const o2 = baseOpts(true);
+    o2.scales.y.beginAtZero = true;
+    o2.scales.y.ticks = { callback: v => pesos(v) };
+    o2.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${pesos(it.parsed.y)}` } };
+    chartLlLitro = dibujar('chart-ll-litro', chartLlLitro, { type: 'bar', options: o2, data: { labels: etiquetas, datasets: [
+      { label: 'Alimento por litro', data: g.map(x => x.costo_por_litro), backgroundColor: SERIES[1], maxBarThickness: 56 },
+      // Sin la línea, el costo por litro no tiene escala: no se sabe si es mucho o poco.
+      ...(precio ? [{ label: 'Precio de la leche', type: 'line', data: g.map(() => precio), borderColor: css('--text-secondary'),
+        backgroundColor: css('--text-secondary'), borderWidth: 2, pointRadius: 0, fill: false }] : [])] } });
+  }
 
-  const o1 = baseOpts(true);
-  o1.scales.x.stacked = true;
-  o1.scales.y.stacked = true;
-  o1.scales.y.title = { display: true, text: 'litros / vaca / día' };
-  chartLlGrupos = dibujar('chart-ll-grupos', chartLlGrupos, {
-    type: 'bar',
-    data: {
-      labels: g.map(x => x.grupo),
-      datasets: [
-        { label: 'Litros libres', data: g.map(x => x.litros_libres),
-          backgroundColor: '#4f9a94' },
-        { label: 'Se van en el alimento', data: g.map(x => x.litros_para_pagar),
-          backgroundColor: '#b3382c' },
-      ],
-    },
-    options: o1,
-  });
+  // Los no confiables van al final y sin resaltar: ordenados por litros libres encabezarían la tabla por estar mal cargados.
+  const todos = [...(d.grupos || [])].sort((a, b) => b.confiable - a.confiable || (b.litros_libres ?? -1e9) - (a.litros_libres ?? -1e9));
+  document.getElementById('ll-tabla-grupos').innerHTML = !todos.length ? '<p class="rend-info">Ningún grupo de ordeñe tiene a la vez descargas y leche en el período.</p>' : mxTabla(
+    ['Grupo', 'Vacas', 'Leche por vaca', 'Come por vaca', 'Alimento por vaca y día', 'Alimento por litro', 'Litros para pagarlo', 'Litros libres', 'Días'],
+    todos.map(x => [`${escHtml(x.grupo)}<small>${x.confiable ? `Lote ${escHtml(x.lote)}` : cvAviso('No confiable', 'mal')}</small>`,
+      fmt(Math.round(x.vacas_promedio)), litros(x.kg_leche_vaca_dia), x.kg_ms_vaca_dia == null ? '—' : `${fmtDec(x.kg_ms_vaca_dia, 1)} kg`,
+      pesos(x.costo_vaca_dia), pesos(x.costo_por_litro), litros(x.litros_para_pagar),
+      x.litros_libres == null ? '—' : `${x.confiable ? `<b>${litros(x.litros_libres)}</b>` : litros(x.litros_libres)}<small>${fmtDec(x.pct_litros_libres, 1)}%</small>`,
+      // El costo se divide por los días valorizados, que pueden ser menos que los que tienen materia seca.
+      fmt(x.dias) + (x.dias_con_costo != null && x.dias_con_costo < x.dias ? `<small>${fmt(x.dias_con_costo)} con costo</small>` : '')]));
 
-  const o2 = baseOpts(true);
-  o2.scales.y.title = { display: true, text: '$ por litro' };
-  const precio = ec.precio_litro;
-  chartLlLitro = dibujar('chart-ll-litro', chartLlLitro, {
-    type: 'bar',
-    data: {
-      labels: g.map(x => x.grupo),
-      datasets: [
-        { label: 'Costo del alimento por litro', data: g.map(x => x.costo_por_litro),
-          backgroundColor: '#d9a066' },
-        // La referencia va como línea sobre las barras: sin ella el costo por
-        // litro es un número sin escala — no se sabe si $200 es mucho o poco.
-        ...(precio ? [{
-          label: 'Precio de la leche', type: 'line', data: g.map(() => precio),
-          borderColor: '#4f9a94', borderWidth: 2, borderDash: [5, 4],
-          pointRadius: 0, fill: false,
-        }] : []),
-      ],
-    },
-    options: o2,
-  });
-
-  tablaInteractiva('ll-tabla-grupos', [
-    { clave: 'grupo', titulo: 'Grupo', tipo: 'texto',
-      fmt: (v, f) => f.confiable ? v : `${v} <span class="chip rojo">no confiable</span>` },
-    { clave: 'lote', titulo: 'Lote', tipo: 'texto' },
-    { clave: 'vacas_promedio', titulo: 'Vacas', tipo: 'num' },
-    { clave: 'kg_leche_vaca_dia', titulo: 'Litros/vaca/día', tipo: 'num' },
-    { clave: 'kg_ms_vaca_dia', titulo: 'kg MS/vaca/día', tipo: 'num' },
-    { clave: 'costo_vaca_dia', titulo: '$ alimento/vaca/día', tipo: 'num', fmt: pesos },
-    { clave: 'costo_por_litro', titulo: '$ alimento/litro', tipo: 'num', fmt: pesos },
-    { clave: 'litros_para_pagar', titulo: 'Litros para pagarlo', tipo: 'num', fmt: litros },
-    // El chip va PEGADO al número, no solo en la columna Grupo. Un grupo con
-    // descargas sin registrar sale con el mejor porcentaje de litros libres del
-    // tambo —menos comida anotada es menos costo— y ordenando por esta columna
-    // encabeza la tabla, lejos de la advertencia. Le pasa a Rodeo 9 (Enfermería),
-    // que da 84,5% justamente por estar mal cargado.
-    { clave: 'litros_libres', titulo: 'LITROS LIBRES', tipo: 'num',
-      fmt: (v, f) => v == null ? '—'
-        : (f.confiable ? `<b>${v.toFixed(1)}</b>` : `${v.toFixed(1)}`)
-          + (f.pct_litros_libres != null
-              ? ` <span class="aviso">(${f.pct_litros_libres}%)</span>` : '')
-          + (f.confiable ? '' : ' <span class="chip rojo">no confiable</span>') },
-    { clave: 'dias', titulo: 'Días con dato', tipo: 'num',
-      // Los días valorizados pueden ser menos que los días con materia seca (una
-      // receta sin costo se saltea), y el costo se divide por esos, no por todos.
-      // Sin verlo, un grupo con la mitad de los días parece igual al resto.
-      fmt: (v, f) => (f.dias_con_costo != null && f.dias_con_costo < v)
-        ? `${v} <span class="aviso">(${f.dias_con_costo} con costo)</span>` : v },
-  ], d.grupos || [], { orden: 'litros_libres' });
-
-  tablaInteractiva('ll-tabla-vacas', [
-    { clave: 'rp', titulo: 'RP', tipo: 'num' },
+  const vacas = (d.vacas || []).filter(v => v.litros_libres != null);
+  document.getElementById('ll-vacas').hidden = !vacas.length;
+  document.getElementById('ll-tabla-vacas')._tabla ||= { orden: 'litros_libres', asc: false, filtros: {} };
+  if (vacas.length) tablaInteractiva('ll-tabla-vacas', [
+    { clave: 'rp', titulo: 'Vaca', tipo: 'num' },
     { clave: 'grupo', titulo: 'Grupo', tipo: 'texto' },
-    { clave: 'lactancia', titulo: 'Lact.', tipo: 'num' },
-    { clave: 'dim', titulo: 'DEL', tipo: 'num' },
-    { clave: 'kg_leche_dia', titulo: 'Litros/día', tipo: 'num' },
-    { clave: 'costo_vaca_dia', titulo: '$ alimento/día (reparto)', tipo: 'num',
-      fmt: v => v == null ? '—' : `<span class="aviso">${pesos(v)}</span>` },
-    { clave: 'litros_libres', titulo: 'LITROS LIBRES', tipo: 'num',
-      fmt: (v, f) => v == null ? '—'
-        : `<b>${v.toFixed(1)}</b>` + (f.pct_litros_libres != null
-            ? ` <span class="aviso">(${f.pct_litros_libres}%)</span>` : '') },
-  ], (d.vacas || []).filter(v => v.litros_libres != null), { orden: 'litros_libres' });
-
-  document.getElementById('ll-diagnostico').innerHTML = pintarDiagnosticoPrecios(dg);
-  document.getElementById('ll-info').innerHTML =
-    `Período: <b>${d.desde}</b> a <b>${d.hasta}</b> (${d.dias} días). Termina en el último día ` +
-    `${(d.dias_sin_total || []).includes(d.hasta) ? 'cargado' : 'completo de datos diarios'} de DelPro, ` +
-    `no en hoy.` + textoDiasSinTotal(d.dias_sin_total) + avisoDeLectura(d);
+    { clave: 'lactancia', titulo: 'Lactancia', tipo: 'num' },
+    { clave: 'dim', titulo: 'Días en leche', tipo: 'num' },
+    { clave: 'kg_leche_dia', titulo: 'Leche, litros por día', tipo: 'num', fmt: v => fmtDec(v, 1) },
+    { clave: 'costo_vaca_dia', titulo: 'Alimento por día (reparto)', tipo: 'num', fmt: pesos },
+    { clave: 'litros_libres', titulo: 'Litros libres', tipo: 'num', fmt: v => `<b>${fmtDec(v, 1)}</b>` },
+    { clave: 'pct_litros_libres', titulo: 'Libres, %', tipo: 'num', fmt: v => fmtDec(v, 1) },
+  ], vacas, { orden: 'litros_libres' });
+  document.getElementById('ll-diagnostico').innerHTML = llOrigen(dg);
 }
 
 async function cargarLitrosLibres() {
   const info = document.getElementById('ll-info');
   clearTimeout(llReintento);
-  const dias = document.getElementById('ll-dias').value;
+  const este = ++llPedido, tambo = tamboActual, vigente = () => este === llPedido && tambo === tamboActual;
+  if (!llDatos) { limpiarLitrosLibres(); info.textContent = 'Leyendo los costos…'; }      // nada de otro tambo ni de otro período
   try {
     const nuevo = await pedirJSON('/api/alimentacion/conversion?tambo=' +
-      encodeURIComponent(tamboActual) + '&dias=' + dias);
+      encodeURIComponent(tambo) + '&dias=' + document.getElementById('ll-dias').value);
+    if (!vigente()) return;
     const repetida = lecturaRepetida(llDatos, nuevo);
     llDatos = nuevo;
     if (!repetida) pintarLitrosLibres();
     if (nuevo.recalculando) llReintento = setTimeout(cargarLitrosLibres, 15000);
   } catch (e) {
+    if (!vigente()) return;
     if (e.calentando) { info.textContent = e.message; llReintento = setTimeout(cargarLitrosLibres, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    llDatos = null;
+    limpiarLitrosLibres();
+    info.textContent = 'No se pudieron calcular los litros libres: ' + e.message;
   }
 }
 
