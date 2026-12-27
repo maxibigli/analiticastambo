@@ -173,9 +173,11 @@ _CAMPOS_ENUM = {
 #              NO se deduce de `CMSGroupMilkSetting.NumberOfMilkings`: lo pone
 #              el tambo, que es quien sabe su rutina. Vacio = no se filtra
 #              nada (mismo comportamiento que antes de que esto existiera).
+#   hora_cambio_dia  a que hora empieza el dia del tambo (0 a 23). Vacio = la que
+#              tiene DelPro (`FarmSetting.DayshiftHour`). Ver `dia_tambo.py`.
 _CAMPOS_INT = ("puerto", "personas", "arreo_min", "umbral_prep_s", "top_atencion",
                "tol_cambio_rodeo_s", "tol_mangada_s", "tol_arranque_s",
-               "ordenos_dia", "nvr_puerto", "camara_seg_antes", "camara_seg_despues")
+               "ordenos_dia", "hora_cambio_dia", "nvr_puerto", "camara_seg_antes", "camara_seg_despues")
 
 # Cámaras del NVR para revisar en video lo que marcó "Rutina de ordeño" (hasta
 # MAX_CAMARAS, un NVR de 16 canales es lo típico). UN SOLO grabador para todas
@@ -230,6 +232,7 @@ DEFAULT = {
     "pesos_rutina": None,
     "top_atencion": None,
     "ordenos_dia": None,
+    "hora_cambio_dia": None,
     "ruta_toros": None,
     "ruta_precios": None,
     # IP del controlador SenseHub/Allflex en la red del tambo (ver
@@ -421,6 +424,8 @@ def limpiar(tambo_id: str, datos: dict) -> dict:
                     entrantes[clave] = int(valor)
                 except (TypeError, ValueError):
                     raise ValueError(f"Valor inválido para {clave}: {valor!r} (se espera un entero)")
+                if clave == "hora_cambio_dia" and not 0 <= entrantes[clave] <= 23:
+                    raise ValueError("La hora en que empieza el día va de 0 a 23.")
         elif clave in _CAMPOS_FLOAT:
             if valor in (None, ""):
                 entrantes[clave] = None

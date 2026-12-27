@@ -3,6 +3,7 @@
 funciones que YA EXISTEN en `rutina.py`/`resumen.py`, de antes de que hubiera
 más de un tipo de sala. Este módulo no agrega lógica, solo las expone bajo el
 nombre común — así el comportamiento de La Ponderosa no cambia ni un bit."""
+import dia_tambo
 import flujos
 import resumen
 import rutina
@@ -78,7 +79,7 @@ def analizar_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
     return rutina.analizar_dia(columns, rows, fecha, grupos, pesos, max_sesiones, nombres,
                                umbral_prep_s=umbral_prep_s,
                                identificacion_pct=identificacion_pct,
-                               pesos_incidentes=pesos_incidentes)
+                               pesos_incidentes=pesos_incidentes, corte=dia_tambo.hora(tambo))
 
 
 def resumen_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
@@ -87,7 +88,7 @@ def resumen_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
     return rutina.resumen_dia(columns, rows, fecha, grupos, pesos, max_sesiones, nombres,
                               umbral_prep_s=umbral_prep_s,
                               identificacion_pct=identificacion_pct,
-                              pesos_incidentes=pesos_incidentes)
+                              pesos_incidentes=pesos_incidentes, corte=dia_tambo.hora(tambo))
 
 
 # La curva de flujo YA viene en kg/min en `CMSMilkYield`, así que no hay que
@@ -158,8 +159,8 @@ def sql_flujo_ordenios(desde: str, hasta: str) -> str:
         JOIN MilkingDeviceVisit m ON m.OID = y.MilkingDeviceVisit
         JOIN BasicAnimal b ON b.OID = m.Animal
         WHERE m.GCRecord IS NULL AND y.Flow0To15 IS NOT NULL
-          AND m.CreationTime >= '{desde}'
-          AND m.CreationTime < DATEADD(day, 1, '{hasta}')
+          AND m.CreationTime >= DESDE_CORTE('{desde}')
+          AND m.CreationTime < DATEADD(day, 1, DESDE_CORTE('{hasta}'))
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 25)
     """
 
@@ -205,7 +206,7 @@ def sql_unidades(desde: str, hasta: str) -> str:
     unidad de ordeño. En la rotativa la unidad es el puesto de la plataforma (`MilkingDeviceVisit.Place`)."""
     desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
     return f"""
-        SELECT DATEDIFF(day, '{desde}', s.BeginTime) AS dia, v.Place AS puesto, NULL AS lado,
+        SELECT DATEDIFF(day, '{desde}', DIA_TAMBO(s.BeginTime)) AS dia, v.Place AS puesto, NULL AS lado,
                s.BasicAnimal AS animal,
                CASE WHEN b.Number = 0 OR b.Number IS NULL THEN 1 ELSE 0 END AS comodin,
                s.TotalYield AS kg, s.ExpectedYield AS esperado,
@@ -225,7 +226,7 @@ def sql_unidades(desde: str, hasta: str) -> str:
         JOIN CMSMilkYield y ON y.OID = s.OID
         JOIN MilkingDeviceVisit v ON v.OID = y.MilkingDeviceVisit
         LEFT JOIN BasicAnimal b ON b.OID = s.BasicAnimal
-        WHERE s.BeginTime >= '{desde}' AND s.BeginTime < DATEADD(day, 1, '{hasta}')
+        WHERE s.BeginTime >= DESDE_CORTE('{desde}') AND s.BeginTime < DATEADD(day, 1, DESDE_CORTE('{hasta}'))
           AND v.GCRecord IS NULL AND v.Place >= 1
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
@@ -242,8 +243,9 @@ def armar_identificacion(columns, rows) -> list:
 def analizar_rendimiento(tambo: str, columns, rows, desde: str, hasta: str, max_sesiones=None,
                          nombres=None, grupos_ordene=None) -> list:
     return rutina.analizar_rendimiento(columns, rows, desde, hasta, max_sesiones, nombres=nombres,
-                                       grupos_ordene=grupos_ordene)
+                                       grupos_ordene=grupos_ordene, corte=dia_tambo.hora(tambo))
 
 
 def resumen_grupos_dia(tambo: str, columns, rows, fecha: str, grupos_ordene=None, nombres=None) -> dict:
-    return rutina.resumen_grupos_dia(columns, rows, fecha, grupos_ordene=grupos_ordene, nombres=nombres)
+    return rutina.resumen_grupos_dia(columns, rows, fecha, grupos_ordene=grupos_ordene, nombres=nombres,
+                                     corte=dia_tambo.hora(tambo))

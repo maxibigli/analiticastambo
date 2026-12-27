@@ -2687,15 +2687,19 @@
       <label class="cfg-campo">Ordeños por día
         <input type="number" id="cfg-ordenos-dia" min="1" max="6" style="width:110px;padding:7px 8px">
       </label>
+      <label class="cfg-campo">Hora en que empieza el día
+        <input type="number" id="cfg-hora-cambio-dia" min="0" max="23" style="width:110px;padding:7px 8px">
+      </label>
       <label class="cfg-campo">Arreo por sesión (min)
         <input type="number" id="cfg-arreo" min="0" max="240" style="width:110px;padding:7px 8px">
       </label>
     </div>
-    <p class="aviso">Ninguno sale de DelPro: los carga el tambo. El objetivo hasta la leche y la nota se cambian en «Calificación de ordeño».</p>
+    <p class="aviso">Los carga el tambo. La hora en que empieza el día, si queda vacía, es la de DelPro. <span id="cfg-hora-delpro"></span> El objetivo hasta la leche y la nota se cambian en «Calificación de ordeño».</p>
     <details class="explica-det"><summary>Para qué se usa cada uno</summary>
       <p><b>Personas</b> alimenta «vacas por persona», en Rendimiento Sala.</p>
       <p><b>Arreo</b> es lo que lleva traer el rodeo desde su corral hasta el corral de espera. La vaca ya salió del corral pero todavía no hay registro en la base.</p>
       <p><b>Ordeños por día</b> (2 o 3) sirve para saber qué días quedaron incompletos y dejarlos afuera de los promedios: una copia de la base corta a mitad de un día. La pantalla avisa cuántos dejó afuera. Vacío, no se descarta ningún día.</p>
+      <p><b>Hora en que empieza el día</b>: un ordeño anterior a esa hora cuenta para el día de antes. Con 9, el de las 02:00 del martes es del lunes. Conviene dejarla vacía para que coincida con DelPro: los totales diarios de cada vaca que muestra el Dashboard ya vienen armados con la hora de DelPro, y otra hora acá solo mueve lo que LactIA calcula ordeño por ordeño. La «Devolución semanal» tiene su propia hora.</p>
     </details>
     <div id="config-puestos-cont" hidden style="margin-top:10px">
       <span class="aviso">Cantidad de lados y puestos por lado de la sala convencional.</span>

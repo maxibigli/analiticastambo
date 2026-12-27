@@ -9,6 +9,7 @@ from tareas import TAREAS
 import auth
 import dashboard_config
 import db
+import dia_tambo
 import ia_analiticas
 import ia_eventos
 import produccion
@@ -339,7 +340,7 @@ def api_resumen_duraciones():
             continue
         try:
             dia = rutina.analizar_dia(data["columns"], data["rows"], fecha,
-                                       grupos, max_sesiones=tope)
+                                       grupos, max_sesiones=tope, corte=dia_tambo.hora(tambo))
             duraciones = [s["duracion_min"] for s in dia["sesiones"]]
         except Exception as exc:  # noqa: BLE001
             nucleo._registrar("api_resumen_duraciones", exc)

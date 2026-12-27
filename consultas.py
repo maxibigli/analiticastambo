@@ -110,7 +110,7 @@ CONSULTAS = {
         "sql": """
             SELECT TOP 50 b.Number AS vaca, MAX(s.RelativeConductivity) AS conductividad_relativa_max,
                    ROUND(AVG(s.TotalYield), 1) AS kg_promedio_ordeno,
-                   COUNT(*) AS ordenos, MAX(CAST(s.BeginTime AS date)) AS ultimo_dia
+                   COUNT(*) AS ordenos, MAX(DIA_TAMBO(s.BeginTime)) AS ultimo_dia
             FROM SessionMilkYield s
             JOIN BasicAnimal b ON b.OID = s.BasicAnimal
             WHERE s.BeginTime >= DATEADD(day, -3, GETDATE())

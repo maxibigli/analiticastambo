@@ -557,11 +557,11 @@ def sql_duraciones_dia(dias: int = 7) -> str:
     reconstruido — se usa esa, sin pasar por `rutina.py` en absoluto.
     """
     return f"""
-        SELECT CAST(SessionStartTime AS date) AS fecha, SessionNo AS sesion,
+        SELECT DIA_TAMBO(SessionStartTime) AS fecha, SessionNo AS sesion,
                DATEDIFF(minute, SessionStartTime, SessionEndTime) AS duracion_min
         FROM ParlorHistoricalData
-        WHERE SessionStartTime >= DATEADD(day, -{dias},
-              CAST((SELECT MAX(SessionStartTime) FROM ParlorHistoricalData) AS date))
+        WHERE SessionStartTime >= DESDE_CORTE(DATEADD(day, -{dias},
+              DIA_TAMBO((SELECT MAX(SessionStartTime) FROM ParlorHistoricalData))))
         ORDER BY fecha, sesion
         OPTION (MAX_GRANT_PERCENT = 20)
     """

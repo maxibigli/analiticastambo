@@ -8,6 +8,7 @@ from proveedores import mixerone
 import auth
 import configuracion_tambo
 import db
+import dia_tambo
 import genetica
 import laserenisima
 import precios_alimentos
@@ -370,6 +371,7 @@ def _config_para_el_navegador(tambo: str, cfg: dict) -> dict:
         cfg[f"{campo}_configurada"] = bool(cfg.pop(campo, None))
     cfg["tambo"] = tambo
     cfg["sala_efectiva"] = tambos.tipo_sala(tambo)
+    cfg["hora_cambio_dia_delpro"] = dia_tambo.de_delpro(tambo)
     cfg["sistema_alimentacion_por_defecto"] = proveedores.POR_TAMBO.get(tambo, proveedores.POR_DEFECTO)
     cuenta = mixerone.resumen_de_la_cuenta(tambo)
     cfg["mixerone_cuenta"], cfg["mixerone_cliente_variable"] = cuenta["cuenta"], cuenta["cliente_variable"]
@@ -443,6 +445,7 @@ def _olvidar_datos_de(tambo: str):
             nucleo._motivos.pop(k, None)
     with nucleo._tiene_bcs_lock:
         nucleo._tiene_bcs.pop(tambo, None)
+    dia_tambo.olvidar(tambo)
 
 
 @nucleo.app.post("/api/configuracion")
@@ -455,7 +458,8 @@ def api_guardar_configuracion():
     # Lo que, si cambia, deja viejo lo ya calculado: el precio de la leche y el dólar (Alimentación y Rentabilidad
     # cachean 6 horas el costo con eso adentro) y de qué mixer son los datos de alimentación.
     sensibles = ("precio_leche", "tipo_cambio", "sistema_alimentacion",
-                 "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente", "precios_mixerone")
+                 "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente", "precios_mixerone",
+                 "hora_cambio_dia")
     antes = [cfg_anterior.get(c) for c in sensibles]
     usina_antes = nucleo._conexion_laser(tambo)             # con qué se consultaba La Serenísima (o por qué no se podía)
     # Campo de UI, no de configuracion_tambo.guardar(): si el usuario no tocó

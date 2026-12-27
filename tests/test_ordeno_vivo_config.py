@@ -171,7 +171,7 @@ class LaPagina(unittest.TestCase):
         self.assertIn('data-tab="ordeno_vivo"', html)
         self.assertIn('id="config-ordeno-vivo-card"', html)
         self.assertIn("window.irACriteriosOrdeno = irACriteriosOrdeno;", html)
-        self.assertRegex(html, re.compile(r"function cargarConfiguracion\(\)[\s\S]{0,4000}?cargarOrdenoVivo\(\)"))
+        self.assertRegex(html, re.compile(r"function cargarConfiguracion\(\)[\s\S]{0,5000}?cargarOrdenoVivo\(\)"))
 
 
 if __name__ == "__main__":

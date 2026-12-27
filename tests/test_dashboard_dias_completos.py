@@ -21,6 +21,7 @@ with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
 
 import consultas
+import dia_tambo  # noqa: E402
 import db
 import resumen
 
@@ -37,7 +38,7 @@ DE_PRODUCCION = {
 
 
 def a_sqlite(sql: str) -> str:
-    sql = re.sub(r"\s*OPTION\s*\([^)]*\)\s*\Z", "", sql)
+    sql = re.sub(r"\s*OPTION\s*\([^)]*\)\s*\Z", "", dia_tambo.traducir(sql, 0))
     sql = sql.replace("CAST(GETDATE() AS date)", "HOY()").replace("DATEADD(day,", "DIAS_DESPUES(")
     return re.sub(r"CAST\(([\w.]+) AS date\)", r"date(\1)", sql)
 

@@ -20,6 +20,7 @@ from unittest import mock
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
 
+import dia_tambo  # noqa: E402
 import db
 import salud
 
@@ -31,7 +32,7 @@ GRUPOS = "SELECT OID AS grupo FROM AbstractGroup"
 
 
 def a_sqlite(sql: str) -> str:
-    sql = re.sub(r"OPTION\s*\([^)]*\)", "", sql)
+    sql = re.sub(r"OPTION\s*\([^)]*\)", "", dia_tambo.traducir(sql, 0))
     sql = sql.replace("GETDATE()", "AHORA()").replace("DATEADD(day,", "DIAS_DESPUES(")
     sql = sql.replace("DATEADD(month,", "MESES_DESPUES(")
     sql = re.sub(r"CONVERT\(varchar\((\d+)\), ([\w.]+), 120\)", r"substr(\2, 1, \1)", sql)

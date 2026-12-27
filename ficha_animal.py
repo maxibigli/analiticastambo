@@ -49,7 +49,7 @@ def sql_info_general(rp: int) -> str:
           SELECT SUM(s.TotalYield) AS kg
           FROM SessionMilkYield s JOIN BasicAnimal b ON b.OID = s.BasicAnimal
           WHERE b.OID = {el_animal(rp)}
-            AND CAST(s.BeginTime AS date) = CAST(DATEADD(day, -1, GETDATE()) AS date)
+            AND DIA_TAMBO(s.BeginTime) = DIA_TAMBO(DATEADD(day, -1, GETDATE()))
         ),
         scc AS (
           SELECT TOP 1 mt.SCC, h.DateAndTime AS fecha
@@ -313,7 +313,7 @@ def sql_bcs_individual(rp: int) -> str:
 
 def sql_test_leche_diario(rp: int, dias: int = DIAS_TEST_DIARIO) -> str:
     return f"""
-        SELECT CONVERT(varchar(10), s.BeginTime, 120) AS fecha,
+        SELECT CONVERT(varchar(10), DIA_TAMBO(s.BeginTime), 120) AS fecha,
                SUM(s.TotalYield) AS kg,
                MAX(CASE WHEN s.RelativeConductivity > 0 THEN s.RelativeConductivity END) AS cond_max,
                MAX(CASE WHEN y.BloodAlarm = 1 THEN 1 ELSE 0 END) AS alarma_sangre,
@@ -322,7 +322,7 @@ def sql_test_leche_diario(rp: int, dias: int = DIAS_TEST_DIARIO) -> str:
         JOIN CMSMilkYield y ON y.OID = s.OID
         JOIN BasicAnimal b ON b.OID = s.BasicAnimal
         WHERE b.OID = {el_animal(rp)} AND s.BeginTime >= DATEADD(day, -{dias}, GETDATE())
-        GROUP BY CONVERT(varchar(10), s.BeginTime, 120)
+        GROUP BY CONVERT(varchar(10), DIA_TAMBO(s.BeginTime), 120)
         ORDER BY fecha
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
     """

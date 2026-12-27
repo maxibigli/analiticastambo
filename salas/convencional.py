@@ -42,6 +42,7 @@ lado tarde de más en volver a llenarse: eso es lo que mide
 """
 import statistics
 
+import dia_tambo
 import resumen
 import rutina
 import sala_convencional
@@ -246,11 +247,11 @@ def _sin_fin_suficiente(nombre: str, cobertura: float) -> str:
 _HOLGURA_LECHE_H = 66
 
 
-def _en_ventana(desde: str, hasta: str, antes_h: int, despues_h: int) -> str:
+def _en_ventana(desde: str, hasta: str, antes_h: int, despues_h: int, dia="DESDE_CORTE('{}')") -> str:
     """El WHERE de una consulta por visita: de `antes_h` horas antes de que empiece `desde` a `despues_h` horas después
-    de que termine `hasta`."""
-    inicio = f"DATEADD(hour, -{antes_h}, '{desde}')"
-    fin = f"DATEADD(hour, {despues_h}, DATEADD(day, 1, '{hasta}'))"
+    de que termine `hasta`. `dia`: cómo se escribe el comienzo de un día (ver `dia_tambo`)."""
+    inicio = f"DATEADD(hour, -{antes_h}, {dia.format(desde)})"
+    fin = f"DATEADD(hour, {despues_h}, DATEADD(day, 1, {dia.format(hasta)}))"
     return f"""y.BeginTime >= DATEADD(hour, -{_HOLGURA_LECHE_H}, {inicio})
           AND y.BeginTime < DATEADD(hour, {_HOLGURA_LECHE_H}, {fin})
           AND COALESCE(ex.IdTimestamp, y.BeginTime) >= {inicio}
@@ -665,7 +666,7 @@ def analizar_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
                                nombres, identificacion_pct=identificacion_pct,
                                pesos_incidentes=pesos_incidentes or PESOS_INCIDENTES,
                                pesos_defecto=PESOS,
-                               **_opciones_score(umbral_prep_s, tambo))
+                               **_opciones_score(umbral_prep_s, tambo), corte=dia_tambo.hora(tambo))
 
 
 def resumen_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
@@ -675,7 +676,7 @@ def resumen_dia(tambo: str, columns, rows, fecha: str, grupos=None, pesos=None,
                               nombres, identificacion_pct=identificacion_pct,
                               pesos_incidentes=pesos_incidentes or PESOS_INCIDENTES,
                               pesos_defecto=PESOS,
-                              **_opciones_score(umbral_prep_s, tambo))
+                              **_opciones_score(umbral_prep_s, tambo), corte=dia_tambo.hora(tambo))
 
 
 # LOS CUATRO TRAMOS DE FLUJO DE ALPRO VIENEN ×100, y esto es una trampa cara.
@@ -711,8 +712,8 @@ def sql_flujo_ordenios(desde: str, hasta: str) -> str:
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         JOIN BasicAnimal b ON b.OID = y.BasicAnimal
         WHERE ex.FlowZerotoFifteen IS NOT NULL
-          AND y.BeginTime >= '{desde}'
-          AND y.BeginTime < DATEADD(day, 1, '{hasta}')
+          AND y.BeginTime >= DESDE_CORTE('{desde}')
+          AND y.BeginTime < DATEADD(day, 1, DESDE_CORTE('{hasta}'))
         OPTION (MAX_GRANT_PERCENT = 25)
     """
 
@@ -771,14 +772,14 @@ def _rango_conv(desde: str, hasta: str) -> str:
     identificación: acá la ID puede caer minutos antes o incluso después
     (ver MIDE_COLOCACION), así que como eje de tiempo no sirve."""
     desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
-    return f"y.BeginTime >= '{desde}' AND y.BeginTime < DATEADD(day, 1, '{hasta}')"
+    return f"y.BeginTime >= DESDE_CORTE('{desde}') AND y.BeginTime < DATEADD(day, 1, DESDE_CORTE('{hasta}'))"
 
 
 def sql_flujos_por_dia(desde: str, hasta: str, retirada_min=None, retirada_max=None) -> str:
     """Serie diaria. `retirada_min`/`retirada_max` se aceptan para respetar la
     interfaz común pero SE IGNORAN: ver PUBLICA_UMBRAL_RETIRADA."""
     return f"""
-        SELECT CAST(y.BeginTime AS date) AS fecha,
+        SELECT DIA_TAMBO(y.BeginTime) AS fecha,
                COUNT(*) AS ordenos,
                {_FLUJOS_PROM_CONV},
                AVG(ex.AverageFlow) AS f_prom,
@@ -798,7 +799,7 @@ def sql_flujos_por_dia(desde: str, hasta: str, retirada_min=None, retirada_max=N
         FROM SessionMilkYield y
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         WHERE {_rango_conv(desde, hasta)} AND ex.FlowZerotoFifteen IS NOT NULL
-        GROUP BY CAST(y.BeginTime AS date)
+        GROUP BY DIA_TAMBO(y.BeginTime)
         ORDER BY fecha
         OPTION (MAX_GRANT_PERCENT = 20)
     """
@@ -832,7 +833,7 @@ def sql_ultimo_dia_ordeno() -> str:
     día" arma su ventana hacia atrás desde ahí, no desde hoy: las copias suelen
     venir con atraso (la de La Martina termina el 28/8) y una ventana que
     termina en hoy saldría vacía."""
-    return "SELECT CONVERT(varchar(10), MAX(BeginTime), 120) AS ultimo FROM SessionMilkYield"
+    return "SELECT CONVERT(varchar(10), DIA_TAMBO(MAX(BeginTime)), 120) AS ultimo FROM SessionMilkYield"
 
 
 def sql_flujos_rodeos_dia(desde: str, hasta: str) -> str:
@@ -853,7 +854,7 @@ def sql_flujos_rodeos_dia(desde: str, hasta: str) -> str:
     ordeños sin volver a la base.
 
     EL RANGO DE `ad.[Date]` ES OBLIGATORIO aunque parezca redundante con la
-    igualdad contra `CAST(y.BeginTime AS date)`: sin él el optimizador no usa el
+    igualdad contra `DIA_TAMBO(y.BeginTime)`: sin él el optimizador no usa el
     índice por fecha de AnimalDaily y la consulta pasa de 0,1 s a 38 s con solo 7
     días (medido en La Martina, `y+ex+ad` con y sin el rango). Con la ventana
     literal en ambos lados la consulta de 7 días (sin agregados) quedó en 0,1 s.
@@ -861,7 +862,7 @@ def sql_flujos_rodeos_dia(desde: str, hasta: str) -> str:
     30 días 1,6 s, 90 días 5,5 s. En frío la primera pasada lee de disco y tarda 35-45 s."""
     d, h = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
     return f"""
-        SELECT CONVERT(varchar(10), CAST(y.BeginTime AS date), 120) AS fecha,
+        SELECT CONVERT(varchar(10), DIA_TAMBO(y.BeginTime), 120) AS fecha,
                g.Name AS grupo, g.Number AS numero,
                COUNT(*) AS ordenos,
                COUNT(DISTINCT y.BasicAnimal) AS vacas,
@@ -877,10 +878,10 @@ def sql_flujos_rodeos_dia(desde: str, hasta: str) -> str:
         JOIN BasicAnimal b ON b.OID = y.BasicAnimal AND b.GCRecord IS NULL AND b.Number > 0
         JOIN AnimalDaily ad ON ad.BasicAnimal = y.BasicAnimal
                            AND ad.[Date] >= '{d}' AND ad.[Date] < DATEADD(day, 1, '{h}')
-                           AND ad.[Date] = CAST(y.BeginTime AS date) AND ad.GCRecord IS NULL
+                           AND ad.[Date] = DIA_TAMBO(y.BeginTime) AND ad.GCRecord IS NULL
         JOIN AbstractGroup g ON g.OID = ad.AnimalGroup AND g.GCRecord IS NULL
         WHERE {_rango_conv(desde, hasta)} AND ex.FlowZerotoFifteen IS NOT NULL
-        GROUP BY CAST(y.BeginTime AS date), g.Name, g.Number
+        GROUP BY DIA_TAMBO(y.BeginTime), g.Name, g.Number
         ORDER BY fecha, g.Number
         OPTION (MAX_GRANT_PERCENT = 20)
     """
@@ -938,7 +939,7 @@ def sql_flujos_del_dia(desde: str, hasta: str) -> str:
     import flujos
     d, h = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
     return f"""
-        SELECT CONVERT(varchar(10), CAST(y.BeginTime AS date), 120) AS fecha,
+        SELECT CONVERT(varchar(10), DIA_TAMBO(y.BeginTime), 120) AS fecha,
                {flujos._CASE_DEO} AS banda, COUNT(*) AS ordenos,
                {_FLUJOS_PROM_CONV},
                AVG(ex.AverageFlow) AS f_prom,
@@ -955,7 +956,7 @@ def sql_flujos_del_dia(desde: str, hasta: str) -> str:
                           AND d.[Date] < DATEADD(day, 2, '{h}')
         WHERE {_rango_conv(desde, hasta)} AND d.DIM IS NOT NULL
           AND ex.FlowZerotoFifteen IS NOT NULL
-        GROUP BY CAST(y.BeginTime AS date), {flujos._CASE_DEO}
+        GROUP BY DIA_TAMBO(y.BeginTime), {flujos._CASE_DEO}
         ORDER BY fecha
         OPTION (MAX_GRANT_PERCENT = 20)
     """
@@ -978,7 +979,7 @@ def sql_flujos_tiempo_fuera(desde: str, hasta: str) -> str:
     import flujos
     return f"""
         WITH visitas AS (
-          SELECT y.BasicAnimal, CAST(y.BeginTime AS date) AS fecha,
+          SELECT y.BasicAnimal, DIA_TAMBO(y.BeginTime) AS fecha,
                  y.BeginTime AS inicio,
                  LAG(y.BeginTime) OVER (
                    PARTITION BY y.BasicAnimal ORDER BY y.BeginTime
@@ -991,7 +992,7 @@ def sql_flujos_tiempo_fuera(desde: str, hasta: str) -> str:
                  DATEDIFF(second, inicio_anterior, inicio) AS gap_seg
           FROM visitas
           WHERE inicio_anterior IS NOT NULL
-            AND CAST(inicio_anterior AS date) = fecha
+            AND DIA_TAMBO(inicio_anterior) = fecha
             AND DATEDIFF(second, inicio_anterior, inicio)
                 BETWEEN {flujos.GAP_MIN_SEG} AND {flujos.GAP_MAX_SEG}
         ),
@@ -1055,7 +1056,7 @@ def sql_devolucion(desde: str, hasta: str) -> str:
         FROM SessionMilkYield y
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         JOIN BasicAnimal b ON b.OID = y.BasicAnimal
-        WHERE {_en_ventana(desde, hasta, 12, 18)}
+        WHERE {_en_ventana(desde, hasta, 12, 18, dia="'{}'")}
         ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime), y.OID
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
@@ -1071,7 +1072,7 @@ def sql_unidades(desde: str, hasta: str) -> str:
     porcentaje del ordeño (`LowMilkFlowPercentage`), no los segundos al arrancar de la rotativa."""
     desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
     return f"""
-        SELECT DATEDIFF(day, '{desde}', y.BeginTime) AS dia, ex.MPCNo AS puesto, ex.SideNo AS lado,
+        SELECT DATEDIFF(day, '{desde}', DIA_TAMBO(y.BeginTime)) AS dia, ex.MPCNo AS puesto, ex.SideNo AS lado,
                y.BasicAnimal AS animal,
                CASE WHEN b.Number = 0 OR b.Number IS NULL THEN 1 ELSE 0 END AS comodin,
                y.TotalYield AS kg, y.ExpectedYield AS esperado,
@@ -1090,7 +1091,7 @@ def sql_unidades(desde: str, hasta: str) -> str:
         FROM SessionMilkYield y
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         LEFT JOIN BasicAnimal b ON b.OID = y.BasicAnimal
-        WHERE y.BeginTime >= '{desde}' AND y.BeginTime < DATEADD(day, 1, '{hasta}')
+        WHERE y.BeginTime >= DESDE_CORTE('{desde}') AND y.BeginTime < DATEADD(day, 1, DESDE_CORTE('{hasta}'))
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
 
@@ -1114,7 +1115,7 @@ def sql_identificacion(desde: str, hasta: str) -> str:
     """
     desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
     return f"""
-        SELECT CAST(y.BeginTime AS date) AS fecha,
+        SELECT DIA_TAMBO(y.BeginTime) AS fecha,
                COUNT(*) AS visitas,
                SUM(CASE WHEN b.Number = 0 THEN 1 ELSE 0 END) AS sin_duenio,
                SUM(CASE WHEN b.Number = 0 THEN y.TotalYield ELSE 0 END) AS kg_sin_duenio,
@@ -1125,8 +1126,8 @@ def sql_identificacion(desde: str, hasta: str) -> str:
         FROM SessionMilkYield y
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         JOIN BasicAnimal b ON b.OID = y.BasicAnimal
-        WHERE y.BeginTime >= '{desde}' AND y.BeginTime < DATEADD(day, 1, '{hasta}')
-        GROUP BY CAST(y.BeginTime AS date)
+        WHERE y.BeginTime >= DESDE_CORTE('{desde}') AND y.BeginTime < DATEADD(day, 1, DESDE_CORTE('{hasta}'))
+        GROUP BY DIA_TAMBO(y.BeginTime)
         ORDER BY fecha
         OPTION (MAX_GRANT_PERCENT = 20)
     """
@@ -1160,9 +1161,10 @@ def analizar_rendimiento(tambo: str, columns, rows, desde: str, hasta: str, max_
                          nombres=None, grupos_ordene=None) -> list:
     return rutina.analizar_rendimiento(columns, rows, desde, hasta, max_sesiones,
                                        rotaciones_fn=_rotaciones_tandas, nombres=nombres,
-                                       grupos_ordene=grupos_ordene, arranque_creible_s=PREP_MAX_S)
+                                       grupos_ordene=grupos_ordene, arranque_creible_s=PREP_MAX_S,
+                                       corte=dia_tambo.hora(tambo))
 
 
 def resumen_grupos_dia(tambo: str, columns, rows, fecha: str, grupos_ordene=None, nombres=None) -> dict:
     return rutina.resumen_grupos_dia(columns, rows, fecha, grupos_ordene=grupos_ordene, nombres=nombres,
-                                     ocupacion_fn=_vacio_entre_mangadas)
+                                     ocupacion_fn=_vacio_entre_mangadas, corte=dia_tambo.hora(tambo))

@@ -368,6 +368,7 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
     personas: numOrNull(document.getElementById('cfg-personas').value),
     arreo_min: numOrNull(document.getElementById('cfg-arreo').value),
     ordenos_dia: numOrNull(document.getElementById('cfg-ordenos-dia').value),
+    hora_cambio_dia: numOrNull(document.getElementById('cfg-hora-cambio-dia').value),
     top_atencion: numOrNull(document.getElementById('cfg-top-atencion').value),
     ruta_toros: document.getElementById('cfg-ruta-toros').value.trim() || null,
     ruta_precios: document.getElementById('cfg-ruta-precios').value.trim() || null,

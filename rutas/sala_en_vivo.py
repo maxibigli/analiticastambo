@@ -9,6 +9,7 @@ from ordeno import VIVO_LIMITE_MIN, sql_incidentes_diarios
 import auth
 import calificacion
 import db
+import dia_tambo
 import rutina
 import sala_convencional
 import sala_panel
@@ -586,7 +587,7 @@ def api_sala_panel():
         if sin_rodeos:
             avisos.append(sin_rodeos + (" Las marcas muestran solo las vacas que ya pasaron." if marcas is not None else ""))
     salida = sala_panel.analizar(turno["columns"], turno["rows"], max_sesiones=max_sesiones, nombres=nombres,
-                                 marcas=marcas, grupos_ordene=grupos_ordene)
+                                 marcas=marcas, grupos_ordene=grupos_ordene, corte=dia_tambo.hora(tambo))
     salida.update(nucleo._de_cuando(nucleo._clave(tambo, "sala_turno"), SALA_VIEJA_S))
     if not salida["turno"]:
         return jsonify({**salida, "avisos": avisos})
@@ -606,7 +607,8 @@ def api_sala_panel():
     except Exception as exc:  # noqa: BLE001
         avisos.append(f"No se pudo calcular el puntaje de la rutina: {exc}")
 
-    unidades_panel, calculando, problema_config = _unidades_del_panel(tambo, "convencional", momento.date(), avisos)
+    unidades_panel, calculando, problema_config = _unidades_del_panel(tambo, "convencional",
+                                                                      dia_tambo.fecha(momento, dia_tambo.hora(tambo)), avisos)
     return jsonify({
         **salida, "momento": momento.strftime("%Y-%m-%d %H:%M:%S"), "hace": _hace_texto(minutos),
         "en_vivo": minutos <= 20, "ordenando": minutos <= sala_convencional.VIVO_LIMITE_MIN,

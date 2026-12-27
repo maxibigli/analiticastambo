@@ -7,6 +7,7 @@ import threading
 
 import pyodbc
 
+import dia_tambo
 from tambos import conexion, nombre_de, nombre_variable_password, password_de, resolver
 
 # SQL Server de DelPro es Express y suele quedar con muy poca memoria (el
@@ -178,6 +179,7 @@ def run_query(sql: str, validate: bool = True, tambo: str | None = None,
     consultas puntuales que se sabe pueden superar el tope genérico (ej. todas
     las visitas de un día de mucho movimiento) — el llamador debe revisar
     igual el flag `truncated` en vez de asumir que nunca se corta."""
+    sql = dia_tambo.para(sql, resolver(tambo))
     if validate:
         sql = validate_sql(sql)
     sql = _con_tope_memoria(sql)

@@ -9,6 +9,7 @@ import re
 import sqlite3
 import unittest
 
+import dia_tambo  # noqa: E402
 import rutina
 from salas import convencional
 
@@ -50,7 +51,7 @@ def _datediff(parte, desde, hasta):
 
 
 def _para_sqlite(sql: str) -> str:
-    sql = re.sub(r"\b(DATEADD|DATEDIFF)\((second|hour|day),", r"\1('\2',", sql)
+    sql = re.sub(r"\b(DATEADD|DATEDIFF)\((second|hour|day),", r"\1('\2',", dia_tambo.traducir(sql, 0))
     sql = sql.replace("CONVERT(varchar(10), CAST(y.BeginTime AS date), 120)", "date(y.BeginTime)")
     sql = sql.replace("CAST(y.BeginTime AS date)", "date(y.BeginTime)")
     return re.sub(r"OPTION\s*\([^()]*\)\s*$", "", sql.strip())

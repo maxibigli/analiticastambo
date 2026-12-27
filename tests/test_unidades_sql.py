@@ -3,6 +3,7 @@ import re
 import unittest
 
 import db
+import dia_tambo  # noqa: E402
 import unidades
 from salas import convencional, rotativa
 
@@ -11,7 +12,7 @@ class Consultas(unittest.TestCase):
     def test_las_dos_salas_devuelven_las_columnas_del_calculo(self):
         for sala in (convencional, rotativa):
             with self.subTest(sala=sala.__name__):
-                sql = sala.sql_unidades("2026-11-20", "2026-11-26")
+                sql = dia_tambo.traducir(sala.sql_unidades("2026-11-20", "2026-11-26"), 0)
                 db.validate_sql(sql)
                 self.assertLessEqual(set(unidades.COLUMNAS), set(re.findall(r"\bAS (\w+)", sql)))
                 self.assertIn("DATEDIFF(day, '2026-11-20'", sql)                    # `dia` cuenta desde el primero

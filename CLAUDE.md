@@ -6007,3 +6007,18 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
     propósito), **confirmación de Vigilat** y la barra de arriba: hechos la noche del dom 27/12/2026. En el celular la tabla de límites del Tablero son tarjetas.
     En los textos de la app se dice «Configuración», sin el ⚙.
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.
+
+## A qué hora empieza el día de cada tambo (27/12/2026)
+
+DelPro no corta el día de ordeñe a la medianoche: usa `FarmSetting.DayshiftHour` y con eso arma `AnimalDaily.Date`. `dia_tambo.py` la lee sola
+(La Ponderosa 0, La Martina 9) y se puede pisar en Configuración › «Sala de ordeño» (`hora_cambio_dia`, vacía = la de DelPro).
+
+  * **Una consulta que agrupe o recorte ordeños por día NO usa `CAST(BeginTime AS date)` ni `'{desde}'`**: usa las marcas `DIA_TAMBO(x)` y
+    `DESDE_CORTE('{desde}')`, que `db.run_query` traduce para el tambo. Con la hora en 0 queda el SQL de siempre. Una prueba que ejecute ese SQL por
+    su cuenta lo pasa antes por `dia_tambo.traducir(sql, 0)`.
+  * En Python, los ordeños se asignan al día con `rutina._dia_de_bloque(bloque, corte)`; `dia_tambo.hora(tambo)` no va a la base.
+  * `AnimalDaily.Date` ya es el día de DelPro: no se corre. Una hora puesta a mano distinta de la de DelPro no mueve lo que sale de ahí.
+  * La «Devolución semanal» conserva su `dia_arranca`.
+  * Medido en las copias locales: La Martina, 24/11 al 02/12/2026, 7 de 9 días con los mismos ordeños y kg que DelPro. En los otros dos hay 13
+    ordeños (139 kg) corridos: la sesión de la madrugada del lun 30/11 terminó 09:07 y DelPro la deja entera en el día en que empezó. La
+    Ponderosa, 14 al 19/11/2026: los 6 días iguales.

@@ -15,6 +15,8 @@ import datetime
 import re
 import statistics
 
+import dia_tambo
+
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 PUESTOS_ROTATIVA = 80    # puestos físicos de la rotativa (La Ponderosa)
@@ -241,8 +243,8 @@ def sql_rutina(fecha: str) -> str:
         LEFT JOIN CMSDeviceVisit c ON c.OID = m.OID
         LEFT JOIN CMSMilkYield y ON y.MilkingDeviceVisit = m.OID
         WHERE m.GCRecord IS NULL AND m.IDTime IS NOT NULL
-          AND m.IDTime >= DATEADD(hour, -6, '{fecha}')
-          AND m.IDTime < DATEADD(hour, 6, DATEADD(day, 1, '{fecha}'))
+          AND m.IDTime >= DATEADD(hour, -6, DESDE_CORTE('{fecha}'))
+          AND m.IDTime < DATEADD(hour, 6, DATEADD(day, 1, DESDE_CORTE('{fecha}')))
         ORDER BY m.IDTime
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 25)
     """
@@ -282,8 +284,8 @@ def sql_sin_id(fecha: str) -> str:
         LEFT JOIN CMSDeviceVisit c ON c.OID = m.OID
         LEFT JOIN CMSMilkYield y ON y.MilkingDeviceVisit = m.OID
         WHERE m.GCRecord IS NULL AND m.IDTime IS NULL
-          AND m.CreationTime >= DATEADD(hour, -6, '{fecha}')
-          AND m.CreationTime < DATEADD(hour, 6, DATEADD(day, 1, '{fecha}'))
+          AND m.CreationTime >= DATEADD(hour, -6, DESDE_CORTE('{fecha}'))
+          AND m.CreationTime < DATEADD(hour, 6, DATEADD(day, 1, DESDE_CORTE('{fecha}')))
         ORDER BY hora
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 25)
     """
@@ -377,8 +379,8 @@ def sql_rendimiento(desde: str, hasta: str) -> str:
         LEFT JOIN CMSMilkYield y ON y.MilkingDeviceVisit = m.OID
         LEFT JOIN SessionMilkYield s ON s.OID = y.OID
         WHERE m.GCRecord IS NULL
-          AND COALESCE(m.IDTime, m.CreationTime) >= DATEADD(hour, -6, '{desde}')
-          AND COALESCE(m.IDTime, m.CreationTime) < DATEADD(hour, 6, DATEADD(day, 1, '{hasta}'))
+          AND COALESCE(m.IDTime, m.CreationTime) >= DATEADD(hour, -6, DESDE_CORTE('{desde}'))
+          AND COALESCE(m.IDTime, m.CreationTime) < DATEADD(hour, 6, DATEADD(day, 1, DESDE_CORTE('{hasta}')))
         ORDER BY COALESCE(m.IDTime, m.CreationTime)
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 25)
     """
@@ -413,7 +415,7 @@ def sql_identificacion(desde: str, hasta: str) -> str:
     desde, hasta = validar_fecha(desde), validar_fecha(hasta)
     sin_id = "b.Number IS NULL OR b.Number = 0"
     return f"""
-        SELECT CAST(m.CreationTime AS date) AS fecha,
+        SELECT DIA_TAMBO(m.CreationTime) AS fecha,
                COUNT(*) AS ordenos,
                SUM(CASE WHEN {sin_id} THEN 1 ELSE 0 END) AS desconocidos,
                SUM(CASE WHEN {sin_id} THEN s.TotalYield ELSE 0 END) AS kg_desconocidos
@@ -422,9 +424,9 @@ def sql_identificacion(desde: str, hasta: str) -> str:
         JOIN CMSMilkYield y ON y.MilkingDeviceVisit = m.OID
         JOIN SessionMilkYield s ON s.OID = y.OID
         WHERE m.GCRecord IS NULL
-          AND m.CreationTime >= '{desde}'
-          AND m.CreationTime < DATEADD(day, 1, '{hasta}')
-        GROUP BY CAST(m.CreationTime AS date)
+          AND m.CreationTime >= DESDE_CORTE('{desde}')
+          AND m.CreationTime < DATEADD(day, 1, DESDE_CORTE('{hasta}'))
+        GROUP BY DIA_TAMBO(m.CreationTime)
         ORDER BY fecha
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
@@ -864,7 +866,7 @@ def _duracion_activa_grupo(horas: list) -> float:
 
 def analizar_rendimiento(columns, rows, desde: str, hasta: str, max_sesiones: int | None = None,
                          rotaciones_fn=None, nombres: dict | None = None,
-                         grupos_ordene=None, arranque_creible_s: float | None = None) -> list:
+                         grupos_ordene=None, arranque_creible_s: float | None = None, corte: int = 0) -> list:
     """Versión "Rendimiento Sala" para un RANGO de fechas: separa las visitas
     en sesiones (mismo criterio de gap + fusión que analizar_dia, pero
     corriendo sobre el rango entero) y devuelve una fila por sesión con las
@@ -914,7 +916,7 @@ def analizar_rendimiento(columns, rows, desde: str, hasta: str, max_sesiones: in
     for vs in bloques:
         if not vs:
             continue
-        por_dia.setdefault(_dia_de_bloque(vs), []).append(vs)
+        por_dia.setdefault(_dia_de_bloque(vs, corte), []).append(vs)
 
     sesiones = []
     for dia in sorted(por_dia):
@@ -961,7 +963,7 @@ def promedio_rotaciones_por_hora(sesiones: list) -> tuple:
 
 
 def resumen_grupos_dia(columns, rows, fecha: str, grupos_ordene=None,
-                       nombres: dict | None = None, ocupacion_fn=None) -> dict:
+                       nombres: dict | None = None, ocupacion_fn=None, corte: int = 0) -> dict:
     """Réplica del reporte "Rendimiento de Ordeño" de DelPro para UN día: una
     fila por grupo (ordeños, producción promedio, velocidad, tiempo de
     ordeñe, tiempo de estímulo, retiradas forzadas y su %), más los totales
@@ -1008,7 +1010,7 @@ def resumen_grupos_dia(columns, rows, fecha: str, grupos_ordene=None,
     # día pedido -- `sql_rendimiento` trae ±6h de margen para no cortar una
     # sesión que arranca antes de medianoche.
     bloques = _separar_sesiones(visitas)
-    visitas_dia = [v for vs in bloques if vs and _dia_de_bloque(vs) == fecha_d for v in vs]
+    visitas_dia = [v for vs in bloques if vs and _dia_de_bloque(vs, corte) == fecha_d for v in vs]
     visitas_dia.sort(key=lambda v: v["hora_id"])
 
     if not visitas_dia:
@@ -1026,7 +1028,7 @@ def resumen_grupos_dia(columns, rows, fecha: str, grupos_ordene=None,
     _marcar_rodeo(visitas_dia)
     dur_vuelta: dict = {}
     for vs in bloques:
-        if vs and _dia_de_bloque(vs) == fecha_d:
+        if vs and _dia_de_bloque(vs, corte) == fecha_d:
             dur_vuelta.update(_duraciones_de_vuelta(vs))
 
     por_grupo: dict = {}
@@ -1139,7 +1141,7 @@ def _parse(v):
     return datetime.datetime.fromisoformat(v)
 
 
-def _dia_de_bloque(vs: list):
+def _dia_de_bloque(vs: list, corte: int = 0):
     """Día al que pertenece una sesión: el de la MAYORÍA de sus ordeños, no el
     de su primera visita.
 
@@ -1168,7 +1170,7 @@ def _dia_de_bloque(vs: list):
     día— y por eso metía 4 bloques donde el tambo hace 3 ordeños: el tope los
     volvía a fusionar y salía una sesión de 12,4 h con 3.150 vacas.
     """
-    return vs[len(vs) // 2]["hora_id"].date()
+    return dia_tambo.fecha(vs[len(vs) // 2]["hora_id"], corte)
 
 
 def _fusionar_hasta(bloques: list, maximo: int) -> list:
@@ -1205,7 +1207,7 @@ def analizar_dia(columns, rows, fecha: str, grupos=None, pesos: dict | None = No
                  pesos_incidentes: dict | None = None,
                  pesos_defecto: dict | None = None,
                  fin_valido_min: float | None = None,
-                 arranque_creible_s: float | None = None) -> dict:
+                 arranque_creible_s: float | None = None, corte: int = 0) -> dict:
     """Separa las visitas del día (+ margen) en sesiones y puntúa cada una.
     Solo se devuelven las sesiones que se solapan con el día pedido.
 
@@ -1318,7 +1320,7 @@ def analizar_dia(columns, rows, fecha: str, grupos=None, pesos: dict | None = No
     # Con 4 bloques y tope 3, `_fusionar_hasta` pegaba los dos más cercanos y
     # devolvía una "sesión" de 12,4 h con 3.150 vacas (medido el 21/08/2026),
     # con el score y todos los tiempos calculados sobre esa mezcla.
-    del_dia = [vs for vs in bloques if vs and _dia_de_bloque(vs) == desde.date()]
+    del_dia = [vs for vs in bloques if vs and _dia_de_bloque(vs, corte) == desde.date()]
     if max_sesiones:
         del_dia = _fusionar_hasta(del_dia, max_sesiones)
     sesiones = [_analizar_sesion(vs, pesos, nombres, ocupacion_fn, huecos_fn, umbral_prep_s,
@@ -1444,7 +1446,7 @@ def resumen_dia(columns, rows, fecha: str, grupos=None, pesos: dict | None = Non
                 pesos_incidentes: dict | None = None,
                 pesos_defecto: dict | None = None,
                 fin_valido_min: float | None = None,
-                arranque_creible_s: float | None = None):
+                arranque_creible_s: float | None = None, corte: int = 0):
     """Reduce las sesiones de un día a UN punto (promedio ponderado por vacas)
     para graficar la evolución de la rutina a lo largo del tiempo. None si el
     día no tiene ordeños (fin de semana sin datos, feriado, hueco de la copia).
@@ -1455,7 +1457,7 @@ def resumen_dia(columns, rows, fecha: str, grupos=None, pesos: dict | None = Non
                        ocupacion_fn, huecos_fn, umbral_prep_s, mide_colocacion,
                        prep_max_s, prep_label, sin_prep_info, incluir_sin_grupo,
                        identificacion_pct, pesos_incidentes, pesos_defecto, fin_valido_min,
-                       arranque_creible_s)
+                       arranque_creible_s, corte)
     sesiones = dia["sesiones"]
     total_vacas = sum(s["vacas"] for s in sesiones)
     if not sesiones or total_vacas == 0:

@@ -158,7 +158,7 @@ ORDENO_INC_SQL = f"""
 def sql_incidentes_diarios(desde: str, hasta: str) -> str:
     """`desde`/`hasta`: fechas ISO (AAAA-MM-DD) ya validadas — rango inclusive."""
     return f"""
-        SELECT CAST(v.CreationTime AS date) AS fecha,
+        SELECT DIA_TAMBO(v.CreationTime) AS fecha,
                COUNT(*) AS ordenos,
                SUM(CASE WHEN y.Slips > 0 THEN 1 ELSE 0 END) AS con_desliz,
                SUM(CASE WHEN y.Blocks > 0 THEN 1 ELSE 0 END) AS con_bloqueo,
@@ -168,8 +168,8 @@ def sql_incidentes_diarios(desde: str, hasta: str) -> str:
         FROM MilkingDeviceVisit v
         JOIN CMSMilkYield y ON y.MilkingDeviceVisit = v.OID
         WHERE v.Place BETWEEN 1 AND {PUESTOS}
-          AND v.CreationTime >= '{desde}' AND v.CreationTime < DATEADD(day, 1, '{hasta}')
-        GROUP BY CAST(v.CreationTime AS date)
+          AND v.CreationTime >= DESDE_CORTE('{desde}') AND v.CreationTime < DATEADD(day, 1, DESDE_CORTE('{hasta}'))
+        GROUP BY DIA_TAMBO(v.CreationTime)
         ORDER BY fecha
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 25)
     """

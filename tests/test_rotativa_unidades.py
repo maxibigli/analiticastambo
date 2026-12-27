@@ -24,6 +24,7 @@ with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
     import rutas
 
+import dia_tambo  # noqa: E402
 import auth
 import tambos
 import unidades
@@ -52,7 +53,7 @@ class BaseDeMentira:
         self.pedidos, self.falla, self.cortados = [], None, set()
 
     def __call__(self, sql, *a, tambo=None, max_rows=None, **k):
-        pedido = PEDIDO.search(sql)
+        pedido = PEDIDO.search(dia_tambo.traducir(sql, 0))
         if not pedido:
             raise AssertionError(f"Consulta no esperada: {sql[:120]}")
         desde, hasta = (datetime.date.fromisoformat(t) for t in pedido.groups())

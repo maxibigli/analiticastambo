@@ -64,12 +64,12 @@ _ANCLA = f"""
         FROM (
           SELECT c.d, c.n, ROW_NUMBER() OVER (ORDER BY c.n) AS i, COUNT(*) OVER () AS t
           FROM (
-            SELECT CAST(BeginTime AS date) AS d, COUNT(*) AS n
+            SELECT DIA_TAMBO(BeginTime) AS d, COUNT(*) AS n
             FROM SessionMilkYield
             WHERE BeginTime <= GETDATE()
-              AND BeginTime >= DATEADD(day, -{ANCLA_DIAS - 1}, (SELECT CAST(MAX(BeginTime) AS date)
-                                                        FROM SessionMilkYield WHERE BeginTime <= GETDATE()))
-            GROUP BY CAST(BeginTime AS date)
+              AND BeginTime >= DESDE_CORTE(DATEADD(day, -{ANCLA_DIAS - 1}, (SELECT DIA_TAMBO(MAX(BeginTime))
+                                                        FROM SessionMilkYield WHERE BeginTime <= GETDATE())))
+            GROUP BY DIA_TAMBO(BeginTime)
           ) c
         ) o
       ) z
@@ -503,7 +503,7 @@ def sql_bcs_vacas(grupos_sql: str) -> str:
 def sql_conductividad_rebanio(grupos_sql: str, ancla: str | None = None) -> str:
     return f"""
         WITH ancla AS ({_sql_ancla(ancla)})
-        SELECT CAST(s.BeginTime AS date) AS fecha, g.Name AS grupo,
+        SELECT DIA_TAMBO(s.BeginTime) AS fecha, g.Name AS grupo,
                AVG(CAST(s.RelativeConductivity AS float)) AS cond_promedio,
                SUM(CASE WHEN s.RelativeConductivity > {COND_ALTA} THEN 1 ELSE 0 END) AS vacas_altas,
                COUNT(*) AS ordenos
@@ -511,9 +511,9 @@ def sql_conductividad_rebanio(grupos_sql: str, ancla: str | None = None) -> str:
         JOIN BasicAnimal b ON b.OID = s.BasicAnimal
         JOIN AbstractGroup g ON g.OID = b.[Group] AND g.GCRecord IS NULL
         JOIN ({_grupos_subquery(grupos_sql)}) gr ON gr.grupo = b.[Group]
-        WHERE CAST(s.BeginTime AS date) BETWEEN DATEADD(day, -{DIAS_CONDUCTIVIDAD}, ancla.d) AND ancla.d
+        WHERE DIA_TAMBO(s.BeginTime) BETWEEN DATEADD(day, -{DIAS_CONDUCTIVIDAD}, ancla.d) AND ancla.d
           AND s.RelativeConductivity IS NOT NULL AND b.Number > 0
-        GROUP BY CAST(s.BeginTime AS date), g.Name
+        GROUP BY DIA_TAMBO(s.BeginTime), g.Name
         ORDER BY fecha, grupo
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
@@ -537,7 +537,7 @@ def sql_atencion_datos(grupos_sql: str, ancla: str | None = None) -> str:
           FROM SessionMilkYield s CROSS JOIN ancla
           -- Solo días COMPLETOS: el último día cargado suele estar a medio ordeñar
           -- y compararlo contra la expectativa del día entero da caídas falsas.
-          WHERE CAST(s.BeginTime AS date) BETWEEN DATEADD(day, -{DIAS_ATENCION - 1}, ancla.d) AND ancla.d
+          WHERE DIA_TAMBO(s.BeginTime) BETWEEN DATEADD(day, -{DIAS_ATENCION - 1}, ancla.d) AND ancla.d
             AND s.TotalYield IS NOT NULL
           GROUP BY s.BasicAnimal
         ),
@@ -679,8 +679,8 @@ def sql_atencion_v2(grupos_sql: str, con_alarmas_rotativa: bool, con_bcs: bool =
         WITH ancla AS ({_sql_ancla(ancla)}),
         ses AS (
           SELECT s.BasicAnimal,
-                 CASE WHEN CAST(s.BeginTime AS date) BETWEEN DATEADD(day, -2, ancla.d) AND ancla.d THEN 'R'
-                      WHEN CAST(s.BeginTime AS date) BETWEEN DATEADD(day, -9, ancla.d) AND DATEADD(day, -7, ancla.d) THEN 'B'
+                 CASE WHEN DIA_TAMBO(s.BeginTime) BETWEEN DATEADD(day, -2, ancla.d) AND ancla.d THEN 'R'
+                      WHEN DIA_TAMBO(s.BeginTime) BETWEEN DATEADD(day, -9, ancla.d) AND DATEADD(day, -7, ancla.d) THEN 'B'
                  END AS ventana,
                  s.TotalYield, s.ExpectedYield, s.RelativeConductivity, s.MaxBlood,
                  {columnas_alarma}
@@ -689,7 +689,7 @@ def sql_atencion_v2(grupos_sql: str, con_alarmas_rotativa: bool, con_bcs: bool =
           JOIN BasicAnimal b ON b.OID = s.BasicAnimal
           JOIN ({_grupos_subquery(grupos_sql)}) gr ON gr.grupo = b.[Group]
           WHERE b.GCRecord IS NULL AND b.ExitDate IS NULL AND b.Number > 0
-            AND s.BeginTime >= DATEADD(day, -9, ancla.d) AND CAST(s.BeginTime AS date) <= ancla.d
+            AND s.BeginTime >= DESDE_CORTE(DATEADD(day, -9, ancla.d)) AND DIA_TAMBO(s.BeginTime) <= ancla.d
         ),
         agg AS (
           SELECT BasicAnimal,
@@ -999,7 +999,7 @@ def calcular_atencion_v2(columns, rows, top: int = TOP_ATENCION,
 def sql_produccion_por_rodeo(grupos_sql: str, ancla: str | None = None) -> str:
     return f"""
         WITH ancla AS ({_sql_ancla(ancla)})
-        SELECT CAST(s.BeginTime AS date) AS fecha, g.Name AS grupo,
+        SELECT DIA_TAMBO(s.BeginTime) AS fecha, g.Name AS grupo,
                AVG(s.TotalYield) AS kg_por_ordeno,
                AVG(CAST(s.RelativeConductivity AS float)) AS cond_promedio,
                COUNT(*) AS ordenos
@@ -1007,9 +1007,9 @@ def sql_produccion_por_rodeo(grupos_sql: str, ancla: str | None = None) -> str:
         JOIN BasicAnimal b ON b.OID = s.BasicAnimal
         JOIN AbstractGroup g ON g.OID = b.[Group] AND g.GCRecord IS NULL
         JOIN ({_grupos_subquery(grupos_sql)}) gr ON gr.grupo = b.[Group]
-        WHERE CAST(s.BeginTime AS date) BETWEEN DATEADD(day, -{DIAS_CONDUCTIVIDAD}, ancla.d) AND ancla.d
+        WHERE DIA_TAMBO(s.BeginTime) BETWEEN DATEADD(day, -{DIAS_CONDUCTIVIDAD}, ancla.d) AND ancla.d
           AND s.TotalYield > 0 AND b.Number > 0
-        GROUP BY CAST(s.BeginTime AS date), g.Name
+        GROUP BY DIA_TAMBO(s.BeginTime), g.Name
         ORDER BY fecha, grupo
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """

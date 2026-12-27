@@ -27,6 +27,7 @@ import agente
 import ai
 import alertas_guardadas
 import alimentacion
+import dia_tambo
 import entrega
 import alimentacion_dia
 import auth
@@ -480,7 +481,7 @@ def sql_kpis(fecha) -> str:
            AND b.GCRecord IS NULL AND b.Number > 0
            AND ad.Date = {dia}) AS vacas_en_ordeno,
       (SELECT COUNT(*) FROM SessionMilkYield
-         WHERE CAST(BeginTime AS date) = {dia}) AS ordenos_ultimo_dia,
+         WHERE DIA_TAMBO(BeginTime) = {dia}) AS ordenos_ultimo_dia,
       (SELECT COUNT(*) FROM BasicAnimal
          WHERE GCRecord IS NULL AND ExitDate IS NULL) AS animales_activos,
       (SELECT COUNT(*) FROM AnimalReproductionInfo r
@@ -811,7 +812,7 @@ def _huella_en_disco(key: str) -> str | None:
         return None
     con = tambos.conexion(tambo)
     hecho_con = _SQL.get(consulta_id) or _huella_del_codigo()
-    return hashlib.sha256(f"{con.get('server')}|{con.get('database')}|{hecho_con}".encode()).hexdigest()
+    return hashlib.sha256(f"{con.get('server')}|{con.get('database')}|{dia_tambo.manual(tambo)}|{hecho_con}".encode()).hexdigest()
 
 
 def _cache_del_disco():
@@ -857,6 +858,8 @@ def iniciar_cache_en_disco():
                 _registrar("cache en disco (guardar)", exc)
 
     threading.Thread(target=vigilar, daemon=True).start()
+    # Lo que vino del disco se analiza con la hora en que empieza el día de cada tambo: se lee sin esperar a otra consulta.
+    threading.Thread(target=lambda: [dia_tambo.leer(t) for t in tambos.ids()], daemon=True).start()
 
 
 def _run_consulta(consulta_id: str, tambo: str, sql: str | None = None) -> dict:
@@ -3284,7 +3287,7 @@ def _scores_rutina_de_hoy(tambo: str) -> list:
     se consultan acá si lo guardado venció (ver `_consulta_al_dia`); si no se puede, la excepción sube y el aviso lo
     dice, en vez de puntuar con la foto de cuando alguien abrió la pantalla. Puede incluir un ordeño en marcha: medido
     en La Ponderosa (19/11/2026), a medio hacer puntúa casi igual que entero (con 20 vacas o más, ±3 puntos)."""
-    hoy = datetime.date.today().strftime("%Y-%m-%d")
+    hoy = dia_tambo.hoy(tambo).isoformat()
     sala = salas.de(tambo)
     data = _consulta_al_dia(f"rutina:{hoy}", tambo, sala.sql_rutina(hoy), max_rows=rutina.MAX_FILAS_DIA)
     por_dia, _ = _cache_get(_clave(tambo, f"identificacion:{hoy}:{hoy}"))

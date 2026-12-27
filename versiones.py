@@ -14,6 +14,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.5", "2026-12-27", (
+        "Cada tambo cuenta el día desde la misma hora que DelPro: un ordeño de madrugada puede ser del día anterior.",
+        "Configuración, «Sala de ordeño»: se ve esa hora y se puede cambiar.",
+    )),
     ("2.4", "2026-12-27", (
         "Reporte semanal: vuelve a mostrar inseminaciones, celos, diagnósticos, partos, abortos y secados.",
         "Tareas pendientes: «Vacas para secar» muestra las que faltan secar en los próximos 15 días, no las que ya están secas.",

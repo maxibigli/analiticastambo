@@ -63,7 +63,7 @@ def visitas(columns, rows) -> list:
     return salida
 
 
-def turnos(vs: list, max_sesiones) -> list:
+def turnos(vs: list, max_sesiones, corte: int = 0) -> list:
     """Parte los ordeños en turnos igual que «Rutina»: por huecos y, si un día da más turnos que los ordeños que hace el
     tambo, uniendo los más cercanos."""
     bloques = rutina._separar_sesiones(vs)
@@ -71,7 +71,7 @@ def turnos(vs: list, max_sesiones) -> list:
         return bloques
     por_dia = {}
     for bloque in bloques:
-        por_dia.setdefault(rutina._dia_de_bloque(bloque), []).append(bloque)
+        por_dia.setdefault(rutina._dia_de_bloque(bloque, corte), []).append(bloque)
     return [b for dia in sorted(por_dia) for b in rutina._fusionar_hasta(por_dia[dia], max_sesiones)]
 
 
@@ -88,14 +88,14 @@ def _vacas(bloque) -> int:
     return len({v["animal"] for v in bloque if v["rp"]}) + sum(1 for v in bloque if not v["rp"])
 
 
-def _avance(bloque) -> dict:
+def _avance(bloque, corte: int = 0) -> dict:
     inicio, fin = _inicio(bloque), max(_termino(v) for v in bloque)
     minutos = (fin - inicio).total_seconds() / 60
     con_esperada = [v for v in bloque if v["rp"] and v["kg"] is not None and (v["esperada_kg"] or 0) > 0]
     esperado = sum(v["esperada_kg"] for v in con_esperada)
     return {
         "inicio": inicio.isoformat(), "fin": fin.isoformat(), "texto": texto_fecha_hora(inicio),
-        "dia": rutina._dia_de_bloque(bloque).isoformat(), "ordenos": len(bloque), "vacas": _vacas(bloque),
+        "dia": rutina._dia_de_bloque(bloque, corte).isoformat(), "ordenos": len(bloque), "vacas": _vacas(bloque),
         "kg": round(sum(v["kg"] or 0 for v in bloque), 1),
         "pct_esperado": round(100 * sum(v["kg"] for v in con_esperada) / esperado) if esperado else None,
         "duracion_min": int(minutos),
@@ -212,15 +212,15 @@ def _restricciones(columns, rows, actual, todas, grupos_ordene, nombres) -> dict
     return {clave: sorted(lista, key=primero_las_que_acaban_de_pasar) for clave, lista in salida.items()}
 
 
-def analizar(columns, rows, *, max_sesiones=None, nombres=None, marcas=None, grupos_ordene=None) -> dict:
+def analizar(columns, rows, *, max_sesiones=None, nombres=None, marcas=None, grupos_ordene=None, corte: int = 0) -> dict:
     """El turno que se está ordeñando (el último de `rows`) contra el comparable del día antes. `marcas`: {"columns",
     "rows"} de `sala_convencional.sql_sala_marcas`; sin ellas no hay sección de restricciones."""
     vs = visitas(columns, rows)
     if not vs:
         return {"turno": None}
-    bloques = turnos(vs, max_sesiones)
+    bloques = turnos(vs, max_sesiones, corte)
     actual, anterior = bloques[-1], anterior_comparable(bloques)
-    salida = {"turno": _avance(actual), "anterior": _comparacion(actual, anterior),
+    salida = {"turno": _avance(actual, corte), "anterior": _comparacion(actual, anterior),
               "rodeos": _por_rodeo(actual, anterior, nombres), "sin_identificar": _sin_identificar(actual),
               "lerdas": _lerdas(actual, nombres)}
     if marcas is not None:

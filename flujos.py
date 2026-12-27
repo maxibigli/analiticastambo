@@ -140,8 +140,8 @@ _BIMODAL = f"""
 
 def _rango(desde: str, hasta: str) -> str:
     """Filtro de fechas sobre la visita (inclusive en ambos extremos)."""
-    return (f"v.CreationTime >= '{desde}' "
-            f"AND v.CreationTime < DATEADD(day, 1, '{hasta}')")
+    return (f"v.CreationTime >= DESDE_CORTE('{desde}') "
+            f"AND v.CreationTime < DATEADD(day, 1, DESDE_CORTE('{hasta}'))")
 
 
 def sql_por_dia(desde: str, hasta: str, retirada_min: float, retirada_max: float) -> str:
@@ -151,7 +151,7 @@ def sql_por_dia(desde: str, hasta: str, retirada_min: float, retirada_max: float
     `retirada_min`/`retirada_max`: umbrales en kg/min, ya convertidos a float.
     """
     return f"""
-        SELECT CAST(v.CreationTime AS date) AS fecha,
+        SELECT DIA_TAMBO(v.CreationTime) AS fecha,
                COUNT(*) AS ordenos,
                {_FLUJOS_PROM},
                AVG(y.AverageFlow) AS f_prom,
@@ -179,7 +179,7 @@ def sql_por_dia(desde: str, hasta: str, retirada_min: float, retirada_max: float
         -- agregar un dato nuevo.
         LEFT JOIN SessionMilkYield s ON s.OID = y.OID
         WHERE {_rango(desde, hasta)}
-        GROUP BY CAST(v.CreationTime AS date)
+        GROUP BY DIA_TAMBO(v.CreationTime)
         ORDER BY fecha
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
@@ -267,7 +267,7 @@ def sql_rodeos_dia(desde: str, hasta: str) -> str:
     (el de hoy) coincide solo en el 88%: cambiaría la historia de cada rodeo cada vez
     que se mueven vacas. Solo vacas identificadas (`Number > 0`)."""
     return f"""
-        SELECT CONVERT(varchar(10), CAST(v.CreationTime AS date), 120) AS fecha,
+        SELECT CONVERT(varchar(10), DIA_TAMBO(v.CreationTime), 120) AS fecha,
                g.Name AS grupo, g.Number AS numero,
                COUNT(*) AS ordenos,
                COUNT(DISTINCT s.BasicAnimal) AS vacas,
@@ -286,7 +286,7 @@ def sql_rodeos_dia(desde: str, hasta: str) -> str:
         JOIN AnimalDaily d ON d.OID = s.AnimalDaily
         JOIN AbstractGroup g ON g.OID = d.AnimalGroup AND g.GCRecord IS NULL
         WHERE {_rango(desde, hasta)}
-        GROUP BY CAST(v.CreationTime AS date), g.Name, g.Number
+        GROUP BY DIA_TAMBO(v.CreationTime), g.Name, g.Number
         ORDER BY fecha, g.Number
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
@@ -302,7 +302,7 @@ def sql_por_deo_dia(desde: str, hasta: str) -> str:
     igual que `sql_por_deo`. No hay porcentaje de flujo bajo (la rotativa mide
     SEGUNDOS de flujo bajo: `coloc_seg`)."""
     return f"""
-        SELECT CONVERT(varchar(10), CAST(v.CreationTime AS date), 120) AS fecha,
+        SELECT CONVERT(varchar(10), DIA_TAMBO(v.CreationTime), 120) AS fecha,
                {_CASE_DEO} AS banda, COUNT(*) AS ordenos,
                {_FLUJOS_PROM},
                AVG(y.AverageFlow) AS f_prom,
@@ -317,7 +317,7 @@ def sql_por_deo_dia(desde: str, hasta: str) -> str:
         JOIN BasicAnimal b ON b.OID = s.BasicAnimal AND b.GCRecord IS NULL AND b.Number > 0
         JOIN AnimalDaily d ON d.OID = s.AnimalDaily
         WHERE {_rango(desde, hasta)} AND d.DIM IS NOT NULL
-        GROUP BY CAST(v.CreationTime AS date), {_CASE_DEO}
+        GROUP BY DIA_TAMBO(v.CreationTime), {_CASE_DEO}
         ORDER BY fecha
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
@@ -370,11 +370,11 @@ def sql_tiempo_fuera(desde: str, hasta: str) -> str:
           WHERE {_rango(desde, hasta)}
         ),
         huecos AS (
-          SELECT BasicAnimal, CAST(inicio AS date) AS fecha,
+          SELECT BasicAnimal, DIA_TAMBO(inicio) AS fecha,
                  DATEDIFF(second, inicio_anterior, inicio) AS gap_seg
           FROM visitas
           WHERE inicio_anterior IS NOT NULL
-            AND CAST(inicio_anterior AS date) = CAST(inicio AS date)
+            AND DIA_TAMBO(inicio_anterior) = DIA_TAMBO(inicio)
             AND DATEDIFF(second, inicio_anterior, inicio) BETWEEN {GAP_MIN_SEG} AND {GAP_MAX_SEG}
         ),
         por_vaca_dia AS (

@@ -175,6 +175,11 @@ async function cargarConfiguracion() {
     document.getElementById('cfg-personas').value = cfg.personas || '';
     document.getElementById('cfg-arreo').value = cfg.arreo_min ?? '';
     document.getElementById('cfg-ordenos-dia').value = cfg.ordenos_dia ?? '';
+    const horaDelpro = cfg.hora_cambio_dia_delpro;
+    document.getElementById('cfg-hora-cambio-dia').value = cfg.hora_cambio_dia ?? '';
+    document.getElementById('cfg-hora-cambio-dia').placeholder = horaDelpro ?? '';
+    document.getElementById('cfg-hora-delpro').textContent = horaDelpro == null
+      ? 'Todavía no hay una hora leída de DelPro: vacía, el día empieza a las 0 h.' : `En DelPro el día empieza a las ${Number(horaDelpro)} h.`;
     document.getElementById('cfg-top-atencion').value = cfg.top_atencion ?? '';
     document.getElementById('cfg-ruta-toros').value = cfg.ruta_toros || '';
     document.getElementById('cfg-ruta-precios').value = cfg.ruta_precios || '';

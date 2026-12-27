@@ -48,7 +48,7 @@ def sql(grupos_sql: str, con_bcs: bool, ancla: str | None = None) -> str:
     fecha = lambda atras: f"CAST('{(hoy - datetime.timedelta(days=atras)).isoformat()}' AS date)"  # noqa: E731
     dias = range(DIAS_CONSULTA)
     desde, manana = fecha(DIAS_CONSULTA - 1), fecha(-1)
-    del_dia = lambda i: f"DATEDIFF(day, s.BeginTime, {fecha(0)}) = {i}"  # noqa: E731
+    del_dia = lambda i: f"DATEDIFF(day, DIA_TAMBO(s.BeginTime), {fecha(0)}) = {i}"  # noqa: E731
     leche = ",\n".join(f"SUM(CASE WHEN {del_dia(i)} AND s.TotalYield > 0 THEN s.TotalYield END) AS k{i}" for i in dias)
     ordenos = ",\n".join(f"COUNT(CASE WHEN {del_dia(i)} THEN 1 END) AS n{i}" for i in dias)
     cond = ",\n".join(f"MAX(CASE WHEN {del_dia(i)} THEN s.RelativeConductivity END) AS c{i}" for i in dias)
@@ -69,7 +69,7 @@ def sql(grupos_sql: str, con_bcs: bool, ancla: str | None = None) -> str:
                  {ordenos},
                  {cond}
           FROM SessionMilkYield s
-          WHERE s.BeginTime >= {desde} AND s.BeginTime < {manana}
+          WHERE s.BeginTime >= DESDE_CORTE({desde}) AND s.BeginTime < DESDE_CORTE({manana})
           GROUP BY s.BasicAnimal
         ),
         ficha AS (

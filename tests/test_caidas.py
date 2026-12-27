@@ -13,6 +13,7 @@ import threading
 import unittest
 from unittest import mock
 
+import dia_tambo  # noqa: E402
 import caidas
 import db
 import salud
@@ -107,7 +108,7 @@ class LaCuenta(unittest.TestCase):
 
 # --- La consulta --------------------------------------------------------------
 def a_sqlite(sql):
-    sql = re.sub(r"OPTION\s*\([^)]*\)", "", sql)
+    sql = re.sub(r"OPTION\s*\([^)]*\)", "", dia_tambo.traducir(sql, 0))
     sql = sql.replace("GETDATE()", "'2026-11-20'").replace("DATEADD(day,", "DIAS_DESPUES(")
     sql = sql.replace("DATEADD(month,", "MESES_DESPUES(").replace("DATEDIFF(day,", "DIF_DIAS(")
     sql = re.sub(r"CONVERT\(varchar\((\d+)\), ([\w.]+), 120\)", r"substr(\2, 1, \1)", sql)

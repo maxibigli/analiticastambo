@@ -18,6 +18,7 @@ with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
     import rutas
 
+import dia_tambo  # noqa: E402
 import agente
 import auth
 import sala_convencional
@@ -37,7 +38,7 @@ class BaseDeMentira:
         self.ventanas, self.error, self.truncado = [], None, False
 
     def __call__(self, sql, *a, tambo=None, max_rows=None, **k):
-        pedido = re.search(r"DATEDIFF\(day, '(\d{4}-\d{2}-\d{2})'.*?DATEADD\(day, 1, '(\d{4}-\d{2}-\d{2})'\)", sql, re.S)
+        pedido = re.search(r"DATEDIFF\(day, '(\d{4}-\d{2}-\d{2})'.*?DATEADD\(day, 1, '(\d{4}-\d{2}-\d{2})'\)", dia_tambo.traducir(sql, 0), re.S)
         if not pedido:
             raise AssertionError(f"Consulta no esperada: {sql[:80]}")
         self.ventanas.append((tambo,) + pedido.groups())
