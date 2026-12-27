@@ -7,32 +7,31 @@
 <script>try{var t=localStorage.getItem("lactia-tema");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <link rel="stylesheet" href="/static/css/lactia-tokens.css">
 <style>
-/* Informes personalizables (Fase 1). Mismo mundo oscuro de LactIA: los colores salen de lactia-tokens.css; la forma de trabajo
+/* Informes personalizables, con el diseño nuevo de LactIA (27/12/2026): los colores salen de lactia-tokens.css; la forma de trabajo
    es la de DelPro (lista de informes, cada informe en su pestaña, árbol de campos a la derecha). */
 :root{
   color-scheme:dark;
-  --bg:var(--lac-bg); --surface:var(--lac-surface); --raised:#16232E; --sunken:#0D1720; --hover:#1A2B38; --rowhover:#14222D; --grp1:#14222D; --grp2:#101C26;
+  --bg:var(--lac-bg); --surface:var(--lac-surface); --raised:var(--lac-surface-sunken); --sunken:var(--lac-bg); --hover:#0B3049; --rowhover:#0A2A3F; --grp1:#0B2C43; --grp2:#08263A;
   --line:var(--lac-border); --line-2:var(--lac-border-strong);
   --fg:var(--lac-fg); --muted:var(--lac-fg-muted); --subtle:var(--lac-fg-subtle);
   --accent:var(--lac-accent); --accent-hi:var(--lac-accent-hover); --accent-soft:var(--lac-accent-soft); --accent-fg:var(--lac-accent-fg);
   --ok:#2FBF8F; --warn:#F2A900; --warn-soft:var(--lac-warn-soft); --bad:#F07B8A; --bad-soft:var(--lac-danger-soft);
-  --warn-fg:#F5CE84; --bad-fg:#F5A9A9; --ok-fg:#7FD9B8; --ok-bg:#0C3226; --off-bg:#232B33; --avdp-bg:#3A2F14;
+  --warn-fg:var(--lac-warn-fg); --bad-fg:var(--lac-danger-soft-fg); --ok-fg:var(--lac-ok-fg); --ok-bg:var(--lac-ok-soft); --off-bg:#17303F;
   --err-line:#6B2A33; --warn-line:#6B5521; --peligro-line:#7A2E2E; --peligro-on-line:#C25555; --peligro-on-fg:#FFD0D0;
-  --tip-bg:#0A1219EE; --backdrop:rgba(5,10,15,.72); --pop-shadow:0 12px 30px rgba(0,0,0,.55); --tip-shadow:0 10px 24px rgba(0,0,0,.5); --focus-ring:rgba(46,150,224,.28);
-  --s1:#2E96E0; --s2:#4FC3E8; --s3:#F2A900; --s4:#2FBF8F; --s5:#F07B8A; --s6:#B79CF2; --s7:#E58A5B; --s8:#8AA1B1;
+  --tip-bg:#00131FF2; --backdrop:rgba(0,10,18,.72); --pop-shadow:0 12px 30px rgba(0,0,0,.55); --tip-shadow:0 10px 24px rgba(0,0,0,.5); --focus-ring:rgba(46,150,224,.28);
+  /* Las series: azules, violetas y neutros. El verde, el ámbar y el rojo quedan para decir cómo está algo. */
+  --s1:#2E96E0; --s2:#B79CF2; --s3:#7FDCF5; --s4:#8AA1B1; --s5:#E08BD0; --s6:#6F83F0; --s7:#C9AE8C; --s8:#D5E3EC;
   --display:var(--lac-font-display); --body:var(--lac-font-body);
 }
 /* El tema claro (cuando se elige en la app, y siempre al imprimir): los grises, bordes y textos vienen de los tokens claros de lactia-tokens.css (sin `data-theme="dark"`
    valen los claros); acá van solo los colores propios de la pantalla. Todo color de una regla sale de una variable de estos dos bloques: `tests/test_informes_tema_impresion.py` lo cuida. */
 :root[data-theme="light"]{
   color-scheme:light;
-  --raised:#EDF1F4; --sunken:#F2F5F7; --hover:#E4EAEF; --rowhover:#F1F6FA; --grp1:#EAF1F8; --grp2:#F3F7FB;
-  --subtle:#6B737B;
-  --ok:#00875A; --warn:#C27A00; --bad:#D4183D;
-  --warn-fg:#8A5700; --bad-fg:#A3001F; --ok-fg:#006B46; --ok-bg:#DCF2EA; --off-bg:#E4E8EB; --avdp-bg:#FDF0D4;
+  --hover:#DCE8F1; --rowhover:#F1F6FA; --grp1:#E6F0F8; --grp2:#F1F6FB;
+  --ok:#00875A; --warn:#C27A00; --bad:#D4183D; --off-bg:#E1E8ED;
   --err-line:#EFB3BF; --warn-line:#E8C97D; --peligro-line:#E3A9B3; --peligro-on-line:#D4183D; --peligro-on-fg:#7A0017;
-  --tip-bg:#FFFFFFF5; --backdrop:rgba(14,23,32,.45); --pop-shadow:0 12px 30px rgba(14,23,32,.22); --tip-shadow:0 10px 24px rgba(14,23,32,.18); --focus-ring:rgba(0,114,206,.28);
-  --s1:#0072CE; --s2:#0096C7; --s3:#C98600; --s4:#00875A; --s5:#D6455D; --s6:#7B5CD6; --s7:#C8602C; --s8:#5F7686;
+  --tip-bg:#FFFFFFF5; --backdrop:rgba(0,38,58,.45); --pop-shadow:0 12px 30px rgba(0,38,58,.22); --tip-shadow:0 10px 24px rgba(0,38,58,.18); --focus-ring:rgba(0,114,206,.28);
+  --s1:#0072CE; --s2:#7B5CD6; --s3:#1BA3C9; --s4:#5F7686; --s5:#B0489E; --s6:#3346B8; --s7:#8A6D45; --s8:#00263A;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -43,17 +42,19 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px}
 h1,h2,h3{font-family:var(--display);margin:0;font-weight:600}
 .shell{max-width:1560px;margin:0 auto;padding-block:14px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.emb .top{display:none}
-.eyebrow{font:600 11px/1 var(--display);letter-spacing:.09em;text-transform:uppercase;color:var(--subtle)}
+/* Dentro de la app el título se ve en la lista; con un informe abierto el lugar es para los datos. */
+.emb .top .volver,.emb.con-informe .top{display:none}
+.eyebrow{font-size:12.5px;line-height:1.3;color:var(--muted)}
 .muted{color:var(--muted)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.top h1{font-size:18px;letter-spacing:-.02em}
-.btn{height:34px;padding:0 13px;border-radius:8px;border:1px solid var(--line-2);background:var(--raised);font-weight:500;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.top h1{font-size:clamp(28px,3.4vw,42px);font-weight:700;line-height:1.08;letter-spacing:-.02em}
+.con-informe .top h1{font-size:20px}
+.btn{height:34px;padding:0 13px;border-radius:8px;border:1px solid var(--line-2);background:var(--surface);font-weight:500;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 .btn:hover:not(:disabled){border-color:var(--accent);background:var(--hover)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 /* Atenuado como un botón apagado, pero NO deshabilitado: se puede tocar y explica por qué todavía no sirve (ej.: «Programar» en un informe sin guardar). */
 .btn[aria-disabled="true"]{opacity:.55}
-.btn[aria-disabled="true"]:hover{border-color:var(--line-2);background:var(--raised)}
+.btn[aria-disabled="true"]:hover{border-color:var(--line-2);background:var(--surface)}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
 .btn.pri:hover:not(:disabled){background:var(--accent-hi);border-color:var(--accent-hi)}
 .btn.ghost{background:transparent}
@@ -77,18 +78,18 @@ h1,h2,h3{font-family:var(--display);margin:0;font-weight:600}
 .lhead .in{flex:1 1 220px}
 .star{border:0;background:none;font-size:17px;line-height:1;color:var(--subtle);width:30px;height:30px;border-radius:6px}
 .star:hover{background:var(--raised)}
-.star[aria-pressed="true"]{color:var(--warn)}
+.star[aria-pressed="true"]{color:var(--accent)}
 .cursor{cursor:pointer}
 
 .work{display:grid;grid-template-columns:minmax(0,1fr) 288px;gap:14px;align-items:start}
 .work.nodock{grid-template-columns:minmax(0,1fr)}
 .work.nodock .fields{display:none}
-.fields{background:var(--surface);border:1px solid var(--line);border-radius:12px;position:sticky;top:12px;max-height:calc(100vh - 24px);display:flex;flex-direction:column;min-height:0}
+.fields{background:var(--surface);border:1px solid var(--line);border-radius:14px;position:sticky;top:12px;max-height:calc(100vh - 24px);display:flex;flex-direction:column;min-height:0}
 .fields header{padding:14px 14px 10px;display:grid;gap:10px}
 .fields .in{width:100%}
 .ftree{overflow:auto;padding:0 8px 12px;scrollbar-width:thin}
-.cat-h{width:100%;display:flex;align-items:center;gap:8px;background:none;border:0;padding:9px 6px;text-align:left;font:600 11px/1 var(--display);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
-.cat-h:hover{color:var(--fg)}
+.cat-h{width:100%;display:flex;align-items:center;gap:8px;background:none;border:0;padding:9px 6px;text-align:left;font:600 13px/1.25 var(--display);color:var(--fg)}
+.cat-h:hover{color:var(--accent-hi)}
 .cat-h .ch{width:10px;transition:transform .15s}
 .cat-h[aria-expanded="true"] .ch{transform:rotate(90deg)}
 .cat-h .n{margin-left:auto;color:var(--subtle);font-weight:500}
@@ -99,23 +100,23 @@ h1,h2,h3{font-family:var(--display);margin:0;font-weight:600}
 .fld .tx{flex:1;min-width:0;overflow-wrap:anywhere}
 .fld .add{flex:none;width:20px;text-align:center;color:var(--accent);font-weight:700}
 .fld.used .tx{color:var(--accent-hi)}
-.fld.used .add{color:var(--ok)}
+.fld.used .add{color:var(--accent-hi)}
 .fld .u{color:var(--subtle);font-size:11.5px}
-.fld .sv{color:var(--warn);font-size:12px}
+.fld .sv{color:var(--muted)}
 
 .main{display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
-.head{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.head{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
 .head .fgrp{display:grid;gap:5px;min-width:0}
 .head .fgrp.grow{flex:1 1 260px}
 .head .acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;align-items:center}
 .head .acts .btn{padding:0 11px}                          /* ocho botones: con el relleno de siempre «Actualizar» pasaba a una segunda fila en una pantalla de 1280 px */
-.head .name{width:100%;font:600 17px/1 var(--display);height:38px;letter-spacing:-.01em}
+.head .name{width:100%;font:600 20px/1 var(--display);height:42px;letter-spacing:-.01em}
 /* «Sin guardar» va junto al nombre (de eso habla) y no entre los botones: ahí, sumado a «Programar», la barra pasaba de una línea a dos y «Actualizar» quedaba solo abajo. El alto fijo
    evita que el campo del nombre salte cuando el aviso aparece. */
 .lblrow{display:flex;align-items:center;gap:2px 12px;flex-wrap:wrap;min-height:18px}
 .unsaved{color:var(--warn-fg);font-size:12px;display:inline-flex;align-items:center;gap:6px}
 .unsaved i{width:7px;height:7px;border-radius:50%;background:var(--warn)}
-.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .filters .lbl{font-size:12px;color:var(--muted)}
 .cond{display:inline-flex;flex-wrap:wrap;max-width:100%;gap:4px;align-items:center;background:var(--sunken);border:1px solid var(--line-2);border-radius:8px;padding:2px}
 .cond .in{height:28px;border:0;background:transparent}
@@ -153,7 +154,7 @@ h1,h2,h3{font-family:var(--display);margin:0;font-weight:600}
 .chip button{border:0;background:none;color:var(--subtle);width:20px;height:20px;border-radius:5px;line-height:1}
 .chip button:hover{background:var(--bad-soft);color:var(--bad)}
 
-.tablewrap{overflow:auto;max-height:min(70vh,700px);border:1px solid var(--line);border-radius:12px;background:var(--surface);scrollbar-width:thin}
+.tablewrap{overflow:auto;max-height:min(70vh,700px);border:1px solid var(--line);border-radius:14px;background:var(--surface);scrollbar-width:thin}
 table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:7px 12px;white-space:nowrap;border-bottom:1px solid var(--line)}
 thead th{position:sticky;top:0;z-index:3;background:var(--raised);text-align:left;font-weight:600;font-size:12px;vertical-align:bottom;white-space:normal;min-width:92px;max-width:170px;line-height:1.25}
@@ -161,27 +162,28 @@ thead th.num,td.num{text-align:right}
 .sortb{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--muted);text-align:inherit;display:inline-flex;gap:5px;align-items:flex-start}
 .sortb:hover{color:var(--fg)}
 .sortb .ar{color:var(--accent-hi);font-size:10px;margin-top:2px}
-.sortb .sv{color:var(--warn)}
+.sortb .sv{color:var(--muted)}
 tbody tr:hover td{background:var(--rowhover)}
 td.nul{color:var(--subtle)}
 .rp{font-weight:600;color:var(--accent-hi)}
 .rp a{color:inherit;text-decoration:none}
 .rp a:hover{text-decoration:underline}
-.st{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:500}
-.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.st-Preñada{background:var(--ok-bg);color:var(--ok-fg)}
-.st-Abierta{background:var(--warn-soft);color:var(--warn-fg)}
-.st-Inseminada{background:var(--accent-soft);color:var(--accent-hi)}
-.st-Seca{background:var(--off-bg);color:var(--muted)}
-.st-Fresca{background:transparent;color:var(--accent-hi);box-shadow:inset 0 0 0 1px var(--accent)}
-.st-Vaquillona{background:var(--raised);color:var(--fg)}
-.st-Ternera{background:var(--raised);color:var(--muted)}
-.st-Dada-de-baja{background:var(--bad-soft);color:var(--bad-fg)}
+/* El estado va en texto y el punto lo acompaña. Preñada, abierta y dada de baja dicen cómo está la vaca; los demás son etapas y van en azul o gris. */
+.st{--c:var(--muted);display:inline-flex;align-items:center;gap:7px}
+.st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.st-Preñada{--c:var(--ok)}
+.st-Abierta{--c:var(--warn)}
+.st-Inseminada{--c:var(--accent)}
+.st-Seca{--c:var(--subtle)}
+.st-Fresca{--c:var(--accent-hi)}
+.st-Vaquillona{--c:var(--muted)}
+.st-Ternera{--c:var(--line-2)}
+.st-Dada-de-baja{--c:var(--bad)}
 .empty{padding:36px 16px;text-align:center;color:var(--muted)}
-.note{font-size:12px;color:var(--subtle);padding:2px 2px 0}
+.note{font-size:13px;color:var(--muted);padding:2px 2px 0;max-width:95ch}
 
 /* Fase 2: agrupar, resumir y campos calculados */
-.groupbar{display:flex;gap:8px 10px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.groupbar{display:flex;gap:8px 10px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .groupbar .lbl{font-size:12px;color:var(--muted)}
 .groupbar select.in{height:30px;max-width:240px}
 .chip select{height:22px;border:1px solid var(--line-2);border-radius:5px;background:var(--sunken);font-size:11.5px;padding:0 2px;color:var(--muted);max-width:140px;cursor:pointer}
@@ -190,7 +192,7 @@ td.nul{color:var(--subtle)}
 .fld .ty.fx{color:var(--accent-hi)}
 .calcrow{display:flex;align-items:center;gap:2px}
 .calcrow .fld{flex:1;min-width:0}
-.mini{flex:none;width:26px;height:26px;border:0;background:none;border-radius:6px;color:var(--subtle)}
+.mini{flex:none;height:26px;padding:0 6px;border:0;background:none;border-radius:6px;font-size:12.5px;color:var(--accent-hi)}
 .mini:hover{background:var(--raised);color:var(--fg)}
 .btn.newcalc{width:calc(100% - 4px);margin:2px 2px 8px;justify-content:center}
 tr.grp td{background:var(--grp1);font-weight:600;cursor:pointer}
@@ -202,7 +204,7 @@ tr.grp:focus-visible{outline-offset:-2px}
 .car{display:inline-block;width:14px;color:var(--accent-hi);transition:transform .12s}
 tr.fold .car{transform:rotate(-90deg)}
 .cnt{color:var(--muted);font-weight:400}
-.k{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--subtle);margin-right:6px;font-weight:600}
+.k{font-size:11.5px;color:var(--muted);margin-right:6px;font-weight:400}
 tfoot td{position:sticky;bottom:0;z-index:2;background:var(--raised);font-weight:700;border-top:2px solid var(--line-2);border-bottom:0}
 td.dim{color:var(--subtle)}
 td.sub{color:var(--muted);font-style:italic}
@@ -210,7 +212,7 @@ td.sub{color:var(--muted);font-style:italic}
 dialog{background:var(--surface);color:var(--fg);border:1px solid var(--line-2);border-radius:14px;padding:0;width:min(620px,94vw);max-height:92vh}
 dialog::backdrop{background:var(--backdrop)}
 .dlg{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:18px}
-.dlg h2{font-size:16px}
+.dlg h2{font-size:20px}
 .dlg label{display:grid;gap:5px;font-size:12px;color:var(--muted)}
 .dlg .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .dlg .calcsec{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
@@ -254,13 +256,13 @@ dialog::backdrop{background:var(--backdrop)}
 .dpfalta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .dpfalta span{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:7px;background:var(--sunken);border:1px solid var(--line-2);font-size:12px}
 .dpfalta span b{color:var(--accent-hi);font-variant-numeric:tabular-nums}
-.imp{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px}
+.imp{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px}
 .imp.warn{border-color:var(--warn-line)}
 .imp .imph{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
 .imp .imph .x{margin-left:auto;border:0;background:none;width:26px;height:26px;border-radius:6px;color:var(--subtle);line-height:1}
 .imp .imph .x:hover{background:var(--raised);color:var(--fg)}
 .imp:focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px}
-.imp h4{margin:2px 0 0;font:600 11px/1.2 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.imp h4{margin:2px 0 0;font:600 13px/1.3 var(--display);color:var(--muted)}
 .imp h4.contenido{color:var(--warn-fg)}
 .imp ul{margin:2px 0 0;padding-left:18px;display:grid;gap:3px}
 .imp li{font-size:13px;overflow-wrap:anywhere}
@@ -272,7 +274,7 @@ dialog::backdrop{background:var(--backdrop)}
 /* Fase 4c: programar el envío de un informe */
 #prog{width:min(700px,96vw)}
 #prog fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin:0;min-width:0;display:grid;gap:6px}
-#prog legend{font:600 11px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+#prog legend{font:600 13px/1.2 var(--display);padding:0 6px}
 .pgdias,.pghoras{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
 .pghora{display:inline-flex;gap:4px;align-items:center;background:var(--sunken);border:1px solid var(--line-2);border-radius:8px;padding:2px}
 .pghora .in{height:28px;border:0;background:transparent}
@@ -283,34 +285,34 @@ dialog::backdrop{background:var(--backdrop)}
 .pgprev{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:var(--sunken);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:220px;overflow:auto;margin:0}
 .pgreg{display:grid;gap:3px;font-size:12.5px;margin-top:6px}
 .pgreg .bad{color:var(--bad-fg)}
-.env{display:inline-flex;align-items:center;margin-left:6px;height:18px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;background:var(--accent-soft);color:var(--accent-hi);vertical-align:middle}
+.env{display:inline-flex;align-items:center;margin-left:6px;min-height:18px;padding:1px 8px;border-radius:9px;line-height:1.3;font-size:11px;font-weight:600;background:var(--accent-soft);color:var(--accent-hi);vertical-align:middle}
 .env.pausa{background:var(--off-bg);color:var(--muted)}
-.env.avdp{background:var(--avdp-bg);color:var(--warn-fg)}
+.env.avdp{background:var(--warn-soft);color:var(--warn-fg)}
 /* Fase 4b: armar un informe con una frase */
-.ask{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px;margin-bottom:10px}
+.ask{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px;margin-bottom:10px}
 .askrow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
 .askrow textarea.in{flex:1 1 360px;height:auto;min-height:58px;padding:8px 10px;resize:vertical;line-height:1.4}
-.ask .eyebrow{color:var(--muted)}
+.ask .eyebrow{font:600 16px/1.3 var(--display);color:var(--fg)}
 .askst{font-size:12.5px;color:var(--muted);min-height:18px;overflow-wrap:anywhere}
 .askst.bad{color:var(--bad-fg)}
 
-/* Fase 3: la pestaña del gráfico (los colores de las series: los mismos 6 del mockup, más 2) */
-.ctx{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+/* Fase 3: la pestaña del gráfico */
+.ctx{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
 .ctx .t{font:600 16px var(--display);letter-spacing:-.01em}
-.ctx .f{display:inline-flex;height:24px;align-items:center;padding:0 9px;border-radius:999px;background:var(--sunken);border:1px solid var(--line-2);font-size:12px;color:var(--muted)}
+.ctx .f{display:inline-flex;min-height:24px;align-items:center;padding:2px 10px;border-radius:12px;background:var(--sunken);border:1px solid var(--line-2);font-size:12px;color:var(--muted)}
 .ctx .ctxacts{margin-left:auto;display:inline-flex;gap:8px;flex-wrap:wrap}
-.ctl{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.ctl{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
 .ctl .g{display:grid;gap:5px}
 .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden}
 .seg button{height:34px;padding:0 11px;border:0;background:var(--sunken);color:var(--muted);font-weight:500}
 .seg button+button{border-left:1px solid var(--line-2)}
 .seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--fg)}
-.chartbox{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 8px 8px}
-.chartbox h3{font-size:15px;padding:0 10px 4px}
+.chartbox{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 8px 8px}
+.chartbox h3{font-size:16px;padding:0 10px 4px}
 .chartbox .sub{padding:0 10px 6px;color:var(--muted);font-size:12.5px}
 #chart{width:100%;min-height:250px}
 #chart svg{display:block;overflow:visible}
-.tip{position:absolute;pointer-events:none;background:var(--tip-bg);border:1px solid var(--line-2);border-radius:9px;padding:9px 11px;font-size:12.5px;min-width:150px;box-shadow:0 10px 24px var(--tip-shadow);z-index:5}
+.tip{position:absolute;pointer-events:none;background:var(--tip-bg);border:1px solid var(--line-2);border-radius:9px;padding:9px 11px;font-size:12.5px;min-width:150px;box-shadow:var(--tip-shadow);z-index:5}
 .tip b{display:block;margin-bottom:5px;font-family:var(--display)}
 .tip div{display:flex;align-items:center;gap:7px;justify-content:space-between}
 .tip i{width:9px;height:9px;border-radius:2px;background:var(--c);flex:none}
@@ -327,9 +329,7 @@ dialog::backdrop{background:var(--backdrop)}
 .lgb[aria-pressed="false"]{opacity:.45}
 .lgb[aria-pressed="false"] i{background:transparent;border:1px solid var(--c)}
 .stats th{position:static;background:var(--raised)}
-.up{color:var(--ok)}
-.dn{color:var(--bad)}
-.toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--raised);border:1px solid var(--accent);border-radius:10px;padding:10px 16px;font-weight:500;z-index:50;box-shadow:0 12px 30px var(--pop-shadow);max-width:min(92vw,520px);text-align:center}
+.toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--raised);border:1px solid var(--accent);border-radius:10px;padding:10px 16px;font-weight:500;z-index:50;box-shadow:var(--pop-shadow);max-width:min(92vw,520px);text-align:center}
 .only-s{display:none}
 @media (max-width:980px){
   .work{grid-template-columns:minmax(0,1fr)}
@@ -338,6 +338,18 @@ dialog::backdrop{background:var(--backdrop)}
   .shell.showf .fields{display:flex}
   .fields .ftree{max-height:48vh}
   .head .acts{margin-left:0}
+}
+@media (max-width:560px){
+  #pg-list thead th:first-child{min-width:0}
+  #pg-list td{white-space:normal}
+  #twrap td:first-child{white-space:normal;min-width:92px;max-width:150px}
+  .head .acts{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .head .acts .btn{justify-content:center}
+  .head .acts .pri{grid-column:1/-1;order:-1}
+  .opt{margin-left:0!important}
+  .ctl .g,.ctl .g select{width:100%}
+  .seg{max-width:100%;overflow-x:auto}
+  .seg button{flex:1 0 auto}
 }
 /* Impresión del informe y de su gráfico (botón «Imprimir» o Ctrl+P). Siempre en tema claro: `beforeprint` pasa la pantalla a claro y `afterprint` la devuelve (ver imprimir() más abajo).
    Se imprime lo que se ve (un grupo plegado sale plegado), sin los controles, con un encabezado con el nombre, el tambo, cuándo se calculó y las condiciones. */
@@ -383,7 +395,7 @@ dialog::backdrop{background:var(--backdrop)}
   <div id="phead" class="solo-impresion"></div>
   <header class="top">
     <h1>Informes</h1>
-    <a class="btn ghost sm" href="/">← Volver a LactIA</a>
+    <a class="btn ghost sm volver" href="/">Volver a LactIA</a>
   </header>
   <div class="tabsrow"><nav class="doctabs" id="doctabs" aria-label="Pestañas abiertas"></nav></div>
 
@@ -432,11 +444,13 @@ dialog::backdrop{background:var(--backdrop)}
         <div class="cols"><ul class="chips" id="chips" aria-label="Columnas del informe (arrastrá para ordenar)"></ul></div>
         <div class="note">Cada columna puede llevar un resumen (suma, promedio, mínimo, máximo o conteo). Se calcula sobre todos los animales del informe, aunque la lista se corte.</div>
         <div class="tablewrap" id="twrap"></div>
+        <div class="note" id="nota-sv" hidden>* Todavía no se comparó con un informe de DelPro: los valores pueden diferir.</div>
       </main>
       <aside class="fields" id="fields" aria-label="Árbol de elementos del informe">
         <header>
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><h2 style="font-size:14px">Árbol de elementos del informe</h2><span class="muted" style="font-size:12px;white-space:nowrap" id="fcount"></span></div>
           <input class="in" id="fq" type="search" placeholder="Buscar elemento del informe" aria-label="Buscar campo" autocomplete="off">
+          <span class="note">* Todavía no se comparó con DelPro.</span>
         </header>
         <div class="ftree" id="ftree"></div>
       </aside>
@@ -504,7 +518,7 @@ dialog::backdrop{background:var(--backdrop)}
     <p class="muted" id="prog-nota" style="margin:0;font-size:13px"></p>
     <fieldset><legend>Días</legend><div class="pgdias" id="prog-dias"></div></fieldset>
     <fieldset><legend>Horarios (hasta 5 por día)</legend><div class="pghoras" id="prog-horas"></div><div><button type="button" class="btn sm ghost" id="prog-mas">+ Horario</button></div></fieldset>
-    <fieldset><legend>Por dónde</legend><div id="prog-canales"></div><div class="muted" style="font-size:12px">Los canales se activan y se configuran en ⚙ Configuración › Tablero de Diagnóstico › Alertas. Manda siempre a los mismos destinatarios de las alertas.</div></fieldset>
+    <fieldset><legend>Por dónde</legend><div id="prog-canales"></div><div class="muted" style="font-size:12px">Los canales se activan y se configuran en Configuración, Tablero de Diagnóstico, Alertas. Manda siempre a los mismos destinatarios de las alertas.</div></fieldset>
     <fieldset><legend>Qué se manda</legend>
       <label class="opt"><input type="radio" name="prog-fmt" value="excel"> Resumen y el Excel adjunto (por WhatsApp va solo el resumen)</label>
       <label class="opt"><input type="radio" name="prog-fmt" value="texto"> Solo el resumen en texto</label>
@@ -624,7 +638,7 @@ function calcCampo(c) {
   if (c.tipo === 'promedio_leche') return Object.assign(f, {tipo: 'num', unidad: 'kg', decimales: c.decimales == null ? 1 : c.decimales, verificado: false});
   return Object.assign(f, {tipo: 'num', unidad: c.unidad || '', decimales: c.decimales == null ? 2 : c.decimales});
 }
-/* Unas reglas están comparadas con DelPro solo si todos los campos que miran lo están (para el ⚠ del árbol; el servidor lo vuelve a decir en cada columna). */
+/* Unas reglas están comparadas con DelPro solo si todos los campos que miran lo están (para la marca «*» del árbol; el servidor lo vuelve a decir en cada columna). */
 function reglasVerificadas(formula) {
   const ids = Array.from(String(formula || '').matchAll(/\[(?:<[A-Za-z]+>)?(?:ReproductionInfo\.)?([A-Za-z0-9_]+)\]/g), m => m[1]);
   return ids.length > 0 && ids.every(id => CAMPOS[id] && CAMPOS[id].verificado);
@@ -778,6 +792,7 @@ function cerrar(id) {
 function render() {
   renderTabs();
   const lista = activeId === 'list', graf = enGrafico();
+  document.documentElement.classList.toggle('con-informe', !lista);
   $('#pg-list').hidden = !lista;
   $('#pg-rep').hidden = lista || graf;
   $('#pg-graf').hidden = !graf;
@@ -791,7 +806,7 @@ function renderTabs() {
     h += '<span class="dt' + (activeId === d.id ? ' on' : '') + '"><button class="go" data-act="tab" data-id="' + d.id + '"><span class="t">' + esc(d.nombre || 'Sin nombre') + '</span>' +
       (sucio(d) ? '<i class="dot" title="Cambios sin guardar"></i>' : '') + '</button><button class="x" data-act="cerrar" data-id="' + d.id + '" aria-label="Cerrar pestaña">×</button></span>';
     if (d.graficoAbierto) {
-      h += '<span class="dt' + (activeId === 'g:' + d.id ? ' on' : '') + '"><button class="go" data-act="tab" data-id="g:' + d.id + '"><span class="t">' + esc(d.nombre || 'Sin nombre') + ' · Gráfico</span></button>' +
+      h += '<span class="dt' + (activeId === 'g:' + d.id ? ' on' : '') + '"><button class="go" data-act="tab" data-id="g:' + d.id + '"><span class="t">Gráfico de ' + esc(d.nombre || 'Sin nombre') + '</span></button>' +
         '<button class="x" data-act="cerrar" data-id="g:' + d.id + '" aria-label="Cerrar el gráfico">×</button></span>';
     }
   });
@@ -802,14 +817,14 @@ function renderList() {
   docs.forEach(d => { if (d.sid) abiertos[d.sid] = 1; });
   const bv = $('#btn-verarch');
   bv.hidden = !ARCH.ver && !ARCH.lista.length;
-  bv.textContent = ARCH.ver ? '← Volver a los informes' : 'Ver archivados (' + ARCH.lista.length + ')';
+  bv.textContent = ARCH.ver ? 'Volver a los informes' : 'Ver archivados (' + ARCH.lista.length + ')';
   if (ARCH.ver) { renderArchivados(q); return; }
   const filas = LISTA.filter(i => !q || i.nombre.toLowerCase().indexOf(q) >= 0);
   $('#ltable').innerHTML = filas.length
     ? '<table><thead><tr><th style="width:44px"></th><th>Nombre del informe</th><th class="num">Columnas</th><th>Última modificación</th><th></th></tr></thead><tbody>' +
       filas.map(i => '<tr class="cursor" data-act="abrir" data-id="' + i.id + '"><td><button class="star" data-act="fav" data-id="' + i.id + '" aria-pressed="' + i.favorito + '" aria-label="Favorito">' + (i.favorito ? '★' : '☆') + '</button></td>' +
-        '<td class="rp">' + esc(i.nombre) + (abiertos[i.id] ? ' <span class="muted" style="font-weight:400">· abierto</span>' : '') +
-        (i.con_aviso ? '<span class="env avdp" title="Se trajo de DelPro con diferencias que cambian qué animales aparecen: abrilo para ver el aviso.">⚠ traído de DelPro</span>' : '') +
+        '<td class="rp">' + esc(i.nombre) + (abiertos[i.id] ? ' <span class="env pausa">abierto</span>' : '') +
+        (i.con_aviso ? '<span class="env avdp" title="Se trajo de DelPro con diferencias que cambian qué animales aparecen: abrilo para ver el aviso.">traído de DelPro con diferencias</span>' : '') +
         (ENVIOS[i.id] ? '<span class="env' + (ENVIOS[i.id].activo ? '' : ' pausa') + '" title="' + esc(ENVIOS[i.id].activo ? 'Próximo envío: ' + (ENVIOS[i.id].proximo_texto || '') : 'El envío programado está en pausa') + '">' +
           (ENVIOS[i.id].activo ? 'envío programado' : 'envío en pausa') + '</span>' : '') + '</td><td class="num">' + i.n_columnas + '</td><td>' + fmtFecha(i.modificado, true) + '</td>' +
         '<td><button class="btn sm" data-act="abrir" data-id="' + i.id + '">Abrir</button> <button class="btn sm ghost" data-act="archivar" data-id="' + i.id + '" aria-label="Archivar «' + esc(i.nombre) + '»" ' +
@@ -841,8 +856,8 @@ function renderHead() {
 }
 function filaCampo(f, usados) {
   const u = usados[f.id];
-  return '<li' + (f.calculado ? ' class="calcrow"' : '') + '><button class="fld ' + (u ? 'used' : '') + '" data-act="campo" data-id="' + esc(f.id) + '" aria-pressed="' + !!u + '" title="' + esc(f.aviso || '') + '"><span class="ty' + (f.calculado ? ' fx' : '') + '">' + (f.calculado ? 'ƒ' : TIPO_LETRA[f.tipo]) + '</span><span class="tx">' + esc(f.etiqueta) + (f.unidad ? ' <span class="u">(' + esc(f.unidad) + ')</span>' : '') + (f.verificado ? '' : ' <span class="sv" title="Todavía no se comparó con DelPro">⚠</span>') + '</span><span class="add">' + (u ? '✓' : '+') + '</span></button>' +
-    (f.calculado ? '<button class="mini" data-act="editcalc" data-id="' + esc(f.id) + '" aria-label="Editar ' + esc(f.etiqueta) + '" title="Editar el campo calculado">✎</button>' : '') + '</li>';
+  return '<li' + (f.calculado ? ' class="calcrow"' : '') + '><button class="fld ' + (u ? 'used' : '') + '" data-act="campo" data-id="' + esc(f.id) + '" aria-pressed="' + !!u + '" title="' + esc(f.aviso || '') + '"><span class="ty' + (f.calculado ? ' fx' : '') + '">' + (f.calculado ? 'ƒ' : TIPO_LETRA[f.tipo]) + '</span><span class="tx">' + esc(f.etiqueta) + (f.unidad ? ' <span class="u">(' + esc(f.unidad) + ')</span>' : '') + (f.verificado ? '' : ' <span class="sv" title="Todavía no se comparó con DelPro">*</span>') + '</span><span class="add">' + (u ? '✓' : '+') + '</span></button>' +
+    (f.calculado ? '<button class="mini" data-act="editcalc" data-id="' + esc(f.id) + '" aria-label="Editar ' + esc(f.etiqueta) + '" title="Editar el campo calculado">Editar</button>' : '') + '</li>';
 }
 function seccionCampos(nombre, n, abierta, cuerpo) {
   return '<section><button class="cat-h" data-act="cat" data-c="' + esc(nombre) + '" aria-expanded="' + abierta + '"><svg class="ch" viewBox="0 0 10 10" width="10" height="10"><path d="M3 1l5 4-5 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>' + esc(nombre) + '<span class="n">' + n + '</span></button>' + (abierta ? cuerpo : '') + '</section>';
@@ -1005,7 +1020,7 @@ function celdaResumen(c, v, rotulo) {
 }
 function thColumna(d, c) {
   const on = d.def.orden && d.def.orden.campo === c.id;
-  return '<th class="' + (c.tipo === 'num' ? 'num' : '') + '" aria-sort="' + (on ? (d.def.orden.dir > 0 ? 'ascending' : 'descending') : 'none') + '"><button class="sortb" data-act="orden" data-id="' + esc(c.id) + '">' + esc(c.etiqueta) + (c.unidad ? ' (' + esc(c.unidad) + ')' : '') + (c.verificado ? '' : ' <span class="sv" title="Todavía no se comparó con un informe de DelPro: los valores pueden diferir.">⚠</span>') + (on ? '<span class="ar">' + (d.def.orden.dir > 0 ? '▲' : '▼') + '</span>' : '') + '</button></th>';
+  return '<th class="' + (c.tipo === 'num' ? 'num' : '') + '" aria-sort="' + (on ? (d.def.orden.dir > 0 ? 'ascending' : 'descending') : 'none') + '"><button class="sortb" data-act="orden" data-id="' + esc(c.id) + '">' + esc(c.etiqueta) + (c.unidad ? ' (' + esc(c.unidad) + ')' : '') + (c.verificado ? '' : ' <span class="sv" title="Todavía no se comparó con un informe de DelPro: los valores pueden diferir.">*</span>') + (on ? '<span class="ar">' + (d.def.orden.dir > 0 ? '▲' : '▼') + '</span>' : '') + '</button></th>';
 }
 function filaAnimal(cols, f, rot) { return '<tr class="an">' + (rot ? '<td></td>' : '') + cols.map((c, j) => celda(CAMPOS[c.id] || c, f[j])).join('') + '</tr>'; }
 /* La lista de animales: sola, con un renglón de totales abajo, o repartida en grupos plegables (hasta dos niveles). Los grupos
@@ -1027,7 +1042,7 @@ function tablaDetalle(d, r) {
       const meta = agr[g.nivel - 1], plegado = !!d.plegados[l], filas = g.nivel === n ? (por[l] || []) : [];
       cuerpo += '<tr class="grp l' + g.nivel + (plegado ? ' fold' : '') + '" data-act="plegar" data-k="' + esc(l) + '" tabindex="0" aria-expanded="' + !plegado + '">' +
         '<td class="glabel" style="padding-left:' + (12 + (g.nivel - 1) * 20) + 'px"><span class="car">▾</span>' + esc(meta.etiqueta) + ': ' + esc(textoClave(g.claves[g.nivel - 1], meta)) +
-        ' <span class="cnt">· ' + animales(g.n) + (g.nivel === n && filas.length < g.n ? ' (se listan ' + fmtNum(filas.length) + ')' : '') + '</span></td>' +
+        ' <span class="cnt">' + animales(g.n) + (g.nivel === n && filas.length < g.n ? ' (se listan ' + fmtNum(filas.length) + ')' : '') + '</span></td>' +
         cols.map(c => celdaResumen(c, g.resumenes[c.alias], true)).join('') + '</tr>';
       if (!plegado) filas.forEach(i => { cuerpo += filaAnimal(cols, r.filas[i], rot); });
     });
@@ -1036,7 +1051,7 @@ function tablaDetalle(d, r) {
     if (sueltas.length) cuerpo += '<tr class="grp l1"><td class="glabel" colspan="' + ncol + '">Sin grupo identificado</td></tr>' + sueltas.map(i => filaAnimal(cols, r.filas[i], rot)).join('');
     if (!cuerpo) cuerpo = vacio;
   }
-  const pie = tot ? '<tfoot><tr class="tot"><td class="glabel">Total · ' + animales(tot.n) + '</td>' + cols.map(c => celdaResumen(c, tot.resumenes[c.alias], true)).join('') + '</tr></tfoot>' : '';
+  const pie = tot ? '<tfoot><tr class="tot"><td class="glabel">Total, ' + animales(tot.n) + '</td>' + cols.map(c => celdaResumen(c, tot.resumenes[c.alias], true)).join('') + '</tr></tfoot>' : '';
   return '<table><thead><tr>' + th + '</tr></thead><tbody>' + cuerpo + '</tbody>' + pie + '</table>';
 }
 /* Solo el resumen: una fila por grupo (y subgrupo) con la cantidad de animales y los resúmenes, sin la lista. */
@@ -1044,7 +1059,7 @@ function tablaResumen(d, r) {
   const agr = r.agrupar || [], k = agr.length, tot = r.totales || {n: 0, resumenes: {}};
   const con = r.columnas.filter(c => c.resumen && c.resumen !== 'none');
   const th = agr.map(g => '<th class="' + (g.tipo === 'num' ? 'num' : '') + '">' + esc(g.etiqueta) + '</th>').join('') + '<th class="num">Animales</th>' +
-    con.map(c => '<th class="num">' + esc(c.etiqueta) + (c.unidad ? ' (' + esc(c.unidad) + ')' : '') + ' · ' + nombreResumen(c, c.resumen) + (c.verificado ? '' : ' <span class="sv" title="Todavía no se comparó con un informe de DelPro: los valores pueden diferir.">⚠</span>') + '</th>').join('');
+    con.map(c => '<th class="num">' + esc(c.etiqueta) + (c.unidad ? ' (' + esc(c.unidad) + ')' : '') + ', ' + nombreResumen(c, c.resumen).replace(/^[A-Z]/, x => x.toLowerCase()) + (c.verificado ? '' : ' <span class="sv" title="Todavía no se comparó con un informe de DelPro: los valores pueden diferir.">*</span>') + '</th>').join('');
   const cifras = (n, res) => '<td class="num">' + fmtNum(n) + '</td>' + con.map(c => celdaResumen(c, res[c.alias], false)).join('');
   let cuerpo = '';
   r.grupos.forEach(g => {
@@ -1067,19 +1082,22 @@ function renderResultado() {
   if (d.estado === 'cargando') s = '<span>Calculando…</span>';
   else if (r) {
     const tot = r.totales, conLista = r.detalle !== false, n = tot ? tot.n : r.filas.length;
-    s = '<span><b>' + fmtNum(n) + '</b>animales' + (conLista && r.truncado ? (tot ? ' · se listan los primeros ' + fmtNum(r.filas.length) : (d.def.limite ? '' : ' (hay más)')) : '') + '</span><span class="seg">' + fmtNum(r.segundos, 1) + ' s</span>' +
+    s = '<span><b>' + fmtNum(n) + '</b>animales' + (conLista && r.truncado ? (tot ? ', se listan los primeros ' + fmtNum(r.filas.length) : (d.def.limite ? '' : ' (hay más)')) : '') + '</span><span class="seg">' + fmtNum(r.segundos, 1) + ' s</span>' +
       (d.stale ? '<span class="stale">Cambiaste el informe: tocá «Actualizar» para ver los datos nuevos.</span>' : '') +
       (conLista && (r.agrupar || []).length ? '<span class="tools"><button class="btn sm ghost" data-act="plegartodo">Plegar todo</button><button class="btn sm ghost" data-act="desplegartodo">Desplegar todo</button></span>' : '');
   }
   else if (!d.error) s = '<span class="stale">Tocá «Actualizar» para ver los datos.</span>';
   $('#strip').innerHTML = s;
   const w = $('#twrap');
+  $('#nota-sv').hidden = true;
   if (!r) { w.innerHTML = d.estado === 'cargando' ? '<div class="empty">Calculando…</div>' : ''; return; }
   const cuentan = r.totales ? ' Los totales y resúmenes cuentan a todos los animales.' : '';
   const extra = r.truncado && r.detalle !== false
     ? (d.def.limite && r.filas.length <= d.def.limite ? '<div class="note" style="margin-bottom:8px">Se muestran las primeras ' + fmtNum(r.filas.length) + ' filas, como pide el informe.' + cuentan + '</div>'     // el corte lo eligió el informe: no es una falla
       : '<div class="msg warn" style="margin-bottom:8px">La lista se cortó en ' + fmtNum(r.filas.length) + ' filas: hay más animales. Agregá una condición para acotarla.' + cuentan + '</div>') : '';
   const y = w.scrollTop;
+  const sinComparar = r.columnas.some(c => c.verificado === false && (r.detalle !== false || (c.resumen && c.resumen !== 'none')));
+  $('#nota-sv').hidden = !sinComparar;
   w.innerHTML = extra + (r.detalle === false ? tablaResumen(d, r) : tablaDetalle(d, r));
   w.scrollTop = y;
 }
@@ -1210,7 +1228,7 @@ const AYUDA_CALC = {cuenta: 'Una cuenta entre campos de cada animal, por ejemplo
   reglas: 'Como una columna «si… entonces…» de DelPro: a cada animal le toca el resultado de la primera condición que cumple. Se puede filtrar, ordenar y agrupar por ese texto.',
   promedio_leche: 'Para cada animal, el promedio de su leche diaria entre las dos fechas (solo los días con leche).'};
 const leer = f => f.replace(/\[([A-Za-z][A-Za-z0-9_]{0,60})\]/g, (m, id) => CAMPOS[id] ? '«' + CAMPOS[id].etiqueta + '»' : m);
-const SIN_COMPARAR_CALC = '⚠ Incluye un campo que todavía no se comparó con DelPro: el resultado puede diferir.';
+const SIN_COMPARAR_CALC = 'Incluye un campo que todavía no se comparó con DelPro: el resultado puede diferir.';
 /* El mismo nombre que le pone el importador al promedio entre fechas. */
 const nombrePromedio = (a, b) => a === b ? 'Leche prom. del ' + fmtFecha(a) : 'Leche prom. ' + fmtFecha(a) + ' a ' + fmtFecha(b);
 function botonCalc() { $('#c-guardar').disabled = !(calcEd.ok && $('#c-nombre').value.trim()); }
@@ -1233,7 +1251,7 @@ function validarFormula(ya) {
     try {
       const j = await post('/api/informes/formula', {formula: f});
       if (mi !== calcSeq) return;
-      estadoCalc('ok', true, '✓ Usa ' + j.campos.map(c => c.etiqueta).join(', ') + (j.verificado ? '.' : '. ' + SIN_COMPARAR_CALC));
+      estadoCalc('ok', true, 'Usa ' + j.campos.map(c => c.etiqueta).join(', ') + (j.verificado ? '.' : '. ' + SIN_COMPARAR_CALC));
     } catch (e) { if (mi === calcSeq) estadoCalc('bad', false, e.message); }
   }, ya ? 0 : 350);
 }
@@ -1249,7 +1267,7 @@ function validarReglas(ya) {
     try {
       const j = await post('/api/informes/formula', {tipo: 'reglas', formula: f});
       if (mi !== calcSeq) return;
-      estadoCalc('ok', true, '✓ Mira ' + j.campos.map(c => c.etiqueta).join(', ') + '. Resultados posibles: ' + j.resultados.map(r => r === '' ? '(vacío)' : r).join(', ') + '.' + (j.verificado ? '' : ' ' + SIN_COMPARAR_CALC));
+      estadoCalc('ok', true, 'Mira ' + j.campos.map(c => c.etiqueta).join(', ') + '. Resultados posibles: ' + j.resultados.map(r => r === '' ? '(vacío)' : r).join(', ') + '.' + (j.verificado ? '' : ' ' + SIN_COMPARAR_CALC));
     } catch (e) { if (mi === calcSeq) estadoCalc('bad', false, e.message); }
   }, ya ? 0 : 350);
 }
@@ -1261,7 +1279,7 @@ function validarFechas() {
     const auto = nombrePromedio(a, b), actual = $('#c-nombre').value.trim();
     if (!actual || actual === calcEd.auto) $('#c-nombre').value = auto;
     calcEd.auto = auto;
-    estadoCalc('ok', true, '✓ Del ' + fmtFecha(a, true) + ' al ' + fmtFecha(b, true) + '. ⚠ Todavía no se comparó con DelPro.');
+    estadoCalc('ok', true, 'Del ' + fmtFecha(a, true) + ' al ' + fmtFecha(b, true) + '. Todavía no se comparó con DelPro.');
   } else estadoCalc(a && b ? 'bad' : '', false, a && b ? 'La fecha «desde» no puede ser posterior a «hasta».' : 'Elegí las dos fechas.');
 }
 function abrirCalc(id, tipo) {
@@ -1422,7 +1440,7 @@ async function traerElegidos() {
     if (j.traidos) partes.push(j.traidos + (j.traidos === 1 ? ' traído' : ' traídos'));
     if (j.ya_estaban) partes.push(j.ya_estaban + (j.ya_estaban === 1 ? ' ya estaba' : ' ya estaban'));
     if (j.no_se_pudieron) partes.push(j.no_se_pudieron + (j.no_se_pudieron === 1 ? ' no se pudo' : ' no se pudieron'));
-    const malos = j.resultado.filter(r => r.estado !== 'traido' && r.estado !== 'ya_estaba').slice(0, 3).map(r => '«' + (r.nombre || 'informe ' + r.oid) + '»: ' + (r.motivo || 'no existe')).join(' · ');
+    const malos = j.resultado.filter(r => r.estado !== 'traido' && r.estado !== 'ya_estaba').slice(0, 3).map(r => '«' + (r.nombre || 'informe ' + r.oid) + '»: ' + (r.motivo || 'no existe')).join('; ');
     DP.msj = (partes.length ? 'Resultado: ' + partes.join(', ') + '.' : 'No se trajo nada.') + (j.traidos || j.ya_estaban ? ' Ya están en tu lista de informes.' : '') + (malos ? ' ' + malos : '');
     await refrescarLista(); render();
   } catch (e) { errorDelpro(e.message); }
@@ -1452,11 +1470,11 @@ function renderDelpro() {
     fmtNum(parcial) + ' con diferencias, ' + (no === 1 ? '1 no se puede traer todavía.' : fmtNum(no) + ' no se pueden traer todavía.') + (q ? ' Se muestran ' + filas.length + '.' : '');
   lista.innerHTML = filas.length ? filas.map(i => {
     const est = estadoDe(i.estado, i.n_diferencias), e = ESTADO_DP[est], sub = i.estado === 'no_disponible' && i.motivo ? [i.carpeta, i.motivo] : [i.carpeta, i.nivel];
-    const avisos = i.n_diferencias ? ' · ' + plural(i.n_diferencias, 'aviso', 'avisos') : '';
+    const avisos = i.n_diferencias ? ', ' + plural(i.n_diferencias, 'aviso', 'avisos') : '';
     return '<div class="dprow">' + (traible(i) ? '<input type="checkbox" class="elegir" data-chg="dpsel" data-oid="' + i.oid + '" aria-label="Elegir «' + esc(i.nombre) + '»"' + (DP.sel.has(i.oid) ? ' checked' : '') + '>'
                                                : '<span class="elegir vacio" aria-hidden="true"></span>') + '<div class="nm"><b>' + esc(i.nombre) + '</b>' +
       (i.filtro_sin_traer ? '<span class="dpfl">filtro sin traer: puede mostrar más animales</span>' : '') +
-      '<span class="sub">' + esc(sub.filter(Boolean).join(' · ')) + '</span></div>' +
+      '<span class="sub">' + esc(sub.filter(Boolean).join(', ')) + '</span></div>' +
       '<span class="cn">' + (i.estado === 'no_disponible' ? '' : i.columnas.traidas + ' de ' + plural(i.columnas.total, 'columna', 'columnas') + avisos) + '</span>' +
       '<span class="dpe ' + e[1] + '">' + e[0] + '</span>' +
       '<button class="btn sm' + (est === 'completo' ? ' pri' : '') + '" data-act="dptraer" data-oid="' + i.oid + '" aria-label="Traer «' + esc(i.nombre) + '»"' + (i.estado === 'no_disponible' ? ' disabled' : '') + '>Traer</button></div>';
@@ -1513,7 +1531,7 @@ function renderImportado() {
     const x = typeof t === 'string' ? {texto: t, detalle: []} : t;
     return '<li class="' + esc(clase) + '">' + esc(x.texto) + ((x.detalle || []).length ? '<ul class="det">' + x.detalle.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>' : '') + '</li>';
   };
-  box.innerHTML = '<div class="imp' + (chip[1] === 'ok' ? '' : ' warn') + '" tabindex="-1" role="region" aria-label="Aviso: ' + esc(im.titulo) + '"><div class="imph"><b>' + esc(im.titulo) + '</b><span class="muted">' + esc(im.sub || '') + '</span>' +
+  box.innerHTML = '<div class="imp' + (chip[1] === 'ok' ? '' : ' warn') + '" tabindex="-1" role="region" aria-label="Aviso: ' + esc(im.titulo) + '"><div class="imph"><b>' + esc(im.titulo) + '</b><span class="muted">' + esc(im.sub || '').replace('» · ', '», ') + '</span>' +
     '<span class="dpe ' + chip[1] + '">' + esc(chip[0]) + '</span><button class="x" data-act="cerrarimp" aria-label="Cerrar este aviso">×</button></div>' +
     (im.descripcion ? '<div class="muted" style="font-size:12.5px">' + esc(im.descripcion) + '</div>' : '') +
     ((im.grupos || []).length ? im.grupos.map(x => '<h4 class="' + esc(x.clase) + '">' + esc(x.titulo) + '</h4><ul>' + x.items.map(t => li(x.clase, t)).join('') + '</ul>').join('')
@@ -1609,7 +1627,7 @@ async function cargarProg() {
 }
 function renderProg() {
   const j = PG.datos, e = j && j.envio;
-  $('#prog-t').textContent = 'Programar envío · ' + (PG.nombre || '');
+  $('#prog-t').textContent = 'Programar el envío de «' + (PG.nombre || 'Sin nombre') + '»';
   $('#prog-nota').textContent = 'Se manda la versión guardada del informe, calculada en el momento del envío.' + (PG.sucio ? ' Tenés cambios sin guardar: esos no se incluyen.' : '') +
     (PG.fechasFijas ? ' Ojo: las fechas de las condiciones no se corren solas, así que cada envío mira siempre el mismo período (no «los últimos 30 días» de cada vez).' : '') +
     (PG.conAviso ? ' Ojo: este informe se trajo de DelPro con diferencias que cambian qué animales aparecen; cada mensaje lo avisa en una línea, así que quien lo recibe sabe que puede no coincidir.' : '');
@@ -1618,7 +1636,7 @@ function renderProg() {
     '<button type="button" data-act="progquitar" data-i="' + i + '" aria-label="Quitar el horario ' + (i + 1) + '">×</button></span>').join('');
   $('#prog-mas').disabled = PG.horas.length >= 5;
   $('#prog-canales').innerHTML = j ? j.canales.map(c => '<div class="pgcan"><label class="opt"><input type="checkbox" data-pgcanal="' + esc(c.id) + '"' + (PG.canales.indexOf(c.id) >= 0 ? ' checked' : '') + (c.disponible || PG.canales.indexOf(c.id) >= 0 ? '' : ' disabled') + '> ' + esc(c.nombre) + '</label>' +
-    (c.disponible ? '' : '<span class="off">— ' + (c.configurado ? 'está apagado en ⚙ Configuración' : 'sin configurar') + '</span>') + '</div>').join('') : '';
+    (c.disponible ? '' : '<span class="off">' + (c.configurado ? 'está apagado en Configuración' : 'sin configurar') + '</span>') + '</div>').join('') : '';
   document.querySelectorAll('input[name="prog-fmt"]').forEach(r => { r.checked = r.value === PG.formato; });
   $('#prog-estado').textContent = !j ? (PG.fallo ? 'No se pudo leer la programación. Cerrá este cuadro y volvé a abrirlo.' : 'Leyendo la programación…') : !e ? 'Todavía no está programado.' : e.activo ? 'Próximo envío: ' + (e.proximo_texto || '—') : 'En pausa: no se manda nada hasta que lo reanudes.';
   renderGuardar();
@@ -1719,8 +1737,8 @@ async function cargarRegistroProg() {
     const j = await api('/api/informes/' + sid + '/envio/registro');
     if (sid !== PG.sid) return;                                       // el cuadro ya es de otro informe: ni su registro ni su latido se pintan acá
     if (PG.datos) { PG.datos.ultima_pasada_texto = j.ultima_pasada_texto; PG.datos.ultima_pasada_hace_s = j.ultima_pasada_hace_s; renderLatido(); }
-    caja.innerHTML = j.registro.length ? j.registro.map(r0 => Object.assign({}, r0, {canal: nombreCanal(r0.canal)})).map(r => '<div' + (r.estado === 'fallido' || r.estado === 'sin_confirmar' ? ' class="bad"' : '') + '>' + esc(r.slot_texto) + ' · ' + esc(r.canal) + ' · ' + esc(TEXTO_ESTADO_ENVIO[r.estado] || r.estado) +
-      (r.detalle ? ' — ' + esc(r.detalle) : '') + '</div>').join('') : '<div class="muted">Todavía no salió ningún envío programado.</div>';
+    caja.innerHTML = j.registro.length ? j.registro.map(r0 => Object.assign({}, r0, {canal: nombreCanal(r0.canal)})).map(r => '<div' + (r.estado === 'fallido' || r.estado === 'sin_confirmar' ? ' class="bad"' : '') + '>' + esc(r.slot_texto) + ', ' + esc(r.canal) + ': ' + esc(TEXTO_ESTADO_ENVIO[r.estado] || r.estado) +
+      (r.detalle ? '. ' + esc(r.detalle) : '') + '</div>').join('') : '<div class="muted">Todavía no salió ningún envío programado.</div>';
   } catch (e) { if (sid === PG.sid) caja.textContent = ''; }
 }
 async function refrescarEnvios() { try { ENVIOS = (await api('/api/informes/envios')).envios || {}; } catch (e) { ENVIOS = {}; } }
@@ -1794,10 +1812,10 @@ function renderGrafico() {
   const cargando = d.serieEstado === 'cargando';
   $('#btn-gact').disabled = cargando;
   $('#btn-gact').textContent = cargando ? 'Calculando…' : 'Actualizar';
-  $('#gctx').innerHTML = '<span class="t">' + esc(d.nombre || 'Sin nombre') + '</span><span class="muted" style="font-size:12.5px">grafica:</span>' + chipsPoblacion(d, g) +
+  $('#gctx').innerHTML = '<span class="t">' + esc(d.nombre || 'Sin nombre') + '</span><span class="muted" style="font-size:12.5px">Se grafican:</span>' + chipsPoblacion(d, g) +
     (d.hoy ? '<span class="f">Calculado al ' + esc(fmtFecha(d.hoy, true)) + '</span>' : '') +
     '<span class="ctxacts"><button class="btn sm" data-act="imprimir" title="Imprimir el gráfico y sus cifras: hoja apaisada y siempre en tema claro">Imprimir</button>' +
-    '<button class="btn sm go" data-act="tab" data-id="' + d.id + '">← Volver al informe</button></span>';
+    '<button class="btn sm go" data-act="tab" data-id="' + d.id + '">Volver al informe</button></span>';
   const desactual = d.serie && d.serieClave !== claveServidor(d);
   $('#gaviso').innerHTML = d.serieError ? '<div class="msg err">' + esc(d.serieError) + '</div>'
     : (desactual ? '<div class="msg warn">Cambiaste el período, la división en series o los filtros del informe: tocá «Actualizar» para ver los datos nuevos.</div>' : '');
@@ -1814,11 +1832,11 @@ function dibujarGrafico(d, g) {
     return;
   }
   const M = GRAF.armarModelo(d.serie, g), mal = d.serie.incompletos;
-  $('#gtitulo').textContent = GRAF.NOMBRES[g.medida] + ' · ' + GRAF.RESUMEN_NOMBRE[g.resumen] + ' por ' + GRAF.INTERVALO_NOMBRE[g.intervalo];
-  $('#gsub').textContent = fmtFecha(d.serie.desde, true) + ' al ' + fmtFecha(d.serie.hasta, true) + ' · ' + M.unidad +
-    (mal.length ? ' · no se grafican los días a medio cargar: ' + mal.slice(0, 4).map(f => fmtFecha(f, true)).join(', ') + (mal.length > 4 ? '…' : '') : '');
+  $('#gtitulo').textContent = GRAF.NOMBRES[g.medida] + ', ' + GRAF.RESUMEN_NOMBRE[g.resumen] + ' por ' + GRAF.INTERVALO_NOMBRE[g.intervalo];
+  $('#gsub').textContent = 'Del ' + fmtFecha(d.serie.desde, true) + ' al ' + fmtFecha(d.serie.hasta, true) + ', en ' + M.unidad +
+    (mal.length ? '. No se grafican los días a medio cargar: ' + mal.slice(0, 4).map(f => fmtFecha(f, true)).join(', ') + (mal.length > 4 ? '…' : '') : '');
   $('#gnota').textContent = 'Las vacas y los kg por vaca cuentan solo lecturas válidas; el total incluye también las no válidas, como DelPro. El rodeo es el que tenía cada vaca en esa fecha. ' +
-    (d.serie.poblacion.restringida ? 'Solo cuentan los animales que HOY cumplen las condiciones del informe: los que ya salieron del rebaño no figuran.'
+    (d.serie.poblacion.restringida ? 'Solo cuentan los animales que hoy cumplen las condiciones del informe: los que ya salieron del rebaño no figuran.'
                                    : 'Sin condiciones, son todas las vacas del tambo, incluidas las que ya salieron.');
   $('#lg').innerHTML = M.series.map(s => {
     const e = GRAF.estadisticas(s.vals);
@@ -1846,7 +1864,7 @@ function dibujarGrafico(d, g) {
       const sube = e.cambio != null && e.cambio >= 0;
       return '<tr>' + nom + '<td class="num">' + fmtNum(e.ultimo, M.decimales) + '</td><td class="num">' + fmtNum(e.promedio, M.decimales) + '</td><td class="num">' + fmtNum(e.minimo, M.decimales) +
         '</td><td class="num">' + fmtNum(e.maximo, M.decimales) + '</td>' +
-        (e.cambio == null ? '<td class="num nul">—</td>' : '<td class="num ' + (sube ? 'up' : 'dn') + '">' + (sube ? '▲ +' : '▼ ') + fmtNum(e.cambio, 1) + ' %</td>') + '</tr>';
+        (e.cambio == null ? '<td class="num nul">—</td>' : '<td class="num">' + (sube ? '+' : '') + fmtNum(e.cambio, 1) + '%</td>') + '</tr>';
     }).join('') + '</tbody>';
 }
 function hoverGrafico(e) {
@@ -1891,11 +1909,11 @@ function textoCondicion(d, c) {
 function encabezadoImpresion(d, graf) {
   const l = limpiaDef(d.def), etiqueta = id => { const f = campoDe(d, id); return f ? f.etiqueta : id; };
   const cuando = graf ? d.serieCalculada : d.calculado, r = d.res;
-  let h = '<div class="ph-t">' + esc(d.nombre || 'Sin nombre') + (graf ? ' · Gráfico' : '') + '</div><div class="ph-s">' + esc(TAMBO_NOMBRE || TAMBO) +
-    (cuando ? ' · Calculado el ' + esc(fmtFechaHora(cuando)) : '') + (d.hoy ? ' · Datos al ' + esc(fmtFecha(d.hoy, true)) : '') + '</div>';
+  let h = '<div class="ph-t">' + (graf ? 'Gráfico de ' : '') + esc(d.nombre || 'Sin nombre') + '</div><div class="ph-s">' + esc(TAMBO_NOMBRE || TAMBO) +
+    (cuando ? '. Calculado el ' + esc(fmtFechaHora(cuando)) : '') + (d.hoy ? '. Datos al ' + esc(fmtFecha(d.hoy, true)) : '') + '</div>';
   if (!graf) {
     const lineas = [];
-    if (l.condiciones.length) lineas.push('Condiciones: ' + l.condiciones.map(c => textoCondicion(d, c)).join(' · '));
+    if (l.condiciones.length) lineas.push('Condiciones: ' + l.condiciones.map(c => textoCondicion(d, c)).join('; '));
     if (l.incluir_descartados) lineas.push('Incluye animales descartados');
     if ((l.agrupar_por || []).length) lineas.push('Agrupado por ' + l.agrupar_por.map(etiqueta).join(' y '));
     if (l.orden) lineas.push('Ordenado por ' + etiqueta(l.orden.campo) + ' (' + (l.orden.dir > 0 ? 'de menor a mayor' : 'de mayor a menor') + ')');
@@ -1905,7 +1923,7 @@ function encabezadoImpresion(d, graf) {
   const desactualizado = graf ? (d.serie && d.serieClave !== claveServidor(d)) : d.stale;
   if (desactualizado) avisos.push('El informe cambió después de calcularse: estos datos pueden estar desactualizados. Tocá «Actualizar» y volvé a imprimir.');
   if (d.importado && (d.importado.grupos || []).some(g => g.clase === 'contenido')) avisos.push('Traído de DelPro con diferencias que cambian qué animales aparecen: revisá el aviso del informe antes de usar esta hoja.');
-  if (!graf && r && (r.columnas || []).some(c => c.verificado === false)) avisos.push('⚠ Incluye campos que todavía no se compararon con un informe de DelPro: sus valores pueden diferir.');
+  if (!graf && r && (r.columnas || []).some(c => c.verificado === false)) avisos.push('* Incluye campos que todavía no se compararon con un informe de DelPro: sus valores pueden diferir.');
   avisos.forEach(t => { h += '<div class="ph-w">' + esc(t) + '</div>'; });
   return h;
 }

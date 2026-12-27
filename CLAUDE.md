@@ -5938,4 +5938,7 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
   * **Consultas e IA** (`agente_ia.js`, `por_que_cambio.js`, resultado en `base.js`, `tests/test_consultas_pantalla.py`): al cambiar de tambo `olvidarConsultas()`
     vacía la conversación, la consulta y el análisis; toda respuesta compara `consultasTurno` antes de pintar. Los textos de `veredicto_baja.py` pasan por
     `diagTexto` (escapa y saca símbolos; NO toca los miles «1.864»). `#diag-card` tiene que seguir siendo hijo directo de `#page-consultas` (impresión).
+  * **Informes** (`templates/informes.html`, `tests/test_informes_diseno.py`): página propia en un marco; el título se ve en la lista y se esconde con un informe abierto
+    (`con-informe` en `<html>`). Los grises salen de los tokens. Lo que no se comparó con DelPro lleva `*` y una nota debajo. Las series del gráfico no usan verde, ámbar ni rojo.
+    Los textos que arma el servidor (Excel y envíos, `informes_*.py`) no cambiaron.
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.

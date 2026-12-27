@@ -809,7 +809,7 @@ caso('resumen de un sí/no: la cifra dice «Sí», y en «solo el resumen» el e
   conLista = false;
   P.click('#btn-run'); await P.flush();
   const encabezados = Array.from(P.$$('thead th'), th => th.textContent);
-  assert.ok(encabezados.some(t => t.indexOf('En ordeño · Cantidad de «Sí»') === 0), encabezados.join(' | '));
+  assert.ok(encabezados.some(t => t.indexOf('En ordeño, cantidad de «Sí»') === 0), encabezados.join(' | '));
 });
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------- */
