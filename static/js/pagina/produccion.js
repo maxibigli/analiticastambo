@@ -6,7 +6,7 @@
 // recién al abrir su pestaña.
 let prodDatos = null, prodFlujo = null, prodReintento = null, prodFlujoReintento = null;
 let chartProdRodeo = null, chartProdDel = null, chartProdDelDia = null, chartProdFlujo = null;
-let prodRTipo = 'line', prodRSel = null, prodTabActual = 'rodeo';
+let prodRSel = null, prodTabActual = 'rodeo', prodPedido = 0, prodFlujoPedido = 0, prodFMetrica = 'f_prom';
 const PROD_TABS = { rodeo: 'prod-panel-rodeo', del: 'prod-panel-del', flujo: 'prod-panel-flujo' };
 // Menos que esto no es una medida sino una anécdota (una vaca sola "es" el promedio de su rodeo).
 const PROD_MIN_VACAS_DIA = 5;     // vacas de un rodeo/tramo en UN día, para dibujarlo
@@ -33,20 +33,30 @@ function prodPeriodos(dias, parciales, n) {
 }
 const prodN = () => Number(prodEl('prod-n').value) || 7;
 
+// El cambio se dice con palabras y sin color: que baje puede ser solo que entraron vacas más frescas o más viejas.
 function prodDelta(m, a, b) {
   if (a == null || b == null) return '';
   const dif = a - b, red = m.dur ? Math.round(dif) : Number(dif.toFixed(m.dec));
-  if (red === 0) return '<div class="aviso" style="margin:0">= igual</div>';
-  const txt = m.dur ? fmtMinSeg(Math.abs(dif)) : Math.abs(dif).toLocaleString('es-AR',
-    { minimumFractionDigits: m.dec, maximumFractionDigits: m.dec });
-  return `<div class="aviso" style="margin:0">${dif > 0 ? '▲ +' : '▼ −'}${txt}</div>`;
+  if (red === 0) return 'igual';
+  return `${m.dur ? fmtMinSeg(Math.abs(red)) : prodNum(Math.abs(dif), m.dec)} ${dif > 0 ? 'más' : 'menos'}`;
 }
 function prodPct(a, b) {
-  if (a == null || !b) return '—';
+  if (a == null || !b) return '';
   const p = 100 * (a - b) / b;
-  if (Math.abs(p) < 0.05) return '= igual';
-  return `${p > 0 ? '▲ +' : '▼ −'}${Math.abs(p).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+  return Math.abs(p) < 0.05 ? 'igual' : `${prodNum(Math.abs(p), 1)}% ${p > 0 ? 'más' : 'menos'}`;
 }
+const prodChico = x => x ? `<small>${escHtml(x)}</small>` : '';
+const prodUltimos = l => `${l.length === 1 ? 'Último día completo' : `Últimos ${l.length} días`}`;
+const prodAnteriores = l => l.length === 1 ? 'Día anterior' : `${l.length} días anteriores`;
+const prodSerie = (label, data, color, extra) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 2, tension: 0, spanGaps: false, ...extra });
+function prodTexto(A, B) {
+  const rango = l => l.length === 1 ? valorTarea(l[0]) : `${valorTarea(l[0])} al ${valorTarea(l[l.length - 1])}`;
+  if (!A.length) return 'No hay días completos en este período.';
+  return `Del ${rango(A)}, ${B.length ? `contra ${B.length === 1 ? 'el día anterior' : `los ${B.length} días anteriores`}: del ${rango(B)}` : 'sin días anteriores completos para comparar'}.`;
+}
+const prodIncompletos = P => P.size ? `* Días incompletos: ${[...P].map(prodDiaCorto).join(', ')}. No entran en la comparación.` : '';
+const prodTabla = (cab, filas) => `<table class="lac-table rcs-tabla"><thead><tr>${cab.map(x => `<th>${escHtml(x)}</th>`).join('')}</tr></thead><tbody>${
+  filas.map(f => `<tr${f.total ? ' class="total"' : ''}>${f.celdas.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const prodNum = (v, dec) => v == null ? '—' : Number(v).toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
 function prodArmar(d) {
@@ -95,18 +105,18 @@ function prodColor(c) { return c === 'total' ? css('--text-primary') : SERIES[pr
 
 function pintarProd() {
   const D = prodDatos, info = prodEl('prod-info');
+  ['prod-r-cuerpo', 'prod-d-cuerpo'].forEach(id => { prodEl(id).hidden = !D.dias.length; });
   if (!D.dias.length) { info.textContent = 'No hay producción registrada en este período.'; return; }
-  const { A, B } = prodPeriodos(D.dias, D.parciales, prodN());
-  const rango = l => l.length ? `${prodDiaCorto(l[0])}–${prodDiaCorto(l[l.length - 1])}` : '—';
-  info.textContent = `Datos del ${prodDiaCorto(D.desde)} al ${prodDiaCorto(D.hasta)} (${D.dias.length} días). `
-    + `Período A: ${rango(A)} (${A.length} días). Período B: ${B.length ? rango(B) + ` (${B.length} días)` : 'no hay días completos suficientes antes del A'}.`
-    + (D.parciales.size ? ` Días incompletos, fuera de las comparaciones: ${[...D.parciales].map(prodDiaCorto).join(', ')}.` : '');
+  info.textContent = `Datos hasta el ${valorTarea(D.hasta)}.`;
   if (!prodRSel) prodRSel = new Set(['total', ...D.claves]);
   pintarProdTab(prodTabActual);
 }
 
 function pintarProdTab(tab) {
   if (!prodDatos || !prodDatos.dias.length) return;
+  const F = tab === 'flujo' ? prodFlujo : prodDatos;        // el flujo tiene sus propios días completos
+  const P = F && F.dias.length ? prodPeriodos(F.dias, F.parciales, prodN()) : null;
+  prodEl('prod-periodos').textContent = P ? prodTexto(P.A, P.B) : '';
   if (tab === 'rodeo') pintarProdRodeo();
   else if (tab === 'del') pintarProdDel();
   else if (tab === 'flujo' && prodFlujo) pintarProdFlujo();
@@ -117,23 +127,26 @@ function pintarProdRodeo() {
   const D = prodDatos, n = prodN();
   const { A, B } = prodPeriodos(D.dias, D.parciales, n);
   const a = prodAgg('total', A), b = prodAgg('total', B);
-  const tile = (l, v, sub) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div>`
-    + `<div class="aviso" style="margin:2px 0 0">${sub || ''}</div></div>`;
-  prodEl('prod-kpis').innerHTML = [
-    tile('kg por vaca por día', prodNum(a.kgv, 1), B.length ? prodPct(a.kgv, b.kgv) + ` contra los ${B.length} días anteriores` : ''),
-    tile('Vacas con leche por día', prodNum(a.vacas, 0), B.length ? prodPct(a.vacas, b.vacas) : ''),
-    tile('Producción diaria estimada (kg)', prodNum(a.kg, 0), B.length ? prodPct(a.kg, b.kg) : ''),
-    tile('DEL promedio', prodNum(a.dim, 0), B.length ? prodDelta({ dec: 0 }, a.dim, b.dim).replace(/<[^>]+>/g, '') : ''),
-  ].join('');
+  const contra = x => x ? `${x[0].toUpperCase()}${x.slice(1)} que en ${B.length === 1 ? 'el día anterior' : `los ${B.length} días anteriores`}.` : '';
+  prodEl('prod-cifras').innerHTML = [
+    ['Kg por vaca y día', prodNum(a.kgv, 1), contra(prodPct(a.kgv, b.kgv))],
+    ['Vacas con leche por día', prodNum(a.vacas, 0), contra(prodPct(a.vacas, b.vacas))],
+    ['Leche estimada por día', a.kg == null ? '—' : `${prodNum(a.kg, 0)} kg`, contra(prodPct(a.kg, b.kg))],
+    ['Días en leche, promedio', prodNum(a.dim, 0), contra(prodDelta({ dec: 0 }, a.dim, b.dim))],
+  ].map(([h, v, x]) => `<section><h3>${escHtml(h)}</h3><p><b>${escHtml(v)}</b><span>${escHtml(x)}</span></p></section>`).join('');
 
-  prodEl('prod-r-chips').innerHTML = ['total', ...D.claves].map(c => `
-    <label class="aviso" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
-      <input type="checkbox" data-prod-rod="${c}"${prodRSel.has(c) ? ' checked' : ''}>
-      <span style="width:10px;height:10px;border-radius:2px;background:${c === 'total' ? 'var(--text-primary)' : varSerie(D.claves.indexOf(c))}"></span>${escHtml(prodNombre(c))}
-    </label>`).join('');
+  const cambios = D.claves.map(c => ({ c, x: prodAgg(c, A), y: prodAgg(c, B) })).filter(z => z.x.kgv != null && z.y.kgv != null)
+    .map(z => ({ ...z, dif: z.x.kgv - z.y.kgv })).sort((p, q) => p.dif - q.dif);
+  const peor = cambios[0];
+  prodEl('prod-aviso').textContent = peor && peor.dif <= -0.05
+    ? `El rodeo que más bajó es ${prodNombre(peor.c)}: ${prodNum(-peor.dif, 1)} kg menos por vaca, con ${prodNum(peor.x.dim, 0)} días en leche contra ${prodNum(peor.y.dim, 0)} antes.`
+    : cambios.length ? 'Ningún rodeo bajó sus kg por vaca.' : '';
+
+  prodEl('prod-r-chips').innerHTML = ['total', ...D.claves].map(c => `<label><input type="checkbox" data-prod-rod="${escHtml(c)}"${prodRSel.has(c) ? ' checked' : ''}>
+      <i style="background:${c === 'total' ? 'var(--text-primary)' : varSerie(D.claves.indexOf(c))}"></i>${escHtml(prodNombre(c))}</label>`).join('');
 
   const met = prodEl('prod-r-metrica').value;
-  const MET = { kg_vaca: ['kg/vaca', 1], vacas: ['vacas', 0], kg: ['kg (estimados)', 0], dim: ['DEL', 0] }[met];
+  const MET = { kg_vaca: ['Kg por vaca y día', 1, 'kg'], vacas: ['Vacas', 0, 'vacas'], kg: ['Kg estimados', 0, 'kg'], dim: ['Días en leche', 0, 'días'] }[met];
   const valor = x => {
     if (!x) return null;
     if (met === 'kg_vaca') return x.vv >= PROD_MIN_VACAS_DIA ? x.kgs / x.vv : null;
@@ -145,29 +158,21 @@ function pintarProdRodeo() {
   o.interaction = { mode: 'index', intersect: false };
   o.scales.y.beginAtZero = met !== 'kg_vaca' && met !== 'dim';
   o.scales.y.title = { display: true, text: MET[0] };
-  o.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${prodNum(it.parsed.y, MET[1])} ${MET[0]}` } };
-  chartProdRodeo = graficoTipado('chart-prod-rodeo', chartProdRodeo,
-    D.dias.map(f => prodDiaCorto(f) + (D.parciales.has(f) ? '*' : '')),
-    claves.map(c => linea(prodNombre(c), D.dias.map(f => valor(D.por[c][f])), prodColor(c),
-      c === 'total' ? { borderDash: [6, 4], borderWidth: 2.5, pointRadius: 0 } : {})), o, prodRTipo);
-  prodEl('prod-r-parciales').textContent = D.parciales.size
-    ? `* Día incompleto (${[...D.parciales].map(prodDiaCorto).join(', ')}): muy pocas vacas con el total del día cerrado, así que sus kg por vaca salen de una muestra chica (o de ninguna) y no se compara con otros días.`
-    : (met === 'kg_vaca') ? 'No se dibuja un rodeo en un día con menos de 5 vacas con el total del día válido.' : '';
+  o.plugins.legend = { display: false };                      // la leyenda son las casillas
+  o.plugins.tooltip = { ...o.plugins.tooltip, callbacks: { label: it => ` ${it.dataset.label}: ${prodNum(it.parsed.y, MET[1])} ${MET[2]}` } };
+  chartProdRodeo = dibujar('chart-prod-rodeo', chartProdRodeo, { type: 'line', options: o, data: {
+    labels: D.dias.map(f => prodDiaCorto(f) + (D.parciales.has(f) ? '*' : '')),
+    datasets: claves.map(c => prodSerie(prodNombre(c), D.dias.map(f => valor(D.por[c][f])), prodColor(c),
+      c === 'total' ? { borderDash: [6, 4], borderWidth: 2.5, pointRadius: 0 } : {})) } });
+  prodEl('prod-r-parciales').textContent = prodIncompletos(D.parciales);
 
+  const dec = (m, x, y) => prodNum(x, m) + prodChico(y == null ? '' : `antes ${prodNum(y, m)}`);
   const fila = c => {
     const x = prodAgg(c, A), y = prodAgg(c, B);
-    return `<tr${c === 'total' ? ' style="font-weight:600"' : ''}><td>${escHtml(prodNombre(c))}</td>`
-      + `<td style="text-align:right">${prodNum(x.vacas, 0)}</td><td style="text-align:right">${prodNum(x.dim, 0)}</td>`
-      + `<td style="text-align:right">${prodNum(x.kgv, 1)}</td><td style="text-align:right">${prodNum(y.kgv, 1)}</td>`
-      + `<td style="text-align:right;white-space:nowrap">${x.kgv != null && y.kgv != null ? (x.kgv - y.kgv > 0 ? '+' : '') + prodNum(x.kgv - y.kgv, 1) : '—'}</td>`
-      + `<td style="text-align:right;white-space:nowrap">${prodPct(x.kgv, y.kgv)}</td>`
-      + `<td style="text-align:right">${prodNum(y.dim, 0)}</td></tr>`;
+    return { total: c === 'total', celdas: [escHtml(prodNombre(c)), dec(1, x.kgv, y.kgv), prodDelta({ dec: 1 }, x.kgv, y.kgv) || '—',
+      dec(0, x.vacas, y.vacas), dec(0, x.dim, y.dim)] };
   };
-  prodEl('prod-r-tabla').innerHTML = '<thead><tr><th>Rodeo</th><th style="text-align:right">Vacas/día A</th>'
-    + '<th style="text-align:right">DEL A</th><th style="text-align:right">kg/vaca A</th>'
-    + '<th style="text-align:right">kg/vaca B</th><th style="text-align:right">Diferencia</th>'
-    + '<th style="text-align:right">Cambio</th><th style="text-align:right">DEL B</th></tr></thead><tbody>'
-    + [...D.claves, 'total'].map(fila).join('') + '</tbody>';
+  prodEl('prod-r-tabla').innerHTML = prodTabla(['Rodeo', 'Kg por vaca y día', 'Cambio en kg', 'Vacas por día', 'Días en leche'], [...D.claves, 'total'].map(fila));
 }
 
 // ---- Pestaña: producción por días en leche --------------------------------
@@ -197,33 +202,27 @@ function pintarProdDel() {
   const vacasA = D.bandas.map(bd => A.length ? a[bd].vacasDia / A.length : null);
   const o = baseOpts(true);
   o.interaction = { mode: 'index', intersect: false };
-  o.scales.y.title = { display: true, text: 'kg por vaca por día' };
+  o.scales.y.title = { display: true, text: 'Kg por vaca y día' };
+  o.scales.x.title = { display: true, text: 'Días en leche' };
   o.scales.y1 = { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, border: { display: false },
-                  title: { display: true, text: 'vacas por día (período A)' } };
+                  title: { display: true, text: 'Vacas por día' } };
   chartProdDel = dibujar('chart-prod-del', chartProdDel, {
     type: 'bar',
-    data: { labels: D.bandas.map(bd => bd + ' días'), datasets: [
-      { type: 'bar', label: 'Vacas por día (A)', data: vacasA, yAxisID: 'y1', order: 3,
+    data: { labels: D.bandas, datasets: [
+      { type: 'bar', label: 'Vacas por día', data: vacasA, yAxisID: 'y1', order: 3,
         backgroundColor: SERIES[1] + '55', borderWidth: 0, maxBarThickness: 46 },
-      Object.assign(linea(`kg/vaca, período A (${A.length} días)`, D.bandas.map(bd => kgv(a[bd])), SERIES[0]),
-        { type: 'line', order: 1, pointRadius: 3.5 }),
-      ...(B.length ? [Object.assign(linea(`kg/vaca, período B (${B.length} días)`, D.bandas.map(bd => kgv(b[bd])), SERIES[3]),
-        { type: 'line', order: 2, borderDash: [6, 4] })] : []),
+      prodSerie(prodUltimos(A), D.bandas.map(bd => kgv(a[bd])), SERIES[0], { type: 'line', order: 1, pointRadius: 3.5 }),
+      ...(B.length ? [prodSerie(prodAnteriores(B), D.bandas.map(bd => kgv(b[bd])), SERIES[3], { type: 'line', order: 2, borderDash: [6, 4] })] : []),
     ] },
     options: o,
   });
 
   const fila = bd => {
     const x = kgv(a[bd]), y = kgv(b[bd]);
-    return `<tr><td>${bd}</td><td style="text-align:right">${prodNum(A.length ? a[bd].vacasDia / A.length : null, 0)}</td>`
-      + `<td style="text-align:right">${prodNum(x, 1)}</td><td style="text-align:right">${prodNum(y, 1)}</td>`
-      + `<td style="text-align:right;white-space:nowrap">${x != null && y != null ? (x - y > 0 ? '+' : '') + prodNum(x - y, 1) : '—'}</td>`
-      + `<td style="text-align:right;white-space:nowrap">${prodPct(x, y)}</td></tr>`;
+    return { celdas: [escHtml(bd), prodNum(x, 1) + prodChico(y == null ? '' : `antes ${prodNum(y, 1)}`), prodDelta({ dec: 1 }, x, y) || '—',
+      prodNum(A.length ? a[bd].vacasDia / A.length : null, 0)] };
   };
-  prodEl('prod-d-tabla').innerHTML = '<thead><tr><th>Días en leche</th><th style="text-align:right">Vacas/día A</th>'
-    + '<th style="text-align:right">kg/vaca A</th><th style="text-align:right">kg/vaca B</th>'
-    + '<th style="text-align:right">Diferencia</th><th style="text-align:right">Cambio</th></tr></thead><tbody>'
-    + D.bandas.map(fila).join('') + '</tbody>';
+  prodEl('prod-d-tabla').innerHTML = prodTabla(['Días en leche', 'Kg por vaca y día', 'Cambio en kg', 'Vacas por día'], D.bandas.map(fila));
 
   // Día por día, un tramo por línea.
   const dato = (f, bd) => {
@@ -236,16 +235,15 @@ function pintarProdDel() {
   const o2 = baseOpts(true);
   o2.interaction = { mode: 'index', intersect: false };
   o2.scales.y.beginAtZero = false;
-  o2.scales.y.title = { display: true, text: 'kg por vaca por día' };
+  o2.scales.y.title = { display: true, text: 'Kg por vaca y día' };
   chartProdDelDia = dibujar('chart-prod-del-dia', chartProdDelDia, {
     type: 'line',
     data: { labels: D.dias.map(f => prodDiaCorto(f) + (D.parciales.has(f) ? '*' : '')),
-            datasets: D.bandas.map((bd, i) => linea(bd + ' días', D.dias.map(f => dato(f, bd)), SERIES[i % SERIES.length],
+            datasets: D.bandas.map((bd, i) => prodSerie(bd + ' días', D.dias.map(f => dato(f, bd)), SERIES[i % SERIES.length],
               { pointRadius: 1.5, borderWidth: 1.8 })) },
     options: o2,
   });
-  prodEl('prod-d-parciales').textContent = D.parciales.size
-    ? `* Día incompleto (${[...D.parciales].map(prodDiaCorto).join(', ')}): pocas vacas con el total del día cerrado.` : '';
+  prodEl('prod-d-parciales').textContent = prodIncompletos(D.parciales);
 }
 
 // ---- Pestaña: flujo por días en leche -------------------------------------
@@ -274,16 +272,15 @@ function prodFlujoAgg(lista, bd) {
 
 function pintarProdFlujo() {
   const F = prodFlujo, info = prodEl('prod-f-info');
-  if (!F.dias.length) { info.textContent = 'No hay ordeños con DEL en este período.'; prodEl('prod-f-cuerpo').hidden = true; return; }
+  if (!F.dias.length || !F.metricas.length) { info.textContent = 'No hay ordeños con días en leche en este período.'; prodEl('prod-f-cuerpo').hidden = true; return; }
   const { A, B } = prodPeriodos(F.dias, F.parciales, prodN());
-  const rango = l => l.length ? `${prodDiaCorto(l[0])}–${prodDiaCorto(l[l.length - 1])}` : '—';
-  info.textContent = `Período A: ${rango(A)} (${A.length} días). Período B: ${B.length ? rango(B) + ` (${B.length} días)` : 'sin días completos antes del A'}.`;
+  info.textContent = '';
   prodEl('prod-f-cuerpo').hidden = false;
 
   const sel = prodEl('prod-f-metrica');
   if (!sel.options.length) {
-    sel.innerHTML = F.metricas.map(m => `<option value="${m.k}">${m.t}</option>`).join('');
-    sel.value = (F.metricas.find(m => m.k === 'f_prom') || F.metricas[0]).k;
+    sel.innerHTML = F.metricas.map(m => `<option value="${escHtml(m.k)}">${escHtml(m.t)}</option>`).join('');
+    sel.value = (F.metricas.find(m => m.k === prodFMetrica) || F.metricas.find(m => m.k === 'f_prom') || F.metricas[0]).k;
   }
   const m = F.metricas.find(x => x.k === sel.value) || F.metricas[0];
   const a = {}, b = {};
@@ -293,56 +290,69 @@ function pintarProdFlujo() {
   o.scales.y.beginAtZero = !!m.cero;
   o.scales.y.title = { display: true, text: m.u };
   if (m.dur) o.scales.y.ticks = { callback: v => fmtMinSeg(v) };
-  o.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${rodNum(m, it.parsed.y)} ${m.dur ? '' : m.u}` } };
+  o.scales.x.title = { display: true, text: 'Días en leche' };
+  o.plugins.tooltip = { ...o.plugins.tooltip, callbacks: { label: it => ` ${it.dataset.label}: ${rodNum(m, it.parsed.y)} ${m.dur ? '' : m.u}` } };
   chartProdFlujo = dibujar('chart-prod-flujo', chartProdFlujo, {
     type: 'line',
-    data: { labels: F.bandas.map(bd => bd + ' días'), datasets: [
-      Object.assign(linea(`Período A (${A.length} días)`, F.bandas.map(bd => a[bd][m.k]), SERIES[0]), { pointRadius: 3.5 }),
-      ...(B.length ? [Object.assign(linea(`Período B (${B.length} días)`, F.bandas.map(bd => b[bd][m.k]), SERIES[3]), { borderDash: [6, 4] })] : []),
+    data: { labels: F.bandas, datasets: [
+      prodSerie(prodUltimos(A), F.bandas.map(bd => a[bd][m.k]), SERIES[0], { pointRadius: 3.5 }),
+      ...(B.length ? [prodSerie(prodAnteriores(B), F.bandas.map(bd => b[bd][m.k]), SERIES[3], { borderDash: [6, 4] })] : []),
     ] },
     options: o,
   });
 
-  const fila = bd => `<tr><td>${bd}</td><td style="text-align:right">${prodNum(a[bd].ordenos / Math.max(A.length, 1), 0)}</td>`
-    + F.metricas.map(mm => `<td style="text-align:right;white-space:nowrap">${rodNum(mm, a[bd][mm.k])}`
-      + `${B.length ? prodDelta(mm, a[bd][mm.k], b[bd][mm.k]) : ''}</td>`).join('') + '</tr>';
-  prodEl('prod-f-tabla').innerHTML = '<thead><tr><th>Días en leche</th><th style="text-align:right" title="Ordeños por día, período A">Ordeños/día</th>'
-    + F.metricas.map(mm => `<th style="text-align:right" title="${mm.t}${mm.u && !mm.dur ? ' (' + mm.u + ')' : ''}">${mm.col}</th>`).join('')
-    + '</tr></thead><tbody>' + F.bandas.map(fila).join('') + '</tbody>';
+  prodEl('prod-f-tabla').innerHTML = prodTabla(['Días en leche', 'Ordeños por día', ...F.metricas.map(mm => mm.t + (mm.u && !mm.dur ? ` (${mm.u})` : ''))],
+    F.bandas.map(bd => ({ celdas: [escHtml(bd), prodNum(A.length ? a[bd].ordenos / A.length : null, 0),
+      ...F.metricas.map(mm => rodNum(mm, a[bd][mm.k]) + prodChico(prodDelta(mm, a[bd][mm.k], b[bd][mm.k])))] })));
 }
 
 async function cargarProdFlujo() {
   clearTimeout(prodFlujoReintento);
-  const info = prodEl('prod-f-info');
+  const este = ++prodFlujoPedido, info = prodEl('prod-f-info');
+  prodFlujo = null;
+  prodEl('prod-f-cuerpo').hidden = true;
   info.textContent = 'Agrupando los flujos por días en leche…';
   try {
     const d = await pedirJSON(`/api/produccion/flujos_del?dias=${prodEl('prod-dias').value}`
       + `&tambo=${encodeURIComponent(tamboActual)}`);
-    if (d.no_disponible) { info.textContent = d.mensaje; prodEl('prod-f-cuerpo').hidden = true; return; }
+    if (este !== prodFlujoPedido) return;
+    if (d.no_disponible) { info.textContent = d.mensaje; return; }
     prodEl('prod-f-metrica').innerHTML = '';
     prodFlujo = prodFlujoArmar(d);
-    pintarProdFlujo();
+    if (!prodFlujo.dias.length) pintarProdFlujo();
+    else if (prodTabActual === 'flujo') pintarProdTab('flujo');      // si ya se fue a otra pestaña, se dibuja al volver
   } catch (e) {
+    if (este !== prodFlujoPedido) return;
     if (e.calentando) { info.textContent = e.message; prodFlujoReintento = setTimeout(cargarProdFlujo, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    info.textContent = 'No se pudo calcular: ' + e.message;
   }
 }
 
+// Saca lo que hay en pantalla y descarta lo que esté en camino: es de otro tambo o de otro período.
+function olvidarProduccion() {
+  [prodReintento, prodFlujoReintento].forEach(clearTimeout);
+  prodPedido++; prodFlujoPedido++;
+  prodDatos = prodFlujo = null;
+  ['prod-r-cuerpo', 'prod-d-cuerpo', 'prod-f-cuerpo'].forEach(id => { const el = prodEl(id); if (el) el.hidden = true; });
+  ['prod-info', 'prod-periodos', 'prod-f-info'].forEach(id => { const el = prodEl(id); if (el) el.textContent = ''; });
+}
+
 async function cargarProduccion() {
-  clearTimeout(prodReintento);
-  const info = prodEl('prod-info');
+  olvidarProduccion();
+  const este = prodPedido, info = prodEl('prod-info');
   info.textContent = 'Leyendo la producción…';
   try {
     const d = await pedirJSON(`/api/produccion/analisis?dias=${prodEl('prod-dias').value}`
       + `&tambo=${encodeURIComponent(tamboActual)}`);
+    if (este !== prodPedido) return;
     prodDatos = prodArmar(d);
-    prodFlujo = null;
     prodRSel = null;
     pintarProd();
-    if (prodTabActual === 'flujo') cargarProdFlujo();
+    if (prodTabActual === 'flujo' && prodDatos.dias.length) cargarProdFlujo();
   } catch (e) {
+    if (este !== prodPedido) return;
     if (e.calentando) { info.textContent = e.message; prodReintento = setTimeout(cargarProduccion, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    info.textContent = 'No se pudo calcular: ' + e.message;
   }
 }
 
@@ -352,8 +362,8 @@ function activarTabProd(tab) {
   document.querySelectorAll('#prod-tabs [data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
   Object.entries(PROD_TABS).forEach(([k, id]) => { prodEl(id).hidden = k !== tab; });
   // Un gráfico dibujado con su tarjeta oculta queda de 0x0: se dibuja recién cuando se ve.
-  if (tab === 'flujo' && prodDatos && !prodFlujo) cargarProdFlujo();
-  else pintarProdTab(tab);
+  pintarProdTab(tab);
+  if (tab === 'flujo' && prodDatos?.dias.length && !prodFlujo) cargarProdFlujo();
 }
 
 prodEl('prod-tabs')?.addEventListener('click', ev => {
@@ -365,12 +375,10 @@ prodEl('prod-dias')?.addEventListener('change', cargarProduccion);
 prodEl('prod-n')?.addEventListener('change', () => { if (prodDatos) { pintarProd(); } });
 prodEl('prod-r-metrica')?.addEventListener('change', () => prodDatos && pintarProdRodeo());
 prodEl('prod-d-lact')?.addEventListener('change', () => prodDatos && pintarProdDel());
-prodEl('prod-f-metrica')?.addEventListener('change', () => prodFlujo && pintarProdFlujo());
+prodEl('prod-f-metrica')?.addEventListener('change', () => { prodFMetrica = prodEl('prod-f-metrica').value; if (prodFlujo) pintarProdFlujo(); });
 prodEl('prod-r-chips')?.addEventListener('change', ev => {
   const c = ev.target.dataset.prodRod;
   if (!c || !prodDatos) return;
   if (ev.target.checked) prodRSel.add(c); else prodRSel.delete(c);
   pintarProdRodeo();
 });
-if (prodEl('prod-r-tipo')) conectarSelectorTipo('prod-r-tipo', tipo => { prodRTipo = tipo; if (prodDatos) pintarProdRodeo(); });
-

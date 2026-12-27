@@ -1788,144 +1788,117 @@
      piden una vez (`/api/produccion/analisis`) y el período, la clase de lactancia, la
      medida y los rodeos se cambian en el navegador sin volver a la base. #}
   <div class="page" id="page-produccion" hidden>
-    <section class="card" id="prod-card">
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <h2 style="margin:0">📈 Análisis de Producción</h2>
-        <span class="aviso">Cómo viene la leche: por rodeo, por días en leche y el flujo de ordeño.</span>
-        <div class="controls" style="margin-left:auto">
-          <label class="aviso" style="display:flex;align-items:center;gap:5px">Mirar los últimos
-            <select id="prod-dias" style="padding:6px 8px">
-              <option value="30">30</option><option value="60" selected>60</option>
-              <option value="90">90</option><option value="120">120</option>
-            </select> días
-          </label>
-          <label class="aviso" style="display:flex;align-items:center;gap:5px">Comparar
-            <select id="prod-n" style="padding:6px 8px">
-              <option value="7" selected>7</option><option value="14">14</option><option value="30">30</option>
-            </select> días contra los anteriores
-          </label>
-          <button class="secundario" id="prod-aplicar">Actualizar</button>
-        </div>
-      </div>
-      <p class="explica" style="margin-top:10px">
-        <b>De dónde sale.</b> Una fila por vaca y día (<code>AnimalDaily</code>): los kg del día, el rodeo
-        que tenía <b>ese día</b>, sus días en leche (DEL) y su número de lactancia. Se cuentan las
-        vacas identificadas con leche; las ordeñadas sin identificar no tienen DEL ni rodeo y quedan
-        afuera. <b>kg por vaca</b> son los kg de las vacas con el <b>total del día cerrado</b> (válido) dividido
-        por esas vacas-día: una vaca a la que le faltan ordeños en la base tiene un total parcial que bajaría el
-        promedio sin que la producción haya cambiado. La <b>producción estimada</b> aplica ese promedio a todas las
-        vacas con leche.
-        <br><b>Período y comparación.</b> Los días se cuentan hacia atrás desde el último día con datos de la
-        base. El período A son los últimos días <b>completos</b> y el B los inmediatamente anteriores.
-        Un día con pocas vacas de total válido (el último, que se cierra de noche, o uno en que la base no
-        recibió todos los ordeños) se marca con * y no entra en las comparaciones.
-        Las flechas indican el sentido del cambio; no dicen si es bueno o malo, porque una baja puede ser
-        solo que entraron más vacas frescas o más vacas de fin de lactancia.
-      </p>
-      <div class="aviso" id="prod-info" style="margin-top:8px"></div>
-    </section>
-
-    <div class="lac-segment" id="prod-tabs" role="group" aria-label="Sección"
-         style="margin-bottom:14px;flex-wrap:wrap;max-width:100%;border-radius:18px">
-      <button class="lac-segment__item" data-tab="rodeo" aria-pressed="true">🐄 Producción por rodeo</button>
-      <button class="lac-segment__item" data-tab="del" aria-pressed="false">📅 Producción por días en leche</button>
-      <button class="lac-segment__item" data-tab="flujo" aria-pressed="false">💧 Flujo por días en leche</button>
+    <div class="rutina-cab">
+      <h1 class="titulo-pagina" style="margin:0">Análisis de Producción</h1>
+      <div class="rend-info" id="prod-info" role="status"></div>
+      <label>Comparar los últimos
+        <select id="prod-n">
+          <option value="7" selected>7 días</option><option value="14">14 días</option><option value="30">30 días</option>
+        </select>
+      </label>
+      <label>Ver en los gráficos
+        <select id="prod-dias">
+          <option value="30">30 días</option><option value="60" selected>60 días</option>
+          <option value="90">90 días</option><option value="120">120 días</option>
+        </select>
+      </label>
+      <button class="secundario" id="prod-aplicar">Actualizar</button>
     </div>
 
+    <div class="lac-segment" id="prod-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
+      <button class="lac-segment__item" data-tab="rodeo" aria-pressed="true">Producción por rodeo</button>
+      <button class="lac-segment__item" data-tab="del" aria-pressed="false">Producción por días en leche</button>
+      <button class="lac-segment__item" data-tab="flujo" aria-pressed="false">Flujo por días en leche</button>
+    </div>
+    <p class="rend-que" id="prod-periodos"></p>
+
     <div id="prod-panel-rodeo">
-      <section class="card">
-        <div class="kpis" id="prod-kpis"></div>
-        <div style="margin-top:18px">
-          <h3 class="g-titulo">Evolución día a día</h3>
-          <div class="controls" style="align-items:center;margin-bottom:8px">
-            <label class="aviso" style="display:flex;align-items:center;gap:5px">Medida
-              <select id="prod-r-metrica" style="padding:6px 8px">
-                <option value="kg_vaca">kg por vaca por día</option>
-                <option value="vacas">Vacas con leche</option>
-                <option value="kg">Producción estimada (kg)</option>
-                <option value="dim">DEL promedio</option>
-              </select>
-            </label>
-            <span class="aviso">Ver como</span>
-            <div class="lac-segment" id="prod-r-tipo" role="group" aria-label="Tipo de gráfico">
-              <button class="lac-segment__item" data-tipo="line" aria-pressed="true">Líneas</button>
-              <button class="lac-segment__item" data-tipo="bar" aria-pressed="false">Barras</button>
-              <button class="lac-segment__item" data-tipo="point" aria-pressed="false">Puntos</button>
+      <div id="prod-r-cuerpo" hidden>
+        <div class="rcs-cifras" id="prod-cifras"></div>
+        <p class="rend-que" id="prod-aviso"></p>
+        <div class="rend-grilla">
+          <section class="rend-g rend-ancho">
+            <h3>Día a día</h3>
+            <div class="rend-elegir">
+              <label>Medida
+                <select id="prod-r-metrica">
+                  <option value="kg_vaca">Kg por vaca y día</option>
+                  <option value="vacas">Vacas con leche</option>
+                  <option value="kg">Leche estimada (kg)</option>
+                  <option value="dim">Días en leche, promedio</option>
+                </select>
+              </label>
             </div>
-          </div>
-          <div id="prod-r-chips" class="controls" style="flex-wrap:wrap;gap:6px 14px;margin-bottom:8px"></div>
-          <div class="chart-box" style="height:340px"><canvas id="chart-prod-rodeo"></canvas></div>
-          <div class="aviso" id="prod-r-parciales" style="margin-top:6px"></div>
+            <div id="prod-r-chips" class="rod-chips"></div>
+            <div class="chart-box" style="height:340px"><canvas id="chart-prod-rodeo"></canvas></div>
+            <p class="rend-que" id="prod-r-parciales"></p>
+          </section>
+          <section class="rend-g rend-ancho">
+            <h3>Rodeo por rodeo</h3>
+            <p class="rend-que">Mirá también los días en leche: si cambiaron mucho, ya no son vacas parecidas y los kg no se pueden comparar solos.</p>
+            <div class="rend-tabla" id="prod-r-tabla"></div>
+          </section>
         </div>
-        <div style="margin-top:22px">
-          <h3 class="g-titulo">Período contra período, por rodeo</h3>
-          <p class="explica">
-            <b>Cómo leerla.</b> Cada fila es un rodeo. <b>Vacas</b> son las vacas con leche por día (promedio del
-            período) y <b>DEL</b> sus días en leche promedio: si el DEL de un rodeo cambia mucho entre períodos, la
-            comparación de kg ya no es entre vacas parecidas (un rodeo que recibe frescas sube, uno que las
-            pierde baja, sin que ninguna vaca haya cambiado).
-          </p>
-          <div class="tabla-scroll" style="max-height:none;overflow-x:auto"><table id="prod-r-tabla"></table></div>
-        </div>
-      </section>
+      </div>
     </div>
 
     <div id="prod-panel-del" hidden>
-      <section class="card">
-        <h3 class="g-titulo">Curva de producción por días en leche</h3>
-        <p class="explica">
-          <b>Qué muestra.</b> Los kg por vaca y por día de cada tramo de DEL, para el período A y el B, y cuántas
-          vacas hay en cada tramo. Es la curva de lactancia del rodeo <b>tal como está hoy</b> (cortes
-          transversales, no el seguimiento de las mismas vacas): una curva que sube entre períodos
-          es producción más alta en esos DEL, y una que se mueve a la derecha es un rodeo más viejo.
-          Separar por lactancia es lo que da una curva legible: una primípara no llega al pico de una vaca grande.
-        </p>
-        <div class="controls" style="align-items:center;margin-bottom:8px">
-          <label class="aviso" style="display:flex;align-items:center;gap:5px">Lactancia
-            <select id="prod-d-lact" style="padding:6px 8px">
-              <option value="0">Todas</option><option value="1">1ª (primíparas)</option>
-              <option value="2">2ª</option><option value="3">3ª o más</option>
+      <div id="prod-d-cuerpo" hidden>
+        <div class="rend-elegir">
+          <label>Lactancia
+            <select id="prod-d-lact">
+              <option value="0">Todas</option><option value="1">Primera</option>
+              <option value="2">Segunda</option><option value="3">Tercera o más</option>
             </select>
           </label>
         </div>
-        <div class="chart-box" style="height:340px"><canvas id="chart-prod-del"></canvas></div>
-        <div class="tabla-scroll" style="max-height:none;overflow-x:auto;margin-top:12px"><table id="prod-d-tabla"></table></div>
-        <div style="margin-top:22px">
-          <h3 class="g-titulo">Cómo viene cada tramo, día a día</h3>
-          <p class="explica">
-            <b>Para qué.</b> La curva de arriba son dos fotos; esto es la película. Cada línea es un tramo de DEL:
-            si una baja mientras las demás se sostienen, el problema está en ese momento de la lactancia
-            (por ejemplo las recién paridas), no en todo el rodeo. No se dibuja un día con menos de 5 vacas en
-            el tramo.
-          </p>
-          <div class="chart-box" style="height:340px"><canvas id="chart-prod-del-dia"></canvas></div>
-          <div class="aviso" id="prod-d-parciales" style="margin-top:6px"></div>
+        <div class="rend-grilla">
+          <section class="rend-g rend-ancho">
+            <h3>Cuánto da cada etapa de la lactancia</h3>
+            <p class="rend-que">Conviene mirarla por lactancia: una vaca de primer parto no llega al pico de una vaca grande.</p>
+            <div class="chart-box" style="height:340px"><canvas id="chart-prod-del"></canvas></div>
+            <div class="rend-tabla" id="prod-d-tabla"></div>
+          </section>
+          <section class="rend-g rend-ancho">
+            <h3>Cada etapa, día a día</h3>
+            <p class="rend-que">Si baja una sola línea, el problema está en ese momento de la lactancia y no en todo el rodeo.</p>
+            <div class="chart-box" style="height:340px"><canvas id="chart-prod-del-dia"></canvas></div>
+            <p class="rend-que" id="prod-d-parciales"></p>
+          </section>
         </div>
-      </section>
+      </div>
     </div>
 
     <div id="prod-panel-flujo" hidden>
-      <section class="card">
-        <h3 class="g-titulo">Flujo de ordeño por días en leche</h3>
-        <p class="explica">
-          <b>Qué muestra.</b> Cómo baja la leche en cada tramo de DEL: la curva por tramos de tiempo (0–15, 15–30,
-          30–60 y 60–120 s), la retirada, el pico y la duración del ordeño, para el período A y el B. Una vaca
-          fresca suele tener otro perfil de flujo que una de fin de lactancia, así que leer el flujo del rodeo
-          entero mezcla las dos cosas. Se calcula sobre los ordeños de vacas identificadas; un tramo con menos de
-          30 ordeños en el período no se muestra.
-        </p>
-        <div class="controls" style="align-items:center;margin-bottom:8px">
-          <label class="aviso" style="display:flex;align-items:center;gap:5px">Medida
-            <select id="prod-f-metrica" style="padding:6px 8px"></select>
-          </label>
+      <div class="rend-info" id="prod-f-info" role="status"></div>
+      <div id="prod-f-cuerpo" hidden>
+        <div class="rend-grilla">
+          <section class="rend-g rend-ancho">
+            <h3>Cómo baja la leche en cada etapa</h3>
+            <p class="rend-que">Una vaca fresca baja la leche distinto que una del final de la lactancia: mirar el rodeo entero las mezcla.</p>
+            <div class="rend-elegir"><label>Medida <select id="prod-f-metrica"></select></label></div>
+            <div class="chart-box" style="height:340px"><canvas id="chart-prod-flujo"></canvas></div>
+          </section>
+          <section class="rend-g rend-ancho">
+            <h3>Todas las medidas</h3>
+            <div class="rend-tabla" id="prod-f-tabla"></div>
+          </section>
         </div>
-        <div class="aviso" id="prod-f-info"></div>
-        <div id="prod-f-cuerpo" hidden>
-          <div class="chart-box" style="height:340px"><canvas id="chart-prod-flujo"></canvas></div>
-          <div class="tabla-scroll" style="max-height:none;overflow-x:auto;margin-top:12px"><table id="prod-f-tabla"></table></div>
-        </div>
-      </section>
+      </div>
     </div>
+
+    <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+      <p><b>Qué vacas entran.</b> Las identificadas que dieron leche, en el rodeo que tenían ese día. Las ordeñadas sin identificar quedan
+        afuera: no se sabe su rodeo ni sus días en leche.</p>
+      <p><b>Kg por vaca.</b> Solo con las vacas que tienen el total del día cerrado. A la que le falta un ordeño en la base le quedaría un
+        total de menos, y el promedio bajaría sin que haya bajado la leche.</p>
+      <p><b>Leche estimada.</b> Ese promedio, aplicado a todas las vacas con leche de cada rodeo. No es la leche entregada.</p>
+      <p><b>Los días.</b> Se cuentan hacia atrás desde el último día con datos de la base. Un día con muy pocas vacas cerradas se marca con
+        un asterisco y no entra en la comparación.</p>
+      <p><b>La curva por etapa.</b> Son las vacas que hoy están en cada etapa, no las mismas vacas seguidas en el tiempo.</p>
+      <p><b>Mínimos.</b> No se dibuja un rodeo o una etapa con menos de 5 vacas en el día, ni se muestra un promedio con menos de 30
+        registros.</p>
+    </details>
   </div>
   {% endif %}
 
