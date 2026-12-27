@@ -197,10 +197,12 @@ function cargarDatosDePagina(id) {
     // Lo del comprador que haya dibujado puede ser de otro tambo, o de antes de cambiar la configuración.
     limpiarLaser();
     limpiarComparar();
+    limpiarCicla();
+    limpiarBalance();
     activarAPedido('cicla-info', cargarCicla, 'las cargas de leche', DEMORA);
     activarAPedido('comparar-info', cargarComparar, 'la comparación con el comprador', DEMORA);
     activarAPedido('balance-info', cargarBalance, 'el balance de leche', DEMORA);
-    activarAPedido('laser-info', cargarLaser, 'la calidad de La Serenísima', DEMORA);
+    cargarLaser();
   }
   else if (id === 'salud') cargarSalud();
   else if (id === 'tareas') cargarTareas();

@@ -441,55 +441,48 @@ document.getElementById('alertas-probar-ciclo').addEventListener('click', async 
   }
 });
 
-let chartComparar = null, compararCalculado = false, compararCargando = false, compararPedido = 0;
+let chartComparar = null, compararCalculado = false, compararPedido = 0;
 
 // El gráfico queda dibujado aunque se cambie de tambo, y la comparación espera su «Calcular»: se borra al volver a pedir.
 function limpiarComparar() {
   compararPedido++;
-  compararCargando = compararCalculado = false;
+  compararCalculado = false;
   chartComparar?.destroy();
   chartComparar = null;
-  document.getElementById('comparar-recalcular').disabled = false;
+  document.getElementById('comparar-cuerpo').hidden = true;
+  document.getElementById('comparar-info').textContent = '';
 }
 
-// El rango sale de los selectores de ESTA tarjeta. Antes estaba fijo en "los últimos 7 días",
-// así que al cambiar el período en "Entregas de leche (CICLA)" la comparación quedaba en el
-// anterior y no había cómo recalcularla. Si todavía no se tocó nada, arranca con el rango de
-// la tarjeta de CICLA (si ya se eligió uno) o con la última semana.
+// El rango sale de los selectores de ESTA sección; si todavía no se tocó nada, arranca con el de las cargas
+// o con la última semana.
 async function cargarComparar() {
-  if (compararCargando) return;
-  const info = document.getElementById('comparar-info');
-  const iDesde = document.getElementById('comparar-desde'), iHasta = document.getElementById('comparar-hasta');
-  const btn = document.getElementById('comparar-recalcular');
-  let hasta = iHasta.value || document.getElementById('cicla-hasta').value || hoyISO();
-  let desde = iDesde.value || document.getElementById('cicla-desde').value || menosDias(hasta, 6);
+  const $ = id => document.getElementById(id), info = $('comparar-info'), iDesde = $('comparar-desde'), iHasta = $('comparar-hasta');
+  let hasta = iHasta.value || $('cicla-hasta').value || hoyISO();
+  let desde = iDesde.value || $('cicla-desde').value || menosDias(hasta, 6);
   if (desde > hasta) [desde, hasta] = [hasta, desde];
   iDesde.value = desde; iHasta.value = hasta;
-  compararCalculado = true; compararCargando = true; btn.disabled = true;
-  const pedido = ++compararPedido, tambo = tamboActual;
-  const vigente = () => pedido === compararPedido && tambo === tamboActual;
-  info.textContent = 'Consultando CICLA y La Serenísima…';
+  limpiarComparar();
+  compararCalculado = true;
+  const pedido = compararPedido, tambo = tamboActual, vigente = () => pedido === compararPedido && tambo === tamboActual;
+  info.textContent = 'Leyendo el caudalímetro y La Serenísima…';
   try {
     const d = await pedirJSON(`/api/entregas/comparar?desde=${desde}&hasta=${hasta}&tambo=${encodeURIComponent(tambo)}`);
     if (!vigente()) return;
-    const etiquetas = d.dias.map(p => p.fecha.slice(5));
-    chartComparar = graficaUmbral('chart-comparar', chartComparar,
-      d.dias.map(p => p.diferencia_pct), etiquetas, d.dias.map(p => p.alerta), [3, -3], 'Diferencia %');
-    const conDatos = d.dias.filter(p => p.diferencia_pct != null);
-    const alertas = conDatos.filter(p => p.alerta).length;
-    const otros = d.lts_otros_destinos || 0;
-    info.textContent = `${conDatos.length} día(s) comparables entre ${desde} y ${hasta} · ${alertas} con desvío >3%. ` +
-      `Se comparan ${fmt(d.cargas_venta)} de ${fmt(d.cargas_totales)} cargas: ` +
-      (otros ? `quedan afuera ${fmt(otros)} L que no se venden (guachera y otros destinos).`
-             : 'todas las del rango salieron a La Serenísima.') +
-      (d.cicla_incompleto ? ' ⚠ CICLA puede estar incompleto para este rango (ver tarjeta de arriba).' : '');
+    const dias = d.dias.filter(p => p.diferencia_pct != null), pasan = dias.filter(p => p.alerta);
+    const peor = pasan.slice().sort((a, b) => Math.abs(b.diferencia_pct) - Math.abs(a.diferencia_pct))[0];
+    const rango = `del ${valorTarea(desde)} al ${valorTarea(hasta)}`, otros = d.lts_otros_destinos || 0;
+    info.textContent = [
+      !dias.length ? `No hay días con las dos mediciones ${rango}.`
+        : `${dias.length} ${dias.length === 1 ? 'día' : 'días'} para comparar ${rango}: ${pasan.length ? `${pasan.length} con más de 3% de diferencia` : 'ninguno con más de 3% de diferencia'}.`,
+      peor ? `La mayor, el ${valorTarea(peor.fecha)}: el caudalímetro midió ${entNum(Math.abs(peor.diferencia_pct), 1)}% ${peor.diferencia_pct > 0 ? 'más' : 'menos'} que el comprador.` : '',
+      otros ? `Quedan afuera ${entNum(otros)} litros que no se vendieron.` : '',
+      d.cicla_incompleto ? 'Pueden faltar cargas del caudalímetro: probá con menos días.' : ''].filter(Boolean).join(' ');
+    $('comparar-cuerpo').hidden = !dias.length;
+    if (!dias.length) return;
+    chartComparar = graficaUmbral('chart-comparar', chartComparar, d.dias.map(p => p.diferencia_pct), d.dias.map(p => etiquetaDia(p.fecha)),
+      d.dias.map(p => p.alerta), [3, -3], 'Diferencia (%)', { titulos: d.dias.map(p => valorTarea(p.fecha)), dec: 1, unidad: '%' });
   } catch (e) {
-    if (!vigente()) return;
-    chartComparar?.destroy();
-    chartComparar = null;
-    info.textContent = 'Error: ' + e.message;
-  } finally {
-    if (pedido === compararPedido) { compararCargando = false; btn.disabled = false; }
+    if (vigente()) info.textContent = 'No se pudo comparar: ' + e.message;
   }
 }
 document.getElementById('comparar-recalcular').addEventListener('click', cargarComparar);

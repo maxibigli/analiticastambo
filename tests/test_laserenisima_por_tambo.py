@@ -324,13 +324,17 @@ class TestJavaScript(unittest.TestCase):
         let tamboActual = 'lamartina_local';
         const escHtml = s => String(s), fmt = v => String(v), hoyISO = () => '2026-12-07', menosDias = () => '2026-12-01';
         const graficaUmbral = id => { dibujados.push(id); return { destroy: () => borrados.push(id) }; };
-        const pedirJSON = url => { pedidos.push(url); return new Promise((si, no) => colgados.push({ si, no })); };
+        const SERIES = [], pedirJSON = url => { pedidos.push(url); return new Promise((si, no) => colgados.push({ si, no })); };
         const de = numero => ({ periodo: 'actual', tambo_serenisima: numero, desde: '1/12/2026', hasta: '2/12/2026',
           aviso: null, resumen: { total_entregas: 1, litros_total: Number(numero) },
           entregas: [{ fecha_entrega: '1/12/2026 10:00', litros: 1, ufc: 1, temperatura: 3 }] });
     """
 
     def correr(self, codigo):
+        html = plantilla()      # las ayudas de fechas y números, las reales
+        ayudas = "".join(html[html.index(a):html.index(b, html.index(a)) + len(b)] for a, b in (
+            ("function valorTarea(v) {", "\n}\n"), ("function etiquetaDia(iso) {", "\n"), ("function entISO(txt) {", "\n};\n")))
+        codigo = codigo.replace("(async () => {", ayudas + "(async () => {", 1) if "(async () => {" in codigo else codigo
         r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
@@ -355,11 +359,12 @@ class TestJavaScript(unittest.TestCase):
             tamboActual = 'san_jose';
             p = cargarLaser(); colgados[1].no(new Error('La Serenísima no está conectada')); await p;
             process.stdout.write(JSON.stringify([borrados.length, el('laser-periodo-txt').textContent,
-              el('laser-kpis').innerHTML]));
+              el('laser-kpis').innerHTML, el('laser-cuerpo').hidden]));
         """)
         self.assertEqual(r[0], 5)
         self.assertNotIn("1565", r[1])
-        self.assertIn("no está conectada", r[2])
+        self.assertIn("no está conectada", r[1])
+        self.assertEqual(r[2:], ["", True])
 
     def test_una_respuesta_tardia_de_otro_tambo_se_ignora(self):
         r = self.laser("""
@@ -374,7 +379,7 @@ class TestJavaScript(unittest.TestCase):
         funciones = html[html.index("let chartComparar = null"):
                          html.index("document.getElementById('comparar-recalcular').addEventListener")]
         r = self.correr(self.PREPARAR + funciones + """(async () => {
-            let p = cargarComparar(); colgados[0].si({ dias: [], cargas_venta: 1, cargas_totales: 1 }); await p;
+            let p = cargarComparar(); colgados[0].si({ dias: [{ fecha: '2026-12-01', diferencia_pct: 1 }], cargas_venta: 1, cargas_totales: 1 }); await p;
             tamboActual = 'san_jose';
             p = cargarComparar(); colgados[1].no(new Error('Sin caudalímetro')); await p;
             process.stdout.write(JSON.stringify([pedidos[1], borrados, el('comparar-info').textContent]));

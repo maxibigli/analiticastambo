@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
-// Entregas de leche (CICLA): litros medidos por el caudalímetro vs. los
-// declarados al proveedor, y temperatura de entrega, por carga.
+// Entrega de Leche. Acá: las cargas (caudalímetro CICLA o despachos de DelPro). La calidad según el comprador y el balance
+// están en balance.js; caudalímetro contra comprador, en repro_gestacion_y_performance.js.
 // ---------------------------------------------------------------------------
-let chartCiclaDif = null, chartCiclaTemp = null;
+let chartCiclaDif = null, chartCiclaTemp = null, ciclaPedido = 0;
 
 // AAAA-MM-DD en la hora del navegador, para toda fecha de calendario. `toISOString()` la da en UTC: en Argentina,
 // de 21:00 a 23:59, es la del día siguiente.
@@ -15,139 +15,131 @@ function menosDias(fechaISO, n) {
   return isoLocal(d);
 }
 
-function graficaUmbral(canvasId, chartRef, valores, etiquetas, alertas, umbrales, tituloY, conLinea) {
-  const datasets = [{
-    label: tituloY, data: valores.map((v, i) => ({ x: i, y: v })),
-    backgroundColor: valores.map((v, i) => alertas[i] ? css('--critical') : css('--accent')),
-    borderColor: css('--accent'), pointRadius: conLinea ? 2.5 : 4,
-    showLine: !!conLinea, borderWidth: 1.8, tension: .2, spanGaps: true,
-  }];
-  umbrales.forEach(u => datasets.push({
-    label: `${u}`, data: valores.map((_, i) => ({ x: i, y: u })), type: 'line',
-    borderColor: css('--warning'), borderDash: [5, 4], borderWidth: 1.3, pointRadius: 0,
-  }));
-  return dibujar(canvasId, chartRef, {
-    type: 'scatter', data: { datasets },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { callback: v => etiquetas[v] || '' }, grid: { display: false }, border: { color: css('--baseline') } },
-        y: { grid: { color: css('--grid') }, border: { display: false } },
-      },
-    },
-  });
+// «1/12/2026 7:05:00» (así escriben CICLA y La Serenísima) → «2026-12-01 07:05».
+function entISO(txt) {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(txt ?? '').trim());
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}${m[4] ? ` ${m[4].padStart(2, '0')}:${m[5]}` : ''}` : '';
+}
+const entFecha = txt => entISO(txt) ? valorTarea(entISO(txt)) : String(txt ?? '—');
+const entCorta = txt => entISO(txt) ? etiquetaDia(entISO(txt).slice(0, 10)) : String(txt ?? '');
+const entNum = (v, dec = 0) => v == null ? '—' : Number(v).toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const entCifras = lista => lista.filter(Boolean).map(([h, v, x]) =>
+  `<section><h3>${escHtml(h)}</h3><p><b>${escHtml(v)}</b><span>${escHtml(x || '')}</span></p></section>`).join('');
+// `texto`: cuántas columnas del principio son texto (la primera ya va a la izquierda).
+const entTabla = (cab, filas, texto = 1) => {
+  const cl = i => i && i < texto ? ' class="texto"' : '';
+  return `<div class="rend-tabla rcs-lista"><table class="lac-table rcs-tabla"><thead><tr>${cab.map((x, i) => `<th${cl(i)}>${escHtml(x)}</th>`).join('')}</tr></thead><tbody>${
+    filas.map(f => `<tr>${f.map((x, i) => `<td${cl(i)}>${escHtml(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+};
+
+// Un valor por carga, entrega o día, con sus límites en línea cortada. En rojo, lo que se pasa.
+// `op`: `titulos` (fecha completa al tocar), `dec`, `unidad`, `barras`.
+function graficaUmbral(canvasId, chartRef, valores, etiquetas, alertas, umbrales, tituloY, op = {}) {
+  const color = alertas.map(a => a ? css('--critical') : SERIES[0]);
+  const datasets = [{ label: tituloY, data: valores, backgroundColor: color, pointBackgroundColor: color, pointBorderColor: color, borderColor: SERIES[0],
+    borderWidth: op.barras ? 0 : 2, pointRadius: 3, tension: 0, spanGaps: false, maxBarThickness: 26 }];
+  umbrales.forEach(u => datasets.push({ label: '', data: valores.map(() => u), type: 'line', borderColor: css('--text-secondary'),
+    borderDash: [5, 4], borderWidth: 1.3, pointRadius: 0, pointHitRadius: 0 }));
+  const o = baseOpts(false);
+  o.scales.y.beginAtZero = !!op.barras;
+  o.scales.y.title = { display: true, text: tituloY };
+  o.scales.x.ticks = { autoSkip: true, maxRotation: 0, autoSkipPadding: 12 };
+  o.plugins.tooltip = { filter: it => it.datasetIndex === 0, callbacks: {
+    title: its => its.length ? (op.titulos || etiquetas)[its[0].dataIndex] : '',
+    label: it => ` ${entNum(it.parsed.y, op.dec || 0)}${op.unidad || ''}` } };
+  return dibujar(canvasId, chartRef, { type: op.barras ? 'bar' : 'line', data: { labels: etiquetas, datasets }, options: o });
+}
+
+function limpiarCicla() {
+  ciclaPedido++;
+  document.getElementById('cicla-cuerpo').hidden = true;
+  document.getElementById('cicla-info').textContent = '';
+}
+
+function pintarCicla(d) {
+  const $ = id => document.getElementById(id);
+  const esDelpro = d.origen === 'delpro', r = d.resumen, cargas = d.cargas, uso = d.uso_interno || [];
+  const cosa = n => esDelpro ? (n === 1 ? 'despacho' : 'despachos') : (n === 1 ? 'carga' : 'cargas');
+  $('cicla-cuerpo').hidden = !cargas.length && !uso.length;
+
+  // Primero lo que importa: la leche que se vendió caliente. La de la guachera se nombra aparte.
+  const calientes = cargas.filter(c => c.alerta_temp).sort((a, b) => (b.es_venta - a.es_venta) || (b.temperatura - a.temperatura));
+  const venta = calientes.filter(c => c.es_venta), otras = calientes.length - venta.length;
+  const sinTemp = cargas.filter(c => c.temperatura == null).length, conTemp = cargas.length - sinTemp;
+  $('cicla-aviso').textContent = !conTemp ? (cargas.length ? 'Ninguna carga trae la temperatura.' : '') : [
+    venta.length ? `${venta.length} ${cosa(venta.length)} a la venta con más de 4 °C. La más caliente, el ${entFecha(venta[0].fecha)}, con ${entNum(venta[0].temperatura, 1)} °C.`
+      : 'Ninguna carga a la venta pasó los 4 °C.',
+    otras ? `Además, ${otras} a otros destinos.` : '', sinTemp ? `${sinTemp} sin temperatura.` : ''].filter(Boolean).join(' ');
+
+  const litros = cargas.map(c => c.lts_cicla).filter(v => v != null);
+  const prom = litros.length ? litros.reduce((a, b) => a + b, 0) / litros.length : null;
+  // Calidad que informa la usina (solo DelPro), con cuántos despachos la informaron.
+  const cal = (k, titulo, dec, u) => {
+    const q = (d.calidad || {})[k];
+    return q && q.promedio != null ? [titulo, entNum(q.promedio, dec) + u, `Informada en ${q.n} de ${cargas.length} despachos.`] : null;
+  };
+  const otros = (r.lts_total || 0) - (r.lts_venta || 0);
+  $('cicla-kpis').innerHTML = entCifras([
+    [esDelpro ? 'Litros despachados' : 'Litros cargados', entNum(r.lts_total), `En ${cargas.length} ${cosa(cargas.length)}, ${entNum(prom)} de promedio.`],
+    esDelpro ? null : ['Litros a La Serenísima', entNum(r.lts_venta), `Otros ${entNum(otros)} fueron a otros destinos.`],
+    ['Temperatura promedio', r.temp_promedio == null ? '—' : `${entNum(r.temp_promedio, 1)} °C`, esDelpro ? '' : 'De todas las cargas, también las de guachera.'],
+    cal('grasa', 'Grasa', 2, '%'), cal('proteina', 'Proteína', 2, '%'), cal('rcs', 'Células somáticas', 0, ''), cal('cbt', 'Bacterias (CBT)', 0, ''),
+  ]);
+
+  const poner = (id, titulo, html) => { $(id).hidden = !html; $(id).innerHTML = html ? `<h3>${escHtml(titulo)}</h3>${html}` : ''; };
+  poner('cicla-hallazgos', 'Las que pasaron los 4 °C', calientes.length ? entTabla(['Fecha', esDelpro ? 'Remito' : 'Carga', 'Destino', 'Temperatura', 'Litros'],
+    calientes.map(c => [entFecha(c.fecha), c.remito || c.carga || '—', c.destino_label || '—', `${entNum(c.temperatura, 1)} °C`, entNum(c.lts_cicla)]), 3) : '');
+
+  // No todo lo que mide el caudalímetro se vende. En DelPro es por usina y no hay códigos que clasificar.
+  const dest = r.destinos || [], sin = r.destinos_sin_clasificar || [];
+  poner('cicla-destinos', esDelpro ? 'Por usina' : 'A dónde fue', dest.length ? entTabla(
+    [esDelpro ? 'Usina' : 'Destino', ...(esDelpro ? [] : ['Códigos']), esDelpro ? 'Despachos' : 'Cargas', 'Litros', 'Del total'],
+    dest.map(x => [x.label, ...(esDelpro ? [] : [x.codigos.join(', ')]), entNum(x.cargas), entNum(x.lts_cicla), x.pct == null ? '—' : `${entNum(x.pct, 1)}%`]), esDelpro ? 1 : 2)
+    + (sin.length ? `<p class="rend-que">Códigos sin clasificar: ${escHtml(sin.join(', '))}. No cuentan como venta hasta asignarles un destino.</p>` : '') : '');
+
+  // Solo DelPro: lo que el caudalímetro no trae (tanque, camión, calidad) y la leche que se quedó en el tambo.
+  poner('cicla-tabla', 'Despachos', esDelpro && cargas.length ? entTabla(
+    ['Fecha', 'Remito', 'Tanque', 'Camión', 'Usina', 'Litros', 'Temperatura', 'Grasa', 'Proteína', 'Células', 'Bacterias'],
+    cargas.map(c => [entFecha(c.fecha), c.remito || '—', c.tanque || '—', c.camion || '—', c.destino_label || '—', entNum(c.lts_cicla),
+      c.temperatura == null ? '—' : `${entNum(c.temperatura, 1)} °C`, c.calidad.grasa == null ? '—' : `${entNum(c.calidad.grasa, 2)}%`,
+      c.calidad.proteina == null ? '—' : `${entNum(c.calidad.proteina, 2)}%`, entNum(c.calidad.rcs), entNum(c.calidad.cbt)]), 5) : '');
+  poner('cicla-uso-interno', 'Leche para uso interno', esDelpro && uso.length
+    ? `<p class="rend-que">${entNum(uso.reduce((a, u) => a + (u.litros || 0), 0))} litros que no se vendieron.</p>`
+      + entTabla(['Fecha', 'Uso', 'Litros'], uso.map(u => [entFecha(u.fecha), u.uso_label, entNum(u.litros)]), 2) : '');
+
+  if (!cargas.length) return;
+  const cortas = cargas.map(c => entCorta(c.fecha)), titulos = cargas.map(c => `${entFecha(c.fecha)}, ${c.destino_label || ''}`);
+  chartCiclaDif = graficaUmbral('chart-cicla-dif', chartCiclaDif, cargas.map(c => c.lts_cicla), cortas, cargas.map(() => false), [], 'Litros',
+    { barras: true, titulos, unidad: ' litros' });
+  chartCiclaTemp = graficaUmbral('chart-cicla-temp', chartCiclaTemp, cargas.map(c => c.temperatura), cortas, cargas.map(c => c.alerta_temp), [4], '°C',
+    { titulos, dec: 1, unidad: ' °C' });
 }
 
 async function cargarCicla() {
-  const info = document.getElementById('cicla-info');
-  let desde = document.getElementById('cicla-desde').value;
-  let hasta = document.getElementById('cicla-hasta').value;
+  const $ = id => document.getElementById(id), info = $('cicla-info');
+  let desde = $('cicla-desde').value, hasta = $('cicla-hasta').value;
   if (!hasta) hasta = hoyISO();
   if (!desde) desde = menosDias(hasta, 6);
-  document.getElementById('cicla-desde').value = desde;
-  document.getElementById('cicla-hasta').value = hasta;
-  info.textContent = 'Consultando…';
+  if (desde > hasta) [desde, hasta] = [hasta, desde];
+  $('cicla-desde').value = desde;
+  $('cicla-hasta').value = hasta;
+  limpiarCicla();
+  const pedido = ciclaPedido, tambo = tamboActual, vigente = () => pedido === ciclaPedido && tambo === tamboActual;
+  info.textContent = 'Leyendo las cargas…';
   try {
-    const pedido = ciclaOrigenManual && ciclaOrigenManual.tambo === tamboActual ? ciclaOrigenManual.origen : '';
+    const origen = ciclaOrigenManual && ciclaOrigenManual.tambo === tambo ? ciclaOrigenManual.origen : '';
     const d = await pedirJSON(`/api/cicla/cargas?desde=${desde}&hasta=${hasta}` +
-      `&tambo=${encodeURIComponent(tamboActual)}` + (pedido ? `&origen=${pedido}` : ''));
+      `&tambo=${encodeURIComponent(tambo)}` + (origen ? `&origen=${origen}` : ''));
+    if (!vigente()) return;
     pintarOrigenCicla(d);
-    const esDelpro = d.origen === 'delpro';
-    const r = d.resumen;
-    const litros = d.cargas.map(c => c.lts_cicla).filter(v => v != null);
-    const litrosProm = litros.length ? Math.round(litros.reduce((a, b) => a + b, 0) / litros.length) : null;
-    // Calidad que informa la usina (solo DelPro). `n` = cuántos despachos la informaron: sin eso, un
-    // promedio de 1 despacho se lee como si fueran todos.
-    const cal = (k, etiqueta) => {
-      const q = (d.calidad || {})[k];
-      return q && q.promedio != null ? [`${etiqueta} (${q.n} desp.)`, q.promedio] : null;
-    };
-    document.getElementById('cicla-kpis').innerHTML = (esDelpro ? [
-      ['Despachos', r.total_cargas],
-      ['Litros despachados', r.lts_total],
-      ['Litros promedio por despacho', litrosProm],
-      ['Alertas de temperatura (>4°C)', r.alertas_temperatura],
-      ['Temperatura promedio', r.temp_promedio],
-      cal('grasa', 'Grasa %'), cal('proteina', 'Proteína %'), cal('rcs', 'RCS'), cal('cbt', 'CBT'),
-    ] : [
-      ['Cargas', r.total_cargas],
-      ['Litros totales', r.lts_total],
-      ['Litros a La Serenísima', r.lts_venta],
-      ['Litros a otros destinos', (r.lts_total || 0) - (r.lts_venta || 0)],
-      ['Litros promedio por carga', litrosProm],
-      ['Alertas de temperatura (>4°C)', r.alertas_temperatura],
-      ['Temperatura promedio', r.temp_promedio],
-    ]).filter(Boolean).map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${fmt(v)}</div></div>`).join('');
-
-    // Reparto por destino: no todo lo que mide el caudalímetro se vende. En DelPro es por usina, y no
-    // hay códigos que clasificar.
-    const dest = r.destinos || [];
-    document.getElementById('cicla-destinos').innerHTML = dest.length
-      ? `<div class="aviso" style="margin-bottom:6px">${esDelpro ? 'Reparto por usina' : 'Reparto por destino (columna "Nro Cliente" de CICLA)'}</div>` +
-        `<table class="lac-table"><thead><tr><th>${esDelpro ? 'Usina' : 'Destino'}</th><th class="num">${esDelpro ? 'Despachos' : 'Cargas'}</th>` +
-        `<th class="num">Litros</th><th class="num">% del total</th>${esDelpro ? '' : '<th>Códigos</th>'}</tr></thead><tbody>` +
-        dest.map(x => `<tr><td>${escHtml(x.label)}</td><td class="num">${fmt(x.cargas)}</td>` +
-          `<td class="num">${fmt(Math.round(x.lts_cicla))}</td><td class="num">${x.pct == null ? '—' : fmt(x.pct) + '%'}</td>` +
-          (esDelpro ? '' : `<td>${x.codigos.join(', ')}</td>`) + '</tr>').join('') + '</tbody></table>' +
-        ((r.destinos_sin_clasificar || []).length
-          ? `<div class="aviso" style="margin-top:6px;color:var(--warning)">⚠ Códigos sin clasificar: ` +
-            `${r.destinos_sin_clasificar.join(', ')}. No se cuentan como venta hasta asignarles destino.</div>` : '')
-      : '';
-
-    // Solo DelPro: cada despacho con lo que el caudalímetro no trae (tanque, camión, calidad), y la
-    // leche que se quedó en el tambo.
-    const n = (v, dec) => v == null ? '—' : fmt(dec == null ? v : Math.round(v * 10 ** dec) / 10 ** dec);
-    document.getElementById('cicla-tabla').innerHTML = esDelpro && d.cargas.length
-      ? '<div class="aviso" style="margin-bottom:6px">Despachos cargados en DelPro</div>' +
-        '<table class="lac-table"><thead><tr><th>Fecha</th><th>Remito</th><th>Tanque</th><th>Camión</th><th>Usina</th>' +
-        '<th class="num">Litros</th><th class="num">Temp °C</th><th class="num">Grasa %</th><th class="num">Prot. %</th>' +
-        '<th class="num">RCS</th><th class="num">CBT</th></tr></thead><tbody>' +
-        d.cargas.map(c => `<tr><td>${escHtml(c.fecha.split(' ')[0])}</td><td>${escHtml(c.remito)}</td>` +
-          `<td>${escHtml(c.tanque)}</td><td>${escHtml(c.camion)}</td><td>${escHtml(c.destino_label)}</td>` +
-          `<td class="num">${n(c.lts_cicla, 0)}</td>` +
-          `<td class="num"${c.alerta_temp ? ' style="color:var(--critical);font-weight:600"' : ''}>${n(c.temperatura, 1)}</td>` +
-          `<td class="num">${n(c.calidad.grasa, 2)}</td><td class="num">${n(c.calidad.proteina, 2)}</td>` +
-          `<td class="num">${n(c.calidad.rcs, 0)}</td><td class="num">${n(c.calidad.cbt, 0)}</td></tr>`).join('') +
-        '</tbody></table>'
-      : '';
-    const uso = d.uso_interno || [];
-    document.getElementById('cicla-uso-interno').innerHTML = esDelpro && uso.length
-      ? '<div class="aviso" style="margin-bottom:6px">Leche para uso interno (no se vende) · ' +
-        `${fmt(Math.round(uso.reduce((a, u) => a + (u.litros || 0), 0)))} L en total</div>` +
-        '<table class="lac-table"><thead><tr><th>Fecha</th><th>Tipo de uso</th><th class="num">Litros</th></tr></thead><tbody>' +
-        uso.map(u => `<tr><td>${escHtml(u.fecha.split(' ')[0])}</td><td>${escHtml(u.uso_label)}</td>` +
-          `<td class="num">${n(u.litros, 0)}</td></tr>`).join('') + '</tbody></table>'
-      : '';
-
-    const etiquetas = d.cargas.map(c => c.fecha.split(' ')[0]);
-    chartCiclaDif = graficaUmbral('chart-cicla-dif', chartCiclaDif,
-      d.cargas.map(c => c.lts_cicla), etiquetas, d.cargas.map(() => false), [], 'Litros');
-    chartCiclaTemp = graficaUmbral('chart-cicla-temp', chartCiclaTemp,
-      d.cargas.map(c => c.temperatura), etiquetas, d.cargas.map(c => c.alerta_temp),
-      [4], 'Temperatura °C');
-
-    const peores = d.cargas.filter(c => c.alerta_temp)
-      .sort((a, b) => (b.temperatura || 0) - (a.temperatura || 0)).slice(0, 8);
-    document.getElementById('cicla-hallazgos').innerHTML = peores.length
-      ? '<div class="aviso" style="margin-bottom:4px">Cargas con temperatura fuera de rango</div><ul class="rutina-hallazgos">' +
-        peores.map(c => `<li>${c.fecha} · carga ${c.carga} · ${fmt(c.lts_cicla)} L · temp ${c.temperatura}°C</li>`).join('') + '</ul>'
-      : '<div class="aviso">Sin cargas con alerta de temperatura en este rango. ✔</div>';
-
-    if (esDelpro) {
+    const esDelpro = d.origen === 'delpro', rango = `del ${valorTarea(desde)} al ${valorTarea(hasta)}`;
+    info.textContent = (d.cargas.length ? (esDelpro ? `Despachos cargados en DelPro, ${rango}.` : `Medido por el caudalímetro, ${rango}.`)
       // Un rango sin despachos NO es un error: es la respuesta (¿cargan los despachos en DelPro?).
-      info.textContent = d.cargas.length
-        ? `${d.cargas.length} despacho(s) entre ${desde} y ${hasta}, cargados en DelPro.` +
-          (d.incompleto ? ' ⚠ La consulta llegó al tope de filas: probá un rango más corto.' : '')
-        : `DelPro no tiene despachos cargados entre ${desde} y ${hasta} (menú Leche › Despachos de leche).` +
-          (uso.length ? '' : ' Tampoco leche de uso interno.');
-    } else {
-      info.textContent = `${d.cargas.length} cargas entre ${desde} y ${hasta}.` +
-        (d.incompleto ? ' ⚠ CICLA tiene más páginas de datos que no se pudieron traer automáticamente '
-          + '(intentá un rango más corto, p. ej. una semana, para ver todo).' : '');
-    }
+      : esDelpro ? `DelPro no tiene despachos cargados ${rango} (menú Leche › Despachos de leche).` : `El caudalímetro no registró cargas ${rango}.`)
+      + (d.incompleto ? ' Faltan cargas: son demasiadas para traerlas juntas. Probá con menos días.' : '');
+    pintarCicla(d);
   } catch (e) {
-    info.textContent = 'Error: ' + e.message;
+    if (vigente()) info.textContent = 'No se pudieron leer las cargas: ' + e.message;
   }
 }
 
@@ -158,15 +150,11 @@ let ciclaOrigenManual = null;   // {tambo, origen}
 function pintarOrigenCicla(d) {
   const sel = document.getElementById('cicla-origen');
   const opciones = d.origenes || [];
-  document.getElementById('cicla-origen-caja').style.display = opciones.length > 1 ? 'flex' : 'none';
+  document.getElementById('cicla-origen-caja').style.display = opciones.length > 1 ? '' : 'none';
   sel.innerHTML = opciones.map(o =>
     `<option value="${escHtml(o.id)}"${o.id === d.origen ? ' selected' : ''}>${escHtml(o.label)}</option>`).join('');
   const esDelpro = d.origen === 'delpro';
-  document.getElementById('cicla-titulo').textContent = esDelpro
-    ? '🥛 Despachos de Leche (DelPro)' : '🥛 Entregas de Leche (CICLA)';
-  document.getElementById('cicla-subtitulo').textContent = esDelpro
-    ? 'Despachos cargados en DelPro: litros, temperatura y calidad por remito.'
-    : 'Litros medidos por el caudalímetro y temperatura de entrega, por carga y por destino.';
+  document.getElementById('cicla-titulo').textContent = esDelpro ? 'Despachos de leche' : 'Cargas de leche';
   document.getElementById('cicla-explica-delpro').style.display = esDelpro ? '' : 'none';
   document.getElementById('cicla-explica-cicla').style.display = esDelpro ? 'none' : '';
 }

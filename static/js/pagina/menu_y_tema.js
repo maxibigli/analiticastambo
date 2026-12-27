@@ -16,8 +16,8 @@
   const BARRAS = { rutina: 'rutina-tabs', produccion: 'prod-tabs', repro: 'repro-tabs',
                    alimentacion: 'alim-tabs', rentabilidad: 'rent-tabs', salud: 'salud-tabs', configuracion: 'config-tabs' };
   // Páginas sin pestañas pero con varias tarjetas: el submenú salta a cada una.
-  const ANCLAS = { entregas: [['Entregas de Leche', 'cicla-card'], ['Comprador', 'laser-card'], ['Caudalímetro vs. comprador', 'comparar-card'],
-                              ['Comparación de Cargas', 'balance-card']] };
+  const ANCLAS = { entregas: [['Cargas de leche', 'cicla-card'], ['Calidad según el comprador', 'laser-card'], ['Caudalímetro contra comprador', 'comparar-card'],
+                              ['De la sala al camión', 'balance-card']] };
   const sidebar = document.getElementById('sidebar');
   const items = {}, subs = {}, grupoDe = {}, cuerpos = {}, titulos = {};
   sidebar.querySelectorAll('.nav-item').forEach(el => { items[el.dataset.pagina] = el; });

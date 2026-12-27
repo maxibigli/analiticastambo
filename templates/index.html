@@ -963,181 +963,130 @@
   </div>
 
   <div class="page" id="page-entregas" hidden>
-  <section class="card" id="cicla-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0" id="cicla-titulo">🥛 Entregas de Leche (CICLA)</h2>
-      <span class="aviso" id="cicla-subtitulo">Litros medidos por el caudalímetro y temperatura de entrega, por carga y por destino.</span>
-      <div class="controls" style="margin-left:auto">
-        {# Origen de las cargas: por defecto el que tiene configurado el tambo (⚙ Configuración › Origen
-           de las cargas); acá se puede alternar para comparar las dos fuentes sin tocar la configuración. #}
-        <label class="aviso" id="cicla-origen-caja" style="display:none;align-items:center;gap:5px">Origen
-          <select id="cicla-origen" style="padding:6px 8px"></select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="cicla-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="cicla-hasta" style="padding:6px 8px">
-        </label>
-        <button class="secundario" id="cicla-aplicar">Aplicar</button>
+  <h1 class="titulo-pagina">Entrega de Leche</h1>
+
+  <section id="cicla-card" style="margin-bottom:34px">
+    <div class="rutina-cab">
+      <h2 class="tb-tramo" style="margin:0" id="cicla-titulo">Cargas de leche</h2>
+      {# Origen de las cargas: por defecto el que tiene configurado el tambo (⚙ Configuración › Origen
+         de las cargas); acá se puede alternar para comparar las dos fuentes sin tocar la configuración. #}
+      <label id="cicla-origen-caja" style="display:none">Origen <select id="cicla-origen"></select></label>
+      <label>Desde <input type="date" id="cicla-desde"></label>
+      <label>Hasta <input type="date" id="cicla-hasta"></label>
+      <button class="secundario" id="cicla-aplicar">Actualizar</button>
+    </div>
+    <div class="rend-info" id="cicla-info" role="status"></div>
+    <div id="cicla-cuerpo" hidden>
+      <p class="rend-que" id="cicla-aviso"></p>
+      <div class="rcs-cifras" id="cicla-kpis"></div>
+      <div class="rend-grilla">
+        <section class="rend-g"><h3>Litros de cada carga</h3>
+          <div class="chart-box" style="height:240px"><canvas id="chart-cicla-dif"></canvas></div></section>
+        <section class="rend-g"><h3>Temperatura al salir</h3>
+          <p class="rend-que">La línea marca 4 °C. En rojo, las que la pasaron.</p>
+          <div class="chart-box" style="height:240px"><canvas id="chart-cicla-temp"></canvas></div></section>
+        <section class="rend-g rend-ancho" id="cicla-hallazgos"></section>
+        <section class="rend-g rend-ancho" id="cicla-destinos"></section>
+        <section class="rend-g rend-ancho" id="cicla-tabla"></section>
+        <section class="rend-g rend-ancho" id="cicla-uso-interno"></section>
       </div>
     </div>
-    <p class="explica" id="cicla-explica-delpro" style="display:none;margin-top:10px">
-      <b>Qué muestra.</b> Los despachos de leche <b>cargados en DelPro</b> (menú Leche › Despachos de
-      leche): remito, tanque, camión, usina, litros, temperatura y la calidad que informa la usina.
-      <br><b>Ojo con los litros.</b> Son los que se <b>cargaron</b> en el despacho, no una medición: no hay un
-      segundo número con el que compararlos, por eso acá no existe la "diferencia" medido vs declarado
-      que sí tiene el caudalímetro. Todo despacho va a una usina, así que se cuenta como venta; la leche
-      que se queda en el tambo está aparte, en "Leche para uso interno".
-      <br><b>Sin verificar todavía:</b> que la columna de litros esté en litros (y no en kg) y qué significa cada
-      tipo de uso interno (DelPro lo guarda como un código, se muestra "Uso N").
-    </p>
-    <p class="explica" id="cicla-explica-cicla" style="margin-top:10px">
-      <b>Qué muestra.</b> Cada carga que se despachó: los litros que midió el caudalímetro propio y
-      a qué temperatura salió la leche. Es el registro del tambo, antes de que el comprador pese.
-      <br><b>Cómo se calcula.</b> Sale de la plataforma CICLA, no de la base de DelPro. El umbral de
-      temperatura es 4 °C: por encima, la leche estuvo más caliente de lo que admite el frío.
-      <br><b>Destinos.</b> No todo lo que mide el caudalímetro se vende: parte va a la guachera. CICLA
-      no guarda el nombre del destino, solo el código de la columna <code>Nro Cliente</code>, así que
-      el reparto se hace con ese código. Hoy <b>5003, 4613 y 702</b> son entregas a La Serenísima y
-      <b>22 y 23</b> son guachera (cargas de ~700 L contra las de ~9.000 L). Un código nuevo aparece
-      como "sin clasificar" y <b>no</b> se cuenta como venta hasta asignarle destino — así un destino
-      desconocido nunca infla la comparación con el comprador.
-    </p>
-    <div class="aviso" id="cicla-info" style="margin-top:8px"></div>
-    <div class="kpis" id="cicla-kpis" style="margin-top:10px"></div>
-    <div class="grid2" style="margin-top:14px">
-      <div>
-        <div class="aviso" style="margin-bottom:6px">Litros entregados por carga</div>
-        <div class="chart-box" style="height:220px"><canvas id="chart-cicla-dif"></canvas></div>
-      </div>
-      <div>
-        <div class="aviso" style="margin-bottom:6px">Temperatura promedio de entrega (°C) · umbral 4°C</div>
-        <div class="chart-box" style="height:220px"><canvas id="chart-cicla-temp"></canvas></div>
-      </div>
-    </div>
-    <div id="cicla-destinos" style="margin-top:16px;overflow-x:auto"></div>
-    <div id="cicla-tabla" style="margin-top:16px;overflow-x:auto"></div>
-    <div id="cicla-uso-interno" style="margin-top:16px;overflow-x:auto"></div>
-    <div id="cicla-hallazgos" style="margin-top:14px"></div>
+    <details class="explica-det" id="cicla-explica-delpro" style="display:none"><summary>De dónde salen estos números</summary>
+      <p>Son los despachos cargados en DelPro (menú Leche › Despachos de leche), con la calidad que informa la usina.</p>
+      <p><b>Los litros son los que se cargaron</b>, no una medición. Todo despacho va a una usina, así que cuenta como venta; la leche que
+        se queda en el tambo está aparte, en «Leche para uso interno».</p>
+      <p><b>Sin verificar todavía:</b> que esa columna esté en litros y no en kg, y qué significa cada tipo de uso interno (DelPro guarda un
+        código y se muestra «Uso N»).</p>
+    </details>
+    <details class="explica-det" id="cicla-explica-cicla"><summary>De dónde salen estos números</summary>
+      <p>Del caudalímetro del tambo (CICLA): los litros que midió en cada carga y la temperatura con que salió, antes de que el comprador pese.</p>
+      <p><b>Destinos.</b> CICLA no guarda el nombre del destino, solo un código. Hoy 5003, 4613 y 702 son La Serenísima; 22 y 23, la guachera.
+        Un código nuevo figura «sin clasificar» y no cuenta como venta hasta asignarle un destino.</p>
+    </details>
   </section>
 
-  <section class="card" id="laser-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🧪 Comprador: calidad de leche (La Serenísima)</h2>
-      <span class="aviso" id="laser-periodo-txt">Datos oficiales del comprador.</span>
-      <div class="lac-segment" id="laser-periodo" role="group" aria-label="Período" style="margin-left:auto">
-        <button class="lac-segment__item" data-periodo="anterior" aria-pressed="false">Período anterior</button>
-        <button class="lac-segment__item" data-periodo="actual" aria-pressed="false">Período actual</button>
+  <section id="laser-card" style="margin-bottom:34px">
+    <div class="rutina-cab">
+      <h2 class="tb-tramo" style="margin:0">Calidad según el comprador</h2>
+      <div class="lac-segment" id="laser-periodo" role="group" aria-label="Período">
+        <button class="lac-segment__item" data-periodo="anterior" aria-pressed="false">Mes anterior</button>
+        <button class="lac-segment__item" data-periodo="actual" aria-pressed="false">Mes en curso</button>
       </div>
     </div>
-    <div class="aviso" id="laser-aviso" style="margin-top:8px" hidden></div>
-    <p class="explica" style="margin-top:10px">
-      <b>Qué muestra.</b> Los parámetros con los que el comprador liquida la leche: grasa, proteínas,
-      unidades formadoras de colonia y temperatura de recepción. Son los números que definen el
-      precio, medidos por ellos.
-      <br><b>Cómo se calcula.</b> No se calcula acá: se trae de la liquidación de La Serenísima tal
-      como viene. Cada gráfico marca el umbral de bonificación o castigo que corresponde.
-    </p>
-    <div class="kpis" id="laser-kpis" style="margin-top:10px"></div>
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Litros por entrega</div>
-      <div class="chart-box" style="height:220px"><canvas id="chart-laser-litros"></canvas></div>
-    </div>
-    <div class="grid2" style="margin-top:20px">
-      <div>
-        <div class="aviso" style="margin-bottom:6px">Grasa %</div>
-        <div class="chart-box" style="height:220px"><canvas id="chart-laser-grasa"></canvas></div>
-      </div>
-      <div>
-        <div class="aviso" style="margin-bottom:6px">Proteínas %</div>
-        <div class="chart-box" style="height:220px"><canvas id="chart-laser-proteinas"></canvas></div>
+    <div class="rend-info" id="laser-periodo-txt" role="status"></div>
+    <p class="rend-que" id="laser-aviso" hidden></p>
+    <div id="laser-cuerpo" hidden>
+      <div class="rcs-cifras" id="laser-kpis"></div>
+      <div class="rend-grilla">
+        <section class="rend-g rend-ancho"><h3>Litros de cada entrega</h3>
+          <div class="chart-box" style="height:220px"><canvas id="chart-laser-litros"></canvas></div></section>
+        <section class="rend-g"><h3>Grasa</h3>
+          <div class="chart-box" style="height:220px"><canvas id="chart-laser-grasa"></canvas></div></section>
+        <section class="rend-g"><h3>Proteína</h3>
+          <div class="chart-box" style="height:220px"><canvas id="chart-laser-proteinas"></canvas></div></section>
+        <section class="rend-g"><h3>Bacterias (U.F.C.)</h3>
+          <div class="chart-box" style="height:220px"><canvas id="chart-laser-ufc"></canvas></div></section>
+        <section class="rend-g"><h3>Temperatura al recibirla</h3>
+          <p class="rend-que">La línea marca 4 °C.</p>
+          <div class="chart-box" style="height:220px"><canvas id="chart-laser-temp"></canvas></div></section>
       </div>
     </div>
-    <div class="grid2" style="margin-top:20px">
-      <div>
-        <div class="aviso" style="margin-bottom:6px">U.F.C.</div>
-        <div class="chart-box" style="height:220px"><canvas id="chart-laser-ufc"></canvas></div>
-      </div>
-      <div>
-        <div class="aviso" style="margin-bottom:6px">Temperatura (°C) · umbral 4°C</div>
-        <div class="chart-box" style="height:220px"><canvas id="chart-laser-temp"></canvas></div>
-      </div>
+    <details class="explica-det"><summary>De dónde salen estos números</summary>
+      <p>Son los que La Serenísima publica en su página, medidos por ellos. Acá no se recalculan. Los del mes en curso aparecen con unos días de demora.</p>
+    </details>
+  </section>
+
+  <section id="comparar-card" style="margin-bottom:34px">
+    <div class="rutina-cab">
+      <h2 class="tb-tramo" style="margin:0">Caudalímetro contra comprador</h2>
+      <label>Desde <input type="date" id="comparar-desde"></label>
+      <label>Hasta <input type="date" id="comparar-hasta"></label>
+      <button class="secundario" id="comparar-recalcular">Actualizar</button>
+    </div>
+    <div class="rend-info" id="comparar-info" role="status"></div>
+    <div id="comparar-cuerpo" hidden>
+      <section class="rend-g"><h3>Diferencia de cada día</h3>
+        <p class="rend-que">Arriba de cero, el tambo midió más litros de los que el comprador reconoció. Hasta 3% es normal entre dos equipos distintos.</p>
+        <div class="chart-box" style="height:260px"><canvas id="chart-comparar"></canvas></div></section>
     </div>
   </section>
 
-  <section class="card" id="comparar-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">⚖️ Caudalímetro vs. Comprador (litros/día)</h2>
-      <span class="aviso">Litros Cicla (caudalímetro) vs. litros oficiales recibidos por La Serenísima, por día · umbral ±3%.</span>
-      <div class="controls" style="margin-left:auto">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="comparar-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="comparar-hasta" style="padding:6px 8px">
-        </label>
-        <button class="secundario" id="comparar-recalcular" title="Volver a calcular la comparación con estas fechas">Recalcular</button>
+  <section id="balance-card">
+    <div class="rutina-cab">
+      <h2 class="tb-tramo" style="margin:0" id="balance-titulo">La leche, de la sala al camión</h2>
+      <label>Desde <input type="date" id="balance-desde"></label>
+      <label>Hasta <input type="date" id="balance-hasta"></label>
+      <button class="secundario" id="balance-recalcular">Actualizar</button>
+    </div>
+    <div class="rend-info" id="balance-info" role="status"></div>
+    <div id="balance-cuerpo" hidden>
+      <div id="balance-cascada"></div>
+      <div class="rend-grilla">
+        <section class="rend-g rend-ancho"><h3>Diferencia de cada día</h3>
+          <p class="rend-que">Hasta 3% es normal. En rojo, los días que se pasan; en violeta, una carga que cada sistema anotó en un día distinto.</p>
+          <div class="chart-box" style="height:260px"><canvas id="chart-balance"></canvas></div></section>
+        <section class="rend-g rend-ancho"><h3>Día por día</h3><div class="rend-tabla rcs-lista" id="balance-tabla"></div></section>
       </div>
+      <details class="explica-det"><summary>Factor de DelPro: <span id="balance-factor-ver"></span> litros por kg</summary>
+        <div class="bal-factor">
+          <label for="balance-factor">Litros por kg</label>
+          <input type="text" id="balance-factor" inputmode="decimal" autocomplete="off" aria-describedby="balance-factor-nota">
+          <button class="secundario" id="balance-factor-guardar" type="button">Guardar factor</button>
+        </div>
+        <p id="balance-factor-nota"></p>
+      </details>
     </div>
-    <p class="explica" style="margin-top:10px">
-      <b>Qué muestra.</b> Lo que el tambo midió contra lo que el comprador reconoce, día por día. Es
-      la comparación que importa: la diferencia entre las dos curvas son litros que se produjeron y
-      no se cobran.
-      <br><b>Cómo se calcula.</b> Litros de CICLA contra litros de la liquidación de La Serenísima,
-      cruzados por fecha. El umbral marcado es ±3%: por debajo de eso la diferencia entra en la
-      tolerancia normal entre dos instrumentos distintos; por encima conviene revisar.
-    </p>
-    <div class="aviso" id="comparar-info" style="margin-top:8px"></div>
-    <div class="chart-box" style="height:240px;margin-top:10px"><canvas id="chart-comparar"></canvas></div>
+    <details class="explica-det"><summary>Cómo se calcula</summary>
+      <p><b>Qué compara.</b> La misma leche medida en la sala (DelPro), en el tanque (el caudalímetro) y en el camión (el comprador).</p>
+      <p><b>De kg a litros.</b> DelPro mide en kg, contando también las lecturas que marca como incompletas. Se pasan a litros con un factor
+        medido con datos de un tambo: es una calibración, no una conversión física.</p>
+      <p><b>Los días.</b> Cada día se compara consigo mismo y solo cuentan los que DelPro ya cerró. Una carga de medianoche puede quedar en
+        otro día en cada sistema: eso es una fecha corrida, no leche perdida.</p>
+      <p><b>La plata.</b> Son los litros de diferencia por el precio de la leche. Es una estimación: supone que esa diferencia se pudiera recuperar.</p>
+      <p><b>Sin caudalímetro.</b> El camión se compara directo con la sala, y a lo entregado se le suma la leche de uso interno. Los litros
+        cargados en DelPro se copian del remito, no son una medición.</p>
+    </details>
   </section>
-
-  <section class="card" id="balance-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0" id="balance-titulo">🧮 Comparación de Cargas (sala → tanque → camión)</h2>
-      <span class="aviso">La misma leche en los tres sistemas de medición, por día · umbral ±3%.</span>
-      <div class="controls" style="margin-left:auto">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="balance-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="balance-hasta" style="padding:6px 8px">
-        </label>
-        <button class="secundario" id="balance-recalcular" title="Volver a calcular el balance con estas fechas">Recalcular</button>
-      </div>
-    </div>
-    <p class="explica" style="margin-top:10px">
-      <b>Qué muestra.</b> Dónde se pierde o se gana leche entre la sala, el tanque y el camión. Cada línea del
-      gráfico es un tramo: <b>sala → tanque</b> (lo que miden los medidores de DelPro contra lo que sale por el
-      caudalímetro de Milky) y <b>tanque → camión</b> (lo que vende Milky contra lo que reconoce La Serenísima).
-      <br><b>Cómo se calcula.</b> DelPro mide en kilos (con todas sus lecturas, también las que marca como incompletas): se pasan a litros con el
-      <b>factor</b> de abajo, que es una
-      calibración medida con los datos del tambo y no una conversión física. Cada día se compara en el mismo día, y
-      solo cuentan los días de DelPro ya cerrados. El umbral es ±3%. Un día se avisa recién cuando existe el
-      siguiente, para distinguir una <b>fecha corrida</b> (una carga de medianoche que cada sistema asigna a otro día,
-      no es leche perdida) de una pérdida real.
-      <br><b>Plata y otros destinos.</b> Con tanque y comprador, <b>Diferencia en $</b> multiplica los litros de diferencia entre lo
-      que vendió el tanque y lo que reconoció el comprador por el precio de la leche (el de ⚙ Configuración, o el de la planilla de precios): es una
-      <b>estimación que supone que esa diferencia se pudiera recuperar</b>, no una pérdida confirmada. <b>A otros destinos</b> son
-      los litros que salieron del tanque y no se vendieron al comprador (guachera y cargas que Milky no marca como venta).
-      <br><b>Sin caudalímetro.</b> Si el tambo no tiene el de Milky, no hay tanque: el camión (los despachos cargados en
-      DelPro, o La Serenísima) se compara directo con la sala en un solo tramo, <b>sala → camión</b>. A lo entregado se le
-      suma la leche de uso interno (guachera, etc.), que sale de la sala pero no va en el camión. Los litros de DelPro son
-      los que se tipean del remito: sirven para ver cuánto falta entre la sala y el camión, pero no son una medición.
-    </p>
-    <div class="bal-factor">
-      <label class="aviso" for="balance-factor">Factor de DelPro</label>
-      <input type="text" id="balance-factor" inputmode="decimal" autocomplete="off" aria-describedby="balance-factor-nota">
-      <span class="aviso">litros por kg</span>
-      <button class="secundario" id="balance-factor-guardar" type="button">Guardar factor</button>
-      <span class="aviso" id="balance-factor-nota"></span>
-    </div>
-    <div class="aviso" id="balance-info" style="margin-top:8px"></div>
-    <div class="chart-box" style="height:240px;margin-top:10px"><canvas id="chart-balance"></canvas></div>
-    <div id="balance-cascada"></div>
-    <div id="balance-tabla" style="margin-top:14px;overflow-x:auto"></div>
-  </section>
-
   </div>
 
   <div class="page" id="page-tablero" hidden>
