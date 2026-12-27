@@ -287,7 +287,6 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
     b.setAttribute('aria-pressed', String(b === btn)));
   const tab = btn.dataset.tab;
   document.getElementById('repro-panel-resultados').hidden = tab !== 'resultados';
-  document.getElementById('repro-card').hidden = ['resultados', 'preneces', 'performance', 'partos', 'terneros', 'tasa', 'gestacion', 'inseminacion', 'proyeccion'].includes(tab);
   document.getElementById('repro-panel-preneces').hidden = tab !== 'preneces';
   document.getElementById('repro-panel-performance').hidden = tab !== 'performance';
   document.getElementById('repro-panel-partos').hidden = tab !== 'partos';
@@ -315,7 +314,8 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
   if (tab !== 'inseminacion') window.inseminacion.parar();
   if (tab === 'reporte' && !window.reporteRepro.tieneDatos())
     activarAPedido('rr-info', window.reporteRepro.cargar, 'el reporte', 'Lee los eventos de las últimas semanas: puede tardar un rato.');
-  if (tab !== 'reporte') window.reporteRepro.parar();
+  if (tab === 'reporte') window.reporteRepro.abrirEnvio();
+  else window.reporteRepro.parar();
   if (tab === 'partos' && !psDatos)
     activarAPedido('ps-info', cargarPartosSecados, 'partos y secados', DEMORA);
   if (tab === 'terneros' && !bjDatos)

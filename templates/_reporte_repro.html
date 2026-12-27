@@ -1,121 +1,119 @@
 {# Análisis Reproductivo › «Reporte semanal» (17/12/2026): qué pasó en el rodeo en el período (inseminaciones, celos, diagnósticos de gestación, partos,
    abortos, secados, tratamientos y enfermedades, leche en retiro) y el envío programado por WhatsApp / Telegram / correo.
    Pide /api/reporte-repro y /api/reporte-repro/config (ver reporte_repro.py y reporte_repro_envio.py) y define `window.reporteRepro`;
-   usa los globales de index.html (pedirJSON, escHtml, activarAPedido). Todo lo que viene del servidor entra escapado (`escHtml`). #}
+   usa los globales de la página (pedirJSON, escHtml, enlaceRP, valorTarea, tamboActual). Todo lo que viene del servidor entra escapado. #}
 <style>
-  .rr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--lac-space-3); margin-top: var(--lac-space-3); }
-  .rr-kpi, .rr-panel { min-width: 0; border: 2px solid transparent; border-radius: 16px; box-shadow: var(--lac-shadow-sm);
-    background: linear-gradient(var(--surface-1), var(--surface-1)) padding-box,
-      linear-gradient(135deg, color-mix(in srgb, var(--accent), var(--lac-blue-300) 70%), var(--accent) 45%,
-        color-mix(in srgb, var(--accent) 25%, transparent)) border-box; }
-  .rr-kpi { padding: var(--lac-space-3) var(--lac-space-4); }
-  .rr-kpi span { display: block; font-size: var(--lac-size-xs); color: var(--muted); }
-  .rr-valor { font-family: var(--lac-font-display); font-size: var(--lac-size-2xl); font-weight: var(--lac-weight-strong); font-variant-numeric: tabular-nums; }
-  .rr-panel { padding: var(--lac-space-4); margin-top: var(--lac-space-4); }
-  .rr-panel h3 { margin: 0 0 var(--lac-space-2); font-family: var(--lac-font-display); font-size: var(--lac-size-lg); color: var(--accent); }
-  .rr-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--lac-space-4); }
-  .rr-dos table { width: 100%; }
-  .rr-msg { white-space: pre-wrap; font-family: var(--lac-font-body); font-size: var(--lac-size-sm); background: var(--surface-2, transparent);
-    border: 1px solid var(--border); border-radius: 12px; padding: var(--lac-space-3); margin: var(--lac-space-2) 0 0; }
-  .rr-dias { display: flex; flex-wrap: wrap; gap: 6px; }
-  .rr-dias label { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: var(--lac-size-xs); cursor: pointer; }
-  .rr-dias input:checked + span { font-weight: 700; color: var(--accent); }
-  .rr-chico { color: var(--muted); font-size: var(--lac-size-xs); }
+  .rr-msg { max-width: 70ch; margin: 10px 0 14px; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.5;
+    background: var(--page); border: 1px solid var(--border); border-radius: 10px; }
+  .rr-dias { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; padding: 0; border: 0; }
+  .rr-dias legend { padding: 0; margin-bottom: 6px; font-size: 13px; color: var(--text-secondary); }
+  .rr-dias label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13.5px; cursor: pointer; }
+  .rr-vacas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; font-size: 13.5px; }
+  #rr-cuerpo .rcs-tabla small { white-space: normal; }
+  .rr-activo { display: flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 600; }
 </style>
 
-<div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-  <label class="aviso" style="display:flex;align-items:center;gap:5px">Período
-    <select id="rr-dias" style="padding:6px 8px">
-      <option value="7">Última semana (7 días)</option>
+<p class="rend-que">Lo que se cargó en DelPro en los últimos días, contra el período anterior de la misma duración. El mismo resumen se puede mandar por WhatsApp, Telegram o correo.</p>
+<div class="rend-elegir">
+  <label>Período
+    <select id="rr-dias">
+      <option value="7">Últimos 7 días</option>
       <option value="1">Último día</option>
       <option value="14">Últimos 14 días</option>
       <option value="30">Últimos 30 días</option>
     </select></label>
-  <button class="secundario" id="rr-aplicar">Actualizar</button>
 </div>
-<p class="explica" style="margin-top:10px">
-  <b>Qué muestra.</b> Lo que se cargó en DelPro en los últimos días completos (nunca el día de hoy, que está a medio cargar), contra el período anterior
-  de la misma duración: inseminaciones (por toro y por inseminador), celos, diagnósticos de gestación, partos, abortos y secados; y en salud los
-  diagnósticos y tratamientos por enfermedad, las vacas con más de un caso y la leche que sigue en retiro. Son cuentas de lo cargado: no hay
-  umbrales ni alertas propias. Más abajo se programa el envío del mismo resumen por WhatsApp, Telegram o correo.
-</p>
-<div class="aviso" id="rr-info" style="margin-top:8px"></div>
+<div class="rend-info" id="rr-info" role="status"></div>
 <div id="rr-cuerpo"></div>
 
-<div class="rr-panel" id="rr-envio">
+<section class="rend-g" id="rr-envio" style="margin-top:16px">
   <h3>Envío programado</h3>
-  <p class="aviso" style="margin:0 0 8px">Se manda por los canales tildados en ⚙ Configuración › Alertas, a los destinatarios de siempre. Viene apagado.</p>
-  <div id="rr-envio-cuerpo"><span class="aviso">Cargando…</span></div>
-</div>
+  <p class="rend-que">Sale por los canales tildados en Configuración, Alertas, a los destinatarios de siempre.</p>
+  <div id="rr-envio-cuerpo"></div>
+</section>
+<details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+  <p><b>Los días.</b> Solo días completos: el de hoy no entra porque está a medio cargar.</p>
+  <p><b>Qué cuenta.</b> Son cuentas de lo cargado en DelPro, sin umbrales ni alertas. Si algo se carga con atraso, aparece recién cuando se carga.</p>
+  <p><b>Diagnósticos positivos.</b> Preñadas sobre los diagnósticos con resultado; los que no tienen resultado quedan afuera.</p>
+  <p><b>Leche en retiro.</b> Las vacas con la leche en retiro al momento de leer la base, sin importar el período elegido.</p>
+</details>
 
 <script>
 (() => {
-  let datos = null, tamboDe = null, pedido = 0, reintento = null, esperas = 0, cfg = null;
+  let datos = null, tamboDe = null, pedido = 0, reintento = null, esperas = 0, cfg = null, pidiendoCfg = false;
   const MAX_ESPERAS = 60;
   const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  const CANALES = { whatsapp: 'WhatsApp', telegram: 'Telegram', correo: 'correo' };
+  const ESTADOS = { enviado: 'salió', omitido: 'no salió', 'en curso': 'sin confirmar', reintento: 'se reintenta', fallido: 'no salió' };
+  const porId = id => document.getElementById(id);
   const ent = v => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: 0 });
-  const dec = v => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-  const info = () => document.getElementById('rr-info');
+  const pct = v => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + '%';
+  const vaca = rp => enlaceRP(rp) ?? escHtml(rp);
+  const cambio = (a, b) => a == null || b == null ? '—' : a === b ? 'Igual' : `${ent(Math.abs(a - b))} ${a > b ? 'más' : 'menos'}`;
+  const puntos = (a, b) => {
+    if (a == null || b == null) return '—';
+    const d = Math.round((a - b) * 10) / 10;
+    return !d ? 'Igual' : `${Math.abs(d).toLocaleString('es-AR')} ${Math.abs(d) === 1 ? 'punto' : 'puntos'} ${d > 0 ? 'más' : 'menos'}`;
+  };
+  const nombres = lista => lista.map(x => CANALES[x] || x).join(', ');
 
-  const k = (rotulo, valor, detalle) => `<div class="rr-kpi"><span>${escHtml(rotulo)}</span>
-    <div class="rr-valor">${escHtml(String(valor))}</div><span>${escHtml(detalle)}</span></div>`;
-  const comparado = c => `${c.var}; antes ${ent(c.prev)}`;
+  // Las celdas llegan ya escapadas; los encabezados son textos fijos de esta pantalla.
+  const tabla = (cols, filas) => `<div class="rend-tabla"><table class="lac-table rcs-tabla"><thead><tr>${cols.map(c =>
+    `<th${c[0] === '<' ? ' class="texto"' : ''}>${escHtml(c.replace('<', ''))}</th>`).join('')}</tr></thead><tbody>${filas.map(f =>
+    `<tr>${f.map((c, i) => `<td${cols[i][0] === '<' ? ' class="texto"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const tarjeta = (titulo, cuerpo, ancho) => `<section class="rend-g${ancho ? ' rend-ancho' : ''}"><h3>${escHtml(titulo)}</h3>${cuerpo}</section>`;
+  const nada = t => `<p class="rend-que">${escHtml(t)}</p>`;
+  // El servidor manda solo los primeros de cada lista: lo que falta para el total se dice, no se pierde.
+  const resto = (total, lista) => { const n = total - lista.reduce((a, x) => a + x.n, 0); return n > 0 ? [['Los demás', ent(n)]] : []; };
 
-  function tabla(titulo, cols, filas, vacio) {
-    const cuerpo = filas.length
-      ? filas.map(f => `<tr>${f.map((c, i) => `<td${i ? ' class="num"' : ''}>${escHtml(String(c))}</td>`).join('')}</tr>`).join('')
-      : `<tr><td colspan="${cols.length}" class="rr-chico">${escHtml(vacio)}</td></tr>`;
-    return `<div class="rr-panel"><h3>${escHtml(titulo)}</h3><div class="tabla-scroll" style="max-height:340px"><table class="lac-table">
-      <thead><tr>${cols.map((c, i) => `<th${i ? ' class="num"' : ''}>${escHtml(c)}</th>`).join('')}</tr></thead><tbody>${cuerpo}</tbody></table></div></div>`;
-  }
-
-  function pintarRepro(x) {
+  function reproduccion(x) {
     const i = x.inseminaciones, d = x.diagnosticos;
-    const pct = d.pct_positivo == null ? '—' : dec(d.pct_positivo) + ' %';
-    return `<h3 style="margin:18px 0 0">🧬 Reproducción</h3><div class="rr-kpis">
-      ${k('Inseminaciones', ent(i.n), `${comparado(i)} · ${ent(i.primer_servicio)} de primer servicio`)}
-      ${k('Celos detectados', ent(x.celos.n), comparado(x.celos))}
-      ${k('Diagnósticos de gestación', ent(d.n), `${ent(d.positivos)} preñadas · ${ent(d.negativos)} vacías${d.sin_resultado ? ' · ' + ent(d.sin_resultado) + ' sin resultado' : ''}`)}
-      ${k('Positivos', pct, d.pct_positivo_prev == null ? 'sin diagnósticos antes' : `antes ${dec(d.pct_positivo_prev)} %`)}
-      ${k('Partos', ent(x.partos.n), comparado(x.partos))}
-      ${k('Abortos', ent(x.abortos.n), x.abortos.n ? 'vacas ' + x.abortos.vacas.join(', ') : comparado(x.abortos))}
-      ${k('Secados', ent(x.secados.n), comparado(x.secados))}
-    </div><div class="rr-dos">
-      ${tabla('Inseminaciones por toro', ['Toro', 'Servicios'], i.por_toro.map(t => [t.nombre, ent(t.n)]), 'Sin inseminaciones en el período.')}
-      ${tabla('Inseminaciones por inseminador', ['Inseminador', 'Servicios'], i.por_inseminador.map(t => [t.nombre, ent(t.n)]), 'Sin inseminaciones en el período.')}
-    </div>${d.vacas_negativas.length ? `<div class="aviso" style="margin-top:8px">Vacas con diagnóstico negativo: ${escHtml(d.vacas_negativas.join(', '))}.</div>` : ''}`;
+    const fila = (nombre, c, det) => [escHtml(nombre) + (det ? `<small>${escHtml(det)}</small>` : ''), ent(c.n), ent(c.prev), cambio(c.n, c.prev)];
+    const conRes = `${ent(d.positivos)} preñadas y ${ent(d.negativos)} vacías${d.sin_resultado ? `; ${ent(d.sin_resultado)} sin resultado` : ''}`;
+    const quien = (titulo, col, lista) => tarjeta(titulo, lista.length
+      ? tabla([col, 'Servicios'], [...lista.map(t => [escHtml(t.nombre), ent(t.n)]), ...resto(i.n, lista)]) : nada('Sin inseminaciones en el período.'));
+    const vacas = [['Abortaron', x.abortos.vacas], ['Diagnóstico negativo', d.vacas_negativas]].filter(([, l]) => l.length)
+      .map(([t, l]) => `<div class="rr-vacas"><b>${escHtml(t)}</b>${l.map(v => `<span>${vaca(v)}</span>`).join('')}</div>`).join('');
+    return tarjeta('Reproducción', tabla(['Qué se cargó', 'Ahora', 'Antes', 'Cambio'], [
+      fila('Inseminaciones', i, i.n ? `${ent(i.primer_servicio)} de primer servicio` : ''), fila('Celos detectados', x.celos),
+      fila('Diagnósticos de gestación', d, d.n ? conRes : ''),
+      ['Diagnósticos positivos', pct(d.pct_positivo), pct(d.pct_positivo_prev), puntos(d.pct_positivo, d.pct_positivo_prev)],
+      fila('Partos', x.partos), fila('Abortos', x.abortos), fila('Secados', x.secados)]) + vacas, true)
+      + quien('Inseminaciones por toro', 'Toro', i.por_toro) + quien('Inseminaciones por inseminador', 'Inseminador', i.por_inseminador);
   }
 
-  function pintarSalud(x) {
-    const c = x.casos;
-    const retiro = x.en_retiro;
-    return `<h3 style="margin:18px 0 0">🩺 Salud</h3><div class="rr-kpis">
-      ${k('Diagnósticos y tratamientos', ent(c.n), comparado(c))}
-      ${k('Vacas con algún caso', ent(c.vacas), `antes ${ent(c.vacas_prev)}`)}
-      ${k('Con más de un caso', ent(x.vacas_repetidas.length), 'en el período')}
-      ${k('Leche en retiro hoy', retiro == null ? '—' : ent(retiro.length), retiro == null ? 'no se pudo leer' : 'vacas')}
-    </div><div class="rr-dos">
-      ${tabla('Por diagnóstico', ['Diagnóstico', 'Casos', 'Cambio'], x.por_diagnostico.map(d => [d.nombre, ent(d.n), d.var]), 'Sin casos en el período.')}
-      ${tabla('Tratamientos más usados', ['Tratamiento', 'Veces'], x.por_tratamiento.map(t => [t.nombre, ent(t.n)]), 'Sin tratamientos cargados en el período.')}
-      ${tabla('Vacas con más de un caso', ['Vaca', 'Casos', 'Diagnósticos'], x.vacas_repetidas.map(v => [v.rp, ent(v.casos), v.diagnosticos.join(', ')]), 'Ninguna.')}
-      ${retiro == null ? '' : tabla('Leche en retiro hoy', ['Vaca', 'Hasta', 'Diagnóstico'], retiro.map(v => [v.rp, v.hasta || '—', v.diagnostico || '—']), 'Ninguna vaca.')}
-    </div>`;
+  function salud(x) {
+    const c = x.casos, retiro = x.en_retiro;
+    const dx = x.por_diagnostico.map(d => [escHtml(d.nombre), ent(d.n), ent(d.prev), cambio(d.n, d.prev)]);
+    return tarjeta('Salud', tabla(['Qué se cargó', 'Ahora', 'Antes', 'Cambio'], [
+      ['Diagnósticos y tratamientos', ent(c.n), ent(c.prev), cambio(c.n, c.prev)],
+      ['Vacas con algún caso', ent(c.vacas), ent(c.vacas_prev), cambio(c.vacas, c.vacas_prev)]]), true)
+      + tarjeta('Por diagnóstico', dx.length ? tabla(['Diagnóstico', 'Ahora', 'Antes', 'Cambio'], [...dx, ...resto(c.n, x.por_diagnostico).map(f => [...f, '', ''])]) : nada('Sin casos en el período.'))
+      + tarjeta('Tratamientos más usados', x.por_tratamiento.length ? tabla(['Tratamiento', 'Veces'], x.por_tratamiento.map(t => [escHtml(t.nombre), ent(t.n)])) : nada('Sin tratamientos cargados en el período.'))
+      + tarjeta('Vacas con más de un caso', x.vacas_repetidas.length ? `<div class="rcs-lista">${tabla(['Vaca', 'Casos', '<Diagnósticos'], x.vacas_repetidas.map(v =>
+        [vaca(v.rp), ent(v.casos), escHtml(v.diagnosticos.join(', '))]))}</div>` : nada('Ninguna en el período.'))
+      + tarjeta('Leche en retiro', retiro == null ? nada('No se pudo leer.') : retiro.length ? `<div class="rcs-lista">${tabla(['Vaca', 'Hasta', '<Diagnóstico'], retiro.map(v =>
+        [vaca(v.rp), escHtml(valorTarea(v.hasta)), escHtml(v.diagnostico || '—')]))}</div>` : nada('Ninguna vaca.'));
   }
 
   function render() {
     const r = datos.reporte, per = r.periodo;
-    info().textContent = `${per.etiqueta} · contra ${per.anterior}.`;
-    const avisos = (r.avisos || []).map(a => `<div class="aviso" style="margin-top:6px;color:var(--warning)">${escHtml(a)}</div>`).join('');
-    document.getElementById('rr-cuerpo').innerHTML = avisos + (r.repro ? pintarRepro(r.repro) : '') + (r.salud ? pintarSalud(r.salud) : '') +
-      `<div class="rr-panel"><h3>Así llega el mensaje</h3><span class="aviso">El mismo texto que se manda por WhatsApp y Telegram (el correo lleva la versión con tablas).</span>
-       <div class="rr-msg">${escHtml(datos.texto)}</div></div>`;
+    porId('rr-info').textContent = `Del ${valorTarea(per.desde)} al ${valorTarea(per.hasta)}, contra el período anterior: ${per.anterior}.`;
+    porId('rr-cuerpo').innerHTML = (r.avisos || []).map(a => `<p><span class="rp-e" data-nivel="atencion">${escHtml(a)}</span></p>`).join('')
+      + `<div class="rend-grilla">${r.repro ? reproduccion(r.repro) : ''}${r.salud ? salud(r.salud) : ''}${tarjeta('Así llega el mensaje',
+        `<p class="rend-que">Este texto va por WhatsApp y Telegram; el correo lleva la versión con tablas.</p><div class="rr-msg">${escHtml(datos.texto)}</div>
+        <div class="rend-elegir"><button class="secundario" id="rr-enviar">Mandar este mensaje ahora</button><span class="aviso" id="rr-enviar-estado" role="status"></span></div>`, true)}</div>`;
+  }
+
+  function vaciar() {
+    clearTimeout(reintento); pedido++; datos = null;
+    porId('rr-cuerpo').innerHTML = '';
   }
 
   async function cargar() {
-    clearTimeout(reintento);
-    const este = ++pedido;
-    const dias = document.getElementById('rr-dias').value;
-    info().textContent = 'Leyendo los eventos del período…';
+    vaciar();
+    const este = pedido, info = porId('rr-info'), dias = porId('rr-dias').value;
+    info.textContent = 'Leyendo los eventos del período…';
     try {
       const d = await pedirJSON(`/api/reporte-repro?dias=${encodeURIComponent(dias)}&tambo=${encodeURIComponent(tamboActual)}`);
       if (este !== pedido) return;
@@ -123,72 +121,78 @@
       render();
     } catch (e) {
       if (este !== pedido) return;
-      if (e.calentando && ++esperas < MAX_ESPERAS) { info().textContent = e.message; reintento = setTimeout(cargar, 4000); return; }
-      info().textContent = e.calentando ? 'La base no terminó de calcularlo. Probá más tarde.' : 'Error: ' + e.message;
+      if (e.calentando && ++esperas < MAX_ESPERAS) { info.textContent = e.message; reintento = setTimeout(cargar, 4000); return; }
+      info.textContent = e.calentando ? 'La base no terminó de calcularlo. Probá más tarde.' : 'No se pudo leer: ' + e.message;
     }
   }
 
-  // ---- el envío programado ----
-  const CANALES = { whatsapp: 'WhatsApp', telegram: 'Telegram', correo: 'correo' };
-  const cuando = iso => iso ? new Date(iso).toLocaleString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
-
+  // ---- el envío programado: uno solo para la instalación, el del tambo principal ----
   function pintarEnvio() {
     const c = cfg, u = c.ultimo;
-    const ultimo = !u ? 'Todavía no salió ninguno.' : ({ enviado: 'Salió', omitido: 'No salió', 'en curso': 'Sin confirmar', reintento: 'Se reintenta', fallido: 'No salió' }[u.estado] || u.estado) +
-      ` (${u.slot.replace('T', ' ')})${u.detalle ? ': ' + u.detalle : ''}`;
-    const canales = c.canales.length ? c.canales.map(x => CANALES[x] || x).join(', ') : 'ninguno (tildalos en ⚙ Configuración › Alertas)';
-    document.getElementById('rr-envio-cuerpo').innerHTML = `
-      <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="rr-activo"${c.activo ? ' checked' : ''}> <b>Mandar el reporte solo</b></label>
-      <div class="rr-dias" id="rr-dias-envio" style="margin-top:10px">${DIAS.map((n, i) =>
-        `<label><input type="checkbox" data-d="${i}"${c.dias.includes(i) ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div>
-      <div class="controls" style="margin-top:10px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">A las <input type="time" id="rr-hora" value="${escHtml(c.hora)}" style="padding:6px 8px"></label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Cuenta los últimos
-          <select id="rr-periodo" style="padding:6px 8px">${[1, 7, 14, 30].map(n => `<option value="${n}"${c.periodo_dias === n ? ' selected' : ''}>${n === 1 ? '1 día' : n + ' días'}</option>`).join('')}</select></label>
+    const ultimo = !u ? 'todavía no salió ninguno' : `${valorTarea(u.slot)}, ${ESTADOS[u.estado] || u.estado}${u.detalle ? '. ' + u.detalle : ''}`;
+    porId('rr-envio-cuerpo').innerHTML = `
+      <label class="rr-activo"><input type="checkbox" id="rr-activo"${c.activo ? ' checked' : ''}> Mandar automáticamente el reporte de ${escHtml(c.tambo)}</label>
+      <fieldset class="rr-dias" id="rr-dias-envio"><legend>Qué días</legend>${DIAS.map((n, i) =>
+        `<label><input type="checkbox" data-d="${i}"${c.dias.includes(i) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>
+      <div class="rend-elegir">
+        <label>A las <input type="time" id="rr-hora" value="${escHtml(c.hora)}"></label>
+        <label>Cuenta <select id="rr-periodo">${[...new Set([1, 7, 14, 30, Number(c.periodo_dias)])].sort((a, b) => a - b).map(n =>
+          `<option value="${n}"${c.periodo_dias === n ? ' selected' : ''}>${n === 1 ? 'el último día' : `los últimos ${n} días`}</option>`).join('')}</select></label>
         <button class="secundario" id="rr-guardar">Guardar</button>
-        <button class="secundario" id="rr-enviar" title="Arma el reporte con la base y lo manda ya, por los canales tildados">Mandar ahora</button>
-        <span class="aviso" id="rr-envio-estado"></span>
+        <span class="aviso" id="rr-envio-estado" role="status"></span>
       </div>
-      <div class="rr-chico" style="margin-top:10px">Tambo: ${escHtml(c.tambo)}. Canales: ${escHtml(canales)}. ${c.proximo ? 'Próximo envío: ' + escHtml(cuando(c.proximo)) + '.' : 'Apagado: no sale nada solo.'}
-        <br>Último: ${escHtml(ultimo)}</div>`;
+      ${c.canales.length ? '' : '<p><span class="rp-e" data-nivel="atencion">No hay ningún canal tildado: no puede salir nada. Se tildan en Configuración, Alertas.</span></p>'}
+      <p class="rend-que">${c.canales.length ? `Canales: ${escHtml(nombres(c.canales))}. ` : ''}${c.proximo ? `Próximo envío: ${escHtml(valorTarea(c.proximo))}.` : 'Está apagado: no sale nada solo.'}
+        Último envío: ${escHtml(ultimo.replace(/\.$/, ''))}.</p>`;
   }
 
-  async function cargarEnvio() {
+  // Se pide al abrir la pestaña (es un archivo del servidor, no una consulta) y no se vuelve a pintar encima de lo que se esté editando.
+  async function abrirEnvio() {
+    if (cfg || pidiendoCfg) return;
+    pidiendoCfg = true;
+    porId('rr-envio-cuerpo').textContent = 'Leyendo…';
     try { cfg = await pedirJSON('/api/reporte-repro/config'); pintarEnvio(); }
-    catch (e) { document.getElementById('rr-envio-cuerpo').innerHTML = `<span class="aviso" style="color:var(--critical)">Error: ${escHtml(e.message)}</span>`; }
+    catch (e) { porId('rr-envio-cuerpo').textContent = 'No se pudo leer: ' + e.message; }
+    pidiendoCfg = false;
   }
 
-  document.getElementById('rr-envio').addEventListener('click', async ev => {
-    const b = ev.target.closest('button');
-    if (!b) return;
-    const estado = document.getElementById('rr-envio-estado');
-    if (b.id === 'rr-guardar') {
-      const dias = [...document.querySelectorAll('#rr-dias-envio input:checked')].map(i => Number(i.dataset.d));
-      b.disabled = true; estado.textContent = 'Guardando…';
-      try {
-        cfg = await pedirJSON('/api/reporte-repro/config', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ activo: document.getElementById('rr-activo').checked, dias, hora: document.getElementById('rr-hora').value,
-                                 periodo_dias: Number(document.getElementById('rr-periodo').value) }) });
-        pintarEnvio();
-        document.getElementById('rr-envio-estado').innerHTML = '<b style="color:var(--good)">✔ Guardado.</b>';
-      } catch (e) { b.disabled = false; estado.innerHTML = `<b style="color:var(--critical)">✗ ${escHtml(e.message)}</b>`; }
-    } else if (b.id === 'rr-enviar') {
-      b.disabled = true; estado.textContent = 'Armando y mandando…';
-      try {
-        const r = await pedirJSON('/api/reporte-repro/enviar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ dias: Number(document.getElementById('rr-periodo').value) }) });
-        estado.innerHTML = `<b style="color:var(--good)">✔ Mandado por ${escHtml((r.canales || []).map(x => CANALES[x] || x).join(', '))}.</b>`;
-      } catch (e) { estado.innerHTML = `<b style="color:var(--critical)">✗ ${escHtml(e.message)}</b>`; }
-      b.disabled = false;
-    }
-  });
-  document.getElementById('rr-aplicar').addEventListener('click', () => { esperas = 0; datos = null; cargar(); });
+  const POST = cuerpo => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const estado = (id, texto, nivel) => { const e = porId(id); if (e) e.innerHTML = nivel ? `<span class="rp-e" data-nivel="${nivel}">${escHtml(texto)}</span>` : escHtml(texto); };
+
+  async function guardar(b) {
+    const dias = [...document.querySelectorAll('#rr-dias-envio input:checked')].map(i => Number(i.dataset.d));
+    b.disabled = true; estado('rr-envio-estado', 'Guardando…');
+    try {
+      cfg = await pedirJSON('/api/reporte-repro/config', POST({ activo: porId('rr-activo').checked, dias, hora: porId('rr-hora').value, periodo_dias: Number(porId('rr-periodo').value) }));
+      pintarEnvio();
+      estado('rr-envio-estado', 'Guardado', 'bien');
+    } catch (e) { b.disabled = false; estado('rr-envio-estado', 'No se guardó: ' + e.message, 'mal'); }
+  }
+
+  // Manda lo que se está viendo (el tambo y el período de la pantalla) y pregunta antes: le llega a gente.
+  async function mandar(b) {
+    const este = pedido, titulo = datos.texto.split('\n')[0].replace(/\*/g, '');
+    const canales = cfg && cfg.canales.length ? nombres(cfg.canales) : 'los canales tildados en Alertas';
+    if (!confirm(`¿Mandar ahora «${titulo}» (${datos.reporte.periodo.etiqueta}) por ${canales}? Les llega a los destinatarios de siempre.`)) return;
+    b.disabled = true; estado('rr-enviar-estado', 'Armando y mandando…');
+    let texto, nivel;
+    try {
+      const r = await pedirJSON(`/api/reporte-repro/enviar?tambo=${encodeURIComponent(tamboDe)}`, POST({ dias: datos.reporte.periodo.dias }));
+      [texto, nivel] = [`Mandado por ${nombres(r.canales || [])}`, 'bien'];
+    } catch (e) { [texto, nivel] = ['No se mandó: ' + e.message, 'mal']; }
+    if (este !== pedido) return;                       // ya hay otro reporte en pantalla: este resultado no es de ese
+    b.disabled = false; estado('rr-enviar-estado', texto, nivel);
+  }
+
+  porId('rr-envio').addEventListener('click', ev => { const b = ev.target.closest('#rr-guardar'); if (b) guardar(b); });
+  porId('rr-cuerpo').addEventListener('click', ev => { const b = ev.target.closest('#rr-enviar'); if (b) mandar(b); });
+  porId('rr-dias').addEventListener('change', () => { esperas = 0; cargar(); });
 
   globalThis.reporteRepro = {
-    cargar: () => { cargarEnvio(); return cargar(); },
-    tieneDatos: () => !!datos && tamboDe === tamboActual,
-    parar: () => { clearTimeout(reintento); pedido++; },
-    olvidar: () => { clearTimeout(reintento); pedido++; datos = null; ['rr-cuerpo', 'rr-info'].forEach(id => { document.getElementById(id).innerHTML = ''; }); },
+    cargar, abrirEnvio, mandar, tieneDatos: () => !!datos && tamboDe === tamboActual,
+    parar: () => { if (!datos) vaciar(); },
+    olvidar: () => { vaciar(); esperas = 0; porId('rr-info').textContent = ''; },
+    pintar: d => { datos = d; tamboDe = tamboActual; render(); },
   };
 })();
 </script>
