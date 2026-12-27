@@ -530,7 +530,7 @@ class TestAgenteYWhatsApp(Base):
         class _Texto:
             type, text = "text", "listo"
 
-            def model_dump(self):
+            def model_dump(self, **_):
                 return {"type": "text", "text": self.text}
 
         content = [_Texto()]

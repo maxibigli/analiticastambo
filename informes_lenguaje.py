@@ -293,7 +293,7 @@ def _hoy(hoy) -> datetime.date:
 def _texto_de(resp) -> str:
     """El texto de la respuesta. Una respuesta cortada por largo o rechazada NO se interpreta ni se repite: no hay definición."""
     parada = getattr(resp, "stop_reason", None)
-    if parada == "max_tokens":
+    if parada in ("max_tokens", "schema_enforcement_failed"):       # el segundo: un JSON que no llegó a cumplir el formato
         raise IAFallo("La respuesta de la IA salió cortada. Probá con un pedido más corto o armá el informe a mano.")
     if parada == "refusal":
         raise IAFallo("La IA no quiso armar ese informe. Probá decirlo de otra forma o armalo a mano.")

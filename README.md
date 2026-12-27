@@ -208,7 +208,7 @@ cubren las mismas categorías de trabajo diario.
   lactancia, reproducción, inseminaciones, partos, alertas de conductividad
   (posible mastitis), tratamientos y diagnósticos frecuentes.
 - **Preguntas libres con IA**: escribe una pregunta en español; Claude
-  (`claude-haiku-4-5`, el modelo más económico) la traduce a SQL de solo lectura,
+  (`claude-haiku-5-5`, el modelo más económico) la traduce a SQL de solo lectura,
   se ejecuta contra DDM y devuelve gráfica, tabla y un análisis breve orientado a
   decisiones. El modelo se configura en `ai.py` (constante `MODEL`).
 - **Reportes**: exportación a CSV y impresión/PDF de cualquier resultado.

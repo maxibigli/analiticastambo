@@ -17,7 +17,7 @@ import whatsapp  # noqa: E402
 
 
 class Bloque(SimpleNamespace):
-    def model_dump(self):
+    def model_dump(self, **_):
         return dict(self.__dict__)
 
 
@@ -138,6 +138,48 @@ class TestPartesDeWhatsApp(unittest.TestCase):
         self.assertTrue(all(0 < len(x) <= whatsapp.LARGO_MAX for x in p))
         self.assertEqual("".join("".join(p).split()), "".join(t.split()))
         self.assertEqual(whatsapp.partes("corto"), ["corto"])
+
+
+class CambioDeModelo(TestResponder):
+    """Sonnet 5.6 rechaza (400) una charla que le devuelve su razonamiento si algo anterior cambió: las instrucciones (al elegir otro
+    formato), las herramientas o un mensaje. Y su esfuerzo de fábrica es otro."""
+    PIENSA = Bloque(type="thinking", thinking="", signature="firma")
+
+    def con_razonamiento(self, r):
+        r.content.insert(0, self.PIENSA)
+        return r
+
+    def test_modelos_y_esfuerzo_explicitos(self):
+        self.assertEqual((agente.MODEL, ai.MODEL), ("claude-sonnet-5-6", "claude-haiku-5-5"))
+        self.preguntar([texto("ok")])
+        self.assertEqual(self.pedidos[0]["output_config"], {"effort": "medium"})
+        self.assertNotIn("thinking", self.pedidos[0])
+
+    def test_el_razonamiento_de_la_pregunta_anterior_no_se_reenvia(self):
+        r = self.preguntar([self.con_razonamiento(uso()), self.con_razonamiento(texto("hola"))])
+        self.preguntar([texto("chau")], historial=r["mensajes"], formato="tabla")
+        enviado = self.pedidos[0]["messages"]
+        self.assertNotIn('"thinking"', json.dumps(enviado))
+        self.assertEqual([m["role"] for m in enviado], ["user", "assistant", "user", "assistant", "user"])
+        self.assertTrue(all(m["content"] for m in enviado))
+
+    def test_dentro_de_una_pregunta_solo_se_agrega_al_final(self):
+        self.preguntar([self.con_razonamiento(uso()), self.con_razonamiento(texto("sin gráfico")), texto("listo")], formato="informe")
+
+        def limpio(p):
+            return [{"role": m["role"], "content": [{k: v for k, v in b.items() if k != "cache_control"} for b in m["content"]]
+                     if isinstance(m["content"], list) else m["content"]} for m in p["messages"]]
+        for antes, despues in zip(self.pedidos, self.pedidos[1:]):
+            self.assertEqual(limpio(despues)[:len(antes["messages"])], limpio(antes))
+            self.assertEqual((antes["system"], antes["tools"]), (despues["system"], despues["tools"]))
+        self.assertIn('"thinking"', json.dumps(self.pedidos[1]["messages"]))
+
+    def test_un_json_que_no_cumplio_el_formato_no_se_usa(self):
+        with self.assertRaises(ai.RespuestaIncompleta):
+            ai._texto_completo(texto('{"sql": "SELECT 1"}', "schema_enforcement_failed"))
+        import informes_lenguaje
+        with self.assertRaises(informes_lenguaje.IAFallo):
+            informes_lenguaje._texto_de(texto("{}", "schema_enforcement_failed"))
 
 
 if __name__ == "__main__":

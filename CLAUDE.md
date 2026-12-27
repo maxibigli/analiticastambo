@@ -1949,7 +1949,10 @@ Probado con un cliente de mentira (`tests/test_agente.py`); **falta una pregunta
 
   * **El modelo razona antes de contestar aunque no se le pida, y eso cuenta en `max_tokens`**: con los topes de antes una respuesta podía salir
     cortada o vacía. Topes nuevos en `agente.py`, `informes_lenguaje.py` y `vigilante_aviso.py`. Los avisos van con esfuerzo `low` (tienen 20 s para
-    contestar) y el armado de informes con `medium`; el chat, con el de fábrica (`high`).
+    contestar) y el armado de informes y el chat con `medium` (`agente.ESFUERZO`).
+  * **Modelos (27/12/2026): Sonnet 5.6** en chat, avisos e informes (`agente.MODEL`) y **Haiku 5.5** en la traducción a SQL (`ai.MODEL`). Sonnet 5.6
+    rechaza una charla que le devuelve su razonamiento si cambió algo anterior: entre preguntas se saca (`_sin_razonamiento`) y dentro de una
+    pregunta **solo se agrega al final**: no tocar instrucciones, herramientas ni mensajes ya mandados. No acepta `tool_choice` forzado ni `temperature`.
   * **Un aviso cortado por largo no se manda**: sale el texto fijo.
   * **La última vuelta va sin herramientas** (`tool_choice: none`): contesta con lo leído en vez de perderlo todo.
   * Una herramienta pedida a medias (respuesta cortada) no se ejecuta. Una respuesta vacía o rechazada se explica y no queda en la charla.

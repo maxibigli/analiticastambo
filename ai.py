@@ -8,7 +8,7 @@ import anthropic
 
 from schema_context import SCHEMA_DOC
 
-MODEL = "claude-haiku-4-5"
+MODEL = "claude-haiku-5-5"
 
 _SYSTEM_SQL = (
     "Eres un analista experto en T-SQL para la base de datos DelPro (DDM) de un "
@@ -66,7 +66,7 @@ def _texto_completo(response) -> str:
     texto = "".join(b.text for b in response.content if b.type == "text")
     if response.stop_reason == "refusal":
         raise RespuestaIncompleta("la IA no quiso contestar esa pregunta. Probá escribirla de otra forma.")
-    if response.stop_reason == "max_tokens" or not texto.strip():
+    if response.stop_reason in ("max_tokens", "schema_enforcement_failed") or not texto.strip():
         raise RespuestaIncompleta("la respuesta de la IA llegó incompleta. Probá con una pregunta más puntual.")
     return texto
 
@@ -85,7 +85,7 @@ def pregunta_a_sql(pregunta: str) -> dict:
             "text": _SYSTEM_SQL,
             "cache_control": {"type": "ephemeral"},
         }],
-        output_config={"format": {"type": "json_schema", "schema": _CHART_SCHEMA}},
+        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": _CHART_SCHEMA}},
         messages=[{"role": "user", "content": pregunta}],
     )
     try:
@@ -99,7 +99,8 @@ def analizar_resultados(pregunta: str, columns: list, rows: list) -> str:
     muestra = {"columnas": columns, "filas": rows[:60], "total_filas": len(rows)}
     response = _client().messages.create(
         model=MODEL,
-        max_tokens=2000,
+        max_tokens=4000,           # incluye lo que razona antes de escribir
+        output_config={"effort": "low"},
         system=(
             "Eres asesor de gestión de un tambo lechero. Recibes una pregunta y los "
             "datos que respondieron esa pregunta (obtenidos de DelPro). Escribe un "

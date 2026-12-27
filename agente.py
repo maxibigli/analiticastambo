@@ -53,7 +53,8 @@ import ai
 import db
 import tambos
 
-MODEL = "claude-sonnet-5"
+MODEL = "claude-sonnet-5-6"
+ESFUERZO = "medium"            # cuánto razona el chat: explícito, porque el de fábrica cambia de un modelo a otro
 MAX_TURNOS = 8                  # tope de ida-y-vuelta con herramientas por pregunta
 # Este modelo razona antes de contestar aunque no se le pida, y lo que razona cuenta en el mismo tope: con 2.000 (y
 # 5.000 para un informe) la respuesta podía salir cortada o vacía. Es un techo, no un gasto: se paga lo que se usa.
@@ -810,6 +811,22 @@ def _mensaje_sistema(tambo: str, estilo: str | None = None, formato: str | None 
 _CACHE = {"type": "ephemeral"}
 
 
+def _sin_razonamiento(historial: list) -> list:
+    """La charla anterior sin los bloques de razonamiento. El modelo rechaza (400) los que le vuelven si algo de lo anterior cambió, y entre
+    dos preguntas cambia: las instrucciones llevan la fecha y el formato elegido. Dentro de una misma pregunta se reenvían intactos."""
+    limpio = []
+    for m in historial:
+        contenido = m.get("content") if isinstance(m, dict) else None
+        if isinstance(contenido, list):
+            contenido = [b for b in contenido
+                         if not (isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"))]
+            if not contenido:
+                continue
+            m = {**m, "content": contenido}
+        limpio.append(m)
+    return limpio
+
+
 def _con_marca_de_cache(mensajes: list) -> list:
     """Los mismos mensajes con la marca de caché en el último bloque. Cada vuelta reenvía todo lo anterior: con la marca,
     lo repetido se cobra como lectura de caché. Va en una copia: guardada en el historial se juntarían más marcas de las
@@ -855,8 +872,9 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
 
     `sql_libre=False` saca la herramienta de SQL: lee la base entera, que puede tener otros tambos (lo decide `app.py`)."""
     client = _cliente_interno(tambo)
-    previos = list(historial or [])
-    mensajes = previos + [{"role": "user", "content": pregunta}]
+    previos = _sin_razonamiento(historial or [])
+    # Como bloque y no como texto suelto: así cada vuelta manda exactamente lo mismo que la anterior, más lo nuevo.
+    mensajes = previos + [{"role": "user", "content": [{"type": "text", "text": pregunta}]}]
     pasos = []
     graficos: list[dict] = []
     numeros: list[float] = []          # todo número que devolvió una herramienta en esta charla
@@ -884,9 +902,9 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
         cierre = {"tool_choice": {"type": "none"}} if turno + 1 == MAX_TURNOS else {}
         resp = api.messages.create(
             model=MODEL, max_tokens=max_tokens, system=system,
-            tools=herramientas, messages=_con_marca_de_cache(mensajes), **cierre,
+            output_config={"effort": ESFUERZO}, tools=herramientas, messages=_con_marca_de_cache(mensajes), **cierre,
         )
-        bloques_salida = [b.model_dump() for b in resp.content]
+        bloques_salida = [b.model_dump(exclude_unset=True) for b in resp.content]     # tal cual llegó, sin campos vacíos agregados
         mensajes.append({"role": "assistant", "content": bloques_salida})
 
         usos = [b for b in resp.content if b.type == "tool_use"]
@@ -906,12 +924,12 @@ def responder(pregunta: str, tambo: str, historial: list | None = None, estilo: 
             if (con_graficos and formato in ("grafico", "informe") and not graficos
                     and not exigio_graficos and turno + 1 < MAX_TURNOS):
                 exigio_graficos = True
-                mensajes.append({"role": "user", "content": (
+                mensajes.append({"role": "user", "content": [{"type": "text", "text": (
                     f"El usuario eligió el formato {formato.upper()} y todavía no armaste ningún gráfico: "
                     "los marcadores [[gN]] solo existen si antes llamaste a la herramienta `graficar`. "
                     "Llamala ahora con los datos que ya tenés (uno por cada gráfico que pensabas poner) y "
                     "después volvé a escribir la respuesta completa con los marcadores que ella te devuelva. "
-                    "Si de verdad no hay datos para graficar, decilo en una línea y respondé sin marcadores.")})
+                    "Si de verdad no hay datos para graficar, decilo en una línea y respondé sin marcadores.")}]})
                 continue
             if resp.stop_reason == "max_tokens":
                 # Un informe cortado a mitad de una frase parece terminado y no lo está.
