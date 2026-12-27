@@ -2239,53 +2239,33 @@
     {# Los gráficos de esta tarjeta: ver templates/_prod_rodeo.html #}
     {% include '_prod_rodeo.html' %}
 
-    <section class="card" id="salud-podal-card">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <h2 style="margin:0">🦶 Problemas podales <span class="chip ambar">EXPERIMENTAL</span></h2>
-      </div>
+    <div id="salud-podal-card">
+      <h2 class="tb-tramo">Problemas podales <span class="chip ambar">Experimental</span></h2>
+      <p class="rend-que">La cámara puntúa cómo camina cada vaca: de 1 (normal) a 5 (renguera severa). Es una estimación, no reemplaza al veterinario.</p>
+      <p class="rend-que" id="podal-nada" hidden>Todavía no hay mediciones de renguera para mostrar en este tambo.</p>
 
       {# Lo que mide la Jetson (solo administradores): ver templates/_podal_jetson.html #}
       {% if 'configuracion' in paginas_visibles %}{% include '_podal_jetson.html' %}{% endif %}
 
       {# El módulo anterior (cámaras conectadas directo a LactIA, `config_podal.py`): se muestra solo si este tambo lo tiene configurado. #}
       <div id="podal-legado" hidden>
-      <span class="aviso">Cámaras en la salida de la rotativa: una confirma el instante de paso, la otra mide
-        cómo camina la vaca. Score 1 (normal) a 5 (renguera severa) — heurístico sin calibrar todavía con
-        video real de este tambo, no reemplaza el diagnóstico del veterinario.</span>
-      <div id="podal-camaras" class="aviso" style="margin-top:8px"></div>
-
-      <div class="grid2" style="margin-top:12px">
-        <div>
-          <div class="aviso" style="margin-bottom:6px">Cámara de posición</div>
-          <div class="podal-cam-box">
-            <img id="podal-img-posicion" alt="Cámara de posición" hidden>
-            <div id="podal-img-posicion-vacio" class="aviso">Sin imagen</div>
-          </div>
+        <h2 class="tb-tramo">Cámaras de la salida de la rotativa</h2>
+        <div id="podal-camaras" class="rend-que"></div>
+        <div class="rend-grilla">
+          <section class="rend-g rend-ancho"><h3>Vacas con alerta</h3><div id="podal-cuerpo"></div></section>
+          <section class="rend-g"><h3>Cámara de posición</h3>
+            <div class="podal-cam-box"><img id="podal-img-posicion" alt="Cámara de posición" hidden><div id="podal-img-posicion-vacio" class="aviso">Sin imagen</div></div></section>
+          <section class="rend-g"><h3>Cámara de marcha</h3>
+            <div class="podal-cam-box"><img id="podal-img-marcha" alt="Cámara de marcha" hidden><div id="podal-img-marcha-vacio" class="aviso">Sin imagen</div></div></section>
+          <section class="rend-g rend-ancho"><h3>Últimas pasadas</h3><div id="podal-recientes"></div></section>
+          <section class="rend-g rend-ancho"><h3>Cómo viene una vaca</h3>
+            <div class="rend-elegir"><label>Vaca <input type="text" id="podal-buscar-rp" inputmode="numeric" style="width:110px"></label>
+              <button class="secundario" id="podal-buscar-btn">Ver</button></div>
+            <p class="rend-que" id="podal-tendencia-estado" role="status"></p>
+            <div class="chart-box" id="podal-chart-box" style="height:220px" hidden><canvas id="chart-podal"></canvas></div></section>
         </div>
-        <div>
-          <div class="aviso" style="margin-bottom:6px">Cámara de marcha</div>
-          <div class="podal-cam-box">
-            <img id="podal-img-marcha" alt="Cámara de marcha" hidden>
-            <div id="podal-img-marcha-vacio" class="aviso">Sin imagen</div>
-          </div>
-        </div>
-      </div>
-
-      <h3 style="margin:18px 0 6px">Actividad en tiempo real</h3>
-      <span class="aviso">Últimas pasadas detectadas por las cámaras, se actualiza solo cada pocos segundos.</span>
-      <div id="podal-recientes" style="margin-top:8px"></div>
-
-      <h3 style="margin:18px 0 6px">Vacas con alerta</h3>
-      <div id="podal-cuerpo"></div>
-      <div class="controls" style="margin-top:14px;align-items:center">
-        <input type="text" id="podal-buscar-rp" placeholder="Ver tendencia de una vaca (RP)…" style="width:200px">
-        <button class="secundario" id="podal-buscar-btn">Ver tendencia</button>
-      </div>
-      <div class="chart-box" id="podal-chart-box" style="height:220px;margin-top:10px" hidden>
-        <canvas id="chart-podal"></canvas>
-      </div>
       </div>{# /podal-legado #}
-    </section>
+    </div>
 
     {# Pestaña "Análisis de RCS": el RCS de los controles lecheros en el tiempo,
        por rodeo, con un rango de fechas elegible y comparación contra otro

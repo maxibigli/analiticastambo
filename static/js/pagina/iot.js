@@ -530,22 +530,26 @@ document.getElementById('salud-resumen-card')?.addEventListener('click', ev => {
 });
 
 
+// Sin cámaras propias ni nada de la Jetson, la pestaña lo dice en vez de quedar vacía.
+function avisoPodalVacio() {
+  const jetson = document.getElementById('podal-jetson');
+  document.getElementById('podal-nada').hidden = !document.getElementById('podal-legado').hidden || !!(jetson && !jetson.hidden);
+}
+
 function pintarPodalCamaras(estado) {
   const cont = document.getElementById('podal-camaras');
   // El módulo anterior solo se ve si el tambo lo tiene configurado; si no, queda lo que mide la Jetson (templates/_podal_jetson.html).
   document.getElementById('podal-legado').hidden = !(estado && estado.habilitado);
+  avisoPodalVacio();
   if (!estado || !estado.habilitado) {
-    cont.innerHTML = 'Sin cámaras configuradas para este tambo (ver <code>config_podal.py</code>).';
+    cont.innerHTML = '';
     return;
   }
-  const punto = ok => `<span style="color:${ok ? 'var(--good)' : 'var(--critical)'}">●</span>`;
-  cont.innerHTML = `${punto(estado.camara_marcha_conectada)} Cámara de marcha
-    ${punto(estado.camara_posicion_conectada)} Cámara de posición
-    ${estado.activa && estado.detectando ? '<span class="chip ambar" style="margin-left:6px">detectando…</span>' : ''}
-    <button class="secundario" id="podal-toggle" style="margin-left:10px">
-      ${estado.activa ? 'Detener captura' : 'Iniciar captura'}
-    </button>
-    ${estado.ultimo_error ? `<span style="color:var(--critical)"> — ${estado.ultimo_error}</span>` : ''}`;
+  const camara = (nombre, ok) => `${nombre}: <b style="color:${ok ? 'var(--good)' : 'var(--critical)'}">${ok ? 'conectada' : 'sin conexión'}</b>`;
+  cont.innerHTML = `${camara('Cámara de marcha', estado.camara_marcha_conectada)}, ${camara('cámara de posición', estado.camara_posicion_conectada)}.
+    ${estado.activa && estado.detectando ? 'Detectando.' : ''}
+    ${estado.ultimo_error ? `Último error: ${escHtml(estado.ultimo_error)}` : ''}
+    <button class="secundario" id="podal-toggle">${estado.activa ? 'Detener captura' : 'Iniciar captura'}</button>`;
   document.getElementById('podal-toggle').addEventListener('click', async () => {
     await pedirJSON(`/api/podal/${estado.activa ? 'detener' : 'iniciar'}?tambo=${encodeURIComponent(tamboActual)}`,
       { method: 'POST' });
@@ -568,68 +572,73 @@ function pintarPodalSnapshots(estado) {
   });
 }
 
+const colorPodal = s => s >= 4 ? 'var(--critical)' : (s >= 3 ? 'var(--warning)' : 'var(--good)');
+const puntajePodal = s => s == null ? '—' : `<b style="color:${colorPodal(s)}">${escHtml(fmt(s))}</b>`;
+
 function pintarPodalRecientes(lecturas) {
   const cont = document.getElementById('podal-recientes');
   if (!lecturas.length) {
-    cont.innerHTML = `<div class="aviso">Todavía no se registró ninguna pasada.</div>`;
+    cont.innerHTML = '<p class="rend-que">Todavía no se registró ninguna pasada.</p>';
     return;
   }
-  const colorScore = s => s >= 4 ? 'var(--critical)' : (s >= 3 ? 'var(--warning)' : 'var(--good)');
-  cont.innerHTML = `<div class="tabla-scroll" style="max-height:240px"><table>
-    <thead><tr><th>Hora</th><th>Vaca</th><th>Score</th><th>Motivo</th></tr></thead>
+  cont.innerHTML = `<div class="rcs-lista"><table class="rcs-tabla">
+    <thead><tr><th>Vaca</th><th>Puntaje</th><th>Cuándo</th><th class="texto">Motivo</th></tr></thead>
     <tbody>` + lecturas.map(l => `<tr>
-      <td>${l.ts}</td>
-      <td>${l.rp != null ? (enlaceRP(l.rp) ?? fmt(l.rp)) : '<span class="aviso">sin identificar</span>'}</td>
-      <td style="font-weight:700;color:${colorScore(l.score)}">${l.score}</td>
-      <td>${(l.motivos || []).join(' · ') || '—'}</td>
-    </tr>`).join('') + `</tbody></table></div>`;
+      <td>${l.rp != null ? (enlaceRP(l.rp) ?? escHtml(l.rp)) : 'Sin identificar'}</td>
+      <td>${puntajePodal(l.score)}</td>
+      <td>${escHtml(valorTarea(l.ts))}</td>
+      <td class="texto">${escHtml((l.motivos || []).join(', ') || '—')}</td>
+    </tr>`).join('') + '</tbody></table></div>';
 }
 
 function pintarPodal(d) {
   const cont = document.getElementById('podal-cuerpo');
   const vacas = d.vacas || [];
   if (!vacas.length) {
-    cont.innerHTML = `<div class="aviso" style="margin-top:6px">Ninguna vaca con alerta de renguera. ✔</div>`;
+    cont.innerHTML = '<p class="rend-que">Ninguna vaca con alerta de renguera.</p>';
     return;
   }
-  cont.innerHTML = `<div class="tabla-scroll" style="max-height:360px"><table>
-    <thead><tr><th>Vaca</th><th>Score reciente</th><th>Referencia</th><th>Tendencia</th>
-      <th>Lecturas</th><th>Motivo</th></tr></thead>
+  cont.innerHTML = `<div class="rcs-lista"><table class="rcs-tabla">
+    <thead><tr><th>Vaca</th><th>Puntaje reciente</th><th>El de antes</th><th>Cambio</th>
+      <th>Pasadas</th><th class="texto">Motivo</th></tr></thead>
     <tbody>` + vacas.map(v => `<tr>
-      <td>${enlaceRP(v.rp) ?? fmt(v.rp)}</td>
-      <td style="font-weight:700;color:${v.score_reciente >= 4 ? 'var(--critical)' : 'var(--warning)'}">${v.score_reciente}</td>
-      <td>${v.score_referencia == null ? '—' : v.score_referencia}</td>
-      <td>${v.tendencia == null ? '—' : (v.tendencia > 0 ? '+' : '') + v.tendencia}</td>
-      <td>${v.n_lecturas}</td>
-      <td>${(v.motivos || []).join(' · ') || '—'}</td>
-    </tr>`).join('') + `</tbody></table></div>`;
+      <td>${enlaceRP(v.rp) ?? escHtml(v.rp)}</td>
+      <td>${puntajePodal(v.score_reciente)}</td>
+      <td>${v.score_referencia == null ? '—' : escHtml(fmt(v.score_referencia))}</td>
+      <td>${v.tendencia == null ? '—' : (v.tendencia > 0 ? '+' : '') + escHtml(fmt(v.tendencia))}</td>
+      <td>${escHtml(v.n_lecturas)}</td>
+      <td class="texto">${escHtml((v.motivos || []).join(', ') || '—')}</td>
+    </tr>`).join('') + '</tbody></table></div>';
 }
 
 let chartPodal = null;
 
 async function verTendenciaPodal(rp) {
-  const box = document.getElementById('podal-chart-box');
+  const box = document.getElementById('podal-chart-box'), estado = document.getElementById('podal-tendencia-estado');
+  const tambo = tamboActual;
+  box.hidden = true;
+  estado.textContent = 'Leyendo…';
   try {
-    const d = await pedirJSON(`/api/podal/historial/${encodeURIComponent(rp)}?tambo=${encodeURIComponent(tamboActual)}`);
+    const d = await pedirJSON(`/api/podal/historial/${encodeURIComponent(rp)}?tambo=${encodeURIComponent(tambo)}`);
+    if (tambo !== tamboActual) return;
     const lecturas = (d.lecturas || []).slice().reverse();
     if (!lecturas.length) {
-      box.hidden = true;
-      alert(`Sin lecturas guardadas para la vaca ${rp}.`);
+      estado.textContent = `La vaca ${rp} no tiene pasadas guardadas.`;
       return;
     }
+    estado.textContent = `Puntaje de la vaca ${rp} en cada pasada.`;
     box.hidden = false;
     chartPodal = dibujar('chart-podal', chartPodal, {
       type: 'line',
       data: {
-        labels: lecturas.map(l => l.ts),
-        datasets: [{ label: `Score renguera — vaca ${rp}`, data: lecturas.map(l => l.score),
+        labels: lecturas.map(l => valorTarea(l.ts)),
+        datasets: [{ label: `Puntaje de la vaca ${rp}`, data: lecturas.map(l => l.score),
           borderColor: css('--accent'), pointRadius: 2 }],
       },
-      options: baseOpts(true),
+      options: baseOpts(false),
     });
   } catch (e) {
-    box.hidden = true;
-    alert(e.message || 'No se pudo cargar la tendencia.');
+    if (tambo === tamboActual) estado.textContent = e.message || 'No se pudo leer cómo viene esa vaca.';
   }
 }
 
@@ -642,15 +651,29 @@ const PODAL_REFRESCO_MS = 4000;
 let podalTimer = null;
 
 async function cargarPodalVivo() {
+  const tambo = tamboActual;                     // si se cambia de tambo mientras contesta, esa respuesta no se pinta
   try {
-    const est = await pedirJSON('/api/podal/estado?tambo=' + encodeURIComponent(tamboActual));
+    const est = await pedirJSON('/api/podal/estado?tambo=' + encodeURIComponent(tambo));
+    if (tambo !== tamboActual) return;
     pintarPodalCamaras(est);
     pintarPodalSnapshots(est);
   } catch (e) { /* la tarjeta de salud ya muestra errores generales */ }
   try {
-    const rec = await pedirJSON('/api/podal/recientes?tambo=' + encodeURIComponent(tamboActual) + '&limite=15');
-    pintarPodalRecientes(rec.lecturas || []);
+    const rec = await pedirJSON('/api/podal/recientes?tambo=' + encodeURIComponent(tambo) + '&limite=15');
+    if (tambo === tamboActual) pintarPodalRecientes(rec.lecturas || []);
   } catch (e) { /* idem */ }
+}
+
+// Al cambiar de tambo: nada del anterior queda a la vista.
+let podalDe = null;
+function olvidarPodal() {
+  if (podalDe === tamboActual) return;           // «Actualizar» en el mismo tambo: lo elegido queda
+  podalDe = tamboActual;
+  document.getElementById('podal-legado').hidden = true;
+  document.getElementById('podal-chart-box').hidden = true;
+  document.getElementById('podal-recientes').innerHTML = '';
+  document.getElementById('podal-tendencia-estado').textContent = '';
+  window.podalJetsonOlvidar?.();
 }
 
 function iniciarPodalVivo() {

@@ -662,6 +662,8 @@ async function cargarSalud(limpiar = true) {
     document.getElementById('cond-cuerpo').hidden = true;
     document.getElementById('bcs-cuerpo').hidden = true;
     condicionEnVivo(saludTabActual === 'bcs');
+    olvidarPodal();
+    if (saludTabActual === 'podal' && paginaActual === 'salud') iniciarPodalVivo();
   }
   const estado = document.getElementById('salud-estado');
   if (limpiar) estado.textContent = 'Leyendo…';
