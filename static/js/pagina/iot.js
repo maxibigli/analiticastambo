@@ -1,20 +1,23 @@
 // --- Monitoreo IoT en tiempo real (gateway M300) ----------------------------
-const FASE_CLASE = { 'ORDEÑO': 'fase-ordeno', 'LAVANDO': 'fase-lavando',
-                     'BARRIDO': 'fase-barrido', 'APAGADO': 'fase-apagado' };
-const FASE_ICONO = { 'ORDEÑO': '🥛', 'LAVANDO': '🧼', 'BARRIDO': '💨', 'APAGADO': '⏻' };
+// El estado llega del servidor en mayúsculas porque así lo muestra la pantalla táctil; un estado que dio el tambo
+// (la lavadora, un portón…) no está en esta tabla y va tal cual lo escribió.
+const FASE_TEXTO = { 'ORDEÑO': 'Ordeño', 'LAVANDO': 'Lavando', 'BARRIDO': 'Barrido', 'APAGADO': 'Apagado' };
 
 function pintarIotEstado(sistema) {
-  const cont = document.getElementById('iot-estado-cuerpo');
-  // Un estado que dio el tambo (la lavadora, un portón…) no está en la tabla de arriba: se pinta como los de equipo.
-  const cls = FASE_CLASE[sistema.estado] || (sistema.equipo ? 'fase-lavando' : 'fase-apagado');
-  const desde = sistema.desde ? `desde ${String(sistema.desde).replace('T', ' ').slice(0, 16)}` : '';
-  cont.innerHTML = `<div class="iot-estado ${cls}">
-    <div class="iot-estado-punto"></div>
-    <div>
-      <div class="iot-estado-texto">${FASE_ICONO[sistema.estado] || (sistema.equipo ? '⚙️' : '')} ${escHtml(sistema.estado)}</div>
-      <div class="iot-estado-desde">${desde}</div>
-    </div>
+  const desde = sistema.desde ? `Desde el ${fechaCortaIot(String(sistema.desde).replace(' ', 'T'))}` : '';
+  document.getElementById('iot-estado-cuerpo').innerHTML = `<div class="iot-estado${sistema.estado === 'APAGADO' ? '' : ' en-marcha'}">
+    <span class="iot-estado-punto"></span>
+    <span class="iot-estado-texto">${escHtml(FASE_TEXTO[sistema.estado] || sistema.estado)}</span>
+    <span class="iot-estado-desde">${escHtml(desde)}</span>
   </div>`;
+}
+
+// Lo que hay que mirar, dicho en una línea arriba de las tarjetas: primero lo rojo, después lo amarillo y los mudos.
+function avisoIot(sensores) {
+  const lista = zona => sensores.filter(s => !s.sin_datos && s.zona === zona).map(s => s.tipo === 'digital' ? `${s.label} (${s.estado})` : s.label);
+  const partes = [['Fuera de rango', lista('rojo')], ['Pide atención', lista('amarillo')],
+                  ['Sin datos', sensores.filter(s => s.sin_datos).map(s => s.label)]];
+  return partes.filter(([, l]) => l.length).map(([t, l]) => `${t}: ${l.join(', ')}.`).join(' ');
 }
 
 // --- Sensores del panel: digital o dial, zona de color y clic = historial ---------
@@ -69,24 +72,23 @@ function dialIotSVG(s) {
   </svg>`;
 }
 
+const conUnidadIot = (v, u) => fmt(v) + (/^[a-z]/i.test(u || '') ? ' ' : '') + (u || '');   // 8,1°C y 67%, pero 46,2 kPa
+
 function ultimaLecturaIot(s) {
   if (!s.fecha_hora) return 'nunca mandó datos';
-  const d = new Date(s.fecha_hora);
-  const cuando = d.toLocaleString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit',
-    hour: '2-digit', minute: '2-digit', hour12: false });
   const ultimo = s.tipo === 'digital' ? (s.ultimo_estado ? ` (${s.ultimo_estado})` : '')
-    : (s.ultimo_valor != null ? ` (${fmt(s.ultimo_valor)}${s.unidad || ''})` : '');
-  return 'último dato: ' + cuando + ultimo;
+    : (s.ultimo_valor != null ? ` (${conUnidadIot(s.ultimo_valor, s.unidad)})` : '');
+  return 'último dato: ' + fechaCortaIot(String(s.fecha_hora).replace(' ', 'T')) + ultimo;
 }
 
 // OJO: la pantalla ESP32 muestra estas mismas tarjetas con los textos armados en `iot_pantalla.py` (valor, zona, detalle y
-// dial). Si cambia una tarjeta acá, cambiar también allá.
+// dial). Si cambia una tarjeta acá, cambiar también allá. (La fecha acá lleva el día de la semana; allá no entra.)
 // Un sensor digital muestra el texto de su estado (el que le puso el tambo) en el color de ese estado. No tiene dial ni
 // historial: es un contacto de dos estados.
 function iotTarjetaDigitalHTML(s) {
   const sub = s.sin_datos ? ultimaLecturaIot(s)
     : !s.entrada ? 'sin entrada asignada'
-    : s.fecha_hora ? String(s.fecha_hora).replace('T', ' ').slice(0, 16) : 'esperando lectura';
+    : s.fecha_hora ? fechaCortaIot(String(s.fecha_hora).replace(' ', 'T')) : 'esperando lectura';
   const chip = s.sin_datos ? '<div class="iot-zona sin-datos">Sin datos</div>' : '';
   // Con entrada asignada es un botón: clic = historial de cambios. Sin entrada no hay nada que mostrar.
   const clic = s.entrada ? `data-sensor="${escHtml(s.clave)}" aria-label="Ver el historial de ${escHtml(s.label)}"` : '';
@@ -102,11 +104,11 @@ function iotTarjetaDigitalHTML(s) {
 function iotTarjetaHTML(s) {
   if (s.tipo === 'digital') return iotTarjetaDigitalHTML(s);
   const sinDato = s.valor == null;
-  const valor = sinDato ? '—' : fmt(s.valor) + (s.unidad || '');
+  const valor = sinDato ? '—' : conUnidadIot(s.valor, s.unidad);
   // Un sensor mudo NO muestra su última medición como si fuera la de ahora: «Sin datos», con cuándo habló por última vez
   // (fecha con día de la semana, no «hace 3 h»: el panel puede quedar abierto).
   const sub = s.sin_datos ? ultimaLecturaIot(s) : sinDato ? 'sin instalar'
-    : (s.fecha_hora ? String(s.fecha_hora).replace('T', ' ').slice(0, 16) : '');
+    : (s.fecha_hora ? fechaCortaIot(String(s.fecha_hora).replace(' ', 'T')) : '');
   const chip = s.sin_datos ? '<div class="iot-zona sin-datos">Sin datos</div>'
     : s.zona ? `<div class="iot-zona ${s.zona}">${ZONA_TEXTO[s.zona]}</div>` : '';
   return `<button type="button" class="lac-metric iot-tarjeta t-${s.tamano || 'mediano'}${s.zona ? ' zona-' + s.zona : ''}${s.sin_datos ? ' sin-datos' : ''}"
@@ -119,6 +121,11 @@ function iotTarjetaHTML(s) {
   </button>`;
 }
 
+// Sin instalar = nunca mandó nada y nadie lo espera (un sensor con límites cargados que calla es «Sin datos», y ese se ve).
+function sinInstalarIot(s) {
+  return !s.sin_datos && !s.fecha_hora && (s.tipo === 'digital' ? !s.entrada : s.valor == null);
+}
+
 let iotSensoresUltimo = '';
 function pintarIotSensores(sensores) {
   // Se vuelve a dibujar solo si algo cambió: el refresco es cada 5 s y un redibujado le saca el foco a quien navega
@@ -126,12 +133,18 @@ function pintarIotSensores(sensores) {
   const firma = JSON.stringify(sensores || []);
   if (firma === iotSensoresUltimo) return;
   iotSensoresUltimo = firma;
-  document.getElementById('iot-sensores-cuerpo').innerHTML = (sensores || []).map(iotTarjetaHTML).join('');
+  // Los que todavía no se cablearon no dicen nada: van nombrados aparte, sin ocupar una tarjeta cada uno.
+  const faltan = (sensores || []).filter(sinInstalarIot), hay = (sensores || []).filter(s => !sinInstalarIot(s));
+  document.getElementById('iot-sensores-cuerpo').innerHTML = hay.map(iotTarjetaHTML).join('')
+    || '<p class="rend-que">Todavía no hay ningún sensor mandando datos.</p>';
+  document.getElementById('iot-sin-instalar').hidden = !faltan.length;
+  document.getElementById('iot-sin-instalar-lista').textContent = faltan.map(s => s.label).join(', ') + '.';
+  document.getElementById('iot-sin-instalar-n').textContent = faltan.length === 1 ? '1 sensor sin instalar' : `${faltan.length} sensores sin instalar`;
 }
 
 document.getElementById('iot-sensores-cuerpo').addEventListener('click', ev => {
   const b = ev.target.closest('[data-sensor]');
-  if (b) abrirHistorialIot(b.dataset.sensor);
+  if (b) abrirHistorialIot(b.dataset.sensor, b.querySelector('.lac-metric__label').textContent);
 });
 
 // Fondo del gráfico del historial: las zonas de color del sensor, detrás de las líneas.
@@ -160,7 +173,7 @@ function etiquetaHistIot(t, rango) {   // t = '2026-11-22T15:10'
   const dm = `${t.slice(8, 10)}/${t.slice(5, 7)}`;
   if (rango === 'dia') return t.slice(11, 16);
   if (rango === 'anio') return dm;
-  return `${dm} ${t.slice(11, 13)}h`;
+  return `${dm} ${t.slice(11, 13)} h`;
 }
 
 const _DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -177,7 +190,7 @@ function duracionIot(seg) {          // 5400 -> '1 h 30 min'
 function pintarHistorialDigitalIot(d) {
   const r = d.resumen;
   document.getElementById('iot-hist-resumen').innerHTML = [
-    [`Tiempo «${d.texto_activo}»`, r.pct_activo == null ? '—' : `${duracionIot(r.activo_s)} (${fmt(r.pct_activo)} %)`],
+    [`Tiempo «${d.texto_activo}»`, r.pct_activo == null ? '—' : `${duracionIot(r.activo_s)} (${fmt(r.pct_activo)}%)`],
     ['Activaciones', r.activaciones.toLocaleString('es-AR')],
     ['Última activación', r.ultima_activacion ? fechaCortaIot(r.ultima_activacion) : '—'],
   ].map(([t, v]) => `<div><span class="lac-caption">${escHtml(t)}</span><b>${escHtml(String(v))}</b></div>`).join('');
@@ -194,13 +207,14 @@ function pintarHistorialDigitalIot(d) {
   opts.plugins.tooltip = { callbacks: {
     title: items => fechaCortaIot(aLocal(items[0].parsed.x).slice(0, 19)),
     label: c => c.parsed.y ? d.texto_activo : d.texto_inactivo } };
+  // En Chart.js 'before' es el que MANTIENE el estado hasta el cambio; con 'after' cada tramo se dibuja con el estado del siguiente.
   chartIotHist = dibujar('iot-hist-canvas', chartIotHist, { type: 'line', data: { datasets: [{
-    label: d.label, data: puntos, stepped: 'after', borderColor: css('--accent'), backgroundColor: css('--accent') + '26',
+    label: d.label, data: puntos, stepped: 'before', borderColor: css('--accent'), backgroundColor: css('--accent') + '26',
     fill: 'origin', borderWidth: 2, pointRadius: 0 }] }, options: opts });
   const caja = document.getElementById('iot-hist-cambios');
   caja.innerHTML = d.cambios.length
-    ? '<table style="font-size:13px"><tbody>' + d.cambios.map(c =>
-        `<tr><td style="padding:2px 18px 2px 0;white-space:nowrap">${escHtml(fechaCortaIot(c.fecha_hora))}</td>
+    ? '<table class="cl-tabla"><tbody>' + d.cambios.map(c =>
+        `<tr><td>${escHtml(fechaCortaIot(c.fecha_hora))}</td>
          <td><span class="iot-zona ${c.zona || ''}" style="margin:0">${escHtml(c.estado)}</span></td></tr>`).join('') + '</tbody></table>'
     : '';
 }
@@ -210,12 +224,11 @@ function pintarHistorialIot(d) {
   document.getElementById('iot-hist-explica-an').hidden = dig;
   document.getElementById('iot-hist-explica-dig').hidden = !dig;
   document.getElementById('iot-hist-cambios').hidden = !dig;
-  document.getElementById('iot-hist-titulo').textContent = `Historial · ${d.label}`;
+  document.getElementById('iot-hist-titulo').textContent = `Historial de ${d.label}`;
   if (dig) return pintarHistorialDigitalIot(d);
-  const u = d.unidad ? ' ' + d.unidad : '';
-  const r = d.resumen;
+    const r = d.resumen;
   document.getElementById('iot-hist-resumen').innerHTML = [['Mínimo', r.min], ['Promedio', r.prom], ['Máximo', r.max]]
-    .map(([t, v]) => `<div><span class="lac-caption">${t}</span><b>${v == null ? '—' : escHtml(fmt(v) + u)}</b></div>`)
+    .map(([t, v]) => `<div><span class="lac-caption">${t}</span><b>${v == null ? '—' : escHtml(conUnidadIot(v, d.unidad))}</b></div>`)
     .join('') + `<div><span class="lac-caption">${d.sensor === 'ith' ? 'Tramos' : 'Lecturas'}</span><b>${r.n.toLocaleString('es-AR')}</b></div>`;
 
   const etiquetas = d.puntos.map(p => etiquetaHistIot(p.t, d.rango));
@@ -227,7 +240,7 @@ function pintarHistorialIot(d) {
                     backgroundColor: css('--accent') + '1f' });
   }
   datasets.push({ label: 'Promedio', data: d.puntos.map(p => p.prom), borderColor: css('--accent'),
-                  backgroundColor: css('--accent'), borderWidth: 2, pointRadius: 0, tension: .2, spanGaps: true });
+                  backgroundColor: css('--accent'), borderWidth: 2, pointRadius: 0, tension: 0, spanGaps: true });
 
   // El eje incluye los límites de color, aunque los datos no lleguen: así se ve cuánto falta para cada zona.
   const lims = LIMITES_IOT.map(k => d.limites[k]).filter(v => v != null);
@@ -237,7 +250,7 @@ function pintarHistorialIot(d) {
   if (lims.length) { opts.scales.y.suggestedMin = Math.min(...lims); opts.scales.y.suggestedMax = Math.max(...lims); }
   opts.interaction = { mode: 'index', intersect: false };
   opts.plugins.iotZonas = { limites: d.limites };
-  opts.plugins.tooltip = { callbacks: { label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}${u}` } };
+  opts.plugins.tooltip = { callbacks: { label: c => `${c.dataset.label}: ${conUnidadIot(c.parsed.y, d.unidad)}` } };
   chartIotHist = dibujar('iot-hist-canvas', chartIotHist, { type: 'line', data: { labels: etiquetas, datasets }, options: opts });
 }
 
@@ -248,15 +261,20 @@ async function cargarHistorialIot() {
   try {
     const d = await pedirJSON(`/api/iot/historial?sensor=${encodeURIComponent(iotHistSensor)}&rango=${iotHistRango}`);
     if (pedido !== iotHistPedido) return;
-    pintarHistorialIot(d);
     const hay = d.tipo === 'digital' ? d.tramos.length : d.puntos.length;
+    document.getElementById('iot-hist-cuerpo').hidden = !hay;
+    if (hay) pintarHistorialIot(d);
     estado.textContent = hay ? '' : (d.tipo === 'digital' ? 'Todavía no hay cambios registrados en este período.' : 'Todavía no hay lecturas en este período.');
   } catch (e) {
-    if (pedido === iotHistPedido) estado.textContent = 'Error: ' + e.message;
+    if (pedido !== iotHistPedido) return;
+    document.getElementById('iot-hist-cuerpo').hidden = true;      // si no, quedaría el período anterior bajo el botón nuevo
+    estado.textContent = 'No se pudo leer el historial: ' + e.message;
   }
 }
 
-function abrirHistorialIot(clave) {
+function abrirHistorialIot(clave, nombre) {
+  document.getElementById('iot-hist-titulo').textContent = `Historial de ${nombre}`;
+  document.getElementById('iot-hist-cuerpo').hidden = true;      // lo del sensor anterior no puede quedar bajo este nombre
   iotHistSensor = clave;
   iotHistRango = 'dia';
   document.querySelectorAll('#iot-hist-tabs [data-rango]').forEach(b =>
@@ -286,13 +304,21 @@ const IOT_REFRESCO_MS = 5000;
 let iotTimer = null;
 
 async function cargarIot() {
+  const tambo = tamboActual, aviso = document.getElementById('iot-aviso'), tarjetas = document.getElementById('iot-sensores-cuerpo');
+  const decir = texto => { if (aviso.textContent !== texto) aviso.textContent = texto; aviso.hidden = !texto; };
   try {
-    const d = await pedirJSON('/api/iot/estado?tambo=' + encodeURIComponent(tamboActual));
+    const d = await pedirJSON('/api/iot/estado?tambo=' + encodeURIComponent(tambo));
+    if (tambo !== tamboActual) return;
     pintarIotEstado(d.sistema);
     pintarIotSensores(d.sensores);
+    tarjetas.classList.remove('viejo');
+    decir(avisoIot(d.sensores || []));
   } catch (e) {
-    document.getElementById('iot-estado-cuerpo').innerHTML =
-      `<div class="aviso">Error: ${e.message}</div>`;
+    if (tambo !== tamboActual) return;
+    // Lo que quedó en pantalla ya no es de ahora: se apaga el estado y las tarjetas van grises hasta que vuelva a responder.
+    document.getElementById('iot-estado-cuerpo').innerHTML = '';
+    tarjetas.classList.add('viejo');
+    decir(`No se pudo actualizar: ${e.message}.` + (tarjetas.children.length ? ' Las tarjetas en gris son lo último que llegó.' : ''));
   }
 }
 

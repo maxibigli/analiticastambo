@@ -447,18 +447,18 @@
     display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; }
   .iot-tarjeta:hover { border-color: var(--accent); }
   .iot-tarjeta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .iot-tarjeta.zona-verde .lac-metric__value { color: var(--good); }
-  .iot-tarjeta.zona-amarillo .lac-metric__value { color: var(--warning); }
-  .iot-tarjeta.zona-rojo .lac-metric__value { color: var(--critical); }
-  .iot-dial { display: block; width: 150px; height: 84px; margin: 2px 0 6px; }
+  .iot-tarjeta.zona-verde .lac-metric__value { color: var(--lac-ok-fg); }
+  .iot-tarjeta.zona-amarillo .lac-metric__value { color: var(--lac-warn-fg); }
+  .iot-tarjeta.zona-rojo .lac-metric__value { color: var(--lac-danger-soft-fg); }
+  .iot-dial { display: block; width: 150px; max-width: 100%; height: 84px; margin: 2px 0 6px; }
   .iot-zona { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; font-weight: 600; }
   .iot-zona::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  .iot-zona.sin-datos { color: var(--warning); }
+  .iot-zona.sin-datos { color: var(--lac-warn-fg); }
   .iot-tarjeta.sin-datos { border-color: var(--warning); }
   /* Tres tamaños, por importancia (los elige el tambo en el editor de sensores): chico = solo la cifra, mediano = como
      siempre, grande = el doble de ancho, dial y cifra grandes. */
   /* Grilla que rellena huecos: la tarjeta grande ocupa 2 columnas y 2 filas, las chicas se acomodan al lado. */
-  #iot-sensores-cuerpo { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); grid-auto-flow: dense; align-items: start; }
+  #iot-sensores-cuerpo { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); grid-auto-flow: dense; align-items: start; gap: 12px; margin: 12px 0; }
   .iot-tarjeta.t-chico { min-width: 0; padding: 10px 12px; }
   .iot-tarjeta.t-chico .iot-dial { display: none; }
   .iot-tarjeta.t-chico .lac-metric__value { font-size: var(--lac-size-xl, 1.25rem); }
@@ -471,7 +471,7 @@
   .iot-tarjeta.fija { cursor: default; }
   .iot-tarjeta.fija:hover { border-color: var(--border); }
   .iot-tarjeta.fija.sin-datos:hover { border-color: var(--warning); }
-  .iot-zona.verde { color: var(--good); } .iot-zona.amarillo { color: var(--warning); } .iot-zona.rojo { color: var(--critical); }
+  .iot-zona.verde { color: var(--lac-ok-fg); } .iot-zona.amarillo { color: var(--lac-warn-fg); } .iot-zona.rojo { color: var(--lac-danger-soft-fg); }
   /* Ventana de historial de un sensor */
   .iot-hist { width: min(920px, 94vw); padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px;
     background: var(--lac-surface); color: var(--text-primary); }
@@ -479,20 +479,18 @@
   .iot-hist-resumen { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0; }
   .iot-hist-resumen b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
   .iot-hist-grafico { position: relative; height: 320px; }
-  /* Monitoreo IoT: estado de 4 fases de la rotativa */
-  .iot-estado { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 18px;
-    border-radius: 12px; border: 1px solid var(--border); }
-  .iot-estado.fase-ordeno { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
-  .iot-estado.fase-lavando { background: color-mix(in srgb, var(--warning) 14%, transparent); border-color: var(--warning); }
-  .iot-estado.fase-barrido { background: color-mix(in srgb, var(--violeta) 14%, transparent); border-color: var(--violeta); }
-  .iot-estado.fase-apagado { background: color-mix(in srgb, var(--muted) 12%, transparent); border-color: var(--muted); }
-  .iot-estado-punto { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
-  .iot-estado.fase-ordeno .iot-estado-punto { background: var(--accent); animation: latido 1.4s infinite; }
-  .iot-estado.fase-lavando .iot-estado-punto { background: var(--warning); animation: latido 1.4s infinite; }
-  .iot-estado.fase-barrido .iot-estado-punto { background: var(--violeta); animation: latido 1.4s infinite; }
-  .iot-estado.fase-apagado .iot-estado-punto { background: var(--muted); }
-  .iot-estado-texto { font-size: 22px; font-weight: 800; }
-  .iot-estado-desde { font-size: 12.5px; color: var(--text-secondary); }
+  /* Monitoreo IoT: cómo está la sala. Azul = en marcha, gris = apagada; verde, amarillo y rojo quedan para los sensores. */
+  .iot-estado { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; margin: 14px 0; }
+  .iot-estado-punto { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; background: var(--lac-fg-subtle); }
+  .iot-estado.en-marcha .iot-estado-punto { background: var(--lac-accent); }
+  .iot-estado-texto { font-family: var(--lac-font-display); font-size: 28px; font-weight: 700; line-height: 1.15; }
+  .iot-estado-desde { font-size: 14px; color: var(--lac-fg-muted); }
+  #iot-aviso { margin: 0 0 14px; font-weight: 600; }
+  @media (max-width: 767px) {
+    #iot-sensores-cuerpo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .iot-tarjeta, .iot-tarjeta.t-grande { min-width: 0; padding: 12px; }
+  }
+  #iot-sensores-cuerpo.viejo { opacity: .5; filter: grayscale(1); }
   /* Atención vacas v2 (experimental) */
   .aten2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; align-items: start; }
   .aten2-card { min-width: 0; padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; }

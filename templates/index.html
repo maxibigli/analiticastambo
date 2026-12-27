@@ -2213,23 +2213,26 @@
   </div>
 
   <div class="page" id="page-iot" hidden>
-    <section class="card">
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <h2 style="margin:0">📡 Monitoreo IoT en tiempo real</h2>
-        <span class="aviso">Estado de la rotativa y sensores del tambo (gateway PUSR M300).</span>
-      </div>
-      <div id="iot-estado-cuerpo" style="margin-top:14px"></div>
-    </section>
-
-    <section class="card">
-      <h2 style="margin:0">Sensores</h2>
-      <span class="aviso">Temperatura, humedad y vacío por sector — se activan solos apenas se cablean, sin tocar nada acá.</span>
-      <div class="gauge-row" id="iot-sensores-cuerpo" style="margin-top:12px"></div>
+    <h1 class="titulo-pagina">Monitoreo IoT</h1>
+    <p class="rend-que">Cómo está la sala y qué marcan los sensores del tambo. Se actualiza solo cada 5 segundos.</p>
+    <div id="iot-estado-cuerpo"></div>
+    <p class="rend-info" id="iot-aviso" role="status" hidden></p>
+    <section class="rend-g">
+      <h3>Sensores</h3>
+      <p class="rend-que" id="iot-sensores-que">Tocá un sensor para ver su historial.</p>
+      <div id="iot-sensores-cuerpo"></div>
+      <details class="explica-det" id="iot-sin-instalar" hidden><summary id="iot-sin-instalar-n"></summary><p id="iot-sin-instalar-lista"></p></details>
+      <details class="explica-det"><summary>De dónde salen y qué quiere decir cada color</summary>
+        <p>Los valores llegan del equipo que junta las señales de los sensores (el gateway). Un sensor aparece solo apenas se cablea y se le asigna su entrada.</p>
+        <p>Verde es normal, amarillo pide atención y rojo está fuera de rango. Los límites, la escala, el tamaño y el orden se eligen en Configuración, en «Entradas/Salidas».
+          Un sensor sin límites cargados no lleva color.</p>
+        <p>«Sin datos» quiere decir que el sensor dejó de mandar: se muestra cuándo habló por última vez, y no su último valor como si fuera de ahora.</p>
+      </details>
     </section>
 
     <dialog class="iot-hist" id="iot-hist-dialogo" aria-labelledby="iot-hist-titulo">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <h2 style="margin:0;flex:1" id="iot-hist-titulo">Historial</h2>
+        <h3 style="margin:0;flex:1" id="iot-hist-titulo">Historial</h3>
         <button class="secundario" id="iot-hist-cerrar" type="button">Cerrar</button>
       </div>
       <div class="lac-segment" id="iot-hist-tabs" style="margin-top:12px">
@@ -2238,19 +2241,21 @@
         <button class="lac-segment__item" type="button" data-rango="mes" aria-pressed="false">Mes</button>
         <button class="lac-segment__item" type="button" data-rango="anio" aria-pressed="false">Año</button>
       </div>
+      <div class="aviso" id="iot-hist-estado" role="status" style="margin:6px 0"></div>
+      <div id="iot-hist-cuerpo" hidden>
       <div class="iot-hist-resumen" id="iot-hist-resumen"></div>
-      <div class="aviso" id="iot-hist-estado" style="margin:6px 0"></div>
       <div class="iot-hist-grafico"><canvas id="iot-hist-canvas"></canvas></div>
       <div id="iot-hist-cambios" hidden style="max-height:180px;overflow:auto;margin-top:10px"></div>
       <p class="explica" id="iot-hist-explica-an" style="margin-top:8px">
         La línea es el promedio de cada tramo y la banda, su mínimo y máximo. Los colores de fondo son las zonas
-        que se configuran en ⚙ Configuración › 🔌 Entradas/Salidas.
+        que se eligen en Configuración, en «Entradas/Salidas».
       </p>
       <p class="explica" id="iot-hist-explica-dig" hidden style="margin-top:8px">
         La línea sube cuando el contacto pasa a activo y baja cuando vuelve. Entre dos cambios se supone que el estado
         se mantiene: si el gateway estuvo apagado en el medio, eso no se ve acá. «Activo» es el estado que el tambo
-        llamó con ese nombre en ⚙ Configuración › 🔌 Entradas/Salidas.
+        llamó con ese nombre en Configuración, en «Entradas/Salidas».
       </p>
+      </div>
     </dialog>
   </div>
 

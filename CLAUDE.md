@@ -5946,4 +5946,7 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
   * **Check-list** (`#page-checklist`, `static/js/pagina/checklist.js`, `tests/test_checklist_diseno.py`): primero lo que sigue sin resolver, lo resuelto plegado y las
     cargas que faltan juntas por día. Las pantallas del celular (check-list, lugar, Bitácora) llevan la paleta oscura de LactIA escrita adentro, a propósito: tienen
     que abrir sin señal y el service worker no guarda `/static/`.
+  * **Monitoreo IoT** (`#page-iot`, `static/js/pagina/iot.js`, `tests/test_iot_diseno.py`): el estado de la sala, una línea con lo que hay que mirar y las
+    tarjetas; los sensores sin instalar van plegados. Si deja de responder, las tarjetas quedan grises. Para una vista previa con sensores inventados hay que cambiar
+    también `iot_lavado._conectar_db.__defaults__`: con solo `RUTA_DB` se escribe en la base de verdad.
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.
