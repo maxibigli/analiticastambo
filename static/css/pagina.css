@@ -559,15 +559,6 @@
   .vu-sis .vu-lab b { font-size: 11.5px; }
   .vu-sis.top .vu-lab b { color: var(--text); }
   .vu-sis:not(.top) { opacity: .62; }
-  /* --- Detalle del riesgo heredado (desplegable, para no estirar la tarjeta) */
-  .her-det { margin-top: 9px; border-top: 1px solid var(--border); padding-top: 7px; }
-  .her-det > summary { cursor: pointer; font-size: 10.5px; color: var(--muted);
-    list-style: none; text-transform: uppercase; letter-spacing: .04em; }
-  .her-det > summary::-webkit-details-marker { display: none; }
-  .her-det > summary::before { content: '+ '; font-weight: 700; color: var(--accent); }
-  .her-det[open] > summary::before { content: '– '; }
-  .her-tit { font-size: 10px; text-transform: uppercase; letter-spacing: .04em;
-    color: var(--muted); margin: 7px 0 4px; }
   .her-fila { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px;
     align-items: center; margin-bottom: 4px; font-size: 11px; }
   .her-lab { color: var(--text-primary); font-weight: 600; }
@@ -580,17 +571,6 @@
      ancho y el degradado no se puedan desincronizar. */
   .her-mini { --vu-w: 62px; grid-row: 1; grid-column: 2; width: var(--vu-w); height: 6px; }
   .her-mini .vu-fill { background-size: var(--vu-w) 100%; }
-  .her-nota { margin-top: 7px; font-size: 10px; line-height: 1.45; color: var(--muted);
-    border-left: 2px solid var(--border); padding-left: 7px; }
-  /* Barra de COLOR SÓLIDO, para las pistas de ancho completo. El degradado de
-     `.vu-fill` viene dimensionado a 220px, así que en una barra de 800px se
-     repite cuatro veces: un valor de 98/100 quedaba pintado verde-amarillo-rojo
-     cuatro veces seguidas, ilegible. Acá el ancho lo manda la grilla y no se
-     puede acotar como en `.her-mini`, así que se cambia el criterio: un color
-     por tramo. Para una escala relativa 0-100 es además más claro — lo que
-     importa es en qué cuarto del rodeo cae, no un continuo. */
-  .vu-solido .vu-fill { background-image: none !important; }
-
   /* --- Tablero de Diagnóstico --------------------------------------------
      La tarjeta ES el control: se hace clic en toda su superficie para ir al
      detalle, así que tiene que verse accionable (cursor, hover, foco visible)
@@ -683,8 +663,7 @@
   .lt-carril::before { content: ''; position: absolute; left: 0; right: 0; top: 50%;
     height: 1px; background: var(--border); }
   .lt-lab { position: absolute; left: 0; top: 50%; transform: translateY(-50%);
-    font-size: 9.5px; text-transform: uppercase; letter-spacing: .04em;
-    color: var(--muted); background: var(--surface-1); padding-right: 6px; z-index: 2; }
+    font-size: 13px; color: var(--text-secondary); background: var(--surface-1); padding-right: 6px; z-index: 2; }
   /* La zona de marcas arranca después de la etiqueta del carril. */
   .lt-pista { position: absolute; left: 96px; right: 6px; top: 0; bottom: 0; }
   .lt-m { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
@@ -695,45 +674,16 @@
     transform: rotate(45deg); }
   .lt-m.hito:hover { transform: rotate(45deg) scale(1.5); }
   .lt-eje { position: relative; height: 18px; margin-top: 2px; }
-  .lt-tick { position: absolute; top: 0; font-size: 9.5px; color: var(--muted);
+  .lt-tick { position: absolute; top: 0; font-size: 12px; color: var(--text-secondary);
     transform: translateX(-50%); white-space: nowrap; }
   .lt-tick::before { content: ''; position: absolute; left: 50%; top: -4px; width: 1px;
     height: 4px; background: var(--border); }
-  /* Tramos de lactancia como fondo: se ve de un vistazo cuándo estuvo en
-     ordeñe y cuándo seca. */
-  .lt-lact { position: absolute; top: 0; bottom: 0; border-radius: 2px;
-    background: color-mix(in srgb, var(--accent) 9%, transparent); }
-  .lt-ref { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 10.5px;
+  .lt-ref { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 13px;
     color: var(--text-secondary); }
   .lt-ref span { display: flex; align-items: center; gap: 5px; }
   .lt-ref i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
   .lt-ref i.hito { border-radius: 2px; transform: rotate(45deg); }
 
-  /* --- Árbol de herencia en la ficha del animal --------------------------- */
-  .ped-nivel { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em;
-    color: var(--muted); margin: 12px 0 6px; }
-  /* `align-items: start` para que una caja sin datos (p.ej. el abuelo paterno,
-     que casi nunca está en el catálogo) no se estire a la altura de su vecina
-     dejando un hueco vacío del tamaño de la tarjeta. */
-  .ped-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
-    gap: 10px; align-items: start; }
-  .ped-caja { background: var(--page); border: 1px solid var(--border); border-radius: 10px;
-    padding: 10px 12px; }
-  .ped-caja.sin { opacity: .62; border-style: dashed; }
-  .ped-cab { display: flex; justify-content: space-between; align-items: flex-start;
-    gap: 8px; margin-bottom: 4px; font-size: 12.5px; }
-  .ped-clase { display: block; font-size: 10px; color: var(--muted); margin-top: 1px; }
-  .ped-aporte { font-size: 15px; font-weight: 700; color: var(--accent); cursor: help;
-    white-space: nowrap; }
-  /* El degradado de `.vu-fill` tiene `background-size: 220px`, o sea que en una
-     barra más ancha que eso SE REPITE y el extremo "malo" vuelve a verde: un
-     riesgo de 95/100 se veía verde en la punta, justo al revés de lo que dice.
-     Acotando la pista a 220px el degradado calza de punta a punta una sola vez. */
-  .ped-riesgo { max-width: 220px; margin: 5px 0 6px; }
-  .ped-prods { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 7px;
-    padding-top: 6px; border-top: 1px dashed var(--border); }
-  .ped-prod { font-size: 10.5px; color: var(--text-secondary); }
-  .ped-prod b { color: var(--text-primary); }
   .aten2-motivos { list-style: none; margin: 2px 0 0; padding: 0; font-size: 13.5px; color: var(--text-secondary); }
   .aten2-motivos li { position: relative; padding-left: 13px; margin-top: 4px; }
   .aten2-motivos li::before { content: '•'; position: absolute; left: 1px; color: var(--text-secondary); }
@@ -845,6 +795,26 @@
   .rend-cuenta[open] > summary { margin-bottom: 10px; }
   .rend-elegir { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 8px; }
   .rend-tabla { overflow-x: auto; }
+  /* Ficha Animal */
+  .rutina-cab input[type=text] { padding: 7px 8px; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  #ficha-tabs { margin: 0 0 18px; }
+  .fic-tres { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+  .fic-abuelos { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .fic-datos { margin: 0; }
+  .fic-datos > div { display: flex; justify-content: space-between; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; }
+  .fic-datos > div:first-child { border-top: 0; }
+  .fic-datos dt { color: var(--text-secondary); }
+  .fic-datos dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  .fic-barra { height: 8px; margin: 6px 0; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--muted) 20%, transparent); }
+  .fic-barra i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+  .fic-ejes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px 28px; }
+  .fic-eje h4 { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 15px; font-weight: 600; }
+  .fic-eje h4 b { font-variant-numeric: tabular-nums; }
+  .fic-eje p { margin: 0 0 4px; font-size: 14px; line-height: 1.45; }
+  .fic-eje small { font-size: 12.5px; color: var(--text-secondary); }
+  .fic-nivel { margin: 22px 0 10px; font-family: var(--lac-font-display); font-size: 18px; font-weight: 700; }
+  .fic-rasgo { margin-bottom: 10px; font-size: 13.5px; } .fic-rasgo b { font-weight: 600; }
+  .fic-rasgo span { display: block; color: var(--text-secondary); }
   .conc-lote { width: 100%; min-width: 210px; max-width: 320px; }
   .rcs-tabla small .conc-usar { margin: 6px 6px 4px 0; padding: 5px 10px; font-size: 13px; }
   /* En el celular cada rodeo es una ficha: nombre y resultado arriba, su lote, y las vacas de los dos lados. */

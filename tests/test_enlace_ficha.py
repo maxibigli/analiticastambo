@@ -31,6 +31,9 @@ def funcion(html: str, cabecera: str) -> str:
     return html[i:html.index("\n}\n", i) + 3]
 
 
+AYUDAS = "".join(funcion(WEB, f"function {n}(") for n in ("valorTarea", "fmtDec"))
+
+
 def node(*partes) -> dict:
     r = subprocess.run([NODE, "-"], input="\n".join(partes), capture_output=True, text=True, encoding="utf-8", timeout=60)
     if r.returncode:
@@ -188,7 +191,7 @@ class LaFichaPedidaPorNumero(unittest.TestCase):
         pintar = funcion(WEB, "function pintarFichaInfo(")
         r = node(FORMATO,
                  "const els = {}; const document = { getElementById: id => els[id] || (els[id] = { hidden: false }) };",
-                 "const edadTexto = () => '';", pintar,
+                 "const edadTexto = () => '';", AYUDAS, pintar,
                  "const ver = info => { pintarFichaInfo(info); return [els['ficha-titulo'].textContent,",
                  "  els['ficha-nota'].hidden, els['ficha-nota'].textContent]; };",
                  "console.log(JSON.stringify([ver({ rp: 1835, salida: null, con_este_numero: 1 }),",
@@ -202,7 +205,7 @@ class LaFichaPedidaPorNumero(unittest.TestCase):
     def test_la_produccion_de_un_dia_dice_de_que_dia_es(self):
         r = node(FORMATO,
                  "const els = {}; const document = { getElementById: id => els[id] || (els[id] = { hidden: false }) };",
-                 "const edadTexto = () => '';", funcion(WEB, "function pintarFichaInfo("),
+                 "const edadTexto = () => '';", AYUDAS, funcion(WEB, "function pintarFichaInfo("),
                  "pintarFichaInfo({ rp: 1835, fecha_ayer: '2026-12-07', produccion_ayer: 41, con_este_numero: 1 });",
                  "console.log(JSON.stringify(els['ficha-info-grid'].innerHTML));")
         self.assertRegex(r, r"Producción del lun.{0,3}07/12")

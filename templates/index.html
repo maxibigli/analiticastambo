@@ -2066,175 +2066,148 @@
   </div>
 
   <div class="page" id="page-ficha" hidden>
-    <section class="card">
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <h2 style="margin:0">🐄 Ficha Animal</h2>
-        <span class="aviso">Buscá un animal por su número de RP para ver su historial completo.</span>
-      </div>
-      <div class="controls" style="margin-top:10px">
-        <input type="text" id="ficha-rp" placeholder="Número de RP" inputmode="numeric"
-               style="padding:8px 10px;width:160px">
-        <button id="ficha-buscar">Buscar</button>
-      </div>
-      <div class="aviso" id="ficha-estado" style="margin-top:8px"></div>
-    </section>
+    <h1 class="titulo-pagina">Ficha Animal</h1>
+    <div class="rutina-cab" style="margin-top:14px">
+      <label>Número de la vaca <input type="text" id="ficha-rp" inputmode="numeric" style="width:130px"></label>
+      <button id="ficha-buscar">Buscar</button>
+      <span class="rend-info" id="ficha-estado" role="status"></span>
+    </div>
 
     <div id="ficha-resultado" hidden>
       {# La ficha va en solapas y cada una pide lo suyo recién cuando se la toca (ver fichaTraer): así la información general
          aparece enseguida y lo que tarda (el índice de mérito compara contra todo el rodeo) no frena lo demás. #}
-      <section class="card">
-        <h2 style="margin:0" id="ficha-titulo">Ficha del animal</h2>
-        <div class="aviso" id="ficha-nota" style="margin-top:6px" hidden></div>
-        <div class="lac-segment" id="ficha-tabs" role="group" aria-label="Sección de la ficha" style="margin-top:10px">
-          <button type="button" class="lac-segment__item" data-tab="general" aria-pressed="true">Información general</button>
-          <button type="button" class="lac-segment__item" data-tab="eventos" aria-pressed="false">Eventos</button>
-          <button type="button" class="lac-segment__item" data-tab="merito" aria-pressed="false">Índice de mérito</button>
-          <button type="button" class="lac-segment__item" data-tab="produccion" aria-pressed="false">Producción diaria</button>
-          <button type="button" class="lac-segment__item" data-tab="test" aria-pressed="false">Test de leche</button>
-          <button type="button" class="lac-segment__item" data-tab="herencia" aria-pressed="false">Herencia</button>
-          <button type="button" class="lac-segment__item" data-tab="rentabilidad" aria-pressed="false">Rentabilidad</button>
-        </div>
-      </section>
+      <h2 class="tb-tramo" id="ficha-titulo">Ficha del animal</h2>
+      <p class="rend-info" id="ficha-nota" hidden></p>
+      <div class="lac-segment" id="ficha-tabs" role="group" aria-label="Sección de la ficha">
+        <button type="button" class="lac-segment__item" data-tab="general" aria-pressed="true">Información general</button>
+        <button type="button" class="lac-segment__item" data-tab="eventos" aria-pressed="false">Eventos</button>
+        <button type="button" class="lac-segment__item" data-tab="merito" aria-pressed="false">Índice de mérito</button>
+        <button type="button" class="lac-segment__item" data-tab="produccion" aria-pressed="false">Producción diaria</button>
+        <button type="button" class="lac-segment__item" data-tab="test" aria-pressed="false">Test de leche</button>
+        <button type="button" class="lac-segment__item" data-tab="herencia" aria-pressed="false">Herencia</button>
+        <button type="button" class="lac-segment__item" data-tab="rentabilidad" aria-pressed="false">Rentabilidad</button>
+      </div>
 
       <div class="ficha-panel" data-panel="general">
-      <section class="card">
-        <div class="kpis" id="ficha-info-grid"></div>
-      </section>
-
-      <section class="card" id="ficha-bcs-card" hidden>
-        <h2 style="margin:0">Condición corporal (BCS)</h2>
-        <span class="aviso">Todas las lecturas de la cámara BCS de este animal · DEL en el eje X, score 1-5 en el eje Y.</span>
-        <div class="chart-box" style="height:260px;margin-top:10px"><canvas id="chart-ficha-bcs"></canvas></div>
-      </section>
+        <div class="rend-grilla fic-tres" id="ficha-info-grid"></div>
+        <section class="rend-g" id="ficha-bcs-card" style="margin-top:16px" hidden><h3>Condición corporal, según la cámara</h3>
+          <p class="rend-que" id="ficha-bcs-que"></p>
+          <div class="chart-box" id="ficha-bcs-caja" style="height:260px"><canvas id="chart-ficha-bcs"></canvas></div>
+        </section>
       </div>
 
       <div class="ficha-panel" data-panel="eventos" hidden>
-        <div class="aviso" data-estado="eventos" role="status" hidden></div>
-      <section class="card" id="ficha-linea-cont" hidden>
-        <h2 style="margin:0">Línea de tiempo</h2>
-        <span class="aviso">Toda su vida en una línea: partos, celos, servicios, controles de
-          gestación, cambios de rodeo y enfermedades. Cada marca dice qué pasó y cuándo.</span>
-        <div id="ficha-linea" style="margin-top:12px"></div>
-      </section>
-      <section class="card" id="ficha-eventos-card" hidden>
-        <h2 style="margin:0">Historial de eventos</h2>
-        <span class="aviso">Cambios de grupo, celos, inseminaciones, controles de gestación, partos y más.</span>
-        <div id="ficha-eventos-cuerpo" style="margin-top:10px"></div>
-      </section>
+        <p class="rend-info" data-estado="eventos" role="status" hidden></p>
+        <section class="rend-g" id="ficha-linea-cont" hidden><h3>Su vida en una línea</h3>
+          <p class="rend-que">Empieza cuando nació: el tramo vacío del principio es la crianza. Marcas juntas son cosas que pasaron seguidas.</p>
+          <div id="ficha-linea"></div>
+        </section>
+        <section class="rend-g" id="ficha-eventos-card" style="margin-top:16px" hidden><h3>Todos los eventos, del más nuevo al más viejo</h3>
+          <div id="ficha-eventos-cuerpo"></div>
+        </section>
       </div>
 
       <div class="ficha-panel" data-panel="merito" hidden>
-        <div class="aviso" data-estado="merito" role="status" hidden></div>
-      <section class="card" id="ficha-merito-card" hidden>
-        <h2 style="margin:0">🏅 Índice de mérito — la vida de este animal</h2>
-        <div id="ficha-merito-cuerpo"></div>
-        <details class="explica-det" style="margin-top:16px">
-          <summary>Cómo se calcula el índice, y qué NO es</summary>
-          <p class="explica" style="margin-top:8px">
-            <b>Qué contesta.</b> «De las vacas que tengo, cuáles rindieron mejor». Es un resumen de
-            la <b>vida ya vivida</b>, comparada contra las vacas de este mismo rodeo.
-            <b>50 es la mediana del tambo</b>; un 30 no significa «mala vaca», significa «peor que
-            el 70% de las de acá».
-            <br><b>Es fenotípico, no genético.</b> Mezcla genética con ambiente, manejo, sanidad y
-            suerte. Sirve para decidir sobre <b>este animal</b> —retenerlo, venderlo—, no sobre su
-            familia ni para elegir con qué toro servir: para eso está el panel de Herencia, que
-            mira el pedigrí y se muestra aparte a propósito.
-            <br><b>Es relativo y se reacomoda.</b> Si el rodeo entero mejora, los índices no suben:
-            se reordenan. Al entrar o salir animales, todos se recalculan.
-            <br><b>Todo se normaliza por oportunidad</b>, y es lo que evita el error más grave. Una
-            vaca de primera lactancia <i>no pudo</i> tener tres mastitis en cinco años. Así que la
-            producción se compara contra las vacas de <b>su misma lactancia</b> (acá la primera
-            promedia 35,8 litros y la cuarta 46,4), las enfermedades se cuentan <b>por año de
-            exposición</b> y la longevidad es <b>lactancias por año de vida</b>.
-            <br><b>Sin producción medida no hay índice.</b> El mérito de una vaca de tambo es
-            producir; puntuar a una vaquillona por lo poco que se le puede medir la premiaría por
-            no haber tenido oportunidad de fallar. Para esos animales el estimador correcto es el
-            pedigrí, en el panel de Herencia.
-            <br><b>Un eje que no se puede medir se excluye y su peso se reparte</b>, nunca se cuenta
-            como cero. Abajo de cada eje se ve con qué peso entró <i>de verdad</i>.
-            <br><b>Dos cosas que el dato no permite.</b> La «facilidad de parto» que muestra el
-            historial no es una escala: 3.046 partos de este rodeo tienen el mismo valor, así que
-            es un identificador y no puntúa. Y los terneros por parto solo distinguen simple de
-            mellizos, con 1.296 de 3.090 partos sin ternero cargado — se muestra como dato, no
-            entra al índice.
-          </p>
-        </details>
-      </section>
+        <p class="rend-info" data-estado="merito" role="status" hidden></p>
+        <div id="ficha-merito-card" hidden>
+          <div class="rcs-cifras" id="ficha-merito-kpis"></div>
+          <p class="rend-info" id="ficha-merito-aviso"></p>
+          <div class="rend-grilla">
+            <section class="rend-g rend-ancho"><h3>Las cuatro partes del índice</h3>
+              <div class="fic-ejes" id="ficha-merito-cuerpo"></div>
+            </section>
+            <section class="rend-g rend-ancho"><h3>Otros datos de su vida</h3>
+              <p class="rend-que">No entran en el índice.</p>
+              <dl class="fic-datos" id="ficha-merito-extra"></dl>
+            </section>
+          </div>
+          <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+            <p class="explica">Dice qué vacas de este tambo rindieron mejor en la vida que ya vivieron. 50 es la vaca del medio: un 30 no es «mala vaca»,
+              es peor que el 70% de las de acá. Si todo el rodeo mejora los índices no suben, se reordenan.</p>
+            <p class="explica">Mezcla genética con ambiente, manejo, sanidad y suerte. Sirve para decidir sobre este animal (dejarlo o venderlo), no
+              sobre su familia ni para elegir toro: para eso está la solapa Herencia.</p>
+            <p class="explica">Cada vaca se compara según la oportunidad que tuvo: la producción contra las de su misma lactancia, las enfermedades por
+              año y los partos por año de vida productiva.</p>
+            <p class="explica">Sin producción medida no hay índice. Una parte que no se puede medir queda afuera y su peso se reparte entre las otras;
+              nunca cuenta como cero. Abajo de cada una está el peso con que entró de verdad.</p>
+            <p class="explica">La «facilidad de parto» que figura en los eventos es un código de DelPro y no una escala, así que no cuenta. Tampoco los
+              terneros por parto, porque en muchos falta cargarlos.</p>
+          </details>
+        </div>
       </div>
 
       <div class="ficha-panel" data-panel="produccion" hidden>
-        <div class="aviso" data-estado="produccion" role="status" hidden></div>
-      <section class="card" id="ficha-prod-card" hidden>
-        <h2 style="margin:0">Producción diaria</h2>
-        <span class="aviso">Últimos 60 días · kg por día.</span>
-        <div class="chart-box" style="height:260px;margin-top:10px"><canvas id="chart-ficha-prod"></canvas></div>
-      </section>
+        <p class="rend-info" data-estado="produccion" role="status" hidden></p>
+        <section class="rend-g" id="ficha-prod-card" hidden><h3>Kilos por día, últimos 60 días</h3>
+          <p class="rend-que" id="ficha-prod-info"></p>
+          <div class="chart-box" id="ficha-prod-caja" style="height:280px"><canvas id="chart-ficha-prod"></canvas></div>
+        </section>
       </div>
 
       <div class="ficha-panel" data-panel="test" hidden>
-        <div class="aviso" data-estado="test" role="status" hidden></div>
-      <section class="card" id="ficha-test-card" hidden>
-        <h2 style="margin:0">Test de leche</h2>
-        <span class="aviso">Producción diaria, conductividad, RCS, grasa y proteína en el tiempo (fecha en el eje X).</span>
-        <div class="chart-box" style="height:300px;margin-top:10px"><canvas id="chart-ficha-test"></canvas></div>
-      </section>
+        <p class="rend-info" data-estado="test" role="status" hidden></p>
+        <div id="ficha-test-card" hidden>
+          <p class="rend-info" id="ficha-test-info"></p>
+          <div class="rend-grilla">
+            <section class="rend-g" id="ficha-celulas-cont"><h3>Células somáticas</h3>
+              <p class="rend-que">En miles, un punto por control lechero de los últimos dos años.</p>
+              <div class="chart-box" style="height:220px"><canvas id="chart-ficha-celulas"></canvas></div></section>
+            <section class="rend-g" id="ficha-solidos-cont"><h3>Grasa y proteína</h3>
+              <p class="rend-que">En porcentaje, un punto por control lechero.</p>
+              <div class="chart-box" style="height:220px"><canvas id="chart-ficha-solidos"></canvas></div></section>
+            <section class="rend-g" id="ficha-cond-cont"><h3>Conductividad</h3>
+              <p class="rend-que">La más alta de cada día, últimos 180 días. Más de 115 es sospecha de mastitis.</p>
+              <div class="chart-box" style="height:220px"><canvas id="chart-ficha-cond"></canvas></div></section>
+            <section class="rend-g" id="ficha-leche-cont"><h3>Leche</h3>
+              <p class="rend-que">Kilos por día, últimos 180 días.</p>
+              <div class="chart-box" style="height:220px"><canvas id="chart-ficha-leche"></canvas></div></section>
+            <section class="rend-g rend-ancho" id="ficha-controles-cont"><h3>Sus controles lecheros</h3>
+              <div class="rend-tabla rcs-lista" id="ficha-controles"></div></section>
+          </div>
+        </div>
       </div>
 
       <div class="ficha-panel" data-panel="herencia" hidden>
-        <div class="aviso" data-estado="herencia" role="status" hidden></div>
-      <section class="card" id="ficha-herencia-card" hidden>
-        <h2 style="margin:0">🧬 Herencia — de dónde viene esta vaca</h2>
-        <p class="explica" style="margin-top:8px">
-          <b>Qué muestra.</b> Qué se sabe de sus ancestros, y de qué clase es cada dato. Es lo más
-          útil justamente cuando la vaca todavía no tiene historia propia —una vaquillona de
-          recría—: ahí los ancestros son lo único con que estimar su tendencia a producir y a
-          enfermarse.
-          <br><b>Dos clases de dato, que no son comparables.</b> Del <b>padre</b> y de los
-          <b>abuelos toro</b> hay valor <b>genético</b> (PTA del catálogo, estimado sobre muchas
-          hijas: confiable como estimación genética). De la <b>madre</b> y la <b>abuela</b> hay
-          <b>fenotipo</b>: lo que realmente les pasó y produjeron en este tambo — más concreto,
-          pero de un solo animal, así que como estimador de genética es más ruidoso.
-          <br><b>Los aportes NO se suman entre niveles.</b> Padre y madre aportan 50% cada uno y
-          ahí está el 100% de la genética. Los abuelos (25% cada uno) están <i>adentro</i> de ese
-          50%: explican de dónde viene cada padre, no se agregan encima. Sumar los cinco daría
-          175%, que es el error típico al leer un pedigrí.
-        </p>
-        <div class="aviso" id="ficha-herencia-aviso" style="margin-bottom:10px"></div>
-        <div id="ficha-herencia-cuerpo"></div>
-      </section>
+        <p class="rend-info" data-estado="herencia" role="status" hidden></p>
+        <div id="ficha-herencia-card" hidden>
+          <p class="rend-info" id="ficha-herencia-aviso"></p>
+          <div id="ficha-herencia-cuerpo"></div>
+          <details class="explica-det" style="margin-top:16px"><summary>Cómo leerlo</summary>
+            <p class="explica">Es lo más útil cuando la vaca todavía no tiene historia propia: sus ancestros son lo único con que estimar si va a
+              producir o a enfermarse.</p>
+            <p class="explica">Hay dos clases de dato que no se comparan entre sí. De los toros, el valor genético del catálogo, estimado sobre muchas
+              hijas. De la madre y la abuela, lo que de verdad les pasó y produjeron en este tambo: más concreto, pero de un solo animal.</p>
+            <p class="explica">Padre y madre aportan la mitad cada uno, y ahí está todo. Los abuelos explican de dónde viene cada padre, no se agregan encima.</p>
+          </details>
+        </div>
       </div>
 
       <div class="ficha-panel" data-panel="rentabilidad" hidden>
-        <div class="aviso" data-estado="rentabilidad" role="status" hidden></div>
-      <section class="card" id="ficha-rent-card" hidden>
-        <h2 style="margin:0">💵 Rentabilidad — lo que produce contra lo que come</h2>
-        <p class="explica" style="margin-top:8px">
-          <b>Qué muestra.</b> Los litros que dio este animal contra el costo del alimento que le
-          tocó, semana por semana, con los precios de MixerOne o de la planilla del tambo. Es el mismo cálculo de
-          <b>litros libres</b> de la pantalla de Alimentación, pero de una sola vaca.
-          <br><b>El costo es un reparto, no una medición.</b> El TMR se entrega al corral y no hay
-          comederos individuales: a todas las vacas del grupo se les imputa el mismo costo. O sea que
-          la diferencia entre dos vacas del mismo rodeo es <b>enteramente su producción</b>. Lo que
-          este panel agrega es el nivel: si esta vaca cubre lo que come, y por cuánto.
-          <br><b>Va por semana y no por día a propósito.</b> El mixer descarga irregular —dos veces
-          un día, ninguna al siguiente— y el costo diario por vaca llega a variar más del doble sin
-          que cambie nada del rodeo. La semana promedia ese ruido del registro.
-          <br><b>Solo descuenta el alimento</b>: no hay mano de obra, sanidad, ni crianza. Y el
-          período arranca cuando arrancó el sistema del mixer, no cuando nació la vaca: antes no hay
-          descargas con las que valorizar nada.
-        </p>
-        <div id="ficha-rent-aviso" style="margin-bottom:8px"></div>
-        <div id="ficha-rent-cuerpo"></div>
-        <div id="ficha-rent-grafico" hidden>
-          <h3 class="g-titulo" style="margin-top:20px">Semana a semana</h3>
-          <span class="aviso">La barra entera son los litros del día en esa semana, partida en lo que
-            queda libre y lo que se va en la comida. La línea es el <b>margen acumulado</b> del
-            período. Pasando el mouse aparece el DEL, que es lo que explica el movimiento: una vaca
-            recién parida produce poco y deja poco sin que nada esté mal.</span>
-          <div class="chart-box" style="height:300px;margin-top:10px"><canvas id="chart-ficha-rent"></canvas></div>
-          <div class="aviso" id="ficha-rent-pie" style="margin-top:10px"></div>
+        <p class="rend-info" data-estado="rentabilidad" role="status" hidden></p>
+        <div id="ficha-rent-card" hidden>
+          <div id="ficha-rent-aviso"></div>
+          <div id="ficha-rent-cuerpo"></div>
+          <div id="ficha-rent-grafico" hidden>
+            <div class="rend-grilla">
+              <section class="rend-g"><h3>Sus litros de cada semana</h3>
+                <p class="rend-que">La barra entera es lo que dio por día: una parte paga la comida y la otra queda libre.</p>
+                <div class="chart-box" style="height:280px"><canvas id="chart-ficha-rent"></canvas></div></section>
+              <section class="rend-g"><h3>Margen acumulado</h3>
+                <p class="rend-que">Leche menos comida, sumando semana a semana.</p>
+                <div class="chart-box" style="height:280px"><canvas id="chart-ficha-rent-acum"></canvas></div></section>
+            </div>
+            <p class="rend-que" id="ficha-rent-pie" style="margin-top:12px"></p>
+          </div>
+          <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+            <p class="explica">Los litros que dio contra el costo de la comida que le tocó, con los precios de MixerOne o de la planilla del tambo.
+              Es la misma cuenta de «Litros libres» en Alimentación, para una sola vaca.</p>
+            <p class="explica">El costo es un reparto, no una medición: la comida se entrega al corral y a todas las vacas del rodeo les toca lo mismo.
+              La diferencia entre dos vacas del mismo rodeo es solo su producción.</p>
+            <p class="explica">Va por semana porque el mixer descarga irregular y un día suelto engaña. Una recién parida produce poco y deja poco sin
+              que nada esté mal.</p>
+            <p class="explica">Solo descuenta el alimento: no hay mano de obra, sanidad ni crianza. Empieza cuando hay datos del mixer, no cuando nació.</p>
+          </details>
         </div>
-      </section>
       </div>
     </div>
   </div>

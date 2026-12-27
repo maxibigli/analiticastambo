@@ -45,6 +45,7 @@ const setTimeout = (fn, ms) => temporizadores.push({ fn, ms });
 const cerrarHistorialVaca = () => hechos.push('cierra la ventana'), tamboActual = 'lamartina_local';
 const pedirJSON = url => { pedidos.push(url.split('?')[1]); return new Promise((listo, mal) => pendientes.push({ listo, mal })); };
 let chartFichaProd = null, chartFichaBcs = null, chartFichaTest = null, chartFichaRent = null;
+const fichaRomper = c => [c].flat().forEach(g => g && g.destroy());
 const pinta = nombre => () => pintados.push(nombre);
 const pintarFichaInfo = info => pintados.push('info ' + info.rp), pintarFichaEventos = pinta('eventos'),
   pintarLineaTiempo = pinta('linea'),
@@ -83,7 +84,7 @@ class LasSolapas(unittest.TestCase):
                    "await contestar({ eventos: [] }); const lista = estado();"
                    "await tocar('general'); await tocar('eventos');"
                    "console.log(JSON.stringify({ cargando, lista, pedidos: soloParte(), pintados }));")
-        self.assertEqual(r["cargando"]["avisos"], {"eventos": "Cargando…"})
+        self.assertEqual(r["cargando"]["avisos"], {"eventos": "Leyendo…"})
         self.assertEqual(r["cargando"]["visible"], ["eventos"])
         self.assertEqual(r["lista"]["avisos"], {})
         self.assertEqual(r["pedidos"], ["rp=1835&parte=general", "rp=1835&parte=eventos"])
@@ -109,8 +110,8 @@ class LasSolapas(unittest.TestCase):
                    "await tocar('produccion'); const otra = estado();"
                    "console.log(JSON.stringify({ error, otra, pedidos: soloParte() }));")
         self.assertEqual(r["error"]["avisos"]["produccion"],
-                         "Error: No se pudo consultar la base: x · Tocá de nuevo la solapa para reintentar.")
-        self.assertEqual(r["otra"]["avisos"]["produccion"], "Cargando…")
+                         "No se pudo consultar la base: x. Tocá de nuevo la solapa para reintentar.")
+        self.assertEqual(r["otra"]["avisos"]["produccion"], "Leyendo…")
         self.assertEqual(r["pedidos"][1:], ["rp=1835&parte=produccion"] * 2)
 
     def test_buscar_otra_vaca_descarta_lo_de_la_anterior(self):
