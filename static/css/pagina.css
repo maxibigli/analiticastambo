@@ -220,7 +220,6 @@
   .explica-det[open] > summary::before { content: '– '; }
   .explica-det > summary:hover { color: var(--text-primary); }
   /* Meses proyectados: se distinguen de los reales sin gritar. */
-  .proy-futuro td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
   /* Encabezados de sección y subsección dentro de la tabla de indicadores,
      al estilo del informe de metas de DelPro. */
   .repro-sec td {

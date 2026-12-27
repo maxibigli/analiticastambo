@@ -12,6 +12,7 @@ from unittest import mock
 import partos_secados
 import performance
 import preneces
+import proyeccion
 import clima
 import gestacion
 import reproduccion
@@ -525,6 +526,68 @@ class Gestacion(Pagina):
             sueltas[1]({json.dumps(gest(plazo=275))}); await nueva; sueltas[0]({json.dumps(gest())}); await vieja;
             console.log(JSON.stringify(gsDatos.resumen.dias_configurados));""")
         self.assertEqual(r, 275)
+
+
+def proyectado(partos_prev, kg=(), hoy=datetime.date(2026, 12, 24), descartadas=(0, 0), gestacion=280):
+    t = lambda cols, filas: {"columns": cols, "rows": [list(f) for f in filas]}  # noqa: E731
+    d = proyeccion.analizar(t(["lactantes"], [[1000]]), t(["mes", "vacas", "novillas"], []), t(["mes", "vacas", "novillas"], partos_prev),
+                            t(["mes", "salidas"], []), t(["mes", "kg_vaca_dia"], kg), t(["a", "b"], [descartadas]), t(["mes", "lactantes"], []),
+                            "2026-11", "2027-09", hoy, gestacion, 50)
+    return json.loads(json.dumps(dict(d, desde="2026-11", hasta="2027-09")))
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class ProyeccionDeRebanos(Pagina):
+    def ver(self, d):
+        return self.correr(f"""globalThis.menosDias = (f, n) => new Date(Date.parse(f) - n * 864e5).toISOString().slice(0, 10);
+            els['proy-cuerpo'] = {{ hidden: true }}; let oculto = null; const cfgs = [];
+            globalThis.dibujar = (id, r, c) => {{ oculto = els['proy-cuerpo'].hidden; cfgs.push(c); return {{ destroy() {{}} }}; }};
+            pintarProyeccion({json.dumps(d)});
+            const x = Object.fromEntries(['cifras', 'alerta', 'tabla'].map(k => [k, els['proy-' + k].innerHTML]));
+            console.log(JSON.stringify({{ ...x, aviso: els['proy-aviso'].textContent, plazos: els['proy-plazos'].textContent, prod: els['proy-prod'].hidden, oculto,
+              cortes: cfgs[0].data.labels.map((_, i) => !!cfgs[0].data.datasets[0].segment.borderDash({{ p1DataIndex: i }})),
+              series: cfgs.map(c => c.data.datasets.map(s => s.data)) }}));""")
+
+    def test_los_meses_que_dependen_de_prenieces_sin_confirmar_no_entran_en_las_cifras(self):
+        # Vie 24/12/2026 + 280 − 45 − 50 = 185 días: completos hasta may-27.
+        r = self.ver(proyectado([("2027-02", 30, 10), ("2027-05", 20, 0), ("2027-08", 500, 0)]))
+        self.assertEqual(r["cortes"], [False] * 7 + [True] * 4)
+        self.assertIn("En ordeñe en may-27", r["cifras"])
+        self.assertIn("50 de vacas y 10 de novillas", r["cifras"])
+        self.assertIn("<b>60</b>", r["cifras"])
+        self.assertIn("Desde jun-27 la cuenta está incompleta", r["aviso"])
+        self.assertEqual(r["tabla"].count("incompleto"), 4)
+        self.assertFalse(r["oculto"])
+
+    def test_sin_partos_previstos_no_dice_que_sigue_igual(self):
+        r = self.ver(proyectado([]))
+        self.assertIn("No hay partos previstos", r["aviso"])
+        self.assertNotIn("Las mismas que hoy", r["cifras"])
+
+    def test_la_tabla_tiene_las_mismas_columnas_en_todas_las_filas(self):
+        filas = re.findall(r"<tr.*?</tr>", self.ver(proyectado([("2027-02", 30, 10)], kg=[("2026-01", 30.0)]))["tabla"], re.S)
+        self.assertEqual({len(re.findall(r"<t[hd]>", f)) for f in filas}, {10})
+
+    def test_usa_los_plazos_del_tambo(self):
+        r = self.ver(proyectado([], gestacion=276))
+        self.assertIn("276 días de gestación y 50 de seca", r["plazos"])
+
+    def test_un_mes_sin_kilos_no_es_un_mes_sin_leche(self):
+        r = self.ver(proyectado([], kg=[("2026-01", 30.0)]))
+        self.assertEqual([v is None for v in r["series"][1][0]], [i != 2 for i in range(11)])
+        self.assertTrue(self.ver(proyectado([]))["prod"])
+
+    def test_las_que_salen_del_ordenie_van_hacia_abajo(self):
+        r = self.ver(proyectado([("2027-02", 30, 10)]))
+        entran, _, secan, _ = r["series"][2]
+        self.assertEqual(max(entran), 30)
+        self.assertLess(min(secan), 0)
+
+    def test_prenieces_descartadas_y_sin_restos(self):
+        r = self.ver(proyectado([], descartadas=(19, 920)))
+        self.assertIn("19 de 920 preñeces quedaron afuera", r["alerta"])
+        self.assertEqual(self.ver(proyectado([]))["alerta"], "")
+        self.assertNotRegex(json.dumps({k: r[k] for k in ("cifras", "tabla", "aviso")}), r"undefined|NaN| · |null")
 
 
 if __name__ == "__main__":

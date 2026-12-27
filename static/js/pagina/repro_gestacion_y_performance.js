@@ -295,12 +295,9 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
   document.getElementById('repro-panel-gestacion').hidden = tab !== 'gestacion';
   document.getElementById('repro-panel-inseminacion').hidden = tab !== 'inseminacion';
   document.getElementById('repro-panel-reporte').hidden = tab !== 'reporte';
-  // "Proyección de Rebaños" (antes una página del menú) no es un panel dentro
-  // de esta tarjeta sino una tarjeta hermana, y puede no existir: lleva su
-  // propio permiso. Con `tab === 'proyeccion'` los siete paneles de arriba
-  // quedan ocultos y se ve el encabezado con las pestañas más esta tarjeta.
-  const cardProy = document.getElementById('proyeccion-card');
-  if (cardProy) cardProy.hidden = tab !== 'proyeccion';
+  // Proyección de Rebaños lleva su propio permiso: el panel puede no estar.
+  const panelProy = document.getElementById('repro-panel-proyeccion');
+  if (panelProy) panelProy.hidden = tab !== 'proyeccion';
   // Consulta pesada: se ofrece con "▶ Calcular" la primera vez, igual que las
   // demás de esta barra. `proyDatos` evita volver a pisar lo ya cargado.
   if (tab === 'proyeccion' && !proyDatos)
