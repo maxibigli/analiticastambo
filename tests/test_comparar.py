@@ -406,6 +406,24 @@ class TestPantalla(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
 
+class TestDiseno(unittest.TestCase):
+    def test_colores_titulo_y_textos(self):
+        raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(raiz, "templates", "comparar.html"), encoding="utf-8") as f:
+            html = f.read()
+        with open(os.path.join(raiz, "static", "js", "comparar.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn(".emb .top a{display:none}", html)          # el título se ve también dentro de la app
+        self.assertNotIn("text-transform:uppercase", html)
+        self.assertFalse("←" in html or " · " in js or "} %" in js)
+        for bloque in re.findall(r":root[^{]*\{(.*?)\n\}", html, re.S)[:2]:
+            series = re.findall(r"--serie-\d:#(\w{6})", bloque)
+            self.assertEqual(len(set(series)), 8)
+            for s in series:                                       # sin verdes, ámbar ni rojos, que son para el estado
+                rojo, verde, azul = (int(s[i:i + 2], 16) for i in (0, 2, 4))
+                self.assertFalse(max(rojo, verde) - azul > 90, s)
+
+
 # Las rutas, con la app de verdad y la base de mentira: ninguna prueba toca un SQL Server.
 with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app  # noqa: E402

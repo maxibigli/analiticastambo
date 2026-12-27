@@ -29,8 +29,8 @@ prueba('formato: coma decimal, punto de miles y una raya cuando no hay dato', ()
 });
 
 prueba('diferencia: con signo, en la unidad y en porcentaje', () => {
-  assert.strictEqual(C.diferencia(30, 40, 'kg', 1), '−10,0 (−25 %)');
-  assert.strictEqual(C.diferencia(44, 40, 'kg', 0), '+4 (+10 %)');
+  assert.strictEqual(C.diferencia(30, 40, 'kg', 1), '−10,0 (−25%)');
+  assert.strictEqual(C.diferencia(44, 40, 'kg', 0), '+4 (+10%)');
   assert.strictEqual(C.diferencia(40.01, 40, 'kg', 1), 'igual');
   assert.strictEqual(C.diferencia(5, 0, 'kg', 0), '+5');
   assert.strictEqual(C.diferencia(null, 40, 'kg', 1), '');
@@ -72,24 +72,24 @@ prueba('filas: la diferencia es contra el primero y el total va aparte', () => {
   const f = C.filas(indicador());
   assert.strictEqual(f.periodos.length, 2);
   assert.strictEqual(f.periodos[0].celdas[0].dif, null);
-  assert.strictEqual(f.periodos[0].celdas[1].dif, '−10,0 (−25 %)');
+  assert.strictEqual(f.periodos[0].celdas[1].dif, '−10,0 (−25%)');
   assert.strictEqual(f.periodos[1].celdas[1].valor, null);
   assert.strictEqual(f.periodos[1].celdas[1].dif, '');
-  assert.strictEqual(f.total[1].dif, '−9,0 (−23 %)');
+  assert.strictEqual(f.total[1].dif, '−9,0 (−23%)');
 });
 
 prueba('pie: dice sobre qué días está hecha la cuenta', () => {
-  assert.strictEqual(C.pie(indicador(), true), '2 días que tienen todos · por día');
-  assert.strictEqual(C.pie(indicador({ comunes: 1, agrupar: 'semana' }), true), '1 día que tienen todos · por semana');
-  assert.strictEqual(C.pie(indicador({ comunes: 0 }), true), 'no hay días que tengan todos · por día');
-  assert.strictEqual(C.pie(indicador({ comunes: null }), false), 'cada tambo con sus propios días · por día');
-  assert.strictEqual(C.pie(indicador({ comunes: null, series: [{ n: 28 }] }), true), '28 días con datos · por día');
+  assert.strictEqual(C.pie(indicador(), true), '2 días que tienen todos, por día');
+  assert.strictEqual(C.pie(indicador({ comunes: 1, agrupar: 'semana' }), true), '1 día que tienen todos, por semana');
+  assert.strictEqual(C.pie(indicador({ comunes: 0 }), true), 'no hay días que tengan todos, por día');
+  assert.strictEqual(C.pie(indicador({ comunes: null }), false), 'cada tambo con sus propios días, por día');
+  assert.strictEqual(C.pie(indicador({ comunes: null, series: [{ n: 28 }] }), true), '28 días con datos, por día');
 });
 
 prueba('pie: los controles lecheros se cuentan por mes', () => {
-  assert.strictEqual(C.pie(indicador({ comunes: 2, de_a: 'controles', agrupar: 'mes' }), true), '2 meses que tienen todos · por mes');
+  assert.strictEqual(C.pie(indicador({ comunes: 2, de_a: 'controles', agrupar: 'mes' }), true), '2 meses que tienen todos, por mes');
   assert.strictEqual(C.pie(indicador({ comunes: null, de_a: 'controles', agrupar: 'mes', series: [{ n: 1 }] }), true),
-    '1 control con datos · por mes');
+    '1 control con datos, por mes');
 });
 
 prueba('avance: lo leído sobre lo pedido, sin pasar de 99 mientras se espera', () => {
@@ -104,9 +104,9 @@ prueba('formato: los tiempos van como en «Unidades» (min:s y h:min)', () => {
   assert.strictEqual(C.formato(65, 0, 'mss'), '1:05');
   assert.strictEqual(C.formato(7.5, 2, 'hmm'), '7:30');
   assert.strictEqual(C.formato(null, 0, 'mss'), '—');
-  assert.strictEqual(C.diferencia(300, 270, 'min:s', 0, 'mss'), '+0:30 (+11 %)');
+  assert.strictEqual(C.diferencia(300, 270, 'min:s', 0, 'mss'), '+0:30 (+11%)');
   assert.strictEqual(C.diferencia(270.2, 270, 'min:s', 0, 'mss'), 'igual');
-  assert.strictEqual(C.diferencia(6, 6.5, 'h:min', 2, 'hmm'), '−0:30 (−8 %)');
+  assert.strictEqual(C.diferencia(6, 6.5, 'h:min', 2, 'hmm'), '−0:30 (−8%)');
 });
 
 prueba('mejores: un cero que puede ser un equipo que no registra no gana', () => {

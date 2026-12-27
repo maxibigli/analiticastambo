@@ -26,7 +26,7 @@
     const texto = signo + (como ? reloj(Math.abs(resto)) : formato(Math.abs(resto), decimales));
     if (unidad === '%') return `${texto} puntos`;
     const relativa = base ? Math.round(Math.abs((valor - base) / base) * 100) : 0;
-    return relativa ? `${texto} (${signo}${relativa} %)` : texto;
+    return relativa ? `${texto} (${signo}${relativa}%)` : texto;
   }
 
   // Los tambos con el mejor resultado, solo donde `mejor` lo permite. Si todos empatan no hay ninguno que destacar. Un cero
@@ -99,7 +99,7 @@
     } else {
       sobre = comun ? 'sin datos para comparar' : 'cada tambo con sus propios días';
     }
-    return `${sobre} · ${cada}`;
+    return `${sobre}, ${cada}`;
   }
 
   // El menú de qué comparar: los indicadores ya vienen del servidor ordenados por grupo.
@@ -219,7 +219,7 @@
         ...g.indicadores.map(i => el('label', { class: 'item', title: i.ayuda, 'data-nombre': i.nombre },
           el('input', { type: 'checkbox', value: i.clave, checked: DE_ENTRADA.includes(i.clave) }),
           el('span', { text: i.nombre }),
-          el('small', { text: [i.unidad, i.solo && `solo ${i.solo}`].filter(Boolean).join(' · ') }))));
+          el('small', { text: [i.unidad, i.solo && `solo ${i.solo}`].filter(Boolean).join(', ') }))));
       // Marca (o saca) lo que se está viendo del grupo: con el buscador puesto, solo lo encontrado.
       todos.addEventListener('click', () => {
         const cajas = aLaVista(caja), poner = !cajas.every(c => c.checked);
@@ -290,7 +290,7 @@
       if (este !== turno) return;
       mostrarAvisos(datos.avisos);
       if (estado === 202) {
-        avisar(`Leyendo los datos de DelPro: va el ${avance(datos.faltan, datos.total)} %. La primera vez puede tardar unos `
+        avisar(`Leyendo los datos de DelPro: va el ${avance(datos.faltan, datos.total)}%. La primera vez puede tardar unos `
           + 'minutos; lo leído queda guardado.');
         espera = setTimeout(() => consultar(config, este), 3000);
         return;
@@ -300,12 +300,17 @@
       color = colores(opciones.tambos.map(t => t.id), config.tambos);
       // Mientras falta algo se vuelve a preguntar; lo que ya está a la vista se redibuja solo si apareció algo más.
       const listos = datos.indicadores.map(i => i.clave).join();
-      if (listos !== dibujados) { dibujados = listos; dibujar(); }
+      if (listos !== dibujados) {
+        const primera = dibujados === null;
+        dibujados = listos;
+        dibujar();
+        if (primera && window.innerWidth <= 640) $('estado').scrollIntoView();   // en el celular los filtros ocupan la pantalla entera
+      }
       const falta = datos.calculando;
       if (!falta) return avisar(datos.texto);
       const nombres = falta.indicadores.map(i => i.nombre);
       avisar(`${datos.texto}. Todavía leyendo: ${nombres.length > 3 ? `${nombres.length} cosas más` : nombres.join(', ')} `
-        + `(va el ${avance(falta.faltan, falta.total)} %).`);
+        + `(va el ${avance(falta.faltan, falta.total)}%).`);
       espera = setTimeout(() => consultar(config, este), 3000);
     } catch (e) {
       if (este !== turno) return;
@@ -431,7 +436,7 @@
         plugins: {
           legend: { display: false },
           tooltip: { callbacks: { label: c => `${totales ? ind.series[c.dataIndex].nombre : c.dataset.label}: `
-            + `${formato(totales ? c.parsed.x : c.parsed.y, ind.decimales, ind.como)} ${ind.unidad}`.trim() } },
+            + `${formato(totales ? c.parsed.x : c.parsed.y, ind.decimales, ind.como)}${ind.unidad === '%' ? '' : ' '}${ind.unidad}`.trim() } },
         },
       },
     }));
@@ -442,7 +447,7 @@
 
   async function cargarGuardadas(marcada) {
     guardadas = (await pedir('/api/comparar/guardadas')).datos.guardadas;
-    $('guardadas').replaceChildren(new Option(guardadas.length ? '— elegir —' : 'Todavía no hay ninguna', ''),
+    $('guardadas').replaceChildren(new Option(guardadas.length ? 'Elegí una' : 'Todavía no hay ninguna', ''),
       ...guardadas.map(g => new Option(g.nombre, String(g.id))));
     $('guardadas').value = marcada ? String(marcada) : '';
     $('sacar').hidden = !elegida();

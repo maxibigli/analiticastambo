@@ -5941,4 +5941,6 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
   * **Informes** (`templates/informes.html`, `tests/test_informes_diseno.py`): página propia en un marco; el título se ve en la lista y se esconde con un informe abierto
     (`con-informe` en `<html>`). Los grises salen de los tokens. Lo que no se comparó con DelPro lleva `*` y una nota debajo. Las series del gráfico no usan verde, ámbar ni rojo.
     Los textos que arma el servidor (Excel y envíos, `informes_*.py`) no cambiaron.
+  * **Comparar tambos** (`templates/comparar.html`, `static/js/comparar.js`, `tests/test_comparar.py`): los ocho colores de los tambos no usan verde, ámbar ni rojo
+    (antes un tambo salía en rojo y se leía como «mal»). En el celular «Comparar» baja a los resultados.
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.
