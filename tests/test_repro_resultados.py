@@ -347,5 +347,53 @@ class PartosYSecados(Pagina):
         self.assertEqual(r, "l1")
 
 
+def terneros(filas=None, partos=200):
+    filas = [[-1, "2026-05-02", "2026-05-02", 0, "Death"], [-1, "2026-05-09", "2026-05-09", 0, None],
+             [7001, "2026-06-03", "2026-06-08", 5, MALO], [7002, "2026-06-04", "2026-07-20", 46, "sin motivo cargado"]] if filas is None else filas
+    return reproduccion.armar_bajas_terneros("rp nacimiento salida edad_dias motivo".split(), filas, partos, "2026-03-28", "2026-09-24")
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class BajasDeTerneros(Pagina):
+    def ver(self, d):
+        return self.correr(f"""globalThis.enlaceRP = () => null; globalThis.menosDias = () => '2026-09-23'; const cfgs = {{}}; let oculto = false;
+            document.getElementById('bj-cuerpo').hidden = true;
+            globalThis.dibujar = (id, r, cfg) => {{ oculto ||= els['bj-cuerpo'].hidden; cfgs[id] = cfg.data; return {{ destroy() {{}} }}; }};
+            bjDatos = {json.dumps(d)}; pintarBajasTerneros();
+            console.log(JSON.stringify({{ cifras: els['bj-cifras'].innerHTML, tabla: els['bj-tabla'] ? els['bj-tabla'].innerHTML : '', oculto, cfgs,
+              info: els['bj-info'].textContent, aviso: els['bj-aviso'].textContent, detalle: els['bj-detalle'].hidden }}));""")
+
+    def test_los_nacidos_muertos_aparte_del_resto(self):
+        r = self.ver(terneros())
+        self.assertIn("1 cada 100 partos", r["cifras"])
+        self.assertNotIn("%", r["cifras"])
+        self.assertIn("al mié 23/09/2026", r["info"])     # el corte del servidor no incluye el último día
+        self.assertEqual([x["data"] for x in r["cfgs"]["bj-ch-mes"]["datasets"]], [[2, 0], [0, 2]])
+        self.assertEqual(sum(r["cfgs"]["bj-ch-motivo"]["datasets"][0]["data"]), 2)
+        self.assertIn("Sin motivo cargado", r["cfgs"]["bj-ch-motivo"]["labels"])
+        self.assertFalse(r["oculto"])
+
+    def test_lo_cargado_en_delpro_sale_escapado_y_sin_none(self):
+        tabla = self.ver(terneros())["tabla"]
+        self.assertNotIn("<img", tabla)
+        self.assertNotIn("None", tabla)
+        self.assertLess(tabla.index("20/07/2026"), tabla.index("02/05/2026"))   # primero la salida más nueva
+
+    def test_sin_bajas_lo_dice_y_no_dibuja(self):
+        r = self.ver(terneros([]))
+        self.assertTrue(r["detalle"])
+        self.assertEqual(r["cfgs"], {})
+        self.assertIn("No hay bajas", r["aviso"])
+        self.assertIn("Sin partos", self.ver(terneros([], partos=0))["cifras"])
+
+    def test_la_respuesta_vieja_no_pisa_a_la_nueva(self):
+        r = self.correr(f"""globalThis.enlaceRP = () => null; globalThis.dibujar = () => ({{ destroy() {{}} }}); reproRebanos = [];
+            const sueltas = []; responder = () => new Promise(si => sueltas.push(si));
+            const vieja = cargarBajasTerneros(); await pausa(); const nueva = cargarBajasTerneros(); await pausa();
+            sueltas[1]({json.dumps(terneros(partos=77))}); await nueva; sueltas[0]({json.dumps(terneros())}); await vieja;
+            console.log(JSON.stringify(bjDatos.resumen.partos));""")
+        self.assertEqual(r, 77)
+
+
 if __name__ == "__main__":
     unittest.main()

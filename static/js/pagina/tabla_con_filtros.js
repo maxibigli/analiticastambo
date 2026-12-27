@@ -10,7 +10,7 @@ function tablaInteractiva(contId, columnas, filas, opciones) {
   const cont = document.getElementById(contId);
   if (!cont) return;
   const op = opciones || {};
-  const st = cont._tabla = cont._tabla || { orden: op.orden || null, asc: true, filtros: {} };
+  const st = cont._tabla = cont._tabla || { orden: op.orden || null, asc: op.asc !== false, filtros: {} };
 
   function valor(f, c) {
     if (c.buscar) return c.buscar(f);        // lo que se ve no es lo guardado (una fecha con su día): se filtra por lo que se ve

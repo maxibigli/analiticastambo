@@ -123,112 +123,114 @@ async function cargarPartosSecados() {
 document.getElementById('ps-aplicar').addEventListener('click', cargarPartosSecados);
 
 // --- Bajas de terneros -------------------------------------------------------
-let bjDatos = null, bjReintento = null, bjChartMes = null, bjChartEdad = null, bjChartMotivo = null;
+let bjDatos = null, bjReintento = null, bjPedido = 0, bjChartMes = null, bjChartEdad = null, bjChartMotivo = null;
+
+const bjMuerta = f => String(f.motivo || '').includes('(nacida muerta)');
+// El motivo tal como está cargado en DelPro; sin motivo, se dice.
+const bjMotivo = f => String(f.motivo || '').replace('(nacida muerta)', '').replace(/^(None|sin motivo cargado)\b/i, '').trim() || 'Sin motivo cargado';
 
 function pintarGraficosTerneros(filas) {
-  const esMuerta = f => String(f.motivo || '').includes('(nacida muerta)');
-  // Por mes de nacimiento: nacidas muertas aparte del resto de las bajas tempranas.
+  // Por mes de nacimiento: las nacidas muertas aparte de los que salieron vivos.
   const meses = {};
   filas.forEach(f => {
     const k = String(f.nacimiento).slice(0, 7);
     const m = meses[k] || (meses[k] = { muertas: 0, otras: 0 });
-    if (esMuerta(f)) m.muertas++; else m.otras++;
+    if (bjMuerta(f)) m.muertas++; else m.otras++;
   });
   const claves = Object.keys(meses).sort();
+  const barra = (label, data, color, ancho) => ({ label, data, backgroundColor: color, borderWidth: 0, maxBarThickness: ancho, borderRadius: 3 });
   const o1 = baseOpts(true);
   o1.interaction = { mode: 'index', intersect: false };
   o1.scales.x.stacked = true; o1.scales.y.stacked = true;
   o1.scales.y.ticks = { precision: 0 };
-  bjChartMes = dibujar('bj-ch-mes', bjChartMes, {
-    type: 'bar',
-    data: { labels: claves.map(etiquetaMes), datasets: [
-      { label: 'Nacidas muertas', data: claves.map(k => meses[k].muertas), backgroundColor: SERIES[5],
-        borderWidth: 0, maxBarThickness: 34, borderRadius: 3 },
-      { label: 'Otras bajas tempranas', data: claves.map(k => meses[k].otras), backgroundColor: SERIES[0],
-        borderWidth: 0, maxBarThickness: 34, borderRadius: 3 },
-    ] },
-    options: o1,
-  });
+  o1.scales.y.title = { display: true, text: 'Terneros' };
+  bjChartMes = dibujar('bj-ch-mes', bjChartMes, { type: 'bar', options: o1, data: { labels: claves.map(etiquetaMes), datasets: [
+    barra('Nacidos muertos', claves.map(k => meses[k].muertas), SERIES[6], 34),
+    barra('Salieron después de nacer', claves.map(k => meses[k].otras), SERIES[0], 34),
+  ] } });
 
-  // Edad al salir de los terneros que nacieron vivos (las nacidas muertas salen con 0 días y taparían el resto).
-  const TRAMOS = [['0-3 d', 0, 3], ['4-7 d', 4, 7], ['8-14 d', 8, 14], ['15-30 d', 15, 30], ['31-60 d', 31, 60], ['61-90 d', 61, 90]];
-  const vivos = filas.filter(f => !esMuerta(f) && f.edad_dias != null);
+  // Los que nacieron vivos: los nacidos muertos salen con 0 días y taparían el resto.
+  const TRAMOS = [['0 a 3', 0, 3], ['4 a 7', 4, 7], ['8 a 14', 8, 14], ['15 a 30', 15, 30], ['31 a 60', 31, 60], ['61 a 90', 61, 90]];
+  const vivos = filas.filter(f => !bjMuerta(f));
+  document.getElementById('bj-vivos').hidden = !vivos.length;
+  if (!vivos.length) return;
   const o2 = baseOpts(false);
   o2.scales.y.ticks = { precision: 0 };
-  bjChartEdad = dibujar('bj-ch-edad', bjChartEdad, {
-    type: 'bar',
-    data: { labels: TRAMOS.map(t => t[0]), datasets: [
-      { label: 'Terneros', data: TRAMOS.map(t => vivos.filter(f => f.edad_dias >= t[1] && f.edad_dias <= t[2]).length),
-        backgroundColor: SERIES[2], borderWidth: 0, maxBarThickness: 40, borderRadius: 3 },
-    ] },
-    options: o2,
-  });
+  o2.scales.x.title = { display: true, text: 'Días de vida' };
+  bjChartEdad = dibujar('bj-ch-edad', bjChartEdad, { type: 'bar', options: o2, data: { labels: TRAMOS.map(t => t[0]), datasets: [
+    barra('Terneros', TRAMOS.map(t => vivos.filter(f => f.edad_dias != null && f.edad_dias >= t[1] && f.edad_dias <= t[2]).length), SERIES[0], 40),
+  ] } });
 
-  // Motivo cargado.
   const motivos = {};
-  filas.forEach(f => { const m = f.motivo || 'Sin motivo'; motivos[m] = (motivos[m] || 0) + 1; });
+  vivos.forEach(f => { const m = bjMotivo(f); motivos[m] = (motivos[m] || 0) + 1; });
   const orden = Object.keys(motivos).sort((a, b) => motivos[b] - motivos[a]);
   const o3 = baseOpts(false); o3.indexAxis = 'y'; o3.scales.x.ticks = { precision: 0 };
-  bjChartMotivo = dibujar('bj-ch-motivo', bjChartMotivo, {
-    type: 'bar',
-    data: { labels: orden, datasets: [{ label: 'Terneros', data: orden.map(m => motivos[m]),
-      backgroundColor: SERIES[0], borderWidth: 0, maxBarThickness: 22, borderRadius: 3 }] },
-    options: o3,
-  });
+  bjChartMotivo = dibujar('bj-ch-motivo', bjChartMotivo, { type: 'bar', options: o3, data: { labels: orden, datasets: [
+    barra('Terneros', orden.map(m => motivos[m]), SERIES[0], 22)] } });
 }
 
 function pintarBajasTerneros() {
-  const d = bjDatos, r = d.resumen || {};
-  document.getElementById('bj-info').innerHTML =
-    `Terneros nacidos entre <b>${r.desde}</b> y <b>${r.hasta}</b> (se excluyen los últimos ` +
-    `${r.riesgo_dias} días de nacimientos: todavía no cumplieron la ventana de riesgo).`;
+  const d = bjDatos;
+  if (!d) return;
+  const r = d.resumen || {}, filas = d.filas || [];
+  document.getElementById('bj-cuerpo').hidden = false;       // a la vista antes de dibujar
+  // El servidor corta ANTES de `hasta`: el último día que cuenta es el anterior.
+  document.getElementById('bj-info').textContent =
+    `Nacidos del ${valorTarea(r.desde)} al ${valorTarea(menosDias(r.hasta, 1))}. Los de después todavía no cumplieron ${fmt(r.riesgo_dias)} días.`;
 
-  document.getElementById('bj-kpis').innerHTML = [
-    ['Partos en el período', fmt(r.partos), ''],
-    ['Bajas tempranas', fmt(r.bajas), `antes de los ${r.riesgo_dias} días de vida`],
-    ['De ellas, nacidas muertas', fmt(r.nacidas_muertas), 'motivo «Death», sin número'],
-    ['% sobre los partos', r.pct != null ? r.pct + '%' : '—',
-      'cualquier motivo — puede incluir ventas o traslados'],
-  ].map(([l, v, sub]) => `<div class="tile"><div class="label">${l}</div>` +
-    `<div class="value">${v}</div><div class="label">${sub}</div></div>`).join('');
+  const otras = r.bajas - r.nacidas_muertas;
+  const cada = n => r.partos ? `${fmt(Math.round(1000 * n / r.partos) / 10)} cada 100 partos.` : 'Sin partos en el período.';
+  document.getElementById('bj-cifras').innerHTML = [
+    ['Partos', r.partos, 'en el período.'],
+    ['Nacidos muertos', r.nacidas_muertas, cada(r.nacidas_muertas)],
+    [`Otras salidas antes de los ${fmt(r.riesgo_dias)} días`, otras, `${cada(otras)} Pueden ser muertes, ventas o traslados.`],
+  ].map(([t, n, texto]) => `<section><h3>${escHtml(t)}</h3><p><b>${fmt(n)}</b><span>${escHtml(texto)}</span></p></section>`).join('');
 
-  pintarGraficosTerneros(d.filas || []);
-
+  document.getElementById('bj-detalle').hidden = !filas.length;
+  document.getElementById('bj-aviso').textContent = filas.length ? '' : 'No hay bajas de terneros cargadas en este período.';
+  if (!filas.length) return;
+  pintarGraficosTerneros(filas);
+  const fecha = (clave, titulo) => ({ clave, titulo, tipo: 'texto', buscar: f => f[clave] ? valorTarea(f[clave]) : '',
+    fmt: v => `<span style="white-space:nowrap">${escHtml(valorTarea(v))}</span>` });
   tablaInteractiva('bj-tabla', [
-    { clave: 'rp', titulo: 'RP', tipo: 'num' },
-    { clave: 'nacimiento', titulo: 'Nacimiento' },
-    { clave: 'salida', titulo: 'Salida' },
-    { clave: 'edad_dias', titulo: 'Edad (días)', tipo: 'num' },
-    { clave: 'motivo', titulo: 'Motivo cargado' },
-  ], d.filas || [], { orden: 'salida' });
+    { clave: 'rp', titulo: 'Ternero', tipo: 'num' },
+    fecha('nacimiento', 'Nació'), fecha('salida', 'Salió'),
+    { clave: 'edad_dias', titulo: 'Días de vida', tipo: 'num' },
+    { clave: 'que', titulo: 'Qué pasó', tipo: 'texto' },
+    { clave: 'motivo', titulo: 'Motivo en DelPro', tipo: 'texto', fmt: v => escHtml(v) },
+  ], filas.map(f => ({ ...f, que: bjMuerta(f) ? 'Nació muerto' : 'Salió después', motivo: bjMotivo(f) })), { orden: 'salida', asc: false });
 }
 
 async function cargarBajasTerneros() {
-  const info = document.getElementById('bj-info'), vigente = mismoTambo();
   clearTimeout(bjReintento);
+  const este = ++bjPedido, info = document.getElementById('bj-info');
+  bjDatos = null;                                             // lo de los filtros anteriores no queda al lado de los nuevos
+  document.getElementById('bj-cuerpo').hidden = true;
+  info.textContent = 'Calculando…';
   await cargarRebanos();
-  if (!vigente()) return;
+  if (este !== bjPedido) return;
   const sel = document.getElementById('bj-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(x => x.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(x =>
-      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
+      `<option value="${escHtml(x.herd)}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
   }
   const meses = document.getElementById('bj-meses').value || 6;
-  info.textContent = 'Calculando…';
   try {
     const d = await pedirJSON(`/api/reproduccion/bajas_terneros?meses=${meses}` +
       `&rebano=${encodeURIComponent(sel.value)}&tambo=${encodeURIComponent(tamboActual)}`);
-    if (!vigente()) return;
+    if (este !== bjPedido) return;
     bjDatos = d;
     pintarBajasTerneros();
   } catch (e) {
-    if (!vigente()) return;
+    if (este !== bjPedido) return;
     if (e.calentando) { info.textContent = e.message; bjReintento = setTimeout(cargarBajasTerneros, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    info.textContent = 'No se pudo calcular: ' + e.message;
   }
 }
 document.getElementById('bj-aplicar').addEventListener('click', cargarBajasTerneros);
+['bj-rebano', 'bj-meses'].forEach(id =>
+  document.getElementById(id).addEventListener('change', cargarBajasTerneros));
 ['ps-categoria', 'ps-rebano', 'ps-meses'].forEach(id =>
   document.getElementById(id).addEventListener('change', cargarPartosSecados));
 

@@ -349,6 +349,53 @@
       </div>
     </div>
 
+    <div id="repro-panel-terneros" hidden>
+      <p class="rend-que">De los terneros que nacieron en el período, cuáles se perdieron o salieron antes de los 90 días.</p>
+      <div class="rend-elegir">
+        <label>Rebaño <select id="bj-rebano"></select></label>
+        <label>Meses de nacimientos <input type="number" id="bj-meses" min="1" max="24" value="6" style="width:70px"></label>
+        <button class="secundario" id="bj-aplicar">Aplicar</button>
+      </div>
+      <div class="rend-info" id="bj-info" role="status"></div>
+      <div id="bj-cuerpo" hidden>
+        <div class="rcs-cifras" id="bj-cifras"></div>
+        <p class="rend-que" id="bj-aviso"></p>
+        <div id="bj-detalle">
+          <div class="rend-grilla">
+            <section class="rend-g rend-ancho">
+              <h3>Por mes de nacimiento</h3>
+              <p class="rend-que">El primer mes y el último pueden estar incompletos: el período no empieza ni termina con el mes.</p>
+              <div class="chart-box" style="height:260px"><canvas id="bj-ch-mes"></canvas></div>
+            </section>
+          </div>
+          <div class="rend-grilla" id="bj-vivos" style="margin-top:16px">
+            <section class="rend-g">
+              <h3>A qué edad salieron los que nacieron vivos</h3>
+              <div class="chart-box" style="height:260px"><canvas id="bj-ch-edad"></canvas></div>
+            </section>
+            <section class="rend-g">
+              <h3>Por qué salieron los que nacieron vivos</h3>
+              <p class="rend-que">El motivo, tal como está cargado en DelPro.</p>
+              <div class="chart-box" style="height:260px"><canvas id="bj-ch-motivo"></canvas></div>
+            </section>
+          </div>
+          <div class="rend-grilla" style="margin-top:16px">
+            <section class="rend-g rend-ancho">
+              <h3>Uno por uno</h3>
+              <div class="rend-tabla" id="bj-tabla" style="max-height:460px;overflow-y:auto"></div>
+            </section>
+          </div>
+        </div>
+        <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+          <p><b>Nacidos muertos.</b> DelPro los carga sin número. Como nunca entran a un rodeo, se cuentan en el tambo de la madre.</p>
+          <p><b>Otras salidas.</b> Entra cualquier salida temprana, sea cual sea el motivo. Mirá el motivo antes de leerla como muerte.</p>
+          <p><b>Cada 100 partos.</b> Se compara contra partos y no contra terneros: un parto de mellizos cuenta una vez.</p>
+          <p><b>El período.</b> Va por fecha de nacimiento, no de salida. Los nacimientos más nuevos quedan afuera porque todavía no se
+            sabe si van a salir antes de tiempo.</p>
+        </details>
+      </div>
+    </div>
+
   {# Las pestañas que todavía llevan el diseño anterior: una sola tarjeta con sus paneles. #}
   <section class="card" id="repro-card" hidden>
 
@@ -498,43 +545,6 @@
         <div class="chart-box" style="height:340px"><canvas id="chart-ith"></canvas></div>
         <div style="overflow-x:auto;margin-top:12px" id="ith-tabla"></div>
       </div>
-    </div>
-
-    <div id="repro-panel-terneros" hidden>
-      <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Rebaño
-          <select id="bj-rebano" style="padding:6px 8px"></select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Meses de nacimiento
-          <input type="number" id="bj-meses" min="1" max="24" value="6" style="padding:6px 8px;width:70px">
-        </label>
-        <button class="secundario" id="bj-aplicar">Aplicar</button>
-      </div>
-      <p class="explica" style="margin-top:10px">
-        <b>Qué muestra.</b> Terneros nacidos en el período elegido que se dieron de baja antes de
-        los 90 días de vida, con el motivo real de la salida.
-        <br><b>Incluye las nacidas muertas</b>: DelPro las carga sin número y con el motivo
-        «Death», y como nunca entran a un rodeo se cuentan en el tambo de la madre.
-        <br>La tabla trae <b>cualquier salida temprana</b>, sea cual sea el motivo cargado: puede
-        incluir traslados o ventas de terneros, además de mortandad real — mirá el motivo de cada
-        fila antes de sacar una conclusión.
-        <br><b>Se filtra por NACIMIENTO, no por la fecha de la baja</b>: contesta "de los que
-        nacieron en este período, cuáles se perdieron". Por eso los últimos 90 días de nacimientos
-        quedan afuera del <i>porcentaje</i> — todavía no cumplieron la ventana de riesgo, no se sabe
-        si van a tener una baja temprana o no. Contarlos ya como "sanos" subestimaría la mortandad,
-        la misma trampa que ya está documentada para la tasa de concepción reciente.
-      </p>
-      <div class="aviso" id="bj-info" style="margin-top:8px"></div>
-      <section class="kpis" id="bj-kpis" style="margin-top:10px"></section>
-      <div id="bj-graficos" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:14px">
-        <div><div class="aviso" style="font-weight:700">Bajas por mes de nacimiento</div>
-          <div class="chart-box" style="height:260px"><canvas id="bj-ch-mes"></canvas></div></div>
-        <div><div class="aviso" style="font-weight:700">Terneros vivos dados de baja: edad al salir</div>
-          <div class="chart-box" style="height:260px"><canvas id="bj-ch-edad"></canvas></div></div>
-        <div><div class="aviso" style="font-weight:700">Motivo cargado</div>
-          <div class="chart-box" style="height:260px"><canvas id="bj-ch-motivo"></canvas></div></div>
-      </div>
-      <div style="overflow-x:auto;margin-top:16px" id="bj-tabla"></div>
     </div>
 
   </section>
