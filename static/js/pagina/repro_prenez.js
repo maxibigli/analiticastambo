@@ -1,176 +1,171 @@
 // --- Tasa de preñez (embudo reproductivo) ------------------------------------
-let chartTasaPrenez = null, tpDatos = null, tpDim = 'ciclo', tpReintento = null;
+let chartTasaPrenez = null, tpDatos = null, tpDim = 'ciclo', tpReintento = null, tpPedido = 0;
+const TP_DIAS_CHEQUEO = 45;      // lo que tarda en confirmarse una preñez; el mismo plazo que usa clima.py
+
+const pctTxt = v => v == null ? '—' : `${fmt(v)}%`;
 
 function pintarTasaPrenez() {
   if (!tpDatos) return;
-  const v = tpDatos[tpDim], filas = v.filas || [], t = v.totales || {};
-  const etiqueta = f => tpDim === 'ciclo'
-    ? `${f.n}` : etiquetaMes(f.desde.slice(0, 7));
+  const v = tpDatos[tpDim], t = v.totales || {}, porCiclo = tpDim === 'ciclo';
+  const corte = menosDias(hoyISO(), TP_DIAS_CHEQUEO);
+  const filas = (v.filas || []).map(f => ({ ...f, sinChequear: f.hasta > corte }));
+  document.getElementById('tp-cuerpo').hidden = false;       // a la vista antes de dibujar
+  const vacas = { vaca: 'vacas', novilla: 'novillas' }[v.tipo] || 'vacas y novillas';
+  document.getElementById('tp-info').textContent =
+    `Del ${valorTarea(tpDatos.desde)} al ${valorTarea(tpDatos.hasta)}, ${porCiclo ? `en ciclos de ${v.ciclo_dias} días` : 'mes por mes'}.` +
+    (v.tipo === 'novilla' ? '' : ` Espera voluntaria de ${v.espera_voluntaria} días.`);
 
-  document.getElementById('tp-kpis').innerHTML = [
-    ['Aptas (suma)', fmt(t.aptas)],
-    ['Detección de celo', t.pct_celo == null ? '—' : fmt(t.pct_celo) + ' %'],
-    ['Tasa de servicio', t.pct_insem == null ? '—' : fmt(t.pct_insem) + ' %'],
-    ['Tasa de preñez', t.pct_prenadas == null ? '—' : fmt(t.pct_prenadas) + ' %'],
-    ['Tasa de concepción', t.pct_concepcion == null ? '—' : fmt(t.pct_concepcion) + ' %'],
-    ['Espera voluntaria', fmt(v.espera_voluntaria) + ' d'],
-  ].map(([l, x]) => `<div class="tile"><div class="label">${l}</div><div class="value">${x}</div></div>`).join('');
+  // Preñez y concepción, solo con los períodos ya chequeados: los últimos todavía van a subir.
+  const listas = filas.filter(f => !f.sinChequear);
+  const suma = k => listas.reduce((s, f) => s + (f[k] || 0), 0);
+  const razon = (a, b) => b ? Math.round(1000 * a / b) / 10 : null;
+  const unidad = n => porCiclo ? (n === 1 ? 'ciclo' : 'ciclos') : (n === 1 ? 'mes' : 'meses');
+  const base = listas.length ? `Con ${listas.length === 1 ? 'el' : 'los'} ${listas.length} ${unidad(listas.length)} ya ${listas.length === 1 ? 'chequeado' : 'chequeados'}.` : 'Todavía no hay períodos chequeados.';
+  document.getElementById('tp-cifras').innerHTML = [
+    ['Con celo', t.pct_celo, `de las ${vacas} aptas.`],
+    ['Inseminadas', t.pct_insem, `de las ${vacas} aptas.`],
+    ['Preñadas', razon(suma('prenadas'), suma('aptas')), `de las ${vacas} aptas. ${base}`],
+    ['Concepción', razon(suma('prenadas'), suma('inseminadas')), `preñadas sobre inseminadas. ${base}`],
+  ].map(([titulo, n, texto]) => `<section><h3>${escHtml(titulo)}</h3><p><b>${escHtml(pctTxt(n))}</b><span>${escHtml(texto)}</span></p></section>`).join('');
+
+  const avisos = [], n = filas.length - listas.length, ultima = filas[filas.length - 1];
+  if (n) avisos.push(`${n === 1 ? `Al último ${unidad(1)} le` : `A los últimos ${n} ${unidad(n)} les`} faltan chequeos de preñez: por eso no se ${n === 1 ? 'dibuja' : 'dibujan'} sus preñadas.`);
+  const dias = f => Math.round((Date.parse(f.hasta) - Date.parse(f.desde)) / 864e5) + 1;
+  if (porCiclo && ultima && dias(ultima) < v.ciclo_dias)
+    avisos.push(`El último ciclo tiene ${dias(ultima)} ${dias(ultima) === 1 ? 'día' : 'días'} de ${v.ciclo_dias}: sus celos e inseminaciones están incompletos.`);
+  document.getElementById('tp-aviso').textContent = avisos.join(' ');
 
   const o = baseOpts(true);
   o.interaction = { mode: 'index', intersect: false };
-  o.scales.y.title = { display: true, text: '%' };
-  o.scales.y1 = {
-    position: 'right', beginAtZero: true, grid: { drawOnChartArea: false },
-    border: { display: false }, title: { display: true, text: 'conteos' },
-  };
-  chartTasaPrenez = dibujar('chart-tasa-prenez', chartTasaPrenez, {
-    type: 'bar',
-    data: { labels: filas.map(etiqueta), datasets: [
-      { type: 'bar', label: '% Inseminación', data: filas.map(f => f.pct_insem),
-        backgroundColor: SERIES[2], borderWidth: 0, maxBarThickness: 26, borderRadius: 3 },
-      { type: 'bar', label: '% Preñadas', data: filas.map(f => f.pct_prenadas),
-        backgroundColor: SERIES[1], borderWidth: 0, maxBarThickness: 26, borderRadius: 3 },
-      { type: 'bar', label: '% Aborto', data: filas.map(f => f.pct_aborto),
-        backgroundColor: SERIES[5], borderWidth: 0, maxBarThickness: 26, borderRadius: 3 },
-      { type: 'line', label: 'Aptas', yAxisID: 'y1', data: filas.map(f => f.aptas),
-        borderColor: SERIES[4], backgroundColor: SERIES[4], borderWidth: 2, pointRadius: 3, tension: .3 },
-      { type: 'line', label: 'Con celo', yAxisID: 'y1', data: filas.map(f => f.con_celo),
-        borderColor: SERIES[0], backgroundColor: SERIES[0], borderWidth: 2, pointRadius: 3, tension: .3 },
-    ] },
-    options: o,
-  });
+  o.scales.y.title = { display: true, text: '% de las aptas' };
+  const serie = (label, datos, color) => ({ label, data: datos, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 3, tension: 0, spanGaps: false });
+  const corta = f => `${f.desde.slice(8, 10)}/${f.desde.slice(5, 7)}/${f.desde.slice(2, 4)}`;
+  chartTasaPrenez = dibujar('chart-tasa-prenez', chartTasaPrenez, { type: 'line', options: o, data: {
+    labels: filas.map(f => porCiclo ? corta(f) : etiquetaMes(f.desde.slice(0, 7))), datasets: [
+      serie('Con celo', filas.map(f => f.pct_celo), SERIES[1]),
+      serie('Inseminadas', filas.map(f => f.pct_insem), SERIES[0]),
+      serie('Preñadas', filas.map(f => f.sinChequear ? null : f.pct_prenadas), SERIES[6]),
+    ] } });
 
+  const fecha = (clave, titulo) => ({ clave, titulo, tipo: 'texto', buscar: f => valorTarea(f[clave]),
+    fmt: x => `<span style="white-space:nowrap">${escHtml(valorTarea(x))}</span>` });
+  const paso = (clave, titulo, cantidad, espera) => ({ clave, titulo, tipo: 'num', fmtNulos: true,
+    fmt: (x, f) => `${escHtml(pctTxt(x))}<small>${fmt(f[cantidad])}${espera && f.sinChequear ? ', faltan chequeos' : ''}</small>` });
   tablaInteractiva('tp-tabla', [
-    { clave: 'n', titulo: tpDim === 'ciclo' ? 'Ciclo N°' : 'Mes N°', tipo: 'num', fmt: x => String(x) },
-    { clave: 'desde', titulo: 'Desde', tipo: 'texto' },
-    { clave: 'hasta', titulo: 'Hasta', tipo: 'texto' },
+    fecha('desde', 'Desde'), fecha('hasta', 'Hasta'),
     { clave: 'aptas', titulo: 'Aptas', tipo: 'num' },
-    { clave: 'con_celo', titulo: 'Con celo', tipo: 'num' },
-    { clave: 'pct_celo', titulo: '% Celo', tipo: 'num', fmt: x => fmt(x) + ' %' },
-    { clave: 'inseminadas', titulo: 'Inseminadas', tipo: 'num' },
-    { clave: 'pct_insem', titulo: '% Inseminación', tipo: 'num', fmt: x => fmt(x) + ' %' },
-    { clave: 'prenadas', titulo: 'Preñadas', tipo: 'num' },
-    { clave: 'pct_prenadas', titulo: '% Preñadas', tipo: 'num', fmt: x => fmt(x) + ' %' },
-    { clave: 'abortos', titulo: 'Abortos', tipo: 'num' },
-    { clave: 'pct_concepcion', titulo: '% Concepción', tipo: 'num', fmt: x => fmt(x) + ' %' },
-    { clave: 'pct_aborto', titulo: '% Aborto', tipo: 'num', fmt: x => fmt(x) + ' %' },
-  ], filas, { orden: 'n' });
-
-  document.getElementById('tp-info').textContent =
-    `${filas.length} ${tpDim === 'ciclo' ? 'ciclos de ' + v.ciclo_dias + ' días' : 'meses'} ` +
-    `entre ${tpDatos.desde} y ${tpDatos.hasta} · ${v.tipo_label}. ` +
-    `Espera voluntaria de ${v.espera_voluntaria} días, tomada de los parámetros de DelPro.`;
+    paso('pct_celo', 'Con celo', 'con_celo'), paso('pct_insem', 'Inseminadas', 'inseminadas'),
+    paso('pct_prenadas', 'Preñadas', 'prenadas', true),
+    { clave: 'pct_concepcion', titulo: 'Concepción', tipo: 'num', fmt: x => escHtml(pctTxt(x)) },
+    paso('pct_aborto', 'Abortos, de las preñadas', 'abortos'),
+  ], filas, { orden: 'desde', asc: false });
 }
 
 async function cargarTasaPrenez() {
   clearTimeout(tpReintento);
-  const info = document.getElementById('tp-info'), vigente = mismoTambo();
+  const este = ++tpPedido, info = document.getElementById('tp-info');
+  tpDatos = null;                                             // lo de los filtros anteriores no queda al lado de los nuevos
+  document.getElementById('tp-cuerpo').hidden = true;
+  info.textContent = 'Calculando…';
   await cargarRebanos();
-  if (!vigente()) return;
+  if (este !== tpPedido) return;
   const sel = document.getElementById('tp-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(x => x.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(x =>
-      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
+      `<option value="${escHtml(x.herd)}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
   }
   const g = (id, def) => { const e = document.getElementById(id); if (!e.value) e.value = def; return e.value; };
   const hasta = g('tp-hasta', hoyISO());
   const desde = g('tp-desde', menosDias(hasta, 365));
   const tipo = document.getElementById('tp-tipo').value;
-  info.textContent = 'Calculando el embudo…';
   try {
     const d = await pedirJSON(`/api/reproduccion/tasa_prenez?desde=${desde}&hasta=${hasta}` +
       `&tipo=${tipo}&rebano=${encodeURIComponent(sel.value)}&tambo=${encodeURIComponent(tamboActual)}`);
-    if (!vigente()) return;
+    if (este !== tpPedido) return;
     tpDatos = d;
     pintarTasaPrenez();
   } catch (e) {
-    if (!vigente()) return;
+    if (este !== tpPedido) return;
     if (e.calentando) { info.textContent = e.message; tpReintento = setTimeout(cargarTasaPrenez, 5000); return; }
-    info.textContent = 'Error: ' + e.message;
+    info.textContent = 'No se pudo calcular: ' + e.message;
   }
-  // El ITH va aparte: usa dos años para tener varios veranos, y no depende
-  // del tipo de animal ni de la dimensión elegida arriba.
-  cargarIth(sel.value);
+  // El calor va aparte: usa dos años, y no depende del animal ni de las fechas de arriba.
+  if (ithDe !== sel.value) cargarIth(sel.value);
 }
 
 // --- Estrés calórico contra reproducción -------------------------------------
-let chartIth = null, ithReintento = null;
+let chartIthServ = null, chartIth = null, ithReintento = null, ithPedido = 0, ithDe = null;   // ithDe: el rebaño que está pintado
 
 function pintarIth(d) {
-  const m = d.meses || [], u = d.umbrales || {};
-  const gris = 'rgba(140,140,140,.35)';
+  const m = d.meses || [], u = d.umbrales || {}, c = d.comparacion || {};
+  document.getElementById('ith-cuerpo').hidden = false;
+  const etiquetas = m.map(x => etiquetaMes(x.mes));
 
-  const o = baseOpts(true);
-  o.interaction = { mode: 'index', intersect: false };
-  o.scales.y.title = { display: true, text: 'servicios · % concepción' };
-  o.scales.y1 = {
-    position: 'right', beginAtZero: false, suggestedMin: 50, suggestedMax: 85,
-    grid: { drawOnChartArea: false }, border: { display: false },
-    title: { display: true, text: 'ITH' },
-  };
-  chartIth = dibujar('chart-ith', chartIth, {
-    type: 'bar',
-    data: {
-      labels: m.map(x => etiquetaMes(x.mes)),
-      datasets: [
-        { type: 'bar', label: 'Servicios', data: m.map(x => x.servicios),
-          // Los meses incompletos van en gris: sus servicios son reales pero
-          // su resultado todavía no se conoce.
-          backgroundColor: m.map(x => x.incompleto ? gris : SERIES[1]),
-          borderWidth: 0, maxBarThickness: 26, borderRadius: 3 },
-        { type: 'line', label: '% concepción', data: m.map(x => x.pct_concepcion),
-          borderColor: SERIES[0], backgroundColor: SERIES[0],
-          borderWidth: 2, pointRadius: 3, tension: .25, spanGaps: false },
-        { type: 'line', label: 'ITH del mes', yAxisID: 'y1', data: m.map(x => x.ith),
-          borderColor: SERIES[4], backgroundColor: SERIES[4],
-          borderWidth: 2, pointRadius: 2, tension: .3 },
-        { type: 'line', label: `Estrés (ITH ${u.moderado})`, yAxisID: 'y1',
-          data: m.map(() => u.moderado), borderColor: SERIES[5],
-          borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 },
-      ],
-    },
-    options: o,
-  });
+  const o1 = baseOpts(false);
+  o1.scales.y.title = { display: true, text: 'Servicios' };
+  chartIthServ = dibujar('chart-ith-servicios', chartIthServ, { type: 'bar', options: o1, data: { labels: etiquetas, datasets: [
+    { label: 'Servicios', data: m.map(x => x.servicios), backgroundColor: SERIES[0], borderWidth: 0, maxBarThickness: 26, borderRadius: 3 }] } });
 
-  const c = d.comparacion || {};
-  const dif = (c.concepcion_fresco != null && c.concepcion_calor != null)
-    ? (c.concepcion_fresco - c.concepcion_calor) : null;
-  document.getElementById('ith-resumen').innerHTML = dif == null ? '' :
-    `En los <b>${c.meses_calor} meses calurosos</b> (ITH ≥ ${u.moderado}) la concepción fue de ` +
-    `<b>${fmt(c.concepcion_calor)}%</b> contra <b>${fmt(c.concepcion_fresco)}%</b> en los ` +
-    `${c.meses_fresco} meses frescos: <b>${fmt(dif)} puntos menos</b>. Y se hicieron ` +
-    `<b>${fmt(c.servicios_calor)} servicios promedio por mes contra ${fmt(c.servicios_fresco)}</b>. ` +
-    `<span class="aviso">Excluye los meses sin servicio y los que todavía no tienen chequeo.</span>`;
+  const o2 = baseOpts(true);
+  o2.interaction = { mode: 'index', intersect: false };
+  o2.scales.y.title = { display: true, text: '% de concepción' };
+  o2.scales.y1 = { position: 'right', beginAtZero: false, suggestedMin: 50, suggestedMax: 85, grid: { drawOnChartArea: false },
+    border: { display: false }, title: { display: true, text: 'ITH' } };
+  const serie = (label, data, color, extra) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 3, tension: 0, spanGaps: false, ...extra });
+  chartIth = dibujar('chart-ith', chartIth, { type: 'line', options: o2, data: { labels: etiquetas, datasets: [
+    serie('Concepción', m.map(x => x.pct_concepcion), SERIES[0]),
+    serie('ITH del mes', m.map(x => x.ith), SERIES[6], { yAxisID: 'y1' }),
+    serie(`Estrés por calor (ITH ${u.moderado})`, m.map(() => u.moderado), SERIES[6], { yAxisID: 'y1', borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 }),
+  ] } });
+
+  const meses = n => n === 1 ? '1 mes' : `${fmt(n)} meses`;
+  let texto = 'Todavía no hay meses calurosos y frescos con servicios chequeados para comparar.';
+  if (c.concepcion_fresco != null && c.concepcion_calor != null) {
+    const dif = Math.round(10 * (c.concepcion_fresco - c.concepcion_calor)) / 10;
+    texto = `Con calor (${meses(c.meses_calor)} de ITH ${u.moderado} o más) la concepción fue de ${pctTxt(c.concepcion_calor)}, contra ` +
+      `${pctTxt(c.concepcion_fresco)} en ${meses(c.meses_fresco)} por debajo de ${u.leve}: ` +
+      `${dif ? `${fmt(Math.abs(dif))} puntos ${dif > 0 ? 'menos' : 'más'}` : 'igual'}. ` +
+      `Los servicios fueron ${fmt(c.servicios_calor)} por mes con calor y ${fmt(c.servicios_fresco)} sin calor.`;
+  }
+  document.getElementById('ith-resumen').textContent = texto;
+  const de = filtro => m.filter(filtro).map(x => etiquetaMes(x.mes)).join(', ');
+  const incompletos = de(x => x.incompleto), sin = de(x => x.sin_servicio);
+  document.getElementById('ith-aviso').textContent = [
+    incompletos && `Faltan chequeos de preñez: ${incompletos}. Su concepción no se dibuja.`,
+    m.every(x => x.sin_servicio) ? 'No hay servicios cargados en estos dos años.' : sin && `Sin servicios: ${sin}. Puede ser una parada planificada.`].filter(Boolean).join(' ');
 
   tablaInteractiva('ith-tabla', [
-    { clave: 'mes', titulo: 'Mes', tipo: 'texto', fmt: v => etiquetaMes(v) },
-    { clave: 'ith', titulo: 'ITH del mes', tipo: 'num' },
-    { clave: 'ith_pico', titulo: 'ITH pico', tipo: 'num' },
-    { clave: 'dias_estres', titulo: 'Días con estrés', tipo: 'num', fmt: v => String(v) },
-    { clave: 'dias_severo', titulo: 'Días severos', tipo: 'num', fmt: v => String(v) },
+    { clave: 'mes', titulo: 'Mes', tipo: 'texto', buscar: f => etiquetaMes(f.mes), fmt: v => escHtml(etiquetaMes(v)) },
     { clave: 'servicios', titulo: 'Servicios', tipo: 'num' },
-    { clave: 'pct_concepcion', titulo: '% concepción', tipo: 'num',
-      fmt: (v, f) => f.incompleto ? '<span class="aviso">sin chequear</span>'
-                   : f.sin_servicio ? '<span class="aviso">sin servicio</span>'
-                   : fmt(v) + ' %' },
-  ], m, { orden: 'mes' });
+    { clave: 'pct_concepcion', titulo: 'Concepción', tipo: 'num', fmtNulos: true,
+      fmt: (v, f) => f.incompleto ? 'Faltan chequeos' : f.sin_servicio ? 'Sin servicios' : escHtml(pctTxt(v)) },
+    { clave: 'ith', titulo: 'ITH del mes', tipo: 'num' },
+    { clave: 'ith_pico', titulo: 'ITH más alto', tipo: 'num' },
+    { clave: 'dias_estres', titulo: `Días con ${u.moderado} o más`, tipo: 'num' },
+    { clave: 'dias_severo', titulo: `Días con ${u.severo} o más`, tipo: 'num' },
+  ], m, { orden: 'mes', asc: false });
 }
 
 async function cargarIth(herd) {
   clearTimeout(ithReintento);
-  const res = document.getElementById('ith-resumen'), vigente = mismoTambo();
+  const este = ++ithPedido, res = document.getElementById('ith-resumen');
+  ithDe = null;
+  document.getElementById('tp-ith').hidden = false;
+  document.getElementById('ith-cuerpo').hidden = true;
+  document.getElementById('ith-aviso').textContent = '';
   res.textContent = 'Trayendo el clima…';
   const hasta = hoyISO();
   try {
     const d = await pedirJSON(`/api/reproduccion/ith?desde=${menosDias(hasta, 730)}` +
       `&hasta=${hasta}&rebano=${encodeURIComponent(herd)}&tambo=${encodeURIComponent(tamboActual)}`);
-    if (!vigente()) return;
+    if (este !== ithPedido) return;
     pintarIth(d);
+    ithDe = herd;
   } catch (e) {
-    if (!vigente()) return;
+    if (este !== ithPedido) return;
     if (e.calentando) { res.textContent = e.message; ithReintento = setTimeout(() => cargarIth(herd), 5000); return; }
-    res.textContent = 'No se pudo traer el clima: ' + e.message;
+    res.textContent = 'No se pudo comparar con el clima: ' + e.message;
   }
 }
 document.getElementById('tp-aplicar').addEventListener('click', cargarTasaPrenez);

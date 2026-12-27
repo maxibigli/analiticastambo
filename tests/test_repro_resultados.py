@@ -12,7 +12,9 @@ from unittest import mock
 import partos_secados
 import performance
 import preneces
+import clima
 import reproduccion
+import tasa_prenez
 from tests.test_podal_pantalla import DOM, MALO
 from tests.test_salud_produccion_fechas import NODE
 from tests.test_salud_resumen import _funcion, _node
@@ -393,6 +395,82 @@ class BajasDeTerneros(Pagina):
             sueltas[1]({json.dumps(terneros(partos=77))}); await nueva; sueltas[0]({json.dumps(terneros())}); await vieja;
             console.log(JSON.stringify(bjDatos.resumen.partos));""")
         self.assertEqual(r, 77)
+
+
+def tasa(desde="2026-08-01", hasta="2026-12-24", tipo="vaca"):
+    d = {"desde": desde, "hasta": hasta, "tipo": tipo}
+    for dim in ("ciclo", "mes"):
+        vs = tasa_prenez.ventanas(desde, hasta, dim, 21)
+        filas = [[v["n"], 100, 60, 50, 20 if v["hasta"] <= "2026-11-09" else 1, 2] for v in vs]
+        d[dim] = tasa_prenez.analizar({"columns": "n aptas con_celo inseminadas prenadas abortos".split(), "rows": filas}, vs, tipo, 21, 53)
+    return d
+
+
+def ith(concep_calor=20, hoy=datetime.date(2026, 12, 24)):
+    serv = [["2026-01", 100, concep_calor], ["2026-06", 200, 90], ["2026-12", 80, 0]]
+    diario = {f"2026-{m}-{d:02d}": {"max": x} for m, x in (("01", 76.0), ("03", 70.0), ("06", 60.0), ("12", 74.0)) for d in range(1, 11)}
+    return clima.armar({"columns": ["mes", "servicios", "concepciones"], "rows": serv}, diario, hoy)
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class TasaDePrenez(Pagina):
+    PREVIO = """globalThis.enlaceRP = () => null; const cfgs = {}; let oculto = false;
+        globalThis.menosDias = (iso, n) => new Date(Date.parse(iso) - n * 864e5).toISOString().slice(0, 10);
+        const h = id => els[id] ? els[id].innerHTML : '';
+        globalThis.dibujar = (id, r, cfg) => { oculto ||= els[id.startsWith('chart-ith') ? 'ith-cuerpo' : 'tp-cuerpo'].hidden; cfgs[id] = cfg.data; return { destroy() {} }; };
+        ['tp-cuerpo', 'ith-cuerpo'].forEach(i => { document.getElementById(i).hidden = true; });"""
+
+    def ver(self, d, dim="ciclo"):
+        return self.correr(self.PREVIO + f"""tpDim = {json.dumps(dim)}; tpDatos = {json.dumps(d)}; pintarTasaPrenez();
+            console.log(JSON.stringify({{ cifras: h('tp-cifras'), aviso: els['tp-aviso'].textContent, info: els['tp-info'].textContent, tabla: h('tp-tabla'), oculto, cfgs }}));""")
+
+    def ver_ith(self, d):
+        return self.correr(self.PREVIO + f"""pintarIth({json.dumps(d)});
+            console.log(JSON.stringify({{ texto: els['ith-resumen'].textContent, aviso: els['ith-aviso'].textContent, tabla: h('ith-tabla'), oculto, cfgs }}));""")
+
+    def test_lo_que_falta_chequear_no_baja_la_prenez(self):
+        r = self.ver(tasa())
+        self.assertRegex(r["cifras"], r"Preñadas</h3><p><b>20%")          # con los ciclos sin chequear daría 14%
+        self.assertRegex(r["cifras"], r"Concepción</h3><p><b>40%")
+        self.assertRegex(r["cifras"], r"Con celo</h3><p><b>60%")
+        prenadas = r["cfgs"]["chart-tasa-prenez"]["datasets"][2]["data"]
+        self.assertEqual([x is None for x in prenadas], [False] * 4 + [True] * 3)
+        self.assertIn("A los últimos 3 ciclos les faltan chequeos", r["aviso"])
+        self.assertIn("El último ciclo tiene 20 días de 21", r["aviso"])
+        self.assertIn("faltan chequeos", r["tabla"])
+        self.assertFalse(r["oculto"])
+
+    def test_por_mes_y_sin_nada_chequeado(self):
+        r = self.ver(tasa(), "mes")
+        self.assertEqual(r["cfgs"]["chart-tasa-prenez"]["labels"][0], "ago-26")
+        self.assertNotIn("El último ciclo", r["aviso"])
+        r = self.ver(tasa("2026-12-01"))
+        self.assertRegex(r["cifras"], r"Preñadas</h3><p><b>—")
+        self.assertIn("Todavía no hay períodos chequeados", r["cifras"])
+
+    def test_el_calor_dice_mas_o_menos_segun_corresponda(self):
+        self.assertIn("25 puntos menos", self.ver_ith(ith())["texto"])
+        self.assertIn("15 puntos más", self.ver_ith(ith(60))["texto"])
+        r = self.ver_ith(ith())
+        self.assertIn("Faltan chequeos de preñez: dic-26", r["aviso"])
+        self.assertIn("Sin servicios: mar-26", r["aviso"])                 # salen del dato, no de un mes fijo
+        self.assertFalse(r["oculto"])
+
+    def test_sin_meses_para_comparar_lo_dice(self):
+        d = ith()
+        d["comparacion"]["concepcion_calor"] = None
+        self.assertIn("Todavía no hay meses calurosos y frescos", self.ver_ith(d)["texto"])
+        for m in d["meses"]:
+            m.update(sin_servicio=True, incompleto=False)
+        self.assertEqual(self.ver_ith(d)["aviso"], "No hay servicios cargados en estos dos años.")
+
+    def test_la_respuesta_vieja_no_pisa_a_la_nueva(self):
+        r = self.correr(self.PREVIO + f"""reproRebanos = []; ithDe = document.getElementById('tp-rebano').value;
+            const sueltas = []; responder = () => new Promise(si => sueltas.push(si));
+            const vieja = cargarTasaPrenez(); await pausa(); const nueva = cargarTasaPrenez(); await pausa();
+            sueltas[1]({json.dumps(tasa(tipo="novilla"))}); await nueva; sueltas[0]({json.dumps(tasa())}); await vieja;
+            console.log(JSON.stringify([tpDatos.tipo, pedidos.length]));""")
+        self.assertEqual(r, ["novilla", 2])                               # y el clima no se vuelve a pedir
 
 
 if __name__ == "__main__":

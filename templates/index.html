@@ -396,6 +396,70 @@
       </div>
     </div>
 
+    <div id="repro-panel-tasa" hidden>
+      <p class="rend-que">De los animales en condiciones de recibir servicio, cuántos mostraron celo, cuántos se inseminaron y cuántos quedaron preñados.</p>
+      <div class="rend-elegir">
+        <label>Animal <select id="tp-tipo">
+          <option value="vaca" selected>Vacas</option>
+          <option value="novilla">Novillas</option>
+          <option value="ambas">Vacas y novillas</option>
+        </select></label>
+        <label>Rebaño <select id="tp-rebano"></select></label>
+        <label>Desde <input type="date" id="tp-desde"></label>
+        <label>Hasta <input type="date" id="tp-hasta"></label>
+        <button class="secundario" id="tp-aplicar">Aplicar</button>
+      </div>
+      <div class="rend-info" id="tp-info" role="status"></div>
+      <div id="tp-cuerpo" hidden>
+        <div class="rcs-cifras" id="tp-cifras"></div>
+        <p class="rend-que" id="tp-aviso"></p>
+        <div class="rend-grilla">
+          <section class="rend-g rend-ancho">
+            <h3>Dónde se pierden</h3>
+            <p class="rend-que">Entre aptas y celo, la detección. Entre celo e inseminadas, el servicio. Entre inseminadas y preñadas, el semen, el momento o la sanidad.</p>
+            <div class="lac-segment" id="tp-dim" role="group" aria-label="Agrupar" style="margin-bottom:10px">
+              <button class="lac-segment__item" data-dim="ciclo" aria-pressed="true">Por ciclo</button>
+              <button class="lac-segment__item" data-dim="mes" aria-pressed="false">Por mes</button>
+            </div>
+            <div class="chart-box" style="height:300px"><canvas id="chart-tasa-prenez"></canvas></div>
+            <div class="rend-tabla rcs-tabla" id="tp-tabla" style="max-height:460px;overflow-y:auto"></div>
+          </section>
+        </div>
+        <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+          <p><b>Vaca apta.</b> Al terminar el período ya parió y pasó la espera voluntaria. Estaba en el rodeo al empezar, aunque después se
+            haya ido, y no estaba preñada. La misma vaca puede ser apta en varios períodos.</p>
+          <p><b>Novilla apta.</b> Al terminar el período tenía la edad de primera inseminación y todavía no había parido.</p>
+          <p><b>Los plazos.</b> La espera voluntaria, la edad de las novillas y los días del ciclo salen de los parámetros del tambo.</p>
+          <p><b>Abortos.</b> Son los de las preñeces logradas en ese período. En los recientes dan pocos porque esas gestaciones siguen en curso.</p>
+          <p><b>Chequeos.</b> Una preñez tarda unos 45 días en confirmarse. Las cifras de preñadas y concepción dejan afuera los períodos que
+            terminaron hace menos.</p>
+        </details>
+      </div>
+      <div id="tp-ith" hidden>
+        <div class="rend-grilla" style="margin-top:22px">
+          <section class="rend-g rend-ancho">
+            <h3>El calor y la preñez, últimos dos años</h3>
+            <p class="rend-que" id="ith-resumen" role="status"></p>
+            <p class="rend-que" id="ith-aviso"></p>
+            <div id="ith-cuerpo" hidden>
+              <h4 class="rp-sec-t">Servicios por mes</h4>
+              <div class="chart-box" style="height:200px"><canvas id="chart-ith-servicios"></canvas></div>
+              <h4 class="rp-sec-t">Concepción e ITH</h4>
+              <div class="chart-box" style="height:260px"><canvas id="chart-ith"></canvas></div>
+              <div class="rend-tabla" id="ith-tabla" style="max-height:420px;overflow-y:auto"></div>
+              <details class="explica-det" style="margin-top:12px"><summary>Cómo leerlo</summary>
+                <p><b>ITH.</b> Índice de temperatura y humedad. Desde 72 la vaca sufre el calor; desde 80 es severo. El del mes es el promedio
+                  de los máximos de cada día.</p>
+                <p><b>De dónde sale el clima.</b> De un solo punto, el del tambo principal. En un tambo que quede lejos, el ITH puede no ser el suyo.</p>
+                <p><b>Qué no dice.</b> Que la concepción baje en los meses de calor no prueba que sea por el calor: también cambian la cantidad
+                  de servicios y el manejo.</p>
+              </details>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
   {# Las pestañas que todavía llevan el diseño anterior: una sola tarjeta con sus paneles. #}
   <section class="card" id="repro-card" hidden>
 
@@ -471,81 +535,6 @@
       </div>
     </div>
 
-    <div id="repro-panel-tasa" hidden>
-      <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Animal
-          <select id="tp-tipo" style="padding:6px 8px">
-            <option value="vaca" selected>Vacas</option>
-            <option value="novilla">Novillas</option>
-            <option value="ambas">Vacas y novillas</option>
-          </select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Rebaño
-          <select id="tp-rebano" style="padding:6px 8px"></select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="tp-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="tp-hasta" style="padding:6px 8px">
-        </label>
-        <button class="secundario" id="tp-aplicar">Aplicar</button>
-        <div class="lac-segment" id="tp-dim" role="group" aria-label="Dimensión" style="margin-left:auto">
-          <button class="lac-segment__item" data-dim="ciclo" aria-pressed="true">Por ciclo</button>
-          <button class="lac-segment__item" data-dim="mes" aria-pressed="false">Por mes</button>
-        </div>
-      </div>
-      <p class="explica" style="margin-top:10px">
-        <b>Qué busca.</b> Es el embudo reproductivo: de todas las vacas que estaban en condiciones de
-        recibir servicio, a cuántas se les detectó celo, de esas a cuántas se inseminó, y de esas
-        cuántas quedaron. <b>Cada escalón que se pierde tiene una causa distinta y se arregla
-        distinto</b>:
-        <br>· <b>aptas → con celo</b> es detección de celo (observación, podómetros, collares);
-        <br>· <b>con celo → inseminada</b> es disponibilidad de inseminador, semen o una decisión;
-        <br>· <b>inseminada → preñada</b> es calidad de semen, momento del servicio o sanidad.
-        <br><b>Cómo se calcula.</b> Una vaca es <b>apta</b> en un ciclo si al terminar el ciclo ya
-        parió, pasó el período de espera voluntario, estaba en el rodeo al empezar el ciclo (aunque
-        se haya dado de baja después) y no estaba preñada al empezar. Una <b>novilla</b> es apta si
-        al terminar el ciclo tenía la edad de primera inseminación y todavía no había parido (aunque
-        haya parido después), con las mismas condiciones de rodeo y preñez. El período de espera, la
-        edad de las novillas y la duración del ciclo <b>no están fijos en el código</b>: salen de los
-        parámetros que tiene configurados el tambo en DelPro. Los <b>abortos</b> son los de las
-        preñeces logradas en el ciclo por esas aptas; en los ciclos recientes dan pocos o ninguno
-        porque esas gestaciones todavía están en curso.
-        <br><b>Verificación (vacas).</b> Contra el informe de DelPro del ciclo del 10/06/2025 (todos
-        los rebaños, con los datos al 20/11/2026): aptas 1.119 contra 1.112 y abortos 31 contra 33.
-        El % de concepción queda a 1-3 puntos (40,7 contra 42; 41,9 contra 45) y celo e inseminación
-        unos 4 puntos abajo por el faltante de eventos de esta base. Las novillas todavía no se
-        compararon contra un informe de DelPro.
-      </p>
-      <div class="aviso" id="tp-info" style="margin-top:8px"></div>
-      <div class="kpis" id="tp-kpis" style="margin-top:10px"></div>
-      <div class="chart-box" style="height:330px;margin-top:12px"><canvas id="chart-tasa-prenez"></canvas></div>
-      <div style="overflow-x:auto;margin-top:14px" id="tp-tabla"></div>
-
-      <div style="margin-top:24px;border-top:1px solid var(--border);padding-top:18px">
-        <h3 class="g-titulo">Estrés calórico contra reproducción</h3>
-        <p class="explica">
-          <b>Qué busca.</b> Si el bache reproductivo del verano es por calor o por manejo. Son dos
-          problemas distintos y se arreglan distinto: uno con sombra, ventilación y aspersores; el
-          otro con un plan de servicio.
-          <br><b>Cómo leerlo.</b> Las barras son los <b>servicios</b> de cada mes, la línea azul la
-          <b>tasa de concepción</b> y la verde el <b>ITH</b> (eje derecho). El ITH es el índice de
-          temperatura y humedad: por encima de <b>72</b> la vaca está en estrés calórico, por
-          encima de <b>80</b> es severo. Sale del clima real de las coordenadas del tambo.
-          <br><b>Dos aclaraciones que cambian la lectura</b>, y por eso están marcadas en el
-          gráfico:
-          <br>· Los meses <b>en gris</b> están incompletos: el chequeo de preñez se hace unos 45
-          días después del servicio, así que los servicios recientes todavía no tienen resultado.
-          Su concepción no se dibuja porque daría casi cero y no sería real.
-          <br>· Los meses <b>sin barra</b> son marzo y abril, cuando el tambo no insemina. No es
-          una caída de performance, es una parada de servicio planificada.
-        </p>
-        <div class="aviso" id="ith-resumen" style="margin-bottom:10px"></div>
-        <div class="chart-box" style="height:340px"><canvas id="chart-ith"></canvas></div>
-        <div style="overflow-x:auto;margin-top:12px" id="ith-tabla"></div>
-      </div>
-    </div>
 
   </section>
 
