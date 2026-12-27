@@ -99,7 +99,7 @@ function pintarProyeccion(d) {
 
 async function cargarProyeccion() {
   clearTimeout(proyReintento);
-  const info = document.getElementById('proy-info');
+  const info = document.getElementById('proy-info'), vigente = mismoTambo();
   // Por defecto, la misma ventana que muestra DelPro: el mes en curso y los
   // once siguientes, más unos meses hacia atrás para tener contexto.
   const hoy = new Date();
@@ -114,10 +114,13 @@ async function cargarProyeccion() {
   document.getElementById('proy-hasta').value = hasta;
   info.textContent = 'Calculando…';
   try {
-    proyDatos = await pedirJSON(`/api/proyeccion/rebanos?desde=${desde}&hasta=${hasta}` +
+    const d = await pedirJSON(`/api/proyeccion/rebanos?desde=${desde}&hasta=${hasta}` +
       `&tambo=${encodeURIComponent(tamboActual)}`);
+    if (!vigente()) return;
+    proyDatos = d;
     pintarProyeccion(proyDatos);
   } catch (e) {
+    if (!vigente()) return;
     if (e.calentando) { info.textContent = e.message; proyReintento = setTimeout(cargarProyeccion, 4000); return; }
     info.textContent = 'Error: ' + e.message;
   }

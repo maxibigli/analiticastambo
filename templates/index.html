@@ -126,12 +126,10 @@
   </div>
 
   <div class="page" id="page-repro" hidden>
-  <section class="card" id="repro-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🧬 Análisis Reproductivo</h2>
-      <span class="aviso">El rodeo contra los objetivos del tambo, comparando dos períodos.</span>
-      <div class="lac-segment" id="repro-tabs" role="group" aria-label="Vista"
-           style="margin-left:auto">
+    <div class="rutina-cab">
+      <h1 class="titulo-pagina" style="margin:0">Análisis Reproductivo</h1>
+    </div>
+      <div class="lac-segment" id="repro-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
         <button class="lac-segment__item" data-tab="resultados" aria-pressed="true">Resultados</button>
         <button class="lac-segment__item" data-tab="preneces" aria-pressed="false">Indicadores de Preñez</button>
         <button class="lac-segment__item" data-tab="performance" aria-pressed="false">Performance</button>
@@ -143,9 +141,42 @@
         <button class="lac-segment__item" data-tab="reporte" aria-pressed="false">Reporte semanal</button>
         {# Última, como pidió el tambo. Lleva su propio permiso: era una página
            del menú y sigue siendo admin-only. #}
-        {% if 'proyeccion' in paginas_visibles %}<button class="lac-segment__item" data-tab="proyeccion" aria-pressed="false">🔮 Proyección de Rebaños</button>{% endif %}
+        {% if 'proyeccion' in paginas_visibles %}<button class="lac-segment__item" data-tab="proyeccion" aria-pressed="false">Proyección de Rebaños</button>{% endif %}
       </div>
+
+    <div id="repro-panel-resultados">
+      <p class="rend-que">El rodeo contra las metas del tambo, comparando dos períodos o dos rebaños.</p>
+      <div class="rend-elegir" id="repro-periodos">
+        <fieldset><legend>Período 1</legend>
+          <label>Desde <input type="date" id="repro-d1"></label>
+          <label>Hasta <input type="date" id="repro-h1"></label>
+          <label>Rebaño <select id="repro-r1"></select></label>
+        </fieldset>
+        <fieldset><legend>Período 2</legend>
+          <label>Desde <input type="date" id="repro-d2"></label>
+          <label>Hasta <input type="date" id="repro-h2"></label>
+          <label>Rebaño <select id="repro-r2"></select></label>
+        </fieldset>
+        <button class="secundario" id="repro-aplicar">Aplicar</button>
+      </div>
+      <div class="rend-info" id="repro-info" role="status"></div>
+      <div id="repro-tabla"></div>
+      <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula y cuánto confiar en cada dato</summary>
+        <p><b>Metas.</b> Se cargan en Configuración, en la calibración de objetivos. Verde es meta cumplida, ámbar está a menos de un
+          20% de la meta y rojo está más lejos.</p>
+        <p><b>Rebaño.</b> Si la base tiene más de un rebaño, cada período puede usar uno distinto: así se compara un tambo contra otro,
+          además de una época contra otra.</p>
+        <p><b>Dato firme.</b> Solo «% Preñadas» sale del estado actual del rodeo y está verificado contra DelPro. Los demás se arman
+          con los eventos cargados: sirven para ver la tendencia más que como número exacto.</p>
+        <p><b>Sin dato.</b> La concepción a primer servicio no se puede medir acá: la base no guarda a qué servicio corresponde cada
+          chequeo de preñez. En el informe de DelPro también sale vacía.</p>
+        <p><b>Inventario.</b> Se reconstruye el rodeo en varias fechas del período y se promedia, así el de un trimestre es el del
+          trimestre y no el de un día suelto. Se usa el mismo método en los dos períodos, aunque uno termine hoy.</p>
+      </details>
     </div>
+
+  {# Las pestañas que todavía llevan el diseño anterior: una sola tarjeta con sus paneles. #}
+  <section class="card" id="repro-card" hidden>
 
     <div id="repro-panel-inseminacion" hidden>
       {% include '_inseminacion.html' %}
@@ -560,54 +591,6 @@
       <div class="aviso" id="pren-aviso" style="margin-top:6px;color:var(--warning)"></div>
       <div class="chart-box" style="height:320px;margin-top:12px"><canvas id="chart-preneces"></canvas></div>
       <div style="overflow-x:auto;margin-top:14px" id="pren-tabla"></div>
-    </div>
-
-    <div id="repro-panel-resultados">
-      <div class="controls" style="margin-top:12px;gap:16px;flex-wrap:wrap">
-        <div class="controls" style="gap:5px">
-          <span class="aviso" style="font-weight:600">Rango 1</span>
-          <input type="date" id="repro-d1" style="padding:6px 8px">
-          <input type="date" id="repro-h1" style="padding:6px 8px">
-          <select id="repro-r1" style="padding:6px 8px"></select>
-        </div>
-        <div class="controls" style="gap:5px">
-          <span class="aviso" style="font-weight:600">Rango 2</span>
-          <input type="date" id="repro-d2" style="padding:6px 8px">
-          <input type="date" id="repro-h2" style="padding:6px 8px">
-          <select id="repro-r2" style="padding:6px 8px"></select>
-        </div>
-        <button class="secundario" id="repro-aplicar">Aplicar</button>
-      </div>
-      <p class="explica" style="margin-top:10px">
-        <b>Qué muestra.</b> Cada indicador reproductivo con su meta, y si el rodeo la cumple o no en
-        cada uno de los dos períodos. El triángulo verde es meta cumplida, el rojo no cumplida.
-        <br><b>Rebaño.</b> Esta base la comparten varios tambos: además de La Ponderosa están
-        Don Germán y SB. Cada rango tiene su propio selector, así que se puede comparar un tambo
-        contra otro además de un período contra otro. Por defecto viene La Ponderosa; el informe de
-        DelPro que se usó de referencia estaba en "Todos los rebaños", por eso sus números son
-        bastante más altos.
-        <br><b>Confianza del dato.</b> Al lado de cada valor va una marca:
-        <b>●</b> el dato sale del estado actual del rodeo y está verificado contra DelPro;
-        <b>◐</b> es un ratio calculado sobre eventos reproductivos, sirve para ver tendencia pero no
-        como número firme; <b>○</b> no se puede calcular con lo que hay en la base.
-        <br><b>Por qué hay marcas ◐ y ○.</b> <code>EventPregCheck.DaysFromInsemination</code> viene
-        en 0 en toda la base, así que no se puede ligar cada servicio con su resultado. Por eso Tasa
-        de Concepción sale vacía — en el informe de DelPro también sale vacía, por la misma razón.
-        Los ítems ◐ son ratios armados sobre eventos: el numerador y el denominador salen de la
-        misma fuente, así que la proporción sirve para ver tendencia aunque los absolutos no sean
-        exactos.
-        <br><b>Inventario.</b> Se reconstruye el estado del rodeo en varias fechas repartidas dentro
-        del período y se promedia, así el inventario de un trimestre es el del trimestre y no el de
-        un día suelto. Cada vaca se ubica por sus partos: el parto anterior a la fecha abre la
-        lactancia, el siguiente la cierra, y está seca en los 60 días previos al próximo parto.
-        Contrastado contra el informe de DelPro para 2025 da 2.627 vacas en ordeñe contra 2.678, y
-        216 días en leche contra 217. Se usa el mismo método en los dos rangos aunque uno termine
-        hoy: comparar un número reconstruido contra uno exacto mediría la diferencia entre los dos
-        métodos además de la del rodeo.
-      </p>
-      <div class="aviso" id="repro-info" style="margin-top:8px"></div>
-      <div class="kpis" id="repro-kpis" style="margin-top:10px"></div>
-      <div style="overflow-x:auto;margin-top:14px" id="repro-tabla"></div>
     </div>
 
   </section>

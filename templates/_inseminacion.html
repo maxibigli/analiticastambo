@@ -258,6 +258,7 @@
   globalThis.inseminacion = {
     cargar, tieneDatos: () => !!datos && tamboDe === tamboActual,
     parar: () => { clearTimeout(reintento); pedido++; },
+    olvidar: () => { clearTimeout(reintento); pedido++; datos = null; ['ins-cuerpo', 'ins-info'].forEach(id => { document.getElementById(id).innerHTML = ''; }); },
     pintar: d => { datos = d; tamboDe = tamboActual; render(); },
   };
 })();

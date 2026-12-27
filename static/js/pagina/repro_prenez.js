@@ -64,13 +64,14 @@ function pintarTasaPrenez() {
 
 async function cargarTasaPrenez() {
   clearTimeout(tpReintento);
-  const info = document.getElementById('tp-info');
+  const info = document.getElementById('tp-info'), vigente = mismoTambo();
   await cargarRebanos();
+  if (!vigente()) return;
   const sel = document.getElementById('tp-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(x => x.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(x =>
-      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${x.nombre}</option>`).join('');
+      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
   }
   const g = (id, def) => { const e = document.getElementById(id); if (!e.value) e.value = def; return e.value; };
   const hasta = g('tp-hasta', hoyISO());
@@ -78,10 +79,13 @@ async function cargarTasaPrenez() {
   const tipo = document.getElementById('tp-tipo').value;
   info.textContent = 'Calculando el embudo…';
   try {
-    tpDatos = await pedirJSON(`/api/reproduccion/tasa_prenez?desde=${desde}&hasta=${hasta}` +
+    const d = await pedirJSON(`/api/reproduccion/tasa_prenez?desde=${desde}&hasta=${hasta}` +
       `&tipo=${tipo}&rebano=${encodeURIComponent(sel.value)}&tambo=${encodeURIComponent(tamboActual)}`);
+    if (!vigente()) return;
+    tpDatos = d;
     pintarTasaPrenez();
   } catch (e) {
+    if (!vigente()) return;
     if (e.calentando) { info.textContent = e.message; tpReintento = setTimeout(cargarTasaPrenez, 5000); return; }
     info.textContent = 'Error: ' + e.message;
   }
@@ -155,14 +159,16 @@ function pintarIth(d) {
 
 async function cargarIth(herd) {
   clearTimeout(ithReintento);
-  const res = document.getElementById('ith-resumen');
+  const res = document.getElementById('ith-resumen'), vigente = mismoTambo();
   res.textContent = 'Trayendo el clima…';
   const hasta = hoyISO();
   try {
     const d = await pedirJSON(`/api/reproduccion/ith?desde=${menosDias(hasta, 730)}` +
       `&hasta=${hasta}&rebano=${encodeURIComponent(herd)}&tambo=${encodeURIComponent(tamboActual)}`);
+    if (!vigente()) return;
     pintarIth(d);
   } catch (e) {
+    if (!vigente()) return;
     if (e.calentando) { res.textContent = e.message; ithReintento = setTimeout(() => cargarIth(herd), 5000); return; }
     res.textContent = 'No se pudo traer el clima: ' + e.message;
   }

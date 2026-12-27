@@ -82,23 +82,27 @@ function pintarGestacion() {
 
 async function cargarGestacion() {
   clearTimeout(gsReintento);
-  const info = document.getElementById('gs-info');
+  const info = document.getElementById('gs-info'), vigente = mismoTambo();
   await cargarRebanos();
+  if (!vigente()) return;
   const sel = document.getElementById('gs-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(x => x.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(x =>
-      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${x.nombre}</option>`).join('');
+      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
   }
   const g = (id, def) => { const e = document.getElementById(id); if (!e.value) e.value = def; return e.value; };
   const hasta = g('gs-hasta', hoyISO());
   const desde = g('gs-desde', menosDias(hasta, 365));
   info.textContent = 'Analizando…';
   try {
-    gsDatos = await pedirJSON(`/api/reproduccion/gestacion?desde=${desde}&hasta=${hasta}` +
+    const d = await pedirJSON(`/api/reproduccion/gestacion?desde=${desde}&hasta=${hasta}` +
       `&rebano=${encodeURIComponent(sel.value)}&tambo=${encodeURIComponent(tamboActual)}`);
+    if (!vigente()) return;
+    gsDatos = d;
     pintarGestacion();
   } catch (e) {
+    if (!vigente()) return;
     if (e.calentando) { info.textContent = e.message; gsReintento = setTimeout(cargarGestacion, 4000); return; }
     info.textContent = 'Error: ' + e.message;
   }
@@ -241,13 +245,14 @@ function pintarPerformance() {
 
 async function cargarPerformance() {
   clearTimeout(perfReintento);
-  const info = document.getElementById('perf-info');
+  const info = document.getElementById('perf-info'), vigente = mismoTambo();
   await cargarRebanos();
+  if (!vigente()) return;
   const sel = document.getElementById('perf-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(r => r.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(r =>
-      `<option value="${r.herd}"${r.herd === def ? ' selected' : ''}>${r.nombre}</option>`).join('');
+      `<option value="${r.herd}"${r.herd === def ? ' selected' : ''}>${escHtml(r.nombre)}</option>`).join('');
   }
   const g = (id, def) => { const e = document.getElementById(id); if (!e.value) e.value = def; return e.value; };
   const hasta = g('perf-hasta', hoyISO());
@@ -259,11 +264,14 @@ async function cargarPerformance() {
   }
   info.textContent = 'Calculando…';
   try {
-    perfDatos = await pedirJSON(`/api/reproduccion/performance?reporte=${reporte}` +
+    const d = await pedirJSON(`/api/reproduccion/performance?reporte=${reporte}` +
       `&desde=${desde}&hasta=${hasta}&rebano=${encodeURIComponent(sel.value)}${extra}` +
       `&tambo=${encodeURIComponent(tamboActual)}`);
+    if (!vigente()) return;
+    perfDatos = d;
     pintarPerformance();
   } catch (e) {
+    if (!vigente()) return;
     if (e.calentando) { info.textContent = e.message; perfReintento = setTimeout(cargarPerformance, 4000); return; }
     info.textContent = 'Error: ' + e.message;
   }
@@ -288,6 +296,7 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
     b.setAttribute('aria-pressed', String(b === btn)));
   const tab = btn.dataset.tab;
   document.getElementById('repro-panel-resultados').hidden = tab !== 'resultados';
+  document.getElementById('repro-card').hidden = tab === 'resultados' || tab === 'proyeccion';
   document.getElementById('repro-panel-preneces').hidden = tab !== 'preneces';
   document.getElementById('repro-panel-performance').hidden = tab !== 'performance';
   document.getElementById('repro-panel-partos').hidden = tab !== 'partos';

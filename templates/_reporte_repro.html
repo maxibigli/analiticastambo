@@ -188,6 +188,7 @@
     cargar: () => { cargarEnvio(); return cargar(); },
     tieneDatos: () => !!datos && tamboDe === tamboActual,
     parar: () => { clearTimeout(reintento); pedido++; },
+    olvidar: () => { clearTimeout(reintento); pedido++; datos = null; ['rr-cuerpo', 'rr-info'].forEach(id => { document.getElementById(id).innerHTML = ''; }); },
   };
 })();
 </script>

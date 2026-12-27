@@ -190,8 +190,7 @@ function cargarDatosDePagina(id) {
   // ⚙ Configuración (24/08/2026: son configuración del tambo, no un análisis
   // que se compare entre períodos). Arranca en Resultados, la primera
   // pestaña que queda acá; el resto carga al entrar en cada una.
-  else if (id === 'repro')
-    activarAPedido('repro-info', cargarRepro, 'los indicadores reproductivos', DEMORA);
+  else if (id === 'repro') document.querySelector('#repro-tabs [aria-pressed="true"]')?.click();   // ofrece la pestaña que está abierta
   else if (id === 'alimentacion') cargarConciliacion(false);
   else if (id === 'rentabilidad') { if (window.rentabilidad) window.rentabilidad.abrir(); }
   else if (id === 'entregas') {

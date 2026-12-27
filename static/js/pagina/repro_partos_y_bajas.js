@@ -84,23 +84,27 @@ function pintarPartosSecados() {
 
 async function cargarPartosSecados() {
   clearTimeout(psReintento);
-  const info = document.getElementById('ps-info');
+  const info = document.getElementById('ps-info'), vigente = mismoTambo();
   await cargarRebanos();
+  if (!vigente()) return;
   const sel = document.getElementById('ps-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(x => x.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(x =>
-      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${x.nombre}</option>`).join('');
+      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
   }
   const cat = document.getElementById('ps-categoria').value;
   const meses = document.getElementById('ps-meses').value || 9;
   info.textContent = 'Proyectando…';
   try {
-    psDatos = await pedirJSON(`/api/reproduccion/partos_secados?categoria=${cat}` +
+    const d = await pedirJSON(`/api/reproduccion/partos_secados?categoria=${cat}` +
       `&rebano=${encodeURIComponent(sel.value)}&meses=${meses}` +
       `&tambo=${encodeURIComponent(tamboActual)}`);
+    if (!vigente()) return;
+    psDatos = d;
     pintarPartosSecados();
   } catch (e) {
+    if (!vigente()) return;
     if (e.calentando) { info.textContent = e.message; psReintento = setTimeout(cargarPartosSecados, 4000); return; }
     info.textContent = 'Error: ' + e.message;
   }
@@ -189,22 +193,26 @@ function pintarBajasTerneros() {
 }
 
 async function cargarBajasTerneros() {
-  const info = document.getElementById('bj-info');
+  const info = document.getElementById('bj-info'), vigente = mismoTambo();
   clearTimeout(bjReintento);
   await cargarRebanos();
+  if (!vigente()) return;
   const sel = document.getElementById('bj-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(x => x.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(x =>
-      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${x.nombre}</option>`).join('');
+      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
   }
   const meses = document.getElementById('bj-meses').value || 6;
   info.textContent = 'Calculando…';
   try {
-    bjDatos = await pedirJSON(`/api/reproduccion/bajas_terneros?meses=${meses}` +
+    const d = await pedirJSON(`/api/reproduccion/bajas_terneros?meses=${meses}` +
       `&rebano=${encodeURIComponent(sel.value)}&tambo=${encodeURIComponent(tamboActual)}`);
+    if (!vigente()) return;
+    bjDatos = d;
     pintarBajasTerneros();
   } catch (e) {
+    if (!vigente()) return;
     if (e.calentando) { info.textContent = e.message; bjReintento = setTimeout(cargarBajasTerneros, 4000); return; }
     info.textContent = 'Error: ' + e.message;
   }
