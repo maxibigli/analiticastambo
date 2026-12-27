@@ -5,6 +5,8 @@
 let chartClDia = null;
 
 function clPct(v) { return v == null ? '—' : fmt(v) + '%'; }
+const clDia = iso => fechaCortaIot(iso.slice(0, 10) + 'T00:00').slice(0, 9);     // '2026-12-27' -> 'dom 27/12'
+const clCuantos = (n, uno, varios) => `${fmt(n)} ${n === 1 ? uno : varios}`;
 
 async function cargarChecklist() {
   const info = document.getElementById('cl-info');
@@ -13,25 +15,30 @@ async function cargarChecklist() {
   document.getElementById('cl-desde').value = desde;
   document.getElementById('cl-hasta').value = hasta;
   info.textContent = 'Calculando…';
+  const tambo = tamboActual;
   try {
-    const d = await pedirJSON(`/api/checklist/estadisticas?tambo=${encodeURIComponent(tamboActual)}`
+    const d = await pedirJSON(`/api/checklist/estadisticas?tambo=${encodeURIComponent(tambo)}`
                               + `&desde=${desde}&hasta=${hasta}`);
+    if (tambo !== tamboActual) return;
+    document.getElementById('cl-cuerpo').hidden = false;      // antes de dibujar: un gráfico oculto queda sin tamaño
     pintarChecklist(d);
-    const visitas = d.visitas.length ? ` ${d.visitas.length} visita(s) a lugares.` : '';
+    const visitas = d.visitas.length ? ` ${clCuantos(d.visitas.length, 'visita', 'visitas')} a lugares.` : '';
+    const periodo = `entre el ${clDia(desde)} y el ${clDia(hasta)}`;
     info.textContent = d.resumen.corridas
-      ? `${d.resumen.corridas} carga(s) entre ${desde} y ${hasta}.${visitas}`
-      : `Todavía no hay ninguna carga del check-list entre ${desde} y ${hasta}. `
-        + `El operario las hace desde /checklist/ en el celular.${visitas}`;
+      ? `${clCuantos(d.resumen.corridas, 'carga', 'cargas')} ${periodo}.${visitas}`
+      : `Todavía no hay ninguna carga del check-list ${periodo}. El operario las hace desde el celular.${visitas}`;
   } catch (e) {
-    info.textContent = 'Error: ' + e.message;
+    if (tambo !== tamboActual) return;
+    document.getElementById('cl-cuerpo').hidden = true;       // que no queden los números del período o del tambo anterior
+    info.textContent = 'No se pudo cargar: ' + e.message;
   }
 }
 document.getElementById('cl-aplicar').addEventListener('click', cargarChecklist);
 
 function clFotos(base, ids, alt, lado = 110) {
-  return ids.length ? `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${
+  return ids.length ? `<div class="cl-fotos">${
     ids.map(id => `<a href="${base}${id}" target="_blank"><img src="${base}${id}" alt="${alt}" loading="lazy"
-      style="width:${lado}px;height:${lado}px;object-fit:cover;border-radius:8px"></a>`).join('')
+      width="${lado}" height="${lado}"></a>`).join('')
   }</div>` : '';
 }
 
@@ -39,15 +46,15 @@ function clFotos(base, ids, alt, lado = 110) {
 function pintarVisitas(d) {
   const caja = document.getElementById('cl-visitas');
   if (!d.lugares_activos && !d.visitas.length) {
-    caja.innerHTML = '<div class="aviso">Todavía no hay lugares con etiqueta. Se crean en ⚙ Configuración › 📋 Check-list de control.</div>';
+    caja.innerHTML = '<p class="rend-que">Todavía no hay lugares con etiqueta. Se crean en Configuración, en «Check-list de control».</p>';
     return;
   }
   // La hora de la visita es la del celular; si llegó bastante después (sin señal), se dice cuándo.
   const llego = v => (new Date(v.guardada_en) - new Date(v.tomada_en) > 30 * 60 * 1000
-    ? `<div class="aviso">llegó ${fechaCortaIot(v.guardada_en)}</div>` : '');
-  const falta = d.lugares_activos ? `<div class="aviso" style="margin-bottom:6px">${d.sin_visitar_hoy.length
-    ? `Sin visitar el ${fechaCortaIot(d.hoy + 'T00:00').slice(0, 9)}: ${d.sin_visitar_hoy.map(escHtml).join(', ')}`
-    : `El ${fechaCortaIot(d.hoy + 'T00:00').slice(0, 9)} ya se visitaron todos los lugares.`}</div>` : '';
+    ? `<div class="cl-dato">llegó ${fechaCortaIot(v.guardada_en)}</div>` : '');
+  const falta = d.lugares_activos ? `<p class="rend-que">${d.sin_visitar_hoy.length
+    ? `Sin visitar el ${clDia(d.hoy)}: ${d.sin_visitar_hoy.map(escHtml).join(', ')}.`
+    : `El ${clDia(d.hoy)} ya se visitaron todos los lugares.`}</p>` : '';
   caja.innerHTML = falta + (d.visitas.length ? `
     <div class="tabla-scroll"><table>
       <thead><tr><th>Cuándo</th><th>Lugar</th><th>Quién</th><th>Cómo estaba</th><th>Foto</th></tr></thead>
@@ -55,26 +62,25 @@ function pintarVisitas(d) {
         <td style="white-space:nowrap">${fechaCortaIot(v.tomada_en)}${llego(v)}</td>
         <td>${escHtml(v.lugar)}</td>
         <td>${escHtml(v.usuario)}</td>
-        <td>${v.estado === 'ok' && !v.tareas_mal.length ? '✅ OK' : `<b>⚠ Con problema</b>${
+        <td>${v.estado === 'ok' && !v.tareas_mal.length ? '<span class="cl-estado">OK</span>' : `<span class="cl-estado mal">Con problema</span>${
           v.comentario ? `<div>${escHtml(v.comentario)}</div>` : ''}${
-          v.tareas_mal.map(t => `<div class="aviso">${escHtml(t.tarea)}: ${escHtml(t.comentario || '')}</div>`).join('')}`}</td>
+          v.tareas_mal.map(t => `<div class="cl-dato">${escHtml(t.tarea)}: ${escHtml(t.comentario || '')}</div>`).join('')}`}</td>
         <td>${clFotos('/checklist/visita/foto/', v.fotos, 'foto de la visita', 56)}</td></tr>`).join('')}
       </tbody></table></div>`
-    : '<div class="aviso">No hay visitas en el período elegido.</div>');
+    : '<p class="rend-que">No hay visitas en el período elegido.</p>');
 }
 
 function pintarChecklist(d) {
   const r = d.resumen, a = d.adherencia;
   // Cumplimiento y adherencia van uno al lado del otro a propósito: leídos por
   // separado se malinterpretan (ver la explicación de la pantalla).
-  document.getElementById('cl-kpis').innerHTML = [
-    ['Cumplimiento', clPct(r.cumplimiento)],
-    ['Respuestas OK / NO', `${fmt(r.ok)} / ${fmt(r.no)}`],
-    ['Adherencia por ordeñe', `${clPct(a.sesion.pct)} (${a.sesion.hechas} de ${a.sesion.esperadas})`],
-    ['Adherencia diaria', `${clPct(a.diario.pct)} (${a.diario.hechas} de ${a.diario.dias ?? a.dias})`],
-    ['Adherencia semanal', `${clPct(a.semanal.pct)} (${a.semanal.hechas} de ${a.semanal.esperadas})`],
-    ['Fallas sin resolver', fmt(d.fallas.filter(f => f.abierta).length)],
-  ].map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+  document.getElementById('cl-kpis').innerHTML = entCifras([
+    ['Problemas sin resolver', fmt(d.fallas.filter(f => f.abierta).length), `de ${fmt(d.fallas.length)} en el período`],
+    ['Cumplimiento', clPct(r.cumplimiento), `${fmt(r.ok)} OK y ${fmt(r.no)} NO`],
+    ['Adherencia por ordeñe', clPct(a.sesion.pct), `${fmt(a.sesion.hechas)} de ${fmt(a.sesion.esperadas)} cargas`],
+    ['Adherencia diaria', clPct(a.diario.pct), `${fmt(a.diario.hechas)} de ${fmt(a.diario.dias ?? a.dias)} días`],
+    ['Adherencia semanal', clPct(a.semanal.pct), `${fmt(a.semanal.hechas)} de ${fmt(a.semanal.esperadas)} semanas`],
+  ]);
 
   pintarVisitas(d);
 
@@ -84,59 +90,59 @@ function pintarChecklist(d) {
   const o = optsDobleEje('% de cumplimiento', 'cargas del día');
   o.plugins.legend.display = true;
   o.scales.y.min = 0; o.scales.y.max = 100;
+  o.scales.y1.ticks = { ...o.scales.y1.ticks, precision: 0 };
   chartClDia = dibujar('chart-cl-dia', chartClDia, {
     type: 'bar',
-    data: { labels: d.por_dia.map(x => etiquetaDia(x.fecha)), datasets: [
+    data: { labels: d.por_dia.map(x => clDia(x.fecha)), datasets: [
       { type: 'bar', label: 'Cargas del día', data: d.por_dia.map(x => x.corridas),
-        backgroundColor: SERIES[1], yAxisID: 'y1', maxBarThickness: 26, borderRadius: 3, order: 2 },
-      linea('Cumplimiento', d.por_dia.map(x => x.cumplimiento), SERIES[4], { order: 1 }),
+        backgroundColor: SERIES[1] + '59', yAxisID: 'y1', maxBarThickness: 26, borderRadius: 3, order: 2 },
+      linea('Cumplimiento', d.por_dia.map(x => x.cumplimiento), SERIES[0], { type: 'line', order: 1, tension: 0 }),
     ] },
     options: o,
   });
 
   document.getElementById('cl-ranking').innerHTML = d.ranking.length ? `
-    <table><thead><tr><th>Sector</th><th>Tarea</th><th>Veces mal</th><th>OK</th><th>Cumplimiento</th></tr></thead>
+    <table><thead><tr><th>Sector</th><th>Tarea</th><th class="n">Veces mal</th><th class="n">OK</th><th class="n">Cumplimiento</th></tr></thead>
     <tbody>${d.ranking.map(x => `<tr>
       <td>${escHtml(x.sector || '')}</td><td>${escHtml(x.tarea)}</td>
-      <td style="text-align:right">${fmt(x.no)}</td>
-      <td style="text-align:right">${fmt(x.ok)}</td>
-      <td style="text-align:right">${clPct(x.cumplimiento)}</td></tr>`).join('')}
-    </tbody></table>` : '<div class="aviso">Ninguna tarea dio NO en el período.</div>';
+      <td class="n">${fmt(x.no)}</td><td class="n">${fmt(x.ok)}</td><td class="n">${clPct(x.cumplimiento)}</td></tr>`).join('')}
+    </tbody></table>` : '<p class="rend-que">Ninguna tarea dio NO en el período.</p>';
 
   const tablita = (titulo, filas) => filas.length ? `
-    <table><thead><tr><th>${titulo}</th><th>OK</th><th>NO</th><th>Cumplimiento</th></tr></thead>
+    <table><thead><tr><th>${titulo}</th><th class="n">OK</th><th class="n">NO</th><th class="n">Cumplimiento</th></tr></thead>
     <tbody>${filas.map(x => `<tr><td>${escHtml(x.clave)}</td>
-      <td style="text-align:right">${fmt(x.ok)}</td>
-      <td style="text-align:right">${fmt(x.no)}</td>
-      <td style="text-align:right">${clPct(x.cumplimiento)}</td></tr>`).join('')}
-    </tbody></table>` : `<div class="aviso">Sin datos de ${titulo.toLowerCase()}.</div>`;
+      <td class="n">${fmt(x.ok)}</td><td class="n">${fmt(x.no)}</td><td class="n">${clPct(x.cumplimiento)}</td></tr>`).join('')}
+    </tbody></table>` : '<p class="rend-que">Sin cargas en el período.</p>';
   document.getElementById('cl-sectores').innerHTML = tablita('Sector', d.por_sector);
   document.getElementById('cl-usuarios').innerHTML = tablita('Responsable', d.por_usuario);
 
-  document.getElementById('cl-fallas').innerHTML = d.fallas.length ? d.fallas.map(f => `
-    <div class="card" style="margin:0 0 10px;padding:12px;border-left:4px solid ${
-      f.abierta ? 'var(--peligro, #d03b3b)' : 'var(--ok, #1baf7a)'}">
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:baseline">
-        <b>${escHtml(f.tarea)}</b>
-        <span class="aviso">${escHtml(f.sector)} · ${f.fecha}${
-          f.dias_mal > 1 ? ' al ' + f.ultimo_dia_mal + ` (${f.dias_mal} días mal)` : ''}${
-          f.sesion ? ' · ' + f.sesion + 'º ordeñe' : ''} · ${escHtml(f.usuario)}</span>
-        <span class="aviso" style="margin-left:auto">${f.abierta
-          ? '⚠ sin resolver'
-          : `resuelta el ${f.resuelta_el} (${f.dias_abierta} día/s)`}</span>
-      </div>
-      <div style="margin-top:6px">${escHtml(f.comentario || '')}</div>
-      ${clFotos('/checklist/foto/', f.fotos, 'foto de la falla')}
+  const falla = f => `
+    <div class="cl-falla">
+      <div class="cl-falla-cab"><b>${escHtml(f.tarea)}</b>
+        <span class="cl-estado${f.abierta ? ' mal' : ''}">${f.abierta ? 'Sin resolver'
+          : `Resuelto el ${clDia(f.resuelta_el)}, en ${clCuantos(f.dias_abierta, 'día', 'días')}`}</span></div>
+      <p class="cl-dato">${escHtml(f.sector)}, ${f.dias_mal > 1
+        ? `del ${clDia(f.fecha)} al ${clDia(f.ultimo_dia_mal)} (${fmt(f.dias_mal)} días mal)` : clDia(f.fecha)}${
+        f.sesion ? `, ${f.sesion}º ordeñe` : ''}. Lo cargó ${escHtml(f.usuario)}.</p>
+      ${f.comentario ? `<p>${escHtml(f.comentario)}</p>` : ''}
+      ${clFotos('/checklist/foto/', f.fotos, 'foto del problema')}
       ${clFotos('/checklist/visita/foto/', f.fotos_visita || [], 'foto de la visita')}
-    </div>`).join('') : '<div class="aviso">Ninguna falla registrada en el período.</div>';
+    </div>`;
+  const abiertas = d.fallas.filter(f => f.abierta), resueltas = d.fallas.filter(f => !f.abierta);
+  document.getElementById('cl-fallas').innerHTML = !d.fallas.length
+    ? '<p class="rend-que">Ningún problema registrado en el período.</p>'
+    : (abiertas.map(falla).join('') || '<p class="rend-que">No queda ninguno sin resolver.</p>')
+      + (resueltas.length ? `<details class="explica-det"><summary>${clCuantos(resueltas.length, 'problema resuelto', 'problemas resueltos')}</summary>${
+        resueltas.map(falla).join('')}</details>` : '');
 
-  // Los huecos concretos, para poder reclamarlos con fecha y ordeñe.
-  const falt = d.adherencia.faltantes;
-  document.getElementById('cl-faltantes').innerHTML = falt.length ? `
-    <table><thead><tr><th>Día</th><th>Qué falta</th></tr></thead>
-    <tbody>${falt.map(f => `<tr><td>${f.fecha}</td>
-      <td>${f.momento === 'sesion' ? f.sesion + 'º ordeñe' : 'Check-list diario'}</td></tr>`).join('')}
-    </tbody></table>` : '<div class="aviso">No falta ninguna carga en el período. 👌</div>';
+  // Los huecos concretos, para poder reclamarlos con fecha y ordeñe: un renglón por día.
+  const dias = new Map();
+  d.adherencia.faltantes.forEach(f => dias.set(f.fecha, [...(dias.get(f.fecha) || []),
+    f.momento === 'sesion' ? `${f.sesion}º ordeñe` : 'check-list diario']));
+  document.getElementById('cl-faltantes').innerHTML = dias.size ? `
+    <div class="tabla-scroll"><table><thead><tr><th>Día</th><th>Qué falta</th></tr></thead>
+    <tbody>${[...dias].map(([fecha, que]) => `<tr><td>${clDia(fecha)}</td><td>${que.join(', ')}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="rend-que">No falta ninguna carga en el período.</p>';
 }
 
 async function cargarTareas() {

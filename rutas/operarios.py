@@ -23,8 +23,9 @@ import app as nucleo
 
 @nucleo.app.get("/checklist/")
 def checklist_pagina():
+    tambo = nucleo._tambo_del_request()
     return render_template("checklist.html", usuario=auth.usuario_actual(),
-                           rol=auth.rol_actual(), tambo=nucleo._tambo_del_request())
+                           rol=auth.rol_actual(), tambo=tambo, nombre_tambo=tambos.nombre_de(tambo))
 
 
 @nucleo.app.get("/checklist/manifest.webmanifest")
@@ -34,7 +35,7 @@ def checklist_manifest():
     return jsonify({
         "name": "Check-list del tambo", "short_name": "Check-list",
         "start_url": "/checklist/", "scope": "/checklist/",
-        "display": "standalone", "background_color": "#0b1016", "theme_color": "#0b1016",
+        "display": "standalone", "background_color": "#00131F", "theme_color": "#00131F",
         # Se usa el SVG que ya está en el repo. Android prefiere un PNG de 192 y
         # otro de 512 para el ícono del lanzador: si el tambo quiere el logo
         # propio en el escritorio del celular, se agregan esos dos archivos y se
@@ -369,8 +370,9 @@ def checklist_foto_visita(foto_id: int):
 # ---------------------------------------------------------------------------
 @nucleo.app.get("/bitacora/")
 def bitacora_pagina():
+    tambo = nucleo._tambo_del_request()
     return render_template("bitacora.html", usuario=auth.usuario_actual(),
-                           rol=auth.rol_actual(), tambo=nucleo._tambo_del_request())
+                           rol=auth.rol_actual(), tambo=tambo, nombre_tambo=tambos.nombre_de(tambo))
 
 
 @nucleo.app.get("/bitacora/manifest.webmanifest")
@@ -378,7 +380,7 @@ def bitacora_manifest():
     return jsonify({
         "name": "Bitácora del tambo", "short_name": "Bitácora",
         "start_url": "/bitacora/", "scope": "/bitacora/",
-        "display": "standalone", "background_color": "#0b1016", "theme_color": "#0b1016",
+        "display": "standalone", "background_color": "#00131F", "theme_color": "#00131F",
         "icons": [{"src": "/static/img/logo.svg", "sizes": "any", "type": "image/svg+xml",
                    "purpose": "any"}],
     })

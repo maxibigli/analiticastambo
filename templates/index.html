@@ -2274,82 +2274,43 @@
   </div>
 
   <div class="page" id="page-checklist" hidden>
-  <section class="card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">Check-list de control</h2>
-      <span class="aviso">Lo que carga el operario desde el celular en
-        <a href="/checklist/" target="_blank">/checklist/</a>. Incidentes y reparaciones
-        sueltas (sin agenda fija) van en <a href="/bitacora/" target="_blank">/bitacora/</a>.</span>
-      <div class="controls" style="margin-left:auto">
-        <input type="date" id="cl-desde" style="padding:7px 8px">
-        <input type="date" id="cl-hasta" style="padding:7px 8px">
-        <button id="cl-aplicar">Aplicar</button>
-      </div>
+  <h1 class="titulo-pagina">Check-list de control</h1>
+  <p class="rend-que" style="margin:8px 0 14px">Lo que carga el operario con el celular en <a href="/checklist/" target="_blank">Check-list</a>.
+    Los incidentes y las reparaciones sueltas van en la <a href="/bitacora/" target="_blank">Bitácora</a>.</p>
+  <div class="rutina-cab">
+    <label>Desde <input type="date" id="cl-desde"></label>
+    <label>Hasta <input type="date" id="cl-hasta"></label>
+    <button class="secundario" id="cl-aplicar">Aplicar</button>
+    <div class="rend-info" id="cl-info" role="status"></div>
+  </div>
+  <div id="cl-cuerpo" hidden>
+    <div class="rcs-cifras" id="cl-kpis"></div>
+    <div class="rend-grilla">
+      <section class="rend-g rend-ancho"><h3>Problemas y cuánto tardaron en resolverse</h3>
+        <div id="cl-fallas"></div>
+        <details class="explica-det"><summary>Cómo se cuentan los días</summary>
+          <p>Se mide por día, no por ordeñe. Un día está mal si tuvo al menos un NO; los días malos seguidos son un solo problema, y se cierra el
+            primer día posterior con carga y sin ningún NO.</p>
+          <p>Un día sin cargar no cierra el problema: no saber no es lo mismo que estar bien. Algo que se arregló entre un ordeñe y otro figura
+            como 1 día.</p>
+        </details></section>
+      <section class="rend-g rend-ancho"><h3>Cumplimiento y cargas de cada día</h3>
+        <p class="rend-que">Si el cumplimiento sube justo cuando bajan las cargas, se controló menos; no es que anduvo mejor.</p>
+        <div class="chart-box" style="height:260px"><canvas id="chart-cl-dia"></canvas></div>
+        <details class="explica-det"><summary>Qué es cumplimiento y qué es adherencia</summary>
+          <p><b>Cumplimiento:</b> de lo que se cargó, cuánto dio OK. <b>Adherencia:</b> cuántas de las cargas esperadas se hicieron (una por ordeñe,
+            una por día y una por semana). Un 100% de cumplimiento con el 40% de las cargas hechas no dice que todo esté bien.</p>
+          <p>Lo marcado N/A no cuenta: no es un error del tambo.</p>
+        </details></section>
+      <section class="rend-g rend-ancho"><h3>Visitas a lugares con etiqueta</h3><div id="cl-visitas"></div></section>
+      <section class="rend-g rend-ancho"><h3>Lo que más falla</h3>
+        <p class="rend-que">Ordenado por cantidad de veces mal, no por porcentaje.</p>
+        <div class="cl-tabla" id="cl-ranking"></div></section>
+      <section class="rend-g"><h3>Por sector</h3><div class="cl-tabla" id="cl-sectores"></div></section>
+      <section class="rend-g"><h3>Por responsable</h3><div class="cl-tabla" id="cl-usuarios"></div></section>
+      <section class="rend-g rend-ancho"><h3>Cargas que faltan</h3><div class="cl-tabla" id="cl-faltantes"></div></section>
     </div>
-    <div class="aviso" id="cl-info" style="margin-top:8px"></div>
-    <div id="cl-kpis" class="kpis" style="margin-top:10px"></div>
-
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Visitas a lugares con etiqueta</div>
-      <div id="cl-visitas"></div>
-    </div>
-
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Cumplimiento y adherencia — por día</div>
-      <p class="explica" style="margin-top:0">
-        <b>Son dos preguntas distintas y las dos importan.</b> El
-        <b>cumplimiento</b> dice, de lo que se cargó, cuánto dio OK. La
-        <b>adherencia</b> dice cuántas de las cargas esperadas se hicieron —un
-        check-list por ordeñe más uno diario—. Un 100% de cumplimiento sobre el
-        40% de las sesiones no vale nada, y es el error clásico de estos
-        tableros: el número queda hermoso justamente porque casi no se carga.
-        <br>Los <b>N/A no cuentan</b>: salen del denominador. Marcar "no aplica"
-        en algo que ese día no correspondía no es un error del tambo.
-      </p>
-      <div class="chart-box" style="height:260px"><canvas id="chart-cl-dia"></canvas></div>
-    </div>
-
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Lo que más falla</div>
-      <p class="explica" style="margin-top:0">
-        Ordenado por cantidad de NO, no por porcentaje: una tarea que falló 12
-        veces importa más que una que falló la única vez que se controló.
-      </p>
-      <div style="overflow-x:auto;margin-top:10px" id="cl-ranking"></div>
-    </div>
-
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Por sector y por responsable</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
-        <div style="overflow-x:auto" id="cl-sectores"></div>
-        <div style="overflow-x:auto" id="cl-usuarios"></div>
-      </div>
-    </div>
-
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Fallas y cuánto tardaron en resolverse</div>
-      <p class="explica" style="margin-top:0">
-        Cada problema con su comentario y su foto, y <b>cuánto duró</b>: es lo
-        que la planilla de papel no puede decir —ahí se ve que algo estuvo mal,
-        pero no si se arregló ese día o siguió roto dos semanas—. Las
-        <b>abiertas</b> van primero: esa es la lista de reclamo.
-        <br><b>Se mide por día, no por ordeñe.</b> Como el check se llena en
-        cada ordeñe, lo normal es que algo dé NO a la mañana y OK al mediodía;
-        cerrando en el primer OK, todo daría "resuelto en 0 días" y la medida no
-        serviría. Un día está mal si tuvo al menos un NO, los días malos
-        seguidos son <b>un</b> problema, y se cierra el primer día posterior con
-        carga sin ningún NO. Un día sin cargar no corta el problema: no saber no
-        es lo mismo que estar bien. Ojo con esto al leer: algo que de verdad se
-        arregló entre ordeñes figura como 1 día, no como 0.
-      </p>
-      <div id="cl-fallas"></div>
-    </div>
-
-    <div style="margin-top:14px">
-      <div class="aviso" style="margin-bottom:6px">Cargas que faltan</div>
-      <div style="overflow-x:auto;margin-top:10px" id="cl-faltantes"></div>
-    </div>
-  </section>
+  </div>
   </div>
 
   <div class="page" id="page-sensehub" hidden>

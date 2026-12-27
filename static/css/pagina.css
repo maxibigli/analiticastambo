@@ -780,6 +780,20 @@
   .rcs-tabla tr.total td { font-weight: 600; }
   .rcs-tabla td i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
   .rcs-cab #rcsh-b-rango:not([hidden]) { display: inline-flex; flex-wrap: wrap; gap: 8px 14px; }
+  /* Check-list de control */
+  #page-checklist .rend-que a { color: var(--accent); }
+  #cl-kpis { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  .cl-tabla { overflow-x: auto; }
+  .cl-tabla td.n, .cl-tabla th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .cl-falla { padding: 14px 0; border-top: 1px solid var(--border); }
+  .cl-falla:first-child { padding-top: 4px; border-top: 0; }
+  .cl-falla-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .cl-falla p { margin: 4px 0 0; max-width: 85ch; }
+  .cl-falla p.cl-dato, .cl-dato { font-size: 13.5px; color: var(--text-secondary); }
+  .cl-estado { padding: 2px 9px; border-radius: 20px; font-size: 12px; font-weight: 600; background: var(--lac-ok-soft); color: var(--lac-ok-fg); }
+  .cl-estado.mal { background: var(--lac-danger-soft); color: var(--lac-danger-soft-fg); }
+  .cl-fotos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .cl-fotos img { display: block; object-fit: cover; border-radius: 8px; }
   .rcs-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px 24px; margin: 8px 0 18px; }
   .rcs-cifras h3 { margin: 0 0 6px; padding-top: 10px; border-top: 2px solid var(--accent); font-size: 14px; font-weight: 600; color: var(--text-secondary); }
   .rcs-cifras p { margin: 0; }

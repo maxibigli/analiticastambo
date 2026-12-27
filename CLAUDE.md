@@ -5943,4 +5943,7 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
     Los textos que arma el servidor (Excel y envíos, `informes_*.py`) no cambiaron.
   * **Comparar tambos** (`templates/comparar.html`, `static/js/comparar.js`, `tests/test_comparar.py`): los ocho colores de los tambos no usan verde, ámbar ni rojo
     (antes un tambo salía en rojo y se leía como «mal»). En el celular «Comparar» baja a los resultados.
+  * **Check-list** (`#page-checklist`, `static/js/pagina/checklist.js`, `tests/test_checklist_diseno.py`): primero lo que sigue sin resolver, lo resuelto plegado y las
+    cargas que faltan juntas por día. Las pantallas del celular (check-list, lugar, Bitácora) llevan la paleta oscura de LactIA escrita adentro, a propósito: tienen
+    que abrir sin señal y el service worker no guarda `/static/`.
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.

@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1016">
+<meta name="theme-color" content="#00131F">
 <link rel="manifest" href="/bitacora/manifest.webmanifest" crossorigin="use-credentials">
-<title>Bitácora — La Ponderosa</title>
+<title>Bitácora de LactIA</title>
 <style>
   /* Mismo criterio que checklist.html: pantalla de mano, se usa parado en la
      sala, con guantes y de apuro. Todo lo tocable es grande (mínimo 44px). */
   :root {
-    --fondo: #0b1016; --panel: #131c26; --panel2: #1b2733; --borde: #24323f;
-    --texto: #e8eef5; --suave: #8fa3b8; --ok: #1baf7a; --no: #d03b3b;
-    --acento: #1c5cb8; --acento-claro: #4f97e8; --warn: #c98500;
+    --fondo: #00131F; --panel: #052132; --panel2: #0C2E45; --borde: #17405A;
+    --texto: #EAF4FB; --suave: #9DB8C9; --ok: #12805A; --no: #C8322F;
+    --acento: #0072CE; --acento-claro: #2E96E0; --warn: #c98500;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -25,28 +25,25 @@
     border-bottom: 1px solid var(--borde); padding: 10px 14px;
     padding-top: calc(10px + env(safe-area-inset-top));
   }
-  header h1 { margin: 0; font-size: 17px; }
+  header h1 { margin: 0; font-size: 22px; line-height: 1.2; }
   header .sub { color: var(--suave); font-size: 13px; margin-top: 2px; }
   main { padding: 12px 14px 40px; }
   a.salir { color: var(--suave); font-size: 13px; float: right; }
 
-  h2.seccion { font-size: 13px; letter-spacing: .04em; text-transform: uppercase;
-    color: var(--suave); margin: 18px 0 8px; }
+  h2.seccion { font-size: 16px;
+     margin: 18px 0 8px; }
 
   .abierto {
-    background: var(--panel); border: 1px solid var(--borde); border-left: 4px solid var(--warn);
+    background: var(--panel); border: 1px solid var(--borde);
     border-radius: 12px; padding: 12px; margin-bottom: 10px;
   }
   .abierto .cab { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-  .abierto .tipo { font-size: 12px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+  .abierto .tipo { font-size: 12px; color: var(--suave); }
   .abierto .sector { font-weight: 700; margin: 2px 0 4px; }
   .abierto .desc { font-size: 14px; color: var(--texto); }
   .abierto .hace { font-size: 12px; color: var(--suave); white-space: nowrap; }
   #vigilat-avisos .desc { white-space: pre-wrap; overflow-wrap: anywhere; }
   #vigilat-avisos .estado { font-size: 12px; color: var(--suave); margin-top: 6px; }
-  #vigilat-avisos .cerrado { border-left-color: var(--borde); }
-  /* Un trabajo ya hecho no está pendiente de nada: sin la raya de color. */
-  #trabajos .abierto { border-left-color: var(--borde); }
   .abierto button { margin-top: 10px; min-height: 42px; padding: 8px 14px; border-radius: 10px;
     background: var(--panel2); border: 1px solid var(--borde); color: var(--texto); font: inherit; font-weight: 600; }
 
@@ -85,12 +82,12 @@
     width: 100%; min-height: 56px; font-size: 18px; font-weight: 700; margin-top: 16px;
     background: var(--acento); color: #fff; border: 0; border-radius: 12px;
   }
-  #guardar[disabled] { background: #33465a; color: #90a2b5; }
+  #guardar[disabled] { background: #17405A; color: #9DB8C9; }
 
   .aviso { border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
-  .aviso.err { background: #3a1a1a; border: 1px solid #6a2a2a; }
-  .aviso.ok { background: #14352a; border: 1px solid #1f5c47; }
-  .aviso.pend { background: #33290f; border: 1px solid #5c4a1f; }
+  .aviso.err { background: #3F1219; border: 1px solid #6a2a2a; }
+  .aviso.ok { background: #0C3226; border: 1px solid #1f5c47; }
+  .aviso.pend { background: #3A2E12; border: 1px solid #5c4a1f; }
   .aviso a { color: var(--texto); font-weight: 700; }
   .vacio { color: var(--suave); font-size: 14px; }
 </style>
@@ -99,7 +96,7 @@
 <header>
   <a class="salir" href="/logout">Salir</a>
   <h1>Bitácora de incidentes y reparaciones</h1>
-  <div class="sub">{{ tambo }} · <span id="hoy"></span> · {{ usuario }}</div>
+  <div class="sub">{{ nombre_tambo }}, <span id="hoy"></span>. {{ usuario }}</div>
 </header>
 
 <main>
@@ -107,7 +104,7 @@
   <div id="mensaje"></div>
 
   <section id="vigilat" hidden>
-    <h2 class="seccion">👁 Avisos de Vigilat</h2>
+    <h2 class="seccion">Avisos de Vigilat</h2>
     <div id="vigilat-avisos"></div>
   </section>
 
@@ -117,9 +114,9 @@
   <h2 class="seccion">Nuevo registro</h2>
 
   <div class="pastillas" id="tipos">
-    <button class="pastilla" data-tipo="incidente" aria-pressed="true">🔧 Incidente</button>
-    <button class="pastilla" data-tipo="reparacion" aria-pressed="false">✅ Reparación</button>
-    <button class="pastilla" data-tipo="mantenimiento" aria-pressed="false">🛠️ Mantenimiento</button>
+    <button class="pastilla" data-tipo="incidente" aria-pressed="true">Incidente</button>
+    <button class="pastilla" data-tipo="reparacion" aria-pressed="false">Reparación</button>
+    <button class="pastilla" data-tipo="mantenimiento" aria-pressed="false">Mantenimiento</button>
   </div>
 
   <label class="campo">
@@ -131,7 +128,7 @@
   </label>
 
   <label class="campo">
-    <span class="etiqueta">Puesto (si corresponde — rotativa)</span>
+    <span class="etiqueta">Puesto de la rotativa (si corresponde)</span>
     <input type="number" id="puesto" min="1" placeholder="Ej: 21">
   </label>
 
@@ -141,7 +138,7 @@
   </label>
 
   <div class="foto-fila">
-    <button class="foto-btn" id="foto-btn">📷 Sacar foto</button>
+    <button class="foto-btn" id="foto-btn">Sacar foto</button>
     <span class="sub" style="color:var(--suave);font-size:13px">Opcional</span>
   </div>
   <input type="file" accept="image/*" capture="environment" multiple id="foto-input">
@@ -149,7 +146,7 @@
 
   <button id="guardar">Guardar registro</button>
 
-  <h2 class="seccion">Reparaciones y mantenimientos · últimos 7 días</h2>
+  <h2 class="seccion">Reparaciones y mantenimientos de los últimos 7 días</h2>
   <div id="trabajos"><div class="vacio">Cargando…</div></div>
 </main>
 
@@ -164,7 +161,7 @@ let fotos = [];   // [{dataUrl}]
 const $ = s => document.querySelector(s);
 const hoyISO = () => new Date().toLocaleDateString('en-CA');
 $('#hoy').textContent = new Date().toLocaleDateString('es-AR',
-  { weekday: 'long', day: '2-digit', month: '2-digit' });
+  { weekday: 'long', day: '2-digit', month: '2-digit' }).replace('-', '/');
 
 function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -249,12 +246,12 @@ function pintarPendientes(errores) {
   const partes = [];
   if (propios) partes.push(sesionVencida
     ? `${propios} registro(s) sin enviar. La sesión venció: ${enlaceEntrar('entrá de nuevo')} y se mandan solos.`
-    : `${propios} registro(s) sin enviar — se mandan solos cuando vuelva la señal.`);
+    : `${propios} registro(s) sin enviar, se mandan solos cuando vuelva la señal.`);
   // Lo de otras personas: una frase por cada una, para saber quién tiene que entrar.
   c.filter(esDeOtro).reduce((m, x) => m.set(x.datos.autor, (m.get(x.datos.autor) || 0) + 1), new Map())
     .forEach((cuantos, quien) => partes.push(`${esc(quien)} tiene sin enviar en este celular: ${cuantos} registro(s). `
       + 'Se mandan cuando entre con su usuario.'));
-  if (errores && errores.length) partes.push('Se descartaron: ' + esc(errores.join(' · ')));
+  if (errores && errores.length) partes.push('Se descartaron: ' + esc(errores.join('; ')));
   av.innerHTML = partes.join(' ');
   av.hidden = !partes.length;
 }
@@ -312,8 +309,7 @@ $('#tipos').addEventListener('click', ev => {
 });
 
 // --- Incidentes abiertos y trabajos hechos ---------------------------------
-const TIPO_EMOJI = { incidente: '🔧', reparacion: '✅', mantenimiento: '🛠️' };
-const TIPO_NOMBRE = { incidente: 'incidente', reparacion: 'reparación', mantenimiento: 'mantenimiento' };
+const TIPO_NOMBRE = { incidente: 'Incidente', reparacion: 'Reparación', mantenimiento: 'Mantenimiento' };
 
 function diasDesde(fecha) {
   const d0 = new Date(fecha + 'T00:00:00'), d1 = new Date(hoyISO() + 'T00:00:00');
@@ -322,11 +318,11 @@ function diasDesde(fecha) {
 
 // `aLaDerecha` y `abajo` son HTML ya armado (lo que venga del registro, escapado por quien llama).
 function tarjeta(reg, aLaDerecha, abajo) {
-  const puesto = reg.puesto ? ` · puesto ${reg.puesto}` : '';
+  const puesto = reg.puesto ? `, puesto ${reg.puesto}` : '';
   return `<div class="abierto" data-id="${reg.id}">
     <div class="cab">
       <div>
-        <div class="tipo">${TIPO_EMOJI[reg.tipo] || ''} ${TIPO_NOMBRE[reg.tipo] || esc(reg.tipo)}</div>
+        <div class="tipo">${TIPO_NOMBRE[reg.tipo] || esc(reg.tipo)}</div>
         <div class="sector">${esc(reg.sector)}${puesto}</div>
       </div>
       <div class="hace">${aLaDerecha}</div>
@@ -359,8 +355,8 @@ function cargarAbiertos() {
 function cargarTrabajos() {
   return cargarLista('#trabajos', '/api/bitacora/trabajos', 'No hay ninguno cargado.', reg => {
     const dia = new Date(reg.fecha + 'T00:00:00').toLocaleDateString('es-AR',
-      { weekday: 'long', day: '2-digit', month: '2-digit' });
-    return tarjeta(reg, `${dia} · ${esc(reg.usuario)}`, '');
+      { weekday: 'long', day: '2-digit', month: '2-digit' }).replace('-', '/');
+    return tarjeta(reg, `${dia}, ${esc(reg.usuario)}`, '');
   });
 }
 
@@ -477,7 +473,7 @@ async function cargarVigilat() {
       const quien = a.estado === 'confirmado' ? ' por ' + esc(a.confirmado_por) : '';
       return `<div class="abierto${abierto ? '' : ' cerrado'}">
         <div class="cab">
-          <div class="tipo">#${a.id} · ${esc(a.regla_nombre)}</div>
+          <div class="tipo">#${a.id}, ${esc(a.regla_nombre)}</div>
           <div class="hace">${vigCuando(a.creado)}</div>
         </div>
         <div class="desc">${esc(a.texto)}</div>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Etiquetas del check-list — {{ nombre_tambo }}</title>
+<title>Etiquetas del check-list, {{ nombre_tambo }}</title>
 <style>
   /* Hoja A4 para imprimir: dos columnas, tres etiquetas por columna. */
   @page { size: A4; margin: 10mm; }
@@ -24,8 +24,8 @@
 </head>
 <body>
 <div class="barra">
-  <button type="button" onclick="window.print()">🖨 Imprimir</button>
-  <span>{{ lugares | length }} etiqueta(s). Conviene plastificarlas.</span>
+  <button type="button" onclick="window.print()">Imprimir</button>
+  <span>{{ lugares | length }} {{ 'etiqueta' if lugares | length == 1 else 'etiquetas' }}. Conviene plastificarlas.</span>
 </div>
 {% if lugares %}
 <div class="hoja">
@@ -34,13 +34,13 @@
     <div class="nombre">{{ l.nombre }}</div>
     {% if l.qr %}{{ l.qr | safe }}{% else %}<p>{{ l.aviso_qr }}</p>{% endif %}
     <div class="ayuda"><b>Escaneá con la cámara del celular</b> para registrar la visita.</div>
-    <div class="ayuda">{{ nombre_tambo }} · Check-list de control</div>
+    <div class="ayuda">{{ nombre_tambo }}, check-list de control</div>
     <div class="enlace">{{ l.url }}</div>
   </div>
   {% endfor %}
 </div>
 {% else %}
-<p style="padding:12px">No hay lugares activos. Se crean en ⚙ Configuración › Check-list de control.</p>
+<p style="padding:12px">No hay lugares activos. Se crean en Configuración, en «Check-list de control».</p>
 {% endif %}
 </body>
 </html>
