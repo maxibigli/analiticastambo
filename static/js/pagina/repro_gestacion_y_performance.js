@@ -288,7 +288,7 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
     b.setAttribute('aria-pressed', String(b === btn)));
   const tab = btn.dataset.tab;
   document.getElementById('repro-panel-resultados').hidden = tab !== 'resultados';
-  document.getElementById('repro-card').hidden = ['resultados', 'preneces', 'performance', 'proyeccion'].includes(tab);
+  document.getElementById('repro-card').hidden = ['resultados', 'preneces', 'performance', 'partos', 'proyeccion'].includes(tab);
   document.getElementById('repro-panel-preneces').hidden = tab !== 'preneces';
   document.getElementById('repro-panel-performance').hidden = tab !== 'performance';
   document.getElementById('repro-panel-partos').hidden = tab !== 'partos';

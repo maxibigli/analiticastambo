@@ -283,7 +283,6 @@
   /* Parámetro pisado desde LactIA: los cálculos NO usan el de DelPro. */
   .pm-pisado td { background: color-mix(in srgb, var(--warning) 16%, transparent); }
   /* Fila con dato vencido: se ve distinta pero no grita. */
-  .ps-vencido td { background: color-mix(in srgb, var(--warning) 14%, transparent); }
   /* Advertencia sobre el dato mismo: no es que falte un número, es que el que
      hay no significa lo que parece. Va antes de los gráficos, no al pie. */
   .alerta-caja {

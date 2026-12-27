@@ -1,112 +1,123 @@
 // --- Partos y secados proyectados --------------------------------------------
-let chartPsProy = null, psDatos = null, psReintento = null;
+let chartPsProy = null, psDatos = null, psReintento = null, psPedido = 0;
+
+// Qué hacer con cada preñez, solo con lo que ya vino. `sinLeche` = la fecha de secado pasó y no dio leche en 7 días: lo más
+// probable es que ya esté seca. Si ninguna tiene leche cargada (base atrasada) no se puede saber, y no se aparta a ninguna.
+function psSeparar(d) {
+  const secados = d.secados || [], partos = d.partos || [];
+  const hayLeche = secados.some(f => f.leche_7d != null);
+  const sinLeche = f => hayLeche && f.dias < 0 && f.leche_7d == null;
+  const vigentes = secados.filter(f => !f.vencido);
+  return {
+    hayLeche, haySecados: !!vigentes.length,
+    porSecar: vigentes.filter(f => !sinLeche(f)), secas: vigentes.filter(sinLeche),
+    partos: partos.filter(f => !f.vencido), corregir: partos.filter(f => f.vencido),
+  };
+}
 
 function pintarPartosSecados() {
   const d = psDatos;
   if (!d) return;
-  const p = d.proyeccion || [], r = d.resumen || {};
+  const p = d.proyeccion || [], r = d.resumen || {}, g = psSeparar(d);
+  const enTreinta = f => f.dias >= 0 && f.dias <= 30;
+  // Una preñez se confirma unos dos meses después: del octavo mes en adelante faltan partos, y como el secado va unos dos
+  // meses antes que el parto, del sexto en adelante faltan secados. Ahí la línea se corre: arriba va el quinto.
+  // Las vacas en ordeñe son las de todo el rodeo: con una sola categoría de partos y secados la cuenta no cierra.
+  const entero = (d.categoria || 'todas') === 'todas', ultimo = p[Math.min(4, p.length - 1)];
+  document.getElementById('ps-cuerpo').hidden = false;       // a la vista antes de dibujar
 
-  document.getElementById('ps-kpis').innerHTML = [
-    ['Vacas en ordeñe hoy', fmt(r.vo_hoy)],
-    ['Preñeces vigentes', fmt(r.vigentes)],
-    ['Preñeces vencidas', fmt(r.vencidos)],
-    ['Descarte estimado', fmt(r.descarte_mensual) + '/mes'],
-    ['Bajas últimos 12 meses', fmt(r.bajas_12m)],
-  ].map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+  const atrasadas = g.hayLeche ? g.porSecar.filter(f => f.dias < 0).length : 0;
+  const partos30 = g.partos.filter(enTreinta), pasados = g.partos.filter(f => f.dias < 0).length;
+  const vaquillonas = partos30.filter(f => !Number(f.lact)).length;
+  const cifra = (titulo, valor, texto) => `<section><h3>${escHtml(titulo)}</h3><p><b>${valor}</b><span>${texto}</span></p></section>`;
+  document.getElementById('ps-cifras').innerHTML =
+    cifra('En ordeñe hoy', fmt(r.vo_hoy), entero && ultimo ? `vacas. En ${escHtml(etiquetaMes(ultimo.mes))} serían ${fmt(ultimo.vo_total)}.` : 'vacas.') +
+    cifra('A secar en 30 días', fmt(g.porSecar.filter(enTreinta).length),
+      `vacas.${atrasadas ? atrasadas === 1 ? ' Otra pasó la fecha y sigue dando leche.' : ` Otras ${fmt(atrasadas)} pasaron la fecha y siguen dando leche.` : ''}`) +
+    cifra('Partos en 30 días', fmt(partos30.length),
+      `${fmt(vaquillonas)} de vaquillonas.${pasados ? pasados === 1 ? ' Otro pasó la fecha sin parto cargado.' : ` Otros ${fmt(pasados)} pasaron la fecha sin parto cargado.` : ''}`);
+
+  const avisos = [];
+  if (!entero) avisos.push('Con una sola categoría no se proyectan las vacas en ordeñe: para eso, elegí «Todas».');
+  if (p.length > 5) avisos.push(`Desde ${etiquetaMes(p[5].mes)} faltan secados${p.length > 7 ? ` y desde ${etiquetaMes(p[7].mes)} también partos` : ''}: ` +
+    'son de preñeces que todavía no se confirmaron. Ahí la cuenta de vacas en ordeñe no es confiable.');
+  if (g.haySecados && !g.hayLeche) avisos.push('No hay leche cargada de los últimos 7 días: no se puede saber cuáles ya están secas.');
+  document.getElementById('ps-aviso').innerHTML = avisos.map(a => escHtml(a)).join('<br>');
 
   const o = baseOpts(true);
   o.interaction = { mode: 'index', intersect: false };
-  o.scales.y.title = { display: true, text: 'partos / secados' };
-  o.scales.y1 = {
+  o.scales.y.title = { display: true, text: 'Partos y secados' };
+  if (entero) o.scales.y1 = {
     position: 'right', beginAtZero: false, grid: { drawOnChartArea: false },
-    border: { display: false }, title: { display: true, text: 'vacas en ordeñe' },
+    border: { display: false }, title: { display: true, text: 'Vacas en ordeñe' },
   };
-  chartPsProy = dibujar('chart-ps-proyeccion', chartPsProy, {
-    type: 'bar',
-    data: { labels: p.map(x => etiquetaMes(x.mes)), datasets: [
-      { type: 'bar', label: 'Partos de vacas', data: p.map(x => x.partos_vacas),
-        backgroundColor: SERIES[0], borderWidth: 0, maxBarThickness: 30, borderRadius: 3, stack: 'p' },
-      { type: 'bar', label: 'Partos de vaquillonas', data: p.map(x => x.partos_vaquillonas),
-        backgroundColor: SERIES[1], borderWidth: 0, maxBarThickness: 30, borderRadius: 3, stack: 'p' },
-      { type: 'bar', label: 'Secados', data: p.map(x => x.secados),
-        backgroundColor: SERIES[3], borderWidth: 0, maxBarThickness: 30, borderRadius: 3, stack: 's' },
-      { type: 'line', label: 'Vacas en ordeñe', yAxisID: 'y1', data: p.map(x => x.vo_total),
-        borderColor: SERIES[2], backgroundColor: SERIES[2], borderWidth: 3, pointRadius: 4, tension: .2 },
-    ] },
-    options: o,
-  });
+  const barra = (label, clave, color, stack) => ({ type: 'bar', label, data: p.map(x => x[clave]), backgroundColor: color,
+    borderWidth: 0, maxBarThickness: 30, borderRadius: 3, stack });
+  const series = [barra('Partos de vacas', 'partos_vacas', SERIES[0], 'p'), barra('Partos de vaquillonas', 'partos_vaquillonas', SERIES[1], 'p'),
+    barra('Secados', 'secados', SERIES[6], 's')];
+  if (entero) series.unshift({ type: 'line', label: 'Vacas en ordeñe', yAxisID: 'y1', data: p.map(x => x.vo_total),
+    borderColor: css('--text-secondary'), backgroundColor: css('--text-secondary'), borderWidth: 2, pointRadius: 3, tension: 0 });
+  chartPsProy = dibujar('chart-ps-proyeccion', chartPsProy, { type: 'bar', data: { labels: p.map(x => etiquetaMes(x.mes)), datasets: series }, options: o });
 
-  tablaInteractiva('ps-tabla-vo', [
-    { clave: 'mes', titulo: 'Mes', tipo: 'texto', fmt: v => etiquetaMes(v) },
-    { clave: 'partos_totales', titulo: 'Partos totales', tipo: 'num' },
-    { clave: 'partos_vacas', titulo: 'Partos vacas', tipo: 'num' },
-    { clave: 'partos_vaquillonas', titulo: 'Partos vaquillonas', tipo: 'num' },
-    { clave: 'secados', titulo: 'Secados', tipo: 'num' },
-    { clave: 'descarte', titulo: 'Descarte estimado', tipo: 'num' },
-    { clave: 'vo_total', titulo: 'Vacas en ordeñe', tipo: 'num' },
-  ], p, { orden: 'mes' });
+  document.getElementById('ps-tabla-vo').innerHTML = `<table class="lac-table rcs-tabla">
+    <thead><tr><th>Mes</th><th>Partos</th><th>Secados</th>${entero ? '<th>Bajas estimadas</th><th>Vacas en ordeñe</th>' : ''}</tr></thead>
+    <tbody>${p.map(x => `<tr><td>${escHtml(etiquetaMes(x.mes))}</td><td>${fmt(x.partos_totales)}<small>${fmt(x.partos_vaquillonas)} de vaquillonas</small></td>
+      <td>${fmt(x.secados)}</td>${entero ? `<td>${fmt(x.descarte)}</td><td>${fmt(x.vo_total)}</td>` : ''}</tr>`).join('')}</tbody></table>`;
 
-  const fecha = v => v || '—';
+  const dia = v => `<span style="white-space:nowrap">${escHtml(valorTarea(v))}</span>`;
+  const fecha = (clave, titulo) => ({ clave, titulo, tipo: 'texto', fmt: dia, buscar: f => f[clave] ? valorTarea(f[clave]) : '' });
   const comunes = [
-    // El RP es un identificador, no una cantidad: sin separador de miles (tablaInteractiva además lo enlaza a su ficha).
-    { clave: 'rp', titulo: 'Vaca', tipo: 'num' },
-    { clave: 'lact', titulo: 'Lact.', tipo: 'num', fmt: v => String(v) },
-    { clave: 'deo', titulo: 'DEO', tipo: 'num', fmt: v => String(v) },
+    { clave: 'rp', titulo: 'Vaca', tipo: 'num' },             // un identificador: sin separador de miles y con enlace a su ficha
+    { clave: 'lact', titulo: 'Lactancia', tipo: 'num', fmt: v => escHtml(v) },
+    { clave: 'deo', titulo: 'Días en ordeñe', tipo: 'num', fmt: v => escHtml(v) },
   ];
-  const marcas = [
-    { clave: 'descartar', titulo: 'A descartar', tipo: 'bool' },
-    { clave: 'vencido', titulo: 'Dato vencido', tipo: 'bool' },
-  ];
-  const clase = f => f.vencido ? 'ps-vencido' : '';
+  const leche = { clave: 'leche_7d', titulo: 'kg por día, últimos 7', tipo: 'num' };
+  const descartar = { clave: 'descartar', titulo: 'A descartar', tipo: 'bool', fmt: v => v ? 'Sí' : '' };
+  // Lo plegado va con su cantidad, y si no hay nada ni aparece.
+  const lista = (id, filas, columnas, vacio) => {
+    const cont = document.getElementById(id), plegado = document.getElementById(id + '-det');
+    if (plegado) { plegado.hidden = !filas.length; document.getElementById(id + '-n').textContent = fmt(filas.length); }
+    if (filas.length) tablaInteractiva(id, columnas, filas, { orden: 'dias' }); else cont.innerHTML = `<p class="rend-que">${escHtml(vacio)}</p>`;
+  };
+  const deSecado = comunes.concat([fecha('fecha', 'Secado esperado'), { clave: 'dias', titulo: 'Días que faltan', tipo: 'num' },
+    fecha('parto_esperado', 'Parto esperado')]);
+  const deParto = comunes.concat([fecha('fecha', 'Parto esperado'), { clave: 'dias', titulo: 'Días que faltan', tipo: 'num' }, descartar]);
+  lista('ps-tabla-secados', g.porSecar, deSecado.concat([leche, descartar]), 'No hay vacas para secar en esta categoría.');
+  lista('ps-tabla-secas', g.secas, deSecado, '');
+  lista('ps-tabla-partos', g.partos, deParto, 'No hay partos esperados en esta categoría.');
+  lista('ps-tabla-corregir', g.corregir, deParto, '');
 
-  tablaInteractiva('ps-tabla-secados', comunes.concat([
-    { clave: 'fecha', titulo: 'Secado esperado', tipo: 'texto', fmt: fecha },
-    { clave: 'dias', titulo: 'Días al secado', tipo: 'num' },
-    { clave: 'parto_esperado', titulo: 'Parto esperado', tipo: 'texto', fmt: fecha },
-    { clave: 'leche_7d', titulo: 'Leche 7d (kg)', tipo: 'num' },
-  ], marcas), d.secados || [], { orden: 'dias', claseFila: clase });
-
-  tablaInteractiva('ps-tabla-partos', comunes.concat([
-    { clave: 'fecha', titulo: 'Parto esperado', tipo: 'texto', fmt: fecha },
-    { clave: 'dias', titulo: 'Días al parto', tipo: 'num' },
-  ], marcas), d.partos || [], { orden: 'dias', claseFila: clase });
-
-  document.getElementById('ps-info').textContent =
-    `${fmt(r.vigentes)} preñeces vigentes proyectadas sobre ${fmt(p.length)} meses. ` +
-    `Descarte estimado en ${fmt(r.descarte_mensual)} por mes, sacado de las ${fmt(r.bajas_12m)} ` +
-    `bajas reales de los últimos doce meses.`;
-  document.getElementById('ps-aviso').innerHTML = r.vencidos
-    ? `⚠ <b>${fmt(r.vencidos)} preñeces tienen datos vencidos</b> (inseminación anterior al último ` +
-      `parto, o de hace más de 290 días: ese animal ya tendría que haber parido). Se listan en las ` +
-      `tablas marcadas en ámbar, pero <b>no</b> entran en la proyección mensual. Son las que hay que ` +
-      `ir a corregir en DelPro.` : '';
+  document.getElementById('ps-info').textContent = `${fmt(r.vigentes)} preñeces en curso.` +
+    (entero ? ` Las bajas se estiman en ${fmt(r.descarte_mensual)} por mes: hubo ${fmt(r.bajas_12m)} en los últimos doce meses.` : '');
 }
 
 async function cargarPartosSecados() {
   clearTimeout(psReintento);
-  const info = document.getElementById('ps-info'), vigente = mismoTambo();
+  const este = ++psPedido, info = document.getElementById('ps-info');
+  psDatos = null;                                             // lo de los filtros anteriores no queda al lado de los nuevos
+  document.getElementById('ps-cuerpo').hidden = true;
+  info.textContent = 'Proyectando…';
   await cargarRebanos();
-  if (!vigente()) return;
+  if (este !== psPedido) return;
   const sel = document.getElementById('ps-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(x => x.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(x =>
-      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
+      `<option value="${escHtml(x.herd)}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
   }
   const cat = document.getElementById('ps-categoria').value;
   const meses = document.getElementById('ps-meses').value || 9;
-  info.textContent = 'Proyectando…';
   try {
-    const d = await pedirJSON(`/api/reproduccion/partos_secados?categoria=${cat}` +
+    const d = await pedirJSON(`/api/reproduccion/partos_secados?categoria=${encodeURIComponent(cat)}` +
       `&rebano=${encodeURIComponent(sel.value)}&meses=${meses}` +
       `&tambo=${encodeURIComponent(tamboActual)}`);
-    if (!vigente()) return;
+    if (este !== psPedido) return;
     psDatos = d;
     pintarPartosSecados();
   } catch (e) {
-    if (!vigente()) return;
+    if (este !== psPedido) return;
     if (e.calentando) { info.textContent = e.message; psReintento = setTimeout(cargarPartosSecados, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    info.textContent = 'No se pudo calcular: ' + e.message;
   }
 }
 document.getElementById('ps-aplicar').addEventListener('click', cargarPartosSecados);

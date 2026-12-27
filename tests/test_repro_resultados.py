@@ -2,12 +2,14 @@
 
 Corre con Node el JavaScript REAL de la página (los cinco archivos de Análisis Reproductivo), sin navegador.
 """
+import datetime
 import json
 import os
 import re
 import unittest
 from unittest import mock
 
+import partos_secados
 import performance
 import preneces
 import reproduccion
@@ -45,14 +47,14 @@ globalThis.conectarSelectorTipo = () => {}; globalThis.DEMORA = ''; globalThis.a
 globalThis.inseminacion = { olvidar() {}, parar() {}, tieneDatos: () => true }; globalThis.reporteRepro = globalThis.inseminacion;
 const pedidos = []; let responder = async () => ({}); globalThis.pedirJSON = url => { pedidos.push(url); return responder(url); };
 const nativo = document.getElementById;
-document.getElementById = id => { const e = nativo(id); if (!('options' in e)) Object.defineProperty(e, 'options', { get: () => e.innerHTML ? [1] : [] }); return e; };
+document.getElementById = id => { const e = nativo(id); e.querySelectorAll ||= () => []; if (!('options' in e)) Object.defineProperty(e, 'options', { get: () => e.innerHTML ? [1] : [] }); return e; };
 """
 
 
 @unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
 class Pagina(unittest.TestCase):
     def correr(self, pasos):
-        paginas = "".join(_js(n) for n in ("reproduccion", "repro_prenez", "repro_partos_y_bajas", "repro_gestacion_y_performance", "proyeccion"))
+        paginas = "".join(_js(n) for n in ("tabla_con_filtros", "reproduccion", "repro_prenez", "repro_partos_y_bajas", "repro_gestacion_y_performance", "proyeccion"))
         comun = DOM + BASE + "".join(_funcion(f) for f in ("function fmt(n) {", "function escHtml(s) {", "function valorTarea(v) {"))
         return json.loads(_node(comun + paginas + "\n(async () => {" + pasos + "})();"))
 
@@ -265,6 +267,84 @@ class Performance(Pagina):
             sueltas[1]({json.dumps(distribucion())}); await nueva; sueltas[0]({json.dumps(pico())}); await vieja;
             console.log(JSON.stringify([perfDatos.reporte, els['perf-peak'].hidden]));""")
         self.assertEqual(r, ["distribucion", True])
+
+
+def _prenada(rp, lact, al_parto, leche=None, vencido=0, descartar=0):
+    dia = lambda n: (datetime.date(2026, 12, 24) + datetime.timedelta(days=n)).isoformat()
+    return [rp, lact, 300 if lact else None, dia(al_parto), al_parto, dia(al_parto - 60), al_parto - 60, descartar, leche, vencido]
+
+
+def partos(filas=None, categoria="todas", meses=9):
+    c = "rp lact deo parto_esperado dias_al_parto secado_esperado dias_al_secado descartar leche_7d vencido"
+    filas = [_prenada(101, 2, 70, 18.5), _prenada(102, 1, 40, 12), _prenada(103, 3, 20), _prenada(104, 0, 15),
+             _prenada(105, 0, -4), _prenada(106, 2, -900, vencido=1)] if filas is None else filas
+    d = partos_secados.analizar(_tabla(c, filas), _tabla("bajas", [[120]]), _tabla("vo", [[1500]]), datetime.date(2026, 12, 24), meses)
+    return dict(d, categoria=categoria)
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class PartosYSecados(Pagina):
+    def ver(self, d):
+        return self.correr(f"""globalThis.enlaceRP = () => null; const cfgs = {{}}; let oculto = false;
+            document.getElementById('ps-cuerpo').hidden = true;
+            globalThis.dibujar = (id, r, cfg) => {{ oculto ||= els['ps-cuerpo'].hidden; cfgs[id] = cfg.data; return {{ destroy() {{}} }}; }};
+            psDatos = {json.dumps(d)}; pintarPartosSecados();
+            const h = id => els[id] ? els[id].innerHTML : '';
+            console.log(JSON.stringify({{ cifras: h('ps-cifras'), aviso: h('ps-aviso'), vo: h('ps-tabla-vo'), secar: h('ps-tabla-secados'),
+              secas: h('ps-tabla-secas'), partos: h('ps-tabla-partos'), corregir: h('ps-tabla-corregir'), oculto, cfgs,
+              plegados: ['ps-tabla-secas-det', 'ps-tabla-corregir-det'].map(i => els[i].hidden) }}));""")
+
+    def test_cada_vaca_en_su_lista(self):
+        r = self.ver(partos())
+        self.assertIn(">101<", r["secar"])
+        self.assertIn(">102<", r["secar"])                    # pasó la fecha y sigue dando leche
+        self.assertNotIn(">103<", r["secar"])                 # pasó la fecha y no da leche: ya está seca
+        self.assertIn(">103<", r["secas"])
+        self.assertNotIn(">106<", r["secar"] + r["secas"] + r["partos"])
+        self.assertIn(">106<", r["corregir"])
+        self.assertIn("Otra pasó la fecha y sigue", r["cifras"])
+        self.assertIn("Otro pasó la fecha sin parto", r["cifras"])
+        self.assertIn("dom 03/01/2027", r["secar"])
+        self.assertFalse(r["oculto"])
+        self.assertNotRegex(r["cifras"] + r["secar"] + r["vo"], r"undefined|NaN|null")
+
+    def test_sin_leche_cargada_no_da_por_seca_a_ninguna(self):
+        r = self.ver(partos([_prenada(101, 2, 70), _prenada(103, 3, 20)]))
+        self.assertIn(">103<", r["secar"])
+        self.assertIn("No hay leche cargada", r["aviso"])
+        self.assertNotIn("siguen dando leche", r["cifras"])
+        self.assertEqual(r["plegados"], [True, True])
+
+    def test_con_una_categoria_no_proyecta_las_vacas_en_ordenie(self):
+        r = self.ver(partos(categoria="l1"))
+        self.assertEqual(len(r["cfgs"]["chart-ps-proyeccion"]["datasets"]), 3)
+        self.assertNotIn("Vacas en ordeñe", r["vo"])
+        self.assertIn("elegí «Todas»", r["aviso"])
+        r = self.ver(partos())
+        self.assertEqual(len(r["cfgs"]["chart-ps-proyeccion"]["datasets"]), 4)
+        self.assertIn("Vacas en ordeñe", r["vo"])
+
+    def test_avisa_desde_que_mes_faltan_prenieces(self):
+        r = self.ver(partos())
+        self.assertIn("Desde may-27 faltan secados y desde jul-27 también partos", r["aviso"])
+        self.assertIn("En abr-27 serían", r["cifras"])         # el último mes sin huecos, no el último de la lista
+        self.assertNotIn("faltan secados", self.ver(partos(meses=5))["aviso"])
+
+    def test_la_fecha_se_filtra_por_lo_que_se_ve(self):
+        r = self.correr("""const c = document.getElementById('t'); c._tabla = { orden: null, asc: true, filtros: { f: '03/01' } };
+            tablaInteractiva('t', [{ clave: 'f', titulo: 'F', tipo: 'texto', buscar: x => valorTarea(x.f), fmt: v => valorTarea(v) }],
+              [{ f: '2027-01-03' }, { f: '2027-02-05' }]); console.log(JSON.stringify(c.innerHTML));""")
+        self.assertIn("03/01/2027", r)
+        self.assertNotIn("05/02/2027", r)
+
+    def test_la_respuesta_vieja_no_pisa_a_la_nueva(self):
+        r = self.correr(f"""globalThis.enlaceRP = () => null; globalThis.dibujar = () => ({{ destroy() {{}} }}); reproRebanos = [];
+            const sueltas = []; responder = () => new Promise(si => sueltas.push(si));
+            document.getElementById('ps-categoria').value = 'todas'; const vieja = cargarPartosSecados(); await pausa();
+            els['ps-categoria'].value = 'l1'; const nueva = cargarPartosSecados(); await pausa();
+            sueltas[1]({json.dumps(partos(categoria="l1"))}); await nueva; sueltas[0]({json.dumps(partos())}); await vieja;
+            console.log(JSON.stringify(psDatos.categoria));""")
+        self.assertEqual(r, "l1")
 
 
 if __name__ == "__main__":

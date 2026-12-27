@@ -5,7 +5,7 @@
 // en el propio contenedor, así que puede haber varias en la misma página sin
 // pisarse.
 //
-// columnas: [{clave, titulo, tipo: 'texto'|'num'|'bool', fmt?: v => string}]
+// columnas: [{clave, titulo, tipo: 'texto'|'num'|'bool', fmt?: v => string, buscar?: f => string}]
 function tablaInteractiva(contId, columnas, filas, opciones) {
   const cont = document.getElementById(contId);
   if (!cont) return;
@@ -13,6 +13,7 @@ function tablaInteractiva(contId, columnas, filas, opciones) {
   const st = cont._tabla = cont._tabla || { orden: op.orden || null, asc: true, filtros: {} };
 
   function valor(f, c) {
+    if (c.buscar) return c.buscar(f);        // lo que se ve no es lo guardado (una fecha con su día): se filtra por lo que se ve
     const v = f[c.clave];
     if (c.tipo === 'bool') return v ? 'sí' : 'no';
     return v == null ? '' : v;

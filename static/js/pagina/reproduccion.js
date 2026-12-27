@@ -272,9 +272,9 @@ async function cargarRebanos() {
 // Al cambiar de tambo: nada del anterior queda a la vista en ninguna pestaña, tampoco sus rebaños.
 function olvidarRepro() {
   [reproReintento, prenReintento, perfReintento, psReintento, bjReintento, tpReintento, ithReintento, gsReintento, proyReintento].forEach(clearTimeout);
-  reproPedido++; prenPedido++; perfPedido++;
+  reproPedido++; prenPedido++; perfPedido++; psPedido++;
   reproRebanos = null;
-  ['pren-cuerpo', 'perf-cuerpo'].forEach(id => { document.getElementById(id).hidden = true; });
+  ['pren-cuerpo', 'perf-cuerpo', 'ps-cuerpo'].forEach(id => { document.getElementById(id).hidden = true; });
   prenDatos = perfDatos = psDatos = bjDatos = tpDatos = gsDatos = proyDatos = null;
   reproCharts = [];
   chartPreneces = chartTasaPrenez = chartIth = chartPsProy = bjChartMes = bjChartEdad = bjChartMotivo = null;
@@ -283,7 +283,7 @@ function olvidarRepro() {
   document.querySelectorAll('#page-repro canvas').forEach(c => Chart.getChart(c)?.destroy());
   ['repro-r1', 'repro-r2', 'pren-rebano', 'perf-rebano', 'ps-rebano', 'bj-rebano', 'tp-rebano', 'gs-rebano',
    'repro-tabla', 'repro-info', 'pren-cifras', 'pren-tabla', 'pren-aviso', 'pren-info', 'perf-cifras', 'perf-aviso', 'perf-tabla', 'perf-dist-tabla', 'perf-info',
-   'ps-kpis', 'ps-aviso', 'ps-info', 'ps-tabla-vo', 'ps-tabla-secados', 'ps-tabla-partos', 'bj-kpis', 'bj-tabla', 'bj-info',
+   'ps-cifras', 'ps-aviso', 'ps-info', 'ps-tabla-vo', 'ps-tabla-secados', 'ps-tabla-partos', 'ps-tabla-secas', 'ps-tabla-corregir', 'bj-kpis', 'bj-tabla', 'bj-info',
    'tp-kpis', 'tp-tabla', 'tp-info', 'ith-resumen', 'ith-tabla', 'gs-kpis', 'gs-alerta', 'gs-tabla', 'gs-info',
    'proy-kpis', 'proy-alerta', 'proy-tabla', 'proy-info'].forEach(id => {
     const el = document.getElementById(id);

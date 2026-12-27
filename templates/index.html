@@ -294,6 +294,61 @@
       </div>
     </div>
 
+    <div id="repro-panel-partos" hidden>
+      <p class="rend-que">Qué vaca hay que secar, cuál va a parir y cuántas quedan en ordeñe mes a mes.</p>
+      <div class="rend-elegir">
+        <label>Categoría <select id="ps-categoria">
+          <option value="todas" selected>Todas</option>
+          <option value="l0">Vaquillonas</option>
+          <option value="l1">Primera lactancia</option>
+          <option value="l2+">Segunda y más</option>
+          <option value="l1+">Todas las vacas, sin vaquillonas</option>
+        </select></label>
+        <label>Rebaño <select id="ps-rebano"></select></label>
+        <label>Meses <input type="number" id="ps-meses" min="3" max="24" value="9" style="width:70px"></label>
+        <button class="secundario" id="ps-aplicar">Aplicar</button>
+      </div>
+      <div class="rend-info" id="ps-info" role="status"></div>
+      <div id="ps-cuerpo" hidden>
+        <div class="rcs-cifras" id="ps-cifras"></div>
+        <p class="rend-que" id="ps-aviso"></p>
+        <div class="rend-grilla">
+          <section class="rend-g rend-ancho">
+            <h3>Vacas a secar</h3>
+            <p class="rend-que">Primero las más atrasadas. La que ya da poca leche se seca sin costo; la que da bien se puede estirar unos días.</p>
+            <div class="rend-tabla" id="ps-tabla-secados" style="max-height:460px;overflow-y:auto"></div>
+            <details class="explica-det" id="ps-tabla-secas-det"><summary>Pasaron la fecha y no dieron leche en 7 días: <span id="ps-tabla-secas-n"></span></summary>
+              <p>Lo más probable es que ya estén secas.</p>
+              <div class="rend-tabla" id="ps-tabla-secas" style="max-height:360px;overflow-y:auto"></div>
+            </details>
+          </section>
+          <section class="rend-g rend-ancho">
+            <h3>Partos esperados</h3>
+            <div class="rend-tabla" id="ps-tabla-partos" style="max-height:460px;overflow-y:auto"></div>
+            <details class="explica-det" id="ps-tabla-corregir-det"><summary>Preñeces para corregir en DelPro: <span id="ps-tabla-corregir-n"></span></summary>
+              <p>La inseminación es anterior al último parto, o es tan vieja que la vaca ya tendría que haber parido. No entran en la
+                proyección.</p>
+              <div class="rend-tabla" id="ps-tabla-corregir" style="max-height:360px;overflow-y:auto"></div>
+            </details>
+          </section>
+          <section class="rend-g rend-ancho">
+            <h3>Mes a mes</h3>
+            <p class="rend-que">Donde baja la línea se viene un bache: hay tiempo de mover secados o revisar los servicios.</p>
+            <div class="chart-box" style="height:320px"><canvas id="chart-ps-proyeccion"></canvas></div>
+            <div class="rend-tabla" id="ps-tabla-vo"></div>
+          </section>
+        </div>
+        <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+          <p><b>Vacas en ordeñe.</b> Las del mes anterior, más los partos, menos los secados y las bajas estimadas.</p>
+          <p><b>Fechas.</b> El parto sale de la inseminación que la preñó más los días de gestación, y el secado de restarle los días de
+            seca. Los dos salen de los parámetros del tambo en DelPro.</p>
+          <p><b>Bajas.</b> Son el promedio por mes de las que hubo en los últimos doce meses.</p>
+          <p><b>Límite.</b> Los partos y secados que debían ocurrir antes de este mes no se suman a ningún mes.</p>
+          <p><b>Las listas.</b> Tocá el título de una columna para ordenar, o escribí debajo para filtrar.</p>
+        </details>
+      </div>
+    </div>
+
   {# Las pestañas que todavía llevan el diseño anterior: una sola tarjeta con sus paneles. #}
   <section class="card" id="repro-card" hidden>
 
@@ -442,73 +497,6 @@
         <div class="aviso" id="ith-resumen" style="margin-bottom:10px"></div>
         <div class="chart-box" style="height:340px"><canvas id="chart-ith"></canvas></div>
         <div style="overflow-x:auto;margin-top:12px" id="ith-tabla"></div>
-      </div>
-    </div>
-
-    <div id="repro-panel-partos" hidden>
-      <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Categoría
-          <select id="ps-categoria" style="padding:6px 8px">
-            <option value="todas" selected>Todas</option>
-            <option value="l0">L0 (vaquillonas)</option>
-            <option value="l1">L1</option>
-            <option value="l2+">L2+</option>
-            <option value="l1+">L1+ (todas las vacas)</option>
-          </select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Rebaño
-          <select id="ps-rebano" style="padding:6px 8px"></select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Meses
-          <input type="number" id="ps-meses" min="3" max="24" value="9" style="padding:6px 8px;width:70px">
-        </label>
-        <button class="secundario" id="ps-aplicar">Aplicar</button>
-      </div>
-      <p class="explica" style="margin-top:10px">
-        <b>Qué es.</b> Qué vaca va a parir, cuál hay que secar y cuándo, y cómo queda el número de
-        vacas en ordeñe mes a mes. Sirve para dos cosas distintas: llevar la lista al corral, y
-        anticipar los baches de producción con tiempo para hacer algo.
-        <br><b>Cómo se calcula.</b> Misma ecuación que Proyección de Rebaños, que quedó verificada
-        contra DelPro: <code>vacas en ordeñe = las del mes anterior + partos − secados − descarte</code>.
-        El parto esperado sale de la inseminación efectiva más 280 días de gestación, y el secado de
-        restarle 60. El <b>descarte</b> no es un número fijo: se estima con las bajas reales de los
-        últimos doce meses (DelPro usa un valor fijo cargado a mano).
-        <br><b>Las tablas se ordenan y se filtran.</b> Clic en el encabezado ordena por esa columna;
-        el casillero de abajo filtra. Se combinan: por ejemplo, filtrar <code>Lact. = 1</code> y
-        ordenar por días al secado da la lista de vaquillonas a secar en orden de urgencia.
-        <br><b>La columna "Leche 7d"</b> es el promedio de los últimos siete días. Sirve para
-        priorizar el secado: la que ya bajó a poco se seca sin costo, la que todavía produce bien se
-        puede estirar unos días.
-      </p>
-      <div class="aviso" id="ps-info" style="margin-top:8px"></div>
-      <div class="aviso" id="ps-aviso" style="margin-top:6px;color:var(--warning)"></div>
-      <div class="kpis" id="ps-kpis" style="margin-top:10px"></div>
-
-      <div style="margin-top:18px">
-        <h3 class="g-titulo">Partos y secados proyectados</h3>
-        <p class="explica">
-          Las barras son las entradas y salidas del ordeñe de cada mes; la línea, el número de vacas
-          en ordeñe que resulta. Donde la línea cae hay un bache que se puede anticipar: adelantar o
-          atrasar secados, o revisar el plan de servicio de unos meses antes.
-        </p>
-        <div class="chart-box" style="height:320px"><canvas id="chart-ps-proyeccion"></canvas></div>
-      </div>
-
-      <div style="margin-top:20px">
-        <h3 class="g-titulo">Proyección de vacas en ordeñe</h3>
-        <div style="overflow-x:auto" id="ps-tabla-vo"></div>
-      </div>
-
-      <div style="margin-top:20px">
-        <h3 class="g-titulo">Secados esperados</h3>
-        <p class="explica">Ordenada por urgencia. Los días negativos son secados que ya deberían
-          haber ocurrido.</p>
-        <div style="overflow-x:auto;max-height:460px;overflow-y:auto" id="ps-tabla-secados"></div>
-      </div>
-
-      <div style="margin-top:20px">
-        <h3 class="g-titulo">Partos esperados</h3>
-        <div style="overflow-x:auto;max-height:460px;overflow-y:auto" id="ps-tabla-partos"></div>
       </div>
     </div>
 
