@@ -5931,6 +5931,6 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
   * **Análisis de Rentabilidad** (`_rentabilidad.html`, `_recria.html`, `tests/test_rentabilidad_pantalla.py`): lo que se guarda va al tambo y al mes con
     que se abrió el formulario (`abierto`), nunca a lo que digan los selectores; al cambiar de tambo se vacía y no se puede guardar hasta que lea.
   * **Alimentación, en curso**: el encabezado, «Tablero del mixer» y «Operarios del mixer» (`static/js/pagina/mixer.js`, `tests/test_mixer_pantalla.py`,
-    `tests/test_entrega_pantalla.py`): nada del tambo anterior queda a la vista ni llega tarde. Faltan las otras cuatro pestañas. `tablaInteractiva` ahora escapa
+    `tests/test_entrega_pantalla.py`): nada del tambo anterior queda a la vista ni llega tarde. También «Eficiencia de conversión» (`tests/test_conversion_pantalla.py`; de dónde sale el costo se explica solo en «Litros libres»). Faltan las otras tres. `tablaInteractiva` ahora escapa
     el texto de las columnas sin `fmt`; una columna con `fmt` tiene que escapar lo suyo.
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.

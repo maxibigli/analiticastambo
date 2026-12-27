@@ -342,7 +342,7 @@ class ElTextoDeLaPantalla(unittest.TestCase):
     def texto(self, fuentes, vacas_por_fuente, composicion):
         with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
-        codigo = "const escHtml = s => String(s), fmt = x => String(x), opDia = x => x;\n"
+        codigo = "const escHtml = s => String(s), fmt = x => String(x), valorTarea = x => x;\n"
         codigo += html[html.index("function fmtDec(v, dec) {"):html.index("async function cargarConversionHistorica()")]
         codigo += html[html.index("const CV_ORIGEN = "):html.index("function pintarConversion()")]
         datos = {"composicion": composicion,
@@ -373,7 +373,7 @@ class ElTextoDeLaPantalla(unittest.TestCase):
             const els = {{}}, document = {{ getElementById: id => els[id] || (els[id] = {{}}) }};
             const lce = 1.6, pctLac = 0, pctMano = 0, fmtDec = v => String(v);
             const porVaca = {json.dumps(vacas_por_fuente)};
-        """ + html[inicio:html.index(";\n", inicio) + 2] + "process.stdout.write(els['cv-energia'].innerHTML);"
+        """ + html[html.index("const cvAviso = "):html.index("function cvTextoComposicion(")] + html[inicio:html.index(";\n", inicio) + 2] + "process.stdout.write(els['cv-energia'].innerHTML);"
         r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout

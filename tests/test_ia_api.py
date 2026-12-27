@@ -531,9 +531,10 @@ class ElPesoPorCamara(Base):
     """Etapa 2: tendencia del tamaño y calibración con pesajes (`/api/ia/peso/...`)."""
 
     def enviar_fotos(self, n=6, area=0.1):
+        momento = hace(minutes=30)      # el mismo para todas: pasada la medianoche quedaban repartidas entre dos días
         clave = self.clave()
         self.admin.post(f"/api/ia/config?tambo={TAMBO}", json={"cambios": {"score_corporal": {"habilitada": True}}})
-        fotos = [{"id": f"p{i}", "analitica": "score_corporal", "momento": hace(minutes=30 + i), "animal": 10 + i,
+        fotos = [{"id": f"p{i}", "analitica": "score_corporal", "momento": momento, "animal": 10 + i,
                   "clip": f"2026-12-15/00000{i}-ab12.jpg", "datos": {"captura": True, "silueta_area": area}} for i in range(n)]
         self.assertEqual(self.mandar(*fotos, clave=clave).get_json()["recibidos"], n)
 

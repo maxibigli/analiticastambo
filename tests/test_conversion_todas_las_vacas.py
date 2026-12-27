@@ -171,7 +171,7 @@ class ElAvisoDeLaPantalla(unittest.TestCase):
     def texto(self, dias):
         with io.StringIO(pagina_web.fuente()) as f:
             html = f.read()
-        codigo = "const opDia = x => '[' + x + ']';\n"
+        codigo = "const valorTarea = x => '[' + x + ']';\n"
         codigo += html[html.index("function textoDiasSinTotal("):html.index("function pintarConversion()")]
         codigo += f"process.stdout.write(textoDiasSinTotal({json.dumps(dias)}));"
         r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)
@@ -204,7 +204,7 @@ class ElAvisoDeLaPantalla(unittest.TestCase):
             html = f.read()
         cuerpo = html[html.index(f"function {funcion}("):]
         linea = re.search(r"document\.getElementById\('%s'\)\.\w+ =.*?avisoDeLectura\(d\);" % caja, cuerpo, re.S)
-        codigo = ("const caja = {}, document = {getElementById: () => caja}, avisoDeLectura = () => '';\n"
+        codigo = ("const caja = {}, document = {getElementById: () => caja}, avisoDeLectura = () => '', valorTarea = x => x;\n"
                   "const textoDiasSinTotal = x => '|FUERA:' + (x || []).join(',');\n"
                   f"const sem = [], recortadas = [], d = {json.dumps({'grupos': [], **datos})};\n"
                   f"{linea.group(0)}\nprocess.stdout.write(caja.innerHTML || caja.textContent);")

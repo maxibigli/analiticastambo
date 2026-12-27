@@ -267,7 +267,7 @@ document.getElementById('conc-guardar').addEventListener('click', async () => {
 });
 
 // --- Alimentación: eficiencia de conversión ----------------------------------
-let cvDatos = null, chartCv = null, chartCvLce = null, cvReintento = null;
+let cvDatos = null, chartCv = null, chartCvLce = null, cvReintento = null, cvPedido = 0;
 let cvMixer = null;             // las cifras de la pantalla de inicio del mixer (null = hay que pedirlas)
 
 // $ con separador de miles y sin decimales: los pesos por vaca/día andan en los
@@ -321,35 +321,34 @@ function pintarDiagnosticoPrecios(dg) {
 // De dónde salieron la grasa, la proteína y la lactosa (ver composicion_leche.py).
 const CV_ORIGEN = { control: 'control', usina: 'La Serenísima', manual: 'a mano' };
 const CV_ORIGEN_LARGO = { control: 'el control lechero', usina: 'La Serenísima', manual: 'lo cargado a mano' };
-const cvValores = v => `grasa ${fmtDec(v.grasa, 2)} % · proteína ${fmtDec(v.proteina, 2)} %` +
-  (v.lactosa ? ` · lactosa ${fmtDec(v.lactosa, 2)} %` : '');
+const cvValores = v => `grasa ${fmtDec(v.grasa, 2)}%, proteína ${fmtDec(v.proteina, 2)}%` +
+  (v.lactosa ? `, lactosa ${fmtDec(v.lactosa, 2)}%` : '');
+const cvAviso = (texto, nivel = 'atencion') => `<span class="rp-e" data-nivel="${nivel}">${texto}</span>`;
 
 function cvTextoComposicion(d) {
   const comp = d.composicion || {}, r = d.resumen || {}, porVaca = r.vacas_por_fuente || {};
   const usadas = ['control', 'usina', 'manual'].filter(f => (r.fuentes_usadas || []).includes(f) || porVaca[f]);
   if (!usadas.length) {
     if (!r.grupos_confiables) return '';
-    return `<span class="chip rojo">Sin grasa ni proteína</span> No hay control lechero, ni dato de La Serenísima,
-      ni valores cargados a mano para el período: igual salen la materia seca, la leche, el costo y los kg de leche
-      por kg de MS. Para ver los sólidos, cargalos en <b>⚙ Configuración › Alimentación</b> o cargá el control
-      lechero en DelPro.` + (comp.sin_usina ? `<br>${escHtml(comp.sin_usina)}` : '');
+    return `${cvAviso('Sin grasa ni proteína.')} No hay control lechero, ni dato de La Serenísima, ni valores cargados a mano
+      para el período. Para ver los sólidos, cargalos en Configuración, Alimentación, o cargá el control lechero en DelPro.` +
+      (comp.sin_usina ? ` ${escHtml(comp.sin_usina)}` : '');
   }
   const partes = [];
-  if (usadas.includes('control')) partes.push('<b>control lechero</b>, medido en cada vaca');
+  if (usadas.includes('control')) partes.push('control lechero, medido en cada vaca' + (porVaca.control ? ` (${fmt(porVaca.control)})` : ''));
   // Con control lechero de por medio, la usina o lo cargado a mano completan solo a las vacas que no lo tienen.
   const paraQuienes = `el mismo para ${usadas.includes('control') ? 'las vacas sin control' : 'todas las vacas'}`;
   if (usadas.includes('usina') && comp.usina) {
     const u = comp.usina;
-    partes.push(`<b>La Serenísima</b>: ${cvValores(u)}, ${paraQuienes} (promedio de ${fmt(u.entregas)} ` +
-      `entregas del ${opDia(u.desde)} al ${opDia(u.hasta)}` +
+    partes.push(`La Serenísima: ${cvValores(u)}, ${paraQuienes} (promedio de ${fmt(u.entregas)} ` +
+      `entregas del ${valorTarea(u.desde)} al ${valorTarea(u.hasta)}` +
       (u.fuera_del_periodo ? '; no hay entregas con análisis dentro del período' : '') + ')');
   }
-  if (usadas.includes('manual') && comp.manual) {
-    partes.push(`<b>cargado a mano</b>: ${cvValores(comp.manual)}, ${paraQuienes}`);
-  }
-  let texto = 'Grasa, proteína y lactosa — ' + partes.join(' · ') + '.';
+  if (usadas.includes('manual') && comp.manual) partes.push(`cargado a mano: ${cvValores(comp.manual)}, ${paraQuienes}`);
+  const sinDato = (r.vacas || 0) - (r.vacas_con_solidos || 0);
+  let texto = `<b>Grasa, proteína y lactosa:</b> ${partes.join('; ')}.` + (sinDato > 0 ? ` ${sinDato === 1 ? 'Una vaca queda' : `${fmt(sinDato)} vacas quedan`} sin dato.` : '');
   if (comp.fuente && !usadas.includes(comp.fuente)) {
-    texto = `<span class="chip ambar">Sin dato de ${CV_ORIGEN_LARGO[comp.fuente]}</span> ${texto}` +
+    texto = `${cvAviso(`Sin dato de ${CV_ORIGEN_LARGO[comp.fuente]}.`)} ${texto}` +
       (comp.fuente === 'usina' && comp.sin_usina ? ` ${escHtml(comp.sin_usina)}` : '');
   }
   return texto;
@@ -362,28 +361,23 @@ function cvComparacionMixer(m, d) {
   if (!m || m.disponible === false) return '';          // este sistema de alimentación no da esas cifras
   const quien = escHtml(m.proveedor || 'el mixer');
   const falla = m.error || (m.kpis === null ? (m.avisos || []).join(' ') : '');
-  if (falla) {
-    return `<div class="aviso" style="margin-top:8px">
-      <span class="chip ambar">Sin las cifras ${m.proveedor ? 'de ' + quien : 'del mixer'}</span> ${escHtml(falla)}</div>`;
-  }
+  if (falla) return `<p class="rend-info">${cvAviso(`Sin las cifras ${m.proveedor ? 'de ' + quien : 'del mixer'}.`)} ${escHtml(falla)}</p>`;
   const k = m.kpis;
   if (!k) return '';
   const r = (d && d.resumen) || {};
   const dec = v => fmtDec(v, 2), entero = v => v == null ? '—' : fmt(Math.round(v));
-  const fichas = [
+  const filas = [
     ['Vacas en ordeñe', entero(k.vacas), entero(r.vacas_ordene_dia)],
-    ['Producción individual (kg/vaca/día)', dec(k.leche_vaca), dec(r.kg_leche_vaca_dia)],
-    ['Consumo MS (kg/vaca/día)', dec(k.ms_vaca), dec(r.kg_ms_vaca_dia)],
-    ['Conversión (kg leche/kg MS)', dec(k.conversion), dec(r.conversion_leche_tambo)],
-  ].map(([rotulo, suya, nuestra]) => `<div class="tile"><div class="label">${rotulo}</div>` +
-    `<div class="value">${suya}</div><div class="contra">LactIA: ${nuestra}</div></div>`).join('');
-  const fechas = d && d.desde ? `, del ${opDia(d.desde)} al ${opDia(d.hasta)}` : '';
-  return `<h3 class="g-titulo" style="margin-top:12px">Como lo muestra ${quien}, y la cuenta de LactIA</h3>
-    <section class="kpis">${fichas}</section>
-    <div class="aviso" style="margin-top:6px">La cifra grande es la de ${quien}, tal cual: no cambia con el período de
-      arriba, y sus vacas y su consumo por vaca salen de las cabezas cargadas a mano en sus corrales. La de LactIA sale
-      de la leche de DelPro y de las descargas del mixer${fechas}, solo en los grupos de ordeñe con materia seca
-      confiable.</div>`;
+    ['Leche por vaca y día, kg', dec(k.leche_vaca), dec(r.kg_leche_vaca_dia)],
+    ['Materia seca por vaca y día, kg', dec(k.ms_vaca), dec(r.kg_ms_vaca_dia)],
+    ['Leche por kg de materia seca, kg', dec(k.conversion), dec(r.conversion_leche_tambo)],
+  ].map(f => `<tr>${f.map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
+  const fechas = d && d.desde ? `, del ${valorTarea(d.desde)} al ${valorTarea(d.hasta)}` : '';
+  return `<section class="rend-g mx-g"><h3>La cuenta de ${quien} y la de LactIA</h3>
+    <div class="rend-tabla"><table class="lac-table rcs-tabla"><thead><tr><th></th><th>${quien}</th><th>LactIA</th></tr></thead><tbody>${filas}</tbody></table></div>
+    <details class="explica-det"><summary>Por qué pueden diferir</summary><p>La de ${quien} va tal cual y no cambia con el período: sus vacas y su consumo
+      salen de las cabezas cargadas a mano en sus corrales. La de LactIA sale de la leche de DelPro y de las descargas del
+      mixer${fechas}, solo en los grupos de ordeñe con materia seca confiable.</p></details></section>`;
 }
 
 function pintarComparacionMixer() {
@@ -395,203 +389,116 @@ function pintarComparacionMixer() {
 function textoDiasSinTotal(dias) {
   const n = (dias || []).length;
   if (!n) return '';
-  const cuales = n > 5 ? `${n} días, el último ${opDia(dias[n - 1])}`
-    : n === 1 ? opDia(dias[0]) : `${dias.slice(0, -1).map(opDia).join(', ')} y ${opDia(dias[n - 1])}`;
+  const cuales = n > 5 ? `${n} días, el último ${valorTarea(dias[n - 1])}`
+    : n === 1 ? valorTarea(dias[0]) : `${dias.slice(0, -1).map(valorTarea).join(', ')} y ${valorTarea(dias[n - 1])}`;
   return ` No se ${n === 1 ? 'contó' : 'contaron'} ${cuales}: DelPro no tiene completo el total de leche de ` +
     `${n === 1 ? 'ese día' : 'esos días'}, así que no entran ni su leche ni su comida.`;
 }
 
+function limpiarConversion() {
+  if (chartCv) { chartCv.destroy(); chartCv = null; }
+  if (chartCvLce) { chartCvLce.destroy(); chartCvLce = null; }
+  ['cv-kpis', 'cv-avisos', 'cv-composicion', 'cv-energia', 'cv-tabla-grupos', 'cv-tabla-vacas', 'cv-diagnostico']
+    .forEach(id => { document.getElementById(id).innerHTML = ''; });
+  document.getElementById('cv-tabla-vacas')._tabla = null;      // los filtros escritos eran para otras vacas
+  document.getElementById('cv-cuerpo').hidden = true;
+}
+
 function pintarConversion() {
-  const d = cvDatos, r = d.resumen || {}, cob = d.cobertura || {};
-  const conv = r.conversion_tambo;
+  const d = cvDatos, r = d.resumen || {}, cob = d.cobertura || {}, g = d.grupos || [];
+  const conv = r.conversion_tambo, lce = r.conversion_lce_tambo, pctLac = r.pct_lactosa_medida, pctMano = r.pct_lactosa_manual;
+  const porVaca = r.vacas_por_fuente || {};
+  document.getElementById('cv-cuerpo').hidden = false;          // antes de dibujar: oculto, el gráfico queda de 0 × 0
+  document.getElementById('cv-info').textContent =
+    `Del ${valorTarea(d.desde)} al ${valorTarea(d.hasta)}. Termina en el último día ` +
+    `${(d.dias_sin_total || []).includes(d.hasta) ? 'cargado' : 'completo'} de DelPro.` + textoDiasSinTotal(d.dias_sin_total) + avisoDeLectura(d);
+
   // Hay grupos para analizar pero ninguna grasa ni proteína de ningún lado: la leche por kg de MS toma su lugar.
   const sinSolidos = !!r.grupos_confiables && !r.grupos_con_solidos;
-  // El número solo no dice nada: se lo ubica contra las referencias de la
-  // industria para vacas de alta producción.
-  const juicio = conv == null ? ''
-    : conv >= r.referencia_buena ? 'por encima de lo bueno'
-    : conv >= r.referencia_baja ? 'en la banda habitual'
-    : 'por debajo de la banda habitual';
-
-  // La misma conversión con la leche corregida por energía (grasa + proteína + lactosa). Sin colores de
-  // referencia: no hay una banda confirmada para esta unidad.
-  const lce = r.conversion_lce_tambo, pctLac = r.pct_lactosa_medida, pctMano = r.pct_lactosa_manual;
-  const porVaca = r.vacas_por_fuente || {}, conSolidosV = r.vacas_con_solidos || 0;
-  const origenVacas = ['control', 'usina', 'manual'].filter(f => porVaca[f]).map(f => `${fmt(porVaca[f])} ${CV_ORIGEN[f]}`);
-  if (r.vacas > conSolidosV) origenVacas.push(`${fmt(r.vacas - conSolidosV)} sin dato`);
-  const porQueNo = sinSolidos ? 'sin grasa ni proteína' : 'sin grupos confiables';
-  document.getElementById('cv-kpis').innerHTML = [
-    ['Conversión del tambo', fmtDec(conv, 3), conv == null ? porQueNo : `kg sólidos / kg MS · ${juicio}`],
-    ['Leche por kg de materia seca', fmtDec(r.conversion_leche_tambo, 2), 'kg de leche / kg MS'],
-    ['Eficiencia corregida por energía', fmtDec(lce, 2),
-      lce == null ? porQueNo : `kg LCE / kg MS · ${fmt(r.kg_lce_total)} kg de leche corregida`],
-    ['Materia seca', fmt(r.kg_ms_total) + ' kg', 'entregada en el período'],
-    ['Sólidos producidos', sinSolidos ? '—' : fmt(r.kg_solidos_total) + ' kg', 'grasa + proteína'],
-    ['Rodeo en ordeñe analizado', (cob.pct == null ? '—' : cob.pct + ' %'),
-      `${fmt(cob.cabezas_analizadas)} de ${fmt(cob.cabezas_ordene)} vacas`],
-    ['Vacas con sólidos', fmt(conSolidosV),
-      porVaca.control && porVaca.control === r.vacas ? 'todas con control lechero' : origenVacas.join(' · ')],
-  ].map(([l, v, sub]) => `<div class="tile"><div class="label">${l}</div>` +
-    `<div class="value">${v}</div><div class="label">${sub}</div></div>`).join('');
-
+  const porQueNo = sinSolidos ? 'Sin grasa ni proteína.' : 'Ningún grupo con materia seca confiable.';
+  const juicio = conv == null ? '' : conv >= r.referencia_buena ? 'Buena.' : conv >= r.referencia_baja ? 'En la banda habitual.' : 'Por debajo de la banda habitual.';
+  document.getElementById('cv-kpis').innerHTML = entCifras([
+    ['Conversión del tambo', fmtDec(conv, 3), conv == null ? porQueNo : `Kg de sólidos por kg de materia seca. ${juicio}`],
+    ['Leche por kg de materia seca', r.conversion_leche_tambo == null ? '—' : `${fmtDec(r.conversion_leche_tambo, 2)} kg`, 'Sin corregir.'],
+    ['Corregida por energía', lce == null ? '—' : `${fmtDec(lce, 2)} kg`, lce == null ? porQueNo : 'De leche corregida por kg de materia seca.'],
+    ['Comida entregada', `${entNum(r.kg_ms_total)} kg`, 'De materia seca, en el período.'],
+    ['Sólidos producidos', sinSolidos ? '—' : `${entNum(r.kg_solidos_total)} kg`, 'Grasa y proteína.'],
+    ['Rodeo en ordeñe analizado', cob.pct == null ? '—' : `${cob.pct}%`, `${entNum(cob.cabezas_analizadas)} de ${entNum(cob.cabezas_ordene)} vacas.`]]);
   document.getElementById('cv-composicion').innerHTML = cvTextoComposicion(d);
   pintarComparacionMixer();
 
-  // De dónde salió la lactosa de la leche corregida por energía: si no se midió, el número usa la ecuación
-  // sin lactosa y no hay que leerlo como si la incluyera.
-  document.getElementById('cv-energia').innerHTML = lce == null ? ''
-    : pctLac >= 100 ? `Lactosa medida en <b>toda</b> la leche del cálculo.`
+  // Si la lactosa no se midió, el número usa la ecuación sin lactosa y no hay que leerlo como si la incluyera.
+  document.getElementById('cv-energia').innerHTML = lce == null || pctLac >= 100 ? ''
     : pctLac > 0
-      ? `<span class="chip ambar">Lactosa medida en el ${fmtDec(pctLac, 0)} % de la leche</span> El resto
-        ${pctMano ? 'la tiene cargada a mano o ' : ''}usa la ecuación sin lactosa (supone 4,61 %).`
+      ? `${cvAviso(`Lactosa medida en el ${fmtDec(pctLac, 0)}% de la leche.`)} El resto ${pctMano ? 'la tiene cargada a mano o ' : ''}usa la ecuación sin lactosa, que supone 4,61%.`
     : pctMano > 0
-      ? `<span class="chip ambar">Lactosa cargada a mano</span> No está medida: es la de ⚙ Configuración` +
-        (pctMano >= 100 ? '.' : ` en el ${fmtDec(pctMano, 0)} % de la leche; el resto usa la ecuación sin lactosa (supone 4,61 %).`)
-      : `<span class="chip rojo">Sin lactosa medida</span> Lo usado en el período no la trae: la corrección por
-        energía usa la ecuación sin lactosa (supone 4,61 %), o sea que da otro peso a la grasa y la proteína pero
-        <b>no mide la lactosa del rodeo</b>. Para que entre, hay que cargarla en el control lechero de DelPro` +
-        (porVaca.manual ? ' o en ⚙ Configuración › Alimentación («Lactosa a mano»).' : '.');
+      ? `${cvAviso('Lactosa cargada a mano.')} No está medida: es la de Configuración` +
+        (pctMano >= 100 ? '.' : ` en el ${fmtDec(pctMano, 0)}% de la leche; el resto usa la ecuación sin lactosa, que supone 4,61%.`)
+      : `${cvAviso('Sin lactosa medida.')} La corrección por energía supone 4,61%: no mide la lactosa del rodeo. Para que entre, hay que cargarla en el
+        control lechero de DelPro` + (porVaca.manual ? ' o en Configuración, Alimentación («Lactosa a mano»).' : '.');
 
-  // La economía (litros libres, costo, aviso de precios estimados) vive en su propia
-  // pestaña, «Litros libres» (pintarLitrosLibres). Acá NO se toca: esos elementos ya no
-  // existen en esta pestaña y escribirles cortaba la función entera antes de dibujar el
-  // gráfico y las tablas de abajo ("Cannot set properties of null (setting 'innerHTML')").
-
-  const g = d.grupos || [];
-  // Al gráfico van SOLO los confiables. Un grupo con descargas incompletas
-  // dibuja la barra más alta justamente por estar mal, y una barra alta se lee
-  // como "el mejor" antes de que nadie llegue a leer la aclaración.
-  const gc = g.filter(x => x.confiable);
-  const haySolidos = gc.some(x => x.conversion != null);
-  document.getElementById('cv-titulo-grupo').textContent = haySolidos || !gc.length
-    ? 'Por grupo — el indicador confiable' : 'Por grupo — kg de leche por kg de materia seca';
-  const o = baseOpts(true);
-  o.scales.y.title = { display: true, text: haySolidos ? 'kg sólidos / kg MS' : 'kg leche / kg MS' };
-  chartCv = dibujar('chart-cv', chartCv, {
-    type: 'bar',
-    data: {
-      labels: gc.map(x => x.grupo),
-      datasets: [haySolidos
-        ? { label: 'Conversión', data: gc.map(x => x.conversion),
-            backgroundColor: gc.map(x => x.conversion >= r.referencia_buena ? '#4f9a94'
-              : x.conversion >= r.referencia_baja ? '#d9a066' : '#b3382c') }
-        : { label: 'Leche por kg de materia seca', data: gc.map(x => x.conversion_leche), backgroundColor: '#38bdf8' },
-      ],
-    },
-    options: o,
-  });
-
-  // Lo mismo con la leche corregida por energía. Otra unidad (kg LCE / kg MS), por eso otro gráfico, y de un
-  // solo color: no hay límites de referencia confirmados para pintar buena o mala. Sin composición no se muestra.
-  document.getElementById('cv-lce-cont').hidden = !gc.some(x => x.conversion_lce != null);
-  const oL = baseOpts(true);
-  oL.scales.y.title = { display: true, text: 'kg LCE / kg MS' };
-  oL.plugins.tooltip = { callbacks: { afterBody: (it) => {
-    const x = gc[it[0].dataIndex];
-    return x ? `${fmtDec(x.kg_lce_vaca_dia, 2)} kg LCE por vaca y día · ` +
-      `${fmtDec(x.energia_mcal_kg, 3)} Mcal/kg de leche · lactosa medida en el ${fmtDec(x.pct_lactosa_medida, 0)} % de la leche`
-      : '';
-  } } };
-  chartCvLce = dibujar('chart-cv-lce', chartCvLce, {
-    type: 'bar',
-    data: {
-      labels: gc.map(x => x.grupo),
-      datasets: [
-        { label: 'Eficiencia corregida por energía', data: gc.map(x => x.conversion_lce),
-          backgroundColor: '#38bdf8' },
-      ],
-    },
-    options: oL,
-  });
-
-  // Qué vacas de ordeñe NO se están analizando y por qué. Va arriba de todo y en
-  // rojo: la tabla de abajo solo muestra lo que sí se pudo calcular, así que sin
-  // esto el rodeo que falta queda invisible.
+  // Qué vacas de ordeñe NO se están analizando y por qué: las tablas de abajo muestran solo lo que se pudo calcular.
   const fuera = cob.fuera || [];
-  document.getElementById('cv-avisos').innerHTML = fuera.length
-    ? `<div class="aviso" style="padding:6px 0"><span class="chip rojo">Sin analizar</span>
-        <b>${fmt(fuera.reduce((s, x) => s + x.cabezas, 0))} vacas en ordeñe</b> quedan afuera del
-        indicador. El motivo de cada grupo:</div>` +
-      fuera.map(x => `<div class="aviso" style="padding:4px 0 4px 18px">
-        <b>${escHtml(x.grupo)}</b> (${fmt(x.cabezas)} cabezas): ${escHtml(x.motivo)}</div>`).join('')
-    : '';
+  document.getElementById('cv-avisos').innerHTML = !fuera.length ? '' :
+    `<p class="rend-info">${cvAviso(`${fmt(fuera.reduce((s, x) => s + x.cabezas, 0))} vacas en ordeñe quedan sin analizar.`)}</p>` +
+    fuera.map(x => `<p class="rend-info"><b>${escHtml(x.grupo)}</b>, ${fmt(x.cabezas)} vacas. ${escHtml(String(x.motivo).replace(/(\d)\.(\d)/g, '$1,$2'))}</p>`).join('');
 
-  tablaInteractiva('cv-tabla-grupos', [
-    { clave: 'grupo', titulo: 'Grupo', tipo: 'texto',
-      fmt: (v, f) => f.confiable ? v : `${v} <span class="chip rojo">no confiable</span>` },
-    { clave: 'lote', titulo: 'Lote', tipo: 'texto' },
-    { clave: 'vacas_promedio', titulo: 'Vacas', tipo: 'num' },
-    { clave: 'kg_ms_vaca_dia', titulo: 'kg MS/vaca/día', tipo: 'num' },
-    { clave: 'kg_leche_vaca_dia', titulo: 'kg leche/vaca/día', tipo: 'num' },
-    { clave: 'conversion_leche', titulo: 'Leche / MS', tipo: 'num', fmt: v => v == null ? '—' : fmtDec(v, 2) },
-    { clave: 'fuente_solidos', titulo: 'Origen', tipo: 'texto', fmt: v => CV_ORIGEN[v] || '—' },
-    { clave: 'pct_solidos', titulo: '% sólidos', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 2) + ' %' },
-    { clave: 'kg_solidos_vaca_dia', titulo: 'kg sólidos/vaca/día', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 2) },
-    { clave: 'conversion', titulo: 'Conversión', tipo: 'num',
-      fmt: v => v == null ? '—' : `<b>${fmtDec(v, 3)}</b>` },
-    { clave: 'energia_mcal_kg', titulo: 'Energía Mcal/kg leche', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 3) },
-    { clave: 'kg_lce_vaca_dia', titulo: 'kg LCE/vaca/día', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 2) },
-    { clave: 'conversion_lce', titulo: 'LCE / MS', tipo: 'num',
-      fmt: v => v == null ? '—' : `<b>${fmtDec(v, 3)}</b>` },
-    { clave: 'pct_lactosa_medida', titulo: '% leche con lactosa medida', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 0) + ' %' },
-    { clave: 'dias', titulo: 'Días con dato', tipo: 'num' },
-  ], g, { orden: haySolidos ? 'conversion' : 'conversion_leche' });
+  // Al gráfico van SOLO los confiables: un grupo con descargas incompletas da la barra más alta justamente por estar mal.
+  const gc = g.filter(x => x.confiable), haySolidos = gc.some(x => x.conversion != null);
+  document.getElementById('cv-titulo-grupo').textContent = haySolidos ? 'Sólidos por kg de materia seca' : 'Leche por kg de materia seca';
+  document.getElementById('cv-referencia').textContent = haySolidos
+    ? `Verde, desde ${fmtDec(r.referencia_buena, 2)}. Ámbar, desde ${fmtDec(r.referencia_baja, 2)}. Rojo, por debajo.` : 'Kg de leche por cada kg que comieron.';
+  const barras = (canvas, ref, clave, dec, color, pie) => {
+    const o = baseOpts(false);
+    o.scales.y.ticks = { callback: v => fmtDec(v, 2) };
+    o.plugins.tooltip = { callbacks: { label: it => ` ${fmtDec(it.parsed.y, dec)}`, afterBody: it => pie ? pie(gc[it[0].dataIndex]) : [] } };
+    return dibujar(canvas, ref, { type: 'bar', options: o, data: { labels: gc.map(x => x.grupo),
+      datasets: [{ data: gc.map(x => x[clave]), backgroundColor: color, maxBarThickness: 56 }] } });
+  };
+  chartCv = haySolidos
+    ? barras('chart-cv', chartCv, 'conversion', 3, gc.map(x => css(x.conversion >= r.referencia_buena ? '--good' : x.conversion >= r.referencia_baja ? '--warning' : '--critical')))
+    : barras('chart-cv', chartCv, 'conversion_leche', 2, SERIES[0]);
+  const conLce = gc.some(x => x.conversion_lce != null);
+  document.getElementById('cv-lce-cont').hidden = !conLce;
+  if (conLce) chartCvLce = barras('chart-cv-lce', chartCvLce, 'conversion_lce', 2, SERIES[0], x => x.conversion_lce == null ? ['Sin composición de la leche']
+    : [`${fmtDec(x.kg_lce_vaca_dia, 1)} kg corregidos por vaca y día`, `Lactosa medida en el ${fmtDec(x.pct_lactosa_medida, 0)}% de la leche`]);
 
+  const kg = (v, dec) => v == null ? '—' : `${fmtDec(v, dec)} kg`;
+  document.getElementById('cv-tabla-grupos').innerHTML = !g.length ? '<p class="rend-info">Ningún grupo de ordeñe tiene a la vez descargas y leche en el período.</p>' : mxTabla(
+    ['Grupo', 'Vacas', 'Come por vaca', 'Leche por vaca', 'Leche por kg de MS', 'Sólidos', 'Conversión', 'Corregida por vaca', 'Corregida por kg de MS'],
+    g.map(x => [`${escHtml(x.grupo)}<small>${x.confiable ? `Lote ${escHtml(x.lote)}, ${entNum(x.dias)} días` : cvAviso('No confiable', 'mal')}</small>`,
+      entNum(x.vacas_promedio), kg(x.kg_ms_vaca_dia, 1), kg(x.kg_leche_vaca_dia, 1), fmtDec(x.conversion_leche, 2),
+      x.pct_solidos == null ? '—' : `${fmtDec(x.pct_solidos, 2)}%<small>${CV_ORIGEN[x.fuente_solidos] || ''}, ${kg(x.kg_solidos_vaca_dia, 2)}</small>`,
+      `<b>${fmtDec(x.conversion, 3)}</b>`, x.kg_lce_vaca_dia == null ? '—' : `${kg(x.kg_lce_vaca_dia, 1)}<small>${fmtDec(x.energia_mcal_kg, 3)} Mcal por kg</small>`,
+      `<b>${fmtDec(x.conversion_lce, 2)}</b>${x.pct_lactosa_medida == null ? '' : `<small>${fmtDec(x.pct_lactosa_medida, 0)}% con lactosa</small>`}`]));
+
+  const num = (clave, titulo, dec) => ({ clave, titulo, tipo: 'num', fmt: v => fmtDec(v, dec) });
+  // La primera vez, de mayor a menor; después se respeta lo que se haya ordenado o filtrado.
+  document.getElementById('cv-tabla-vacas')._tabla ||= { orden: haySolidos ? 'kg_solidos_dia' : 'kg_leche_dia', asc: false, filtros: {} };
   tablaInteractiva('cv-tabla-vacas', [
-    { clave: 'rp', titulo: 'RP', tipo: 'num' },
+    { clave: 'rp', titulo: 'Vaca', tipo: 'num' },
     { clave: 'grupo', titulo: 'Grupo', tipo: 'texto' },
-    { clave: 'lactancia', titulo: 'Lact.', tipo: 'num' },
-    { clave: 'dim', titulo: 'DEL', tipo: 'num' },
-    { clave: 'kg_leche_dia', titulo: 'kg leche/día', tipo: 'num' },
-    { clave: 'fuente_solidos', titulo: 'Origen', tipo: 'texto', fmt: v => CV_ORIGEN[v] || '—' },
-    { clave: 'grasa', titulo: '% grasa', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 2) },
-    { clave: 'proteina', titulo: '% proteína', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 2) },
-    { clave: 'lactosa', titulo: '% lactosa', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 2) },
-    { clave: 'kg_solidos_dia', titulo: 'kg sólidos/día', tipo: 'num',
-      fmt: v => v == null ? '—' : `<b>${fmtDec(v, 2)}</b>` },
-    { clave: 'kg_lce_dia', titulo: 'kg LCE/día', tipo: 'num',
-      fmt: v => v == null ? '—' : `<b>${fmtDec(v, 2)}</b>` },
-    { clave: 'kg_ms_dia', titulo: 'kg MS/día (reparto)', tipo: 'num',
-      fmt: v => v == null ? '—' : `<span class="aviso">${fmt(v)}</span>` },
-    { clave: 'conversion_leche', titulo: 'Leche / MS', tipo: 'num', fmt: v => v == null ? '—' : fmtDec(v, 2) },
-    { clave: 'conversion', titulo: 'Conversión', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 3) },
-    { clave: 'conversion_lce', titulo: 'LCE / MS', tipo: 'num',
-      fmt: v => v == null ? '—' : fmtDec(v, 3) },
-  ], d.vacas || [], { orden: haySolidos ? 'kg_solidos_dia' : 'kg_leche_dia' });
+    { clave: 'lactancia', titulo: 'Lactancia', tipo: 'num' },
+    { clave: 'dim', titulo: 'Días en leche', tipo: 'num' },
+    num('kg_leche_dia', 'Leche, kg por día', 1),
+    { clave: 'origen', titulo: 'Composición', tipo: 'texto' },
+    num('grasa', 'Grasa, %', 2), num('proteina', 'Proteína, %', 2), num('lactosa', 'Lactosa, %', 2),
+    num('kg_solidos_dia', 'Sólidos, kg por día', 2), num('kg_lce_dia', 'Corregida, kg por día', 1),
+    num('kg_ms_dia', 'Come, kg (reparto)', 1), num('conversion_leche', 'Leche por kg de MS', 2),
+    num('conversion', 'Conversión', 3), num('conversion_lce', 'Corregida por kg de MS', 2),
+  ], (d.vacas || []).map(v => ({ ...v, origen: CV_ORIGEN[v.fuente_solidos] || 'sin dato' })), { orden: haySolidos ? 'kg_solidos_dia' : 'kg_leche_dia' });
 
-  const dg = d.diagnostico || {};
-  const recetas = Object.entries(dg.recetas || {});
-  document.getElementById('cv-diagnostico').innerHTML =
-    `<b>De dónde sale la materia seca.</b> El mixer no la entrega calculada: se saca del %MS de ` +
-    `cada receta (kg de ingrediente × su %MS) aplicado a los kg descargados a cada lote. ` +
-    `%MS por receta del período: ` +
-    recetas.map(([n, p]) => `${n} <b>${p}%</b>`).join(' · ') + '.' +
-    (dg.kg_sin_receta ? `<br>${fmt(dg.kg_sin_receta)} kg descargados quedaron afuera porque su ` +
-      `mezcla se cargó antes del inicio del período y no se sabe con qué receta.` : '') +
-    (dg.kg_negativos ? ` ${fmt(Math.abs(dg.kg_negativos))} kg de correcciones y devoluciones ` +
-      `se descontaron.` : '') +
-    pintarDiagnosticoPrecios(dg);
-
-  document.getElementById('cv-info').innerHTML =
-    `Período: <b>${d.desde}</b> a <b>${d.hasta}</b> (${d.dias} días). Termina en el último día ` +
-    `${(d.dias_sin_total || []).includes(d.hasta) ? 'cargado' : 'completo de datos diarios'} de DelPro, ` +
-    `no en hoy. ${d.grupos.length} grupo(s) de ordeñe con ` +
-    `descargas y leche en el período.` + textoDiasSinTotal(d.dias_sin_total) + avisoDeLectura(d);
+  const dg = d.diagnostico || {}, recetas = Object.entries(dg.recetas || {});
+  document.getElementById('cv-diagnostico').innerHTML = '<b>Materia seca.</b> Sale del porcentaje de materia seca de cada receta, aplicado a los kg descargados a cada lote.' +
+    (recetas.length ? ` En el período: ${recetas.map(([n, p]) => `${escHtml(n)} ${escHtml(String(p).replace('.', ','))}%`).join(', ')}.` : '') +
+    (dg.kg_sin_receta ? ` ${fmt(dg.kg_sin_receta)} kg quedaron afuera porque su mezcla se cargó antes del período y no se sabe con qué receta.` : '') +
+    (dg.kg_negativos ? ` Se descontaron ${fmt(Math.abs(dg.kg_negativos))} kg de correcciones y devoluciones.` : '');
 }
 
 // Las tres pantallas de conversión muestran lo último calculado mientras se calcula de nuevo (05/12/2026).
 function avisoDeLectura(d) {
   if (!d.vencido) return '';
-  return ` ⏳ Calculado el ${fechaCortaIot(d.leido)}` +
+  return ` Calculado el ${valorTarea(d.leido)}` +
     (d.recalculando ? '; se está calculando de nuevo.' : '; el último intento de actualizarlo falló.');
 }
 
@@ -615,19 +522,25 @@ async function cargarCifrasDelMixer() {
 async function cargarConversion() {
   const info = document.getElementById('cv-info');
   clearTimeout(cvReintento);
-  const dias = document.getElementById('cv-dias').value;
+  const este = ++cvPedido, tambo = tamboActual, vigente = () => este === cvPedido && tambo === tamboActual;
+  if (!cvDatos) { limpiarConversion(); info.textContent = 'Leyendo la conversión…'; }      // nada de otro tambo ni de otro período
   cargarCifrasDelMixer();
   try {
     const nuevo = await pedirJSON('/api/alimentacion/conversion?tambo=' +
-      encodeURIComponent(tamboActual) + '&dias=' + dias);
+      encodeURIComponent(tambo) + '&dias=' + document.getElementById('cv-dias').value);
+    if (!vigente()) return;
     const repetida = lecturaRepetida(cvDatos, nuevo);
     cvDatos = nuevo;
     if (!repetida) pintarConversion();
     if (nuevo.recalculando) cvReintento = setTimeout(cargarConversion, 15000);
   } catch (e) {
+    if (!vigente()) return;
     // El 202 ("todavía calculando") viene como excepción, no como respuesta.
     if (e.calentando) { info.textContent = e.message; cvReintento = setTimeout(cargarConversion, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    cvDatos = null;
+    limpiarConversion();
+    pintarComparacionMixer();
+    info.textContent = 'No se pudo calcular la conversión: ' + e.message;
   }
 }
 

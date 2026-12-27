@@ -99,7 +99,8 @@ def _funciones(html):
         html[html.index("function fmt(n) {"):html.index("// Escape de HTML, global.")],
         html[escape:html.index("\n}\n", escape) + 3],
         html[html.index("function fmtDec(v, dec) {"):html.index("async function cargarConversionHistorica()")],
-        "const opDia = x => x;\n",
+        "const valorTarea = x => x;\n",
+        html[html.index("const cvAviso = "):html.index("function cvTextoComposicion(")],
         html[html.index("function cvComparacionMixer("):html.index("function pintarConversion()")],
     ])
 
@@ -112,17 +113,16 @@ class ElBloqueDeLaPantalla(unittest.TestCase):
         return _correr(codigo)
 
     def fichas(self, html):
-        """[(rótulo, cifra grande, renglón de LactIA)] de cada ficha."""
+        """[(rótulo, la del mixer, la de LactIA)] de cada renglón."""
         import re
-        return re.findall(r'<div class="tile"><div class="label">([^<]*)</div><div class="value">([^<]*)</div>'
-                          r'<div class="contra">([^<]*)</div></div>', html)
+        return re.findall(r"<tr><td>([^<]*)</td><td>([^<]*)</td><td>([^<]*)</td></tr>", html)
 
-    def test_cada_cifra_del_mixer_con_la_de_lactia_debajo(self):
+    def test_cada_cifra_del_mixer_con_la_de_lactia_al_lado(self):
         fichas = self.fichas(self.bloque(MIXER, ANALISIS))
         self.assertEqual([(f[1], f[2]) for f in fichas], [
-            ("979", "LactIA: 912"), ("36,88", "LactIA: 39,91"), ("18,88", "LactIA: 20,40"), ("1,97", "LactIA: 1,95")])
-        self.assertEqual([f[0].split(" (")[0] for f in fichas],
-                         ["Vacas en ordeñe", "Producción individual", "Consumo MS", "Conversión"])
+            ("979", "912"), ("36,88", "39,91"), ("18,88", "20,40"), ("1,97", "1,95")])
+        self.assertEqual([f[0].split(",")[0] for f in fichas],
+                         ["Vacas en ordeñe", "Leche por vaca y día", "Materia seca por vaca y día", "Leche por kg de materia seca"])
 
     def test_dice_de_quien_es_cada_una_y_de_que_fechas(self):
         html = self.bloque(MIXER, ANALISIS)
@@ -133,7 +133,7 @@ class ElBloqueDeLaPantalla(unittest.TestCase):
 
     def test_mientras_el_analisis_no_llega_las_de_lactia_quedan_en_raya(self):
         fichas = self.fichas(self.bloque(MIXER, None))
-        self.assertEqual([f[2] for f in fichas], ["LactIA: —"] * 4)
+        self.assertEqual([f[2] for f in fichas], ["—"] * 4)
         self.assertEqual(fichas[0][1], "979")
 
     def test_un_sistema_sin_tablero_o_un_pedido_en_camino_no_muestran_nada(self):

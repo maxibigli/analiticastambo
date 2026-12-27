@@ -748,75 +748,47 @@
     </div>
 
     <div id="alim-panel-conversion" hidden>
-      <p class="explica" style="margin-top:12px">
-        <b>Qué mide.</b> Cuántos <b>kg de sólidos</b> (grasa + proteína) produce el rodeo por cada
-        <b>kg de materia seca</b> que come. Es una relación física: no necesita precios, y por eso
-        se puede calcular hoy aunque los ingredientes del mixer no tengan un precio confiable.
-        <br><b>Es una medida de GRUPO, no de vaca.</b> El TMR se entrega al corral y no hay
-        comederos individuales: a todas las vacas de un grupo se les imputa <b>la misma</b> materia
-        seca. Entonces, dentro de un mismo corral, ordenar por conversión es ordenar por kg de
-        sólidos con otro nombre. Sirve para comparar <b>grupos entre sí</b> y al tambo contra sí
-        mismo en el tiempo. La columna de kg de MS por vaca es un <b>reparto, no una medición</b>:
-        no descartes una vaca por ese número.
-        <br><b>Solo grupos de ordeñe.</b> En preparto el lote alimenta a vacas que no ordeñan, así
-        que el indicador daría cualquier cosa. Esos grupos quedan afuera.
-        <br><b>De dónde salen la grasa, la proteína y la lactosa</b> se elige en <b>⚙ Configuración ›
-        Alimentación</b>: el control lechero (medido en cada vaca), La Serenísima (la leche entregada) o
-        un valor cargado a mano. Con los dos últimos es <b>el mismo para todas las vacas</b>, y los sólidos
-        de cada una varían solo por sus litros. Si a lo elegido le falta el dato se usa otro, y abajo se
-        dice cuál. Sin ninguno salen igual la materia seca, la leche y los kg de leche por kg de MS.
-        <br><b>Corregida por energía (LCE).</b> Los sólidos cuentan grasa y proteína y nada más. La
-        <b>leche corregida por energía</b> suma también la <b>lactosa</b>: lleva la leche de cada vaca
-        a una leche de referencia de 3.140 kJ/kg (0,75 Mcal/kg) con la ecuación de Sjaunja y col.
-        (1990), la de las tablas de alimentos de Luke (Finlandia):
-        <b>LCE = leche × (38,3 × grasa + 24,2 × proteína + 16,54 × lactosa + 20,7) ÷ 3.140</b>, con los
-        tres componentes en g/kg (3,8 % = 38 g/kg). El indicador es <b>kg de LCE por kg de MS</b>: es
-        otra unidad que la de sólidos y no se comparan entre sí. Sigue siendo una medida de grupo, con
-        la misma materia seca repartida.
-        <br><b>La lactosa no siempre se mide.</b> Se usa la de la misma fuente que la grasa y la
-        proteína; si no la trae se aplica la misma ecuación <b>sin lactosa</b>, que supone 4,61 %. Abajo
-        se dice qué parte de la leche tuvo la lactosa medida: con 0 % el número no está midiendo la
-        lactosa del rodeo, solo da otro peso a la grasa y la proteína. <b>No lleva colores de
-        referencia</b>: para los sólidos la industria usa 0,13 a 0,16, pero no hay una banda confirmada
-        para la leche corregida.
-      </p>
-      <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Período
-          <select id="cv-dias" style="padding:6px 8px">
-            <option value="14">2 semanas</option>
-            <option value="28" selected>4 semanas</option>
-            <option value="56">8 semanas</option>
-            <option value="84">12 semanas</option>
-          </select>
-        </label>
+      <div class="rend-elegir">
+        <label>Período <select id="cv-dias">
+          <option value="14">2 semanas</option>
+          <option value="28" selected>4 semanas</option>
+          <option value="56">8 semanas</option>
+          <option value="84">12 semanas</option>
+        </select></label>
         <button class="secundario" id="cv-aplicar">Aplicar</button>
       </div>
-      <div class="aviso" id="cv-info" style="margin-top:8px"></div>
+      <p class="rend-info" id="cv-info" role="status"></p>
       <div id="cv-mixer"></div>
-      <section class="kpis" id="cv-kpis" style="margin-top:10px"></section>
-      <div class="aviso" id="cv-composicion" style="margin-top:8px"></div>
-      <div class="aviso" id="cv-energia" style="margin-top:8px"></div>
-      <span class="aviso" style="display:block;margin-top:10px">El costo y los
-        <b>litros libres</b> están en su propia pestaña: <b>💵 Litros libres</b>.</span>
-      <div id="cv-avisos" style="margin-top:10px"></div>
-
-      <h3 class="g-titulo" id="cv-titulo-grupo" style="margin-top:20px">Por grupo — el indicador confiable</h3>
-      <div class="chart-box" style="height:260px;margin-top:8px"><canvas id="chart-cv"></canvas></div>
-      <div id="cv-lce-cont">
-        <h3 class="g-titulo" style="margin-top:20px">Por grupo — corregida por energía de la leche</h3>
-        <span class="aviso">Suma la lactosa a la grasa y la proteína: kg de leche corregida por energía
-          (LCE) por kg de MS. Es otra unidad que la de arriba, por eso va en su propio gráfico y sin
-          colores de referencia.</span>
-        <div class="chart-box" style="height:240px;margin-top:8px"><canvas id="chart-cv-lce"></canvas></div>
+      <div id="cv-cuerpo" hidden>
+        <div class="rcs-cifras" id="cv-kpis"></div>
+        <div id="cv-avisos"></div>
+        <p class="rend-info" id="cv-composicion"></p>
+        <p class="rend-info" id="cv-energia"></p>
+        <div class="rend-grilla mx-g">
+          <section class="rend-g"><h3 id="cv-titulo-grupo"></h3>
+            <p class="rend-que" id="cv-referencia"></p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-cv"></canvas></div></section>
+          <section class="rend-g" id="cv-lce-cont"><h3>Leche corregida por energía, por kg de materia seca</h3>
+            <p class="rend-que">Suma la lactosa a la grasa y la proteína. Es otra unidad: no se compara con la de sólidos.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-cv-lce"></canvas></div></section>
+        </div>
+        <section class="rend-g mx-g"><h3>Cada grupo</h3>
+          <div class="rend-tabla" id="cv-tabla-grupos"></div></section>
+        <section class="rend-g mx-g"><h3>Cada vaca</h3>
+          <p class="rend-que">La leche es de cada animal. La materia seca es la de su grupo repartida en partes iguales: no descartes una vaca por este número.</p>
+          <div class="rend-tabla rcs-lista" id="cv-tabla-vacas"></div></section>
       </div>
-      <div style="overflow-x:auto;margin-top:10px" id="cv-tabla-grupos"></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Por vaca</h3>
-      <span class="aviso">Los kg de leche son de cada animal; sus sólidos salen de la grasa y la proteína
-        que dice la columna «Origen». La materia seca es la de su grupo repartida en partes iguales — por
-        eso, dentro de un mismo grupo, este orden es el de la leche o los sólidos.</span>
-      <div style="overflow-x:auto;margin-top:8px" id="cv-tabla-vacas"></div>
-      <div class="aviso" id="cv-diagnostico" style="margin-top:12px"></div>
+      <details class="explica-det"><summary>Cómo se calcula</summary>
+        <p><b>Conversión.</b> Los kg de sólidos (grasa y proteína) que produce el rodeo por cada kg de materia seca que come. No necesita precios.</p>
+        <p><b>Es de grupo, no de vaca.</b> La comida se entrega al corral. Sirve para comparar grupos entre sí y al tambo contra sí mismo en el tiempo.</p>
+        <p><b>Solo grupos de ordeñe.</b> En preparto el lote alimenta a vacas que no se ordeñan.</p>
+        <p><b>Grasa, proteína y lactosa.</b> Se elige de dónde salen en Configuración, Alimentación: el control lechero (medido en cada vaca), La Serenísima (la leche entregada)
+          o un valor cargado a mano. Con los dos últimos es el mismo para todas las vacas. Si a lo elegido le falta el dato se usa otro, y la pantalla dice cuál.</p>
+        <p><b>Leche corregida por energía (LCE).</b> Lleva la leche a una de referencia de 3.140 kJ por kg con la ecuación de Sjaunja y col. (1990), la de las tablas de Luke (Finlandia):
+          leche × (38,3 × grasa + 24,2 × proteína + 16,54 × lactosa + 20,7) ÷ 3.140, con los componentes en g por kg. Sin lactosa medida se usa la misma ecuación sin lactosa,
+          que supone 4,61%. No lleva colores: no hay una banda de referencia confirmada.</p>
+        <p id="cv-diagnostico"></p>
+      </details>
     </div>
 
     <div id="alim-panel-libres" hidden>
