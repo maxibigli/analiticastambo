@@ -272,9 +272,9 @@ async function cargarRebanos() {
 // Al cambiar de tambo: nada del anterior queda a la vista en ninguna pestaña, tampoco sus rebaños.
 function olvidarRepro() {
   [reproReintento, prenReintento, perfReintento, psReintento, bjReintento, tpReintento, ithReintento, gsReintento, proyReintento].forEach(clearTimeout);
-  reproPedido++; prenPedido++; perfPedido++; psPedido++; bjPedido++; tpPedido++; ithPedido++;
+  reproPedido++; prenPedido++; perfPedido++; psPedido++; bjPedido++; tpPedido++; ithPedido++; gsPedido++;
   reproRebanos = null;
-  ['pren-cuerpo', 'perf-cuerpo', 'ps-cuerpo', 'bj-cuerpo', 'tp-cuerpo', 'tp-ith', 'ith-cuerpo'].forEach(id => { document.getElementById(id).hidden = true; });
+  ['pren-cuerpo', 'perf-cuerpo', 'ps-cuerpo', 'bj-cuerpo', 'tp-cuerpo', 'tp-ith', 'ith-cuerpo', 'gs-cuerpo'].forEach(id => { document.getElementById(id).hidden = true; });
   prenDatos = perfDatos = psDatos = bjDatos = tpDatos = gsDatos = proyDatos = null;
   reproCharts = [];
   chartPreneces = chartTasaPrenez = chartIthServ = chartIth = ithDe = chartPsProy = bjChartMes = bjChartEdad = bjChartMotivo = null;
@@ -284,7 +284,7 @@ function olvidarRepro() {
   ['repro-r1', 'repro-r2', 'pren-rebano', 'perf-rebano', 'ps-rebano', 'bj-rebano', 'tp-rebano', 'gs-rebano',
    'repro-tabla', 'repro-info', 'pren-cifras', 'pren-tabla', 'pren-aviso', 'pren-info', 'perf-cifras', 'perf-aviso', 'perf-tabla', 'perf-dist-tabla', 'perf-info',
    'ps-cifras', 'ps-aviso', 'ps-info', 'ps-tabla-vo', 'ps-tabla-secados', 'ps-tabla-partos', 'ps-tabla-secas', 'ps-tabla-corregir', 'bj-cifras', 'bj-aviso', 'bj-tabla', 'bj-info',
-   'tp-cifras', 'tp-aviso', 'tp-tabla', 'tp-info', 'ith-resumen', 'ith-aviso', 'ith-tabla', 'gs-kpis', 'gs-alerta', 'gs-tabla', 'gs-info',
+   'tp-cifras', 'tp-aviso', 'tp-tabla', 'tp-info', 'ith-resumen', 'ith-aviso', 'ith-tabla', 'gs-cifras', 'gs-aviso', 'gs-tabla', 'gs-info',
    'proy-kpis', 'proy-alerta', 'proy-tabla', 'proy-info'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = '';

@@ -13,6 +13,7 @@ import partos_secados
 import performance
 import preneces
 import clima
+import gestacion
 import reproduccion
 import tasa_prenez
 from tests.test_podal_pantalla import DOM, MALO
@@ -471,6 +472,59 @@ class TasaDePrenez(Pagina):
             sueltas[1]({json.dumps(tasa(tipo="novilla"))}); await nueva; sueltas[0]({json.dumps(tasa())}); await vieja;
             console.log(JSON.stringify([tpDatos.tipo, pedidos.length]));""")
         self.assertEqual(r, ["novilla", 2])                               # y el clima no se vuelve a pedir
+
+
+def gest(mes=None, dist=None, plazo=280):
+    mes = [["2026-05", "L0", 40, 277.4, 262, 288], ["2026-05", "L1+", 60, 276.0, 250, 290], ["2026-06", "L0", 3, 251.0, 250, 252]] if mes is None else mes
+    dist = [[250, "L1+", 2], [262, "L0", 3], [270, "L1+", 5], [277, "L0", 40], [278, "L1+", 53]] if dist is None else dist
+    return dict(gestacion.analizar({"columns": "mes grupo partos dias dias_min dias_max".split(), "rows": mes},
+                                   {"columns": "dias grupo partos".split(), "rows": dist}, plazo), desde="2026-01-01", hasta="2026-12-24")
+
+
+@unittest.skipUnless(NODE, "hace falta node para correr el JavaScript de la pantalla")
+class Gestacion(Pagina):
+    def ver(self, d):
+        return self.correr(f"""const cfgs = {{}}; let oculto = false; document.getElementById('gs-cuerpo').hidden = true;
+            globalThis.dibujar = (id, r, cfg) => {{ oculto ||= els['gs-cuerpo'].hidden; cfgs[id] = cfg.data; return {{ destroy() {{}} }}; }};
+            gsDatos = {json.dumps(d)}; pintarGestacion();
+            console.log(JSON.stringify({{ cifras: els['gs-cifras'].innerHTML, aviso: els['gs-aviso'].textContent, oculto, cfgs,
+              detalle: els['gs-detalle'].hidden, tabla: els['gs-tabla'] ? els['gs-tabla'].innerHTML : '' }}));""")
+
+    def test_dice_para_que_lado_se_corren_las_fechas(self):
+        r = self.ver(gest())
+        self.assertIn("antes de lo previsto", r["cifras"])
+        self.assertIn("más tarde", r["aviso"])
+        r = self.ver(gest(plazo=270))
+        self.assertIn("después de lo previsto", r["cifras"])
+        self.assertIn("más temprano", r["aviso"])
+        self.assertEqual(self.ver(gest(plazo=276))["aviso"], "")
+
+    def test_los_adelantados_y_los_huecos_de_la_distribucion(self):
+        r = self.ver(gest())
+        self.assertRegex(r["cifras"], r"10 días antes o más</h3><p><b>10<")
+        dist = r["cfgs"]["chart-gs-dist"]
+        self.assertEqual(dist["labels"], list(range(250, 279)))            # día por día, también los que no tienen partos
+        self.assertEqual(sum(dist["datasets"][0]["data"]) + sum(dist["datasets"][1]["data"]), 103)
+        self.assertFalse(r["oculto"])
+
+    def test_un_mes_con_pocos_partos_no_se_dibuja_y_esta_en_la_tabla(self):
+        r = self.ver(gest())
+        self.assertEqual(r["cfgs"]["chart-gs-mes"]["datasets"][0]["data"], [277.4, None])
+        self.assertIn("jun-26", r["tabla"])
+
+    def test_sin_partos_lo_dice(self):
+        r = self.ver(gest([], []))
+        self.assertTrue(r["detalle"])
+        self.assertEqual(r["cfgs"], {})
+        self.assertIn("No hay partos", r["aviso"])
+
+    def test_la_respuesta_vieja_no_pisa_a_la_nueva(self):
+        r = self.correr(f"""globalThis.dibujar = () => ({{ destroy() {{}} }}); reproRebanos = [];
+            const sueltas = []; responder = () => new Promise(si => sueltas.push(si));
+            const vieja = cargarGestacion(); await pausa(); const nueva = cargarGestacion(); await pausa();
+            sueltas[1]({json.dumps(gest(plazo=275))}); await nueva; sueltas[0]({json.dumps(gest())}); await vieja;
+            console.log(JSON.stringify(gsDatos.resumen.dias_configurados));""")
+        self.assertEqual(r, 275)
 
 
 if __name__ == "__main__":

@@ -460,6 +460,45 @@
       </div>
     </div>
 
+    <div id="repro-panel-gestacion" hidden>
+      <p class="rend-que">Cuánto duran de verdad las gestaciones, contra el plazo que LactIA usa para proyectar partos y secados.</p>
+      <div class="rend-elegir">
+        <label>Rebaño <select id="gs-rebano"></select></label>
+        <label>Desde <input type="date" id="gs-desde"></label>
+        <label>Hasta <input type="date" id="gs-hasta"></label>
+        <button class="secundario" id="gs-aplicar">Aplicar</button>
+      </div>
+      <div class="rend-info" id="gs-info" role="status"></div>
+      <div id="gs-cuerpo" hidden>
+        <div class="rcs-cifras" id="gs-cifras"></div>
+        <p class="rend-que" id="gs-aviso"></p>
+        <div id="gs-detalle">
+          <div class="rend-grilla">
+            <section class="rend-g rend-ancho">
+              <h3>Mes por mes</h3>
+              <p class="rend-que">Por debajo del plazo parieron antes de lo previsto. Los meses con menos de 10 partos no se dibujan.</p>
+              <div class="chart-box" style="height:280px"><canvas id="chart-gs-mes"></canvas></div>
+              <div class="rend-tabla" id="gs-tabla" style="max-height:420px;overflow-y:auto"></div>
+            </section>
+          </div>
+          <div class="rend-grilla" style="margin-top:16px">
+            <section class="rend-g rend-ancho">
+              <h3>Cuántos partos hubo en cada duración</h3>
+              <p class="rend-que">Una cola larga a la izquierda son partos adelantados, y el promedio no la muestra. Suele venir con mellizos, calor o problemas sanitarios.</p>
+              <div class="chart-box" style="height:280px"><canvas id="chart-gs-dist"></canvas></div>
+            </section>
+          </div>
+        </div>
+        <details class="explica-det" style="margin-top:16px"><summary>Cómo se calcula</summary>
+          <p><b>La duración.</b> Son los días entre la última inseminación anterior y el parto.</p>
+          <p><b>Lo que queda afuera.</b> Las duraciones de menos de 240 días o más de 310: ahí la inseminación encontrada no es la de ese
+            parto. Un parto muy prematuro tampoco se cuenta.</p>
+          <p><b>Primer parto.</b> La que era vaquillona hasta ese día. Las demás van como vacas.</p>
+          <p><b>El plazo.</b> Es «Días de gestación» de los parámetros reproductivos del tambo.</p>
+        </details>
+      </div>
+    </div>
+
   {# Las pestañas que todavía llevan el diseño anterior: una sola tarjeta con sus paneles. #}
   <section class="card" id="repro-card" hidden>
 
@@ -470,72 +509,6 @@
     <div id="repro-panel-reporte" hidden>
       {% include '_reporte_repro.html' %}
     </div>
-
-    <div id="repro-panel-gestacion" hidden>
-      <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Rebaño
-          <select id="gs-rebano" style="padding:6px 8px"></select>
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="gs-desde" style="padding:6px 8px">
-        </label>
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Hasta
-          <input type="date" id="gs-hasta" style="padding:6px 8px">
-        </label>
-        <button class="secundario" id="gs-aplicar">Aplicar</button>
-      </div>
-      <p class="explica" style="margin-top:10px">
-        <b>Qué busca.</b> Cuánto duran de verdad las gestaciones del tambo, y compararlo contra el
-        parámetro que la aplicación usa para proyectar. Ese parámetro (<b>Días de gestación</b>,
-        configurado en DelPro) es el que decide <i>cuándo va a parir cada vaca</i> en Proyección de
-        Rebaños y en Partos y Secados, y de ahí sale también la fecha de secado. Si las gestaciones
-        reales promedian menos que el parámetro, todas esas fechas salen corridas.
-        <br>También lee el rodeo: una gestación más corta de lo normal suele venir con mellizos,
-        estrés térmico o problemas sanitarios, y esos terneros nacen más chicos.
-        <br><b>Cómo se calcula.</b> Para cada parto se busca la última inseminación anterior y se
-        cuentan los días. Se descartan las combinaciones fuera del rango biológico (240 a 310 días):
-        si la diferencia cae afuera, esa inseminación no es la del parto y falta el registro del
-        servicio que sí quedó.
-        <br><b>L0 y L1+.</b> L0 es el primer parto —era vaquillona hasta ese momento— y L1+ el resto.
-        <br><b>Verificación.</b> Es el calce más ajustado de todo el análisis reproductivo: contra el
-        informe de DelPro da idéntico en siete de diez filas contrastadas y se desvía en un solo
-        animal en las otras tres.
-      </p>
-      <div class="aviso" id="gs-info" style="margin-top:8px"></div>
-      <div class="aviso" id="gs-alerta" style="margin-top:6px"></div>
-      <div class="kpis" id="gs-kpis" style="margin-top:10px"></div>
-
-      <div style="margin-top:18px">
-        <h3 class="g-titulo">Duración de gestaciones por mes de parto</h3>
-        <p class="explica">
-          Las barras son los días de gestación de cada grupo (eje izquierdo) y las líneas la
-          cantidad de partos (eje derecho). La línea punteada marca el parámetro configurado: las
-          barras que quedan por debajo son meses en que las vacas parieron antes de lo previsto.
-        </p>
-        <div class="chart-box" style="height:330px"><canvas id="chart-gs-mes"></canvas></div>
-      </div>
-
-      <div style="margin-top:20px">
-        <h3 class="g-titulo">Dispersión de las gestaciones</h3>
-        <p class="explica">
-          Cuántos partos cayeron en cada duración. El promedio solo no alcanza: dos rodeos con el
-          mismo promedio de 277 días pueden tener uno las gestaciones muy juntas y el otro una cola
-          de partos prematuros, que es un problema sanitario y se ve acá y no en el promedio.
-        </p>
-        <div class="chart-box" style="height:300px"><canvas id="chart-gs-dist"></canvas></div>
-      </div>
-
-      <div style="margin-top:20px">
-        <h3 class="g-titulo">Detalle por mes</h3>
-        <p class="explica">
-          La columna <b>Desvío</b> son los días de diferencia contra el parámetro configurado.
-          Negativo significa que parieron antes.
-        </p>
-        <div style="overflow-x:auto" id="gs-tabla"></div>
-      </div>
-    </div>
-
-
   </section>
 
   {% if 'proyeccion' in paginas_visibles %}

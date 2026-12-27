@@ -1,110 +1,109 @@
 // --- Análisis de gestación ---------------------------------------------------
-let chartGsMes = null, chartGsDist = null, gsDatos = null, gsReintento = null;
+let chartGsMes = null, chartGsDist = null, gsDatos = null, gsReintento = null, gsPedido = 0;
+const GS_MIN_PARTOS = 10;        // con menos, el promedio del mes es el de unas pocas vacas: no se dibuja
+const GS_CORTA = 10;             // días antes del plazo desde los que un parto se cuenta como adelantado
+const GS_GRUPO = { L0: 'Primer parto', 'L1+': 'Vacas' };
 
 function pintarGestacion() {
   const d = gsDatos;
   if (!d) return;
-  const r = d.resumen || {};
-  const labels = (d.meses || []).map(m => etiquetaMes(m));
+  const r = d.resumen || {}, plazo = r.dias_configurados, tabla = d.tabla || [], h = d.histograma || { dias: [] };
+  document.getElementById('gs-cuerpo').hidden = false;       // a la vista antes de dibujar
+  document.getElementById('gs-info').textContent = `Partos del ${valorTarea(d.desde)} al ${valorTarea(d.hasta)}.`;
+  document.getElementById('gs-detalle').hidden = !r.partos;
+  document.getElementById('gs-aviso').textContent = '';
+  document.getElementById('gs-cifras').innerHTML = '';
+  if (!r.partos) {
+    document.getElementById('gs-aviso').textContent = 'No hay partos con su inseminación cargada en este período.';
+    return;
+  }
 
-  document.getElementById('gs-kpis').innerHTML = [
-    ['Partos analizados', fmt(r.partos)],
-    ['Gestación real promedio', r.dias_promedio == null ? '—' : fmt(r.dias_promedio) + ' d'],
-    ['Parámetro configurado', fmt(r.dias_configurados) + ' d'],
-    ['Desvío', r.desvio == null ? '—' : (r.desvio > 0 ? '+' : '') + fmt(r.desvio) + ' d'],
-  ].map(([l, v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+  const dias = n => `${fmt(n)} ${Math.abs(n) === 1 ? 'día' : 'días'}`;
+  const promedio = g => {
+    const f = tabla.filter(t => t.grupo === g), n = f.reduce((s, t) => s + t.partos, 0);
+    return n ? Math.round(10 * f.reduce((s, t) => s + t.dias * t.partos, 0) / n) / 10 : null;
+  };
+  const adelantados = h.dias.reduce((s, x, i) => s + (x <= plazo - GS_CORTA ? h['L0'][i] + h['L1+'][i] : 0), 0);
+  const dv = r.desvio, l0 = promedio('L0'), l1 = promedio('L1+');
+  const separados = [l0 == null ? '' : `primer parto ${fmt(l0)}`, l1 == null ? '' : `vacas ${fmt(l1)}`].filter(Boolean).join(', ');
+  document.getElementById('gs-cifras').innerHTML = [
+    ['Duración real', dias(r.dias_promedio), `en ${fmt(r.partos)} ${r.partos === 1 ? 'parto' : 'partos'}: ${separados}.`],
+    ['Plazo que usa LactIA', dias(plazo), dv ? `Paren ${dias(Math.abs(dv))} ${dv < 0 ? 'antes' : 'después'} de lo previsto.` : 'Coincide con lo real.'],
+    [`Partos ${GS_CORTA} días antes o más`, fmt(adelantados), `${fmt(Math.round(1000 * adelantados / r.partos) / 10)}% de los partos, contra el plazo.`],
+  ].map(([t, n, texto]) => `<section><h3>${escHtml(t)}</h3><p><b>${escHtml(n)}</b><span>${escHtml(texto)}</span></p></section>`).join('');
+  if (Math.abs(dv) >= 1.5)
+    document.getElementById('gs-aviso').textContent = `Las fechas de parto y de secado que proyecta LactIA salen unos ${dias(Math.abs(dv))} ` +
+      `${dv < 0 ? 'más tarde' : 'más temprano'} de lo que corresponde. Se corrige cambiando «Días de gestación» en los parámetros reproductivos, en DelPro o en Configuración.`;
 
+  const meses = d.meses || [], por = {};
+  tabla.forEach(t => { por[t.mes + t.grupo] = t; });
+  const serie = (label, data, color, extra) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 3, tension: 0, spanGaps: false, ...extra });
+  const delGrupo = g => meses.map(m => { const t = por[m + g]; return t && t.partos >= GS_MIN_PARTOS ? t.dias : null; });
   const o = baseOpts(true);
   o.interaction = { mode: 'index', intersect: false };
-  o.scales.y.title = { display: true, text: 'días de gestación' };
+  o.scales.y.title = { display: true, text: 'Días de gestación' };
   o.scales.y.beginAtZero = false;
-  o.scales.y1 = {
-    position: 'right', beginAtZero: true, grid: { drawOnChartArea: false },
-    border: { display: false }, title: { display: true, text: 'partos' },
-  };
-  const cfg = r.dias_configurados;
-  chartGsMes = dibujar('chart-gs-mes', chartGsMes, {
-    type: 'bar',
-    data: { labels, datasets: [
-      { type: 'bar', label: 'Días gest. L0', data: d.series['L0'].dias,
-        backgroundColor: SERIES[1], borderWidth: 0, maxBarThickness: 26, borderRadius: 3 },
-      { type: 'bar', label: 'Días gest. L1+', data: d.series['L1+'].dias,
-        backgroundColor: SERIES[5], borderWidth: 0, maxBarThickness: 26, borderRadius: 3 },
-      // Referencia: el parámetro que usan las proyecciones.
-      { type: 'line', label: `Parámetro (${cfg} d)`, data: labels.map(() => cfg),
-        borderColor: SERIES[2], borderDash: [6, 4], borderWidth: 2, pointRadius: 0 },
-      { type: 'line', label: 'Partos L0', yAxisID: 'y1', data: d.series['L0'].partos,
-        borderColor: SERIES[4], backgroundColor: SERIES[4], borderWidth: 2, pointRadius: 3, tension: .3 },
-      { type: 'line', label: 'Partos L1+', yAxisID: 'y1', data: d.series['L1+'].partos,
-        borderColor: SERIES[0], backgroundColor: SERIES[0], borderWidth: 2, pointRadius: 3, tension: .3 },
-    ] },
-    options: o,
-  });
+  chartGsMes = dibujar('chart-gs-mes', chartGsMes, { type: 'line', options: o, data: { labels: meses.map(etiquetaMes), datasets: [
+    serie(GS_GRUPO.L0, delGrupo('L0'), SERIES[1]),
+    serie(GS_GRUPO['L1+'], delGrupo('L1+'), SERIES[0]),
+    serie(`Plazo (${plazo} días)`, meses.map(() => plazo), css('--text-secondary'), { borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 }),
+  ] } });
 
-  const h = d.histograma || { dias: [] };
+  // El eje va día por día: una duración sin partos tiene que verse como un hueco.
+  const eje = [], donde = {};
+  for (let x = h.dias[0]; x <= h.dias[h.dias.length - 1]; x++) eje.push(x);
+  h.dias.forEach((x, i) => { donde[x] = i; });
+  const cuantos = g => eje.map(x => x in donde ? h[g][donde[x]] : 0);
   const oH = baseOpts(true);
   oH.interaction = { mode: 'index', intersect: false };
-  oH.scales.y.title = { display: true, text: 'partos' };
-  oH.scales.x.title = { display: true, text: 'días de gestación' };
-  oH.scales.x.stacked = true;
-  oH.scales.y.stacked = true;
-  chartGsDist = dibujar('chart-gs-dist', chartGsDist, {
-    type: 'bar',
-    data: { labels: h.dias, datasets: [
-      { label: 'L0', data: h['L0'], backgroundColor: SERIES[1], borderWidth: 0 },
-      { label: 'L1+', data: h['L1+'], backgroundColor: SERIES[5], borderWidth: 0 },
-    ] },
-    options: oH,
-  });
+  oH.scales.y.title = { display: true, text: 'Partos' };
+  oH.scales.y.ticks = { precision: 0 };
+  oH.scales.x.title = { display: true, text: 'Días de gestación' };
+  oH.scales.x.stacked = oH.scales.y.stacked = true;
+  chartGsDist = dibujar('chart-gs-dist', chartGsDist, { type: 'bar', options: oH, data: { labels: eje, datasets: [
+    { label: GS_GRUPO.L0, data: cuantos('L0'), backgroundColor: SERIES[1], borderWidth: 0 },
+    { label: GS_GRUPO['L1+'], data: cuantos('L1+'), backgroundColor: SERIES[0], borderWidth: 0 },
+  ] } });
 
   tablaInteractiva('gs-tabla', [
-    { clave: 'mes', titulo: 'Mes', tipo: 'texto', fmt: v => etiquetaMes(v) },
-    { clave: 'grupo', titulo: 'Grupo', tipo: 'texto' },
+    { clave: 'mes', titulo: 'Mes del parto', tipo: 'texto', buscar: f => etiquetaMes(f.mes), fmt: v => escHtml(etiquetaMes(v)) },
+    { clave: 'quien', titulo: 'Quién', tipo: 'texto' },
     { clave: 'partos', titulo: 'Partos', tipo: 'num' },
-    { clave: 'dias', titulo: 'Días de gestación', tipo: 'num' },
-    { clave: 'dias_min', titulo: 'Mínimo', tipo: 'num', fmt: v => String(v) },
-    { clave: 'dias_max', titulo: 'Máximo', tipo: 'num', fmt: v => String(v) },
-    { clave: 'desvio', titulo: 'Desvío vs parámetro', tipo: 'num',
-      fmt: v => (v > 0 ? '+' : '') + fmt(v) + ' d' },
-  ], d.tabla || [], { orden: 'mes' });
-
-  document.getElementById('gs-info').textContent =
-    `${fmt(r.partos)} partos entre ${d.desde} y ${d.hasta}.`;
-  // Lo que de verdad importa: cuánto se corren las fechas proyectadas.
-  const dv = r.desvio;
-  document.getElementById('gs-alerta').innerHTML = (dv == null || Math.abs(dv) < 1.5) ? ''
-    : `<span style="color:var(--warning)">⚠ Las gestaciones reales promedian ` +
-      `<b>${fmt(r.dias_promedio)} días</b> contra los <b>${cfg}</b> configurados en DelPro. ` +
-      `Eso corre <b>${fmt(Math.abs(dv))} días</b> ${dv < 0 ? 'hacia adelante' : 'hacia atrás'} ` +
-      `todas las fechas de parto y de secado que proyectan Proyección de Rebaños y Partos y ` +
-      `Secados. Se corrige cambiando el parámetro en DelPro.</span>`;
+    { clave: 'dias', titulo: 'Duración promedio', tipo: 'num' },
+    { clave: 'dias_min', titulo: 'La más corta', tipo: 'num' },
+    { clave: 'dias_max', titulo: 'La más larga', tipo: 'num' },
+    { clave: 'desvio', titulo: 'Contra el plazo', tipo: 'num',
+      fmt: v => v ? `${escHtml(dias(Math.abs(v)))} ${v < 0 ? 'antes' : 'después'}` : 'Igual' },
+  ], tabla.map(t => ({ ...t, quien: GS_GRUPO[t.grupo] || t.grupo })), { orden: 'mes', asc: false });
 }
 
 async function cargarGestacion() {
   clearTimeout(gsReintento);
-  const info = document.getElementById('gs-info'), vigente = mismoTambo();
+  const este = ++gsPedido, info = document.getElementById('gs-info');
+  gsDatos = null;                                             // lo de los filtros anteriores no queda al lado de los nuevos
+  document.getElementById('gs-cuerpo').hidden = true;
+  info.textContent = 'Calculando…';
   await cargarRebanos();
-  if (!vigente()) return;
+  if (este !== gsPedido) return;
   const sel = document.getElementById('gs-rebano');
   if (!sel.options.length && reproRebanos) {
     const def = (reproRebanos.find(x => x.es_el_tambo) || {}).herd;
     sel.innerHTML = reproRebanos.map(x =>
-      `<option value="${x.herd}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
+      `<option value="${escHtml(x.herd)}"${x.herd === def ? ' selected' : ''}>${escHtml(x.nombre)}</option>`).join('');
   }
   const g = (id, def) => { const e = document.getElementById(id); if (!e.value) e.value = def; return e.value; };
   const hasta = g('gs-hasta', hoyISO());
   const desde = g('gs-desde', menosDias(hasta, 365));
-  info.textContent = 'Analizando…';
   try {
     const d = await pedirJSON(`/api/reproduccion/gestacion?desde=${desde}&hasta=${hasta}` +
       `&rebano=${encodeURIComponent(sel.value)}&tambo=${encodeURIComponent(tamboActual)}`);
-    if (!vigente()) return;
+    if (este !== gsPedido) return;
     gsDatos = d;
     pintarGestacion();
   } catch (e) {
-    if (!vigente()) return;
+    if (este !== gsPedido) return;
     if (e.calentando) { info.textContent = e.message; gsReintento = setTimeout(cargarGestacion, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    info.textContent = 'No se pudo calcular: ' + e.message;
   }
 }
 document.getElementById('gs-aplicar').addEventListener('click', cargarGestacion);
@@ -288,7 +287,7 @@ document.getElementById('repro-tabs').addEventListener('click', ev => {
     b.setAttribute('aria-pressed', String(b === btn)));
   const tab = btn.dataset.tab;
   document.getElementById('repro-panel-resultados').hidden = tab !== 'resultados';
-  document.getElementById('repro-card').hidden = ['resultados', 'preneces', 'performance', 'partos', 'terneros', 'tasa', 'proyeccion'].includes(tab);
+  document.getElementById('repro-card').hidden = ['resultados', 'preneces', 'performance', 'partos', 'terneros', 'tasa', 'gestacion', 'proyeccion'].includes(tab);
   document.getElementById('repro-panel-preneces').hidden = tab !== 'preneces';
   document.getElementById('repro-panel-performance').hidden = tab !== 'performance';
   document.getElementById('repro-panel-partos').hidden = tab !== 'partos';
