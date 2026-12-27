@@ -28,7 +28,7 @@ function tablaInteractiva(contId, columnas, filas, opciones) {
     if (c.clave === 'rp') return enlaceRP(v) ?? String(v);   // el número de la vaca abre su ficha (static/js/enlace_ficha.js)
     if (c.tipo === 'bool') return v ? '✓' : '';
     if (c.tipo === 'num') return fmt(v);
-    return String(v);
+    return escHtml(String(v));
   }
 
   let vistas = filas.filter(f => columnas.every(c => {
@@ -56,7 +56,7 @@ function tablaInteractiva(contId, columnas, filas, opciones) {
              style="cursor:pointer;user-select:none" title="Clic para ordenar"
         >${c.titulo}${flecha(c)}</th>`).join('')}</tr>
       <tr>${columnas.map(c =>
-        `<th style="padding:3px 6px"><input data-filtro="${c.clave}" value="${st.filtros[c.clave] || ''}"
+        `<th style="padding:3px 6px"><input data-filtro="${c.clave}" value="${escHtml(st.filtros[c.clave] || '')}"
              placeholder="filtrar" style="width:100%;min-width:60px;padding:3px 5px;font-size:11px"></th>`
         ).join('')}</tr>
     </thead>

@@ -3,7 +3,18 @@
 // (`/api/alimentacion/tablero`); no toca la base DelPro. Las tarjetas y el
 // puntaje los calcula el mixer, y se rotulan como suyos.
 // ---------------------------------------------------------------------------
-let tmDatos = null, chartTmViajes = null, chartTmOperarios = null;
+let tmDatos = null, chartTmViajes = null, tmPedido = 0;
+
+// Una tabla con las celdas YA armadas (y escapadas) por quien llama. `textos`: qué columnas, además de la primera, son texto.
+const mxTabla = (cab, filas, textos = []) => {
+  const cl = i => textos.includes(i) ? ' class="texto"' : '';
+  return `<table class="lac-table rcs-tabla"><thead><tr>${cab.map((x, i) => `<th${cl(i)}>${escHtml(x)}</th>`).join('')}</tr></thead><tbody>${
+    filas.map(f => `<tr>${f.map((x, i) => `<td${cl(i)}>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+};
+const mxAvisos = lista => (lista || []).map(a => `<p class="rend-info">Falta una parte. ${escHtml(a)}</p>`).join('');
+// Minutos contra la hora habitual, en palabras. Desde 60 es tarde: el mismo corte del Tablero de Diagnóstico.
+const mxAtraso = x => x == null ? '—' : x === 0 ? 'A la hora habitual' : x > 0 ? `${x} min después` : `${-x} min antes`;
+const mxAtrasoHTML = x => x != null && x >= 30 ? `<span class="rp-e" data-nivel="${x >= EV_ATRASO_MIN ? 'mal' : 'atencion'}">${mxAtraso(x)}</span>` : mxAtraso(x);
 
 // Triángulo ⚠ con la cantidad de alertas de cada día, arriba del gráfico de viajes (como en el portal del mixer).
 // Se activa por gráfico con `plugins.alertasViajes = { valores: [...] }`, uno por punto.
@@ -49,92 +60,67 @@ function dibujarAlertas(chart) {
 }
 Chart.register({ id: 'alertasViajes', afterDraw: dibujarAlertas });
 
-function pintarTableroMixer() {
-  const d = tmDatos;
-  const kpis = document.getElementById('tm-kpis'), info = document.getElementById('tm-info');
-  const avisos = document.getElementById('tm-avisos');
+function limpiarTableroMixer() {
   if (chartTmViajes) { chartTmViajes.destroy(); chartTmViajes = null; }
-  if (chartTmOperarios) { chartTmOperarios.destroy(); chartTmOperarios = null; }
-  document.getElementById('tm-tabla-operarios').innerHTML = '';
-  if (!d.disponible) {
-    kpis.innerHTML = '';
-    avisos.innerHTML = `<div class="aviso">${escHtml(d.mensaje || 'Este tablero no está disponible.')}</div>`;
-    info.textContent = '';
-    return;
-  }
-  info.textContent = `Datos de ${d.proveedor}. Se guardan unos minutos: «Actualizar» los vuelve a pedir.`;
-  avisos.innerHTML = (d.avisos || []).map(a =>
-    `<div class="alerta-caja" style="margin-top:6px"><b>⚠ No se pudo leer una parte del tablero.</b>
-      <div style="margin-top:4px">${escHtml(a)}</div></div>`).join('');
+  ['tm-kpis', 'tm-avisos', 'tm-tabla-operarios'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+  ['tm-viajes', 'tm-operarios'].forEach(id => { document.getElementById(id).hidden = true; });
+}
 
-  const k = d.kpis;
-  const dec = v => v == null ? '—' : Number(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  kpis.innerHTML = !k ? '' : [
-    ['Vacas en ordeñe', k.vacas == null ? '—' : fmt(k.vacas), `según ${escHtml(d.proveedor)}`],
-    ['Producción individual', dec(k.leche_vaca), 'kg de leche por vaca y día'],
-    ['Consumo MS', dec(k.ms_vaca), 'kg de MS por vaca y día'],
-    ['Conversión', dec(k.conversion), 'kg de leche por kg de MS'],
-  ].map(([l, v, sub]) => `<div class="tile"><div class="label">${l}</div>` +
-    `<div class="value">${v}</div><div class="label">${sub}</div></div>`).join('');
+function pintarTableroMixer() {
+  const d = tmDatos, info = document.getElementById('tm-info');
+  limpiarTableroMixer();
+  if (!d.disponible) { info.textContent = d.mensaje || 'Este tablero no está disponible.'; return; }
+  const v = d.viajes || [], k = d.kpis;
+  info.textContent = `Lo que informa ${d.proveedor}` + (v.length ? `, del ${valorTarea(v[0].fecha)} al ${valorTarea(v[v.length - 1].fecha)}.` : '.');
+  document.getElementById('tm-avisos').innerHTML = mxAvisos(d.avisos);
+  if (k) document.getElementById('tm-kpis').innerHTML = entCifras([
+    ['Vacas en ordeñe', entNum(k.vacas), 'Las cargadas en los corrales del mixer.'],
+    ['Leche por vaca', k.leche_vaca == null ? '—' : `${entNum(k.leche_vaca, 1)} kg`, 'Por día.'],
+    ['Comida por vaca', k.ms_vaca == null ? '—' : `${entNum(k.ms_vaca, 1)} kg`, 'De materia seca, por día.'],
+    ['Conversión', entNum(k.conversion, 2), 'Kg de leche por kg de materia seca.']]);
 
-  const v = d.viajes || [];
   if (v.length) {
-    const etiqueta = f => f.slice(8, 10) + '/' + f.slice(5, 7);
-    const alertas = v.map(x => x.alertas);
-    const serie = (label, clave, color, extra) => Object.assign({
-      label, data: v.map(x => x[clave]), borderColor: color, backgroundColor: color,
-      tension: 0.15, pointRadius: 2, borderWidth: 2.5, fill: false }, extra || {});
-    chartTmViajes = dibujar('chart-tm-viajes', chartTmViajes, {
-      type: 'line',
-      data: { labels: v.map(x => etiqueta(x.fecha)), datasets: [
-        serie('Teórica', 'teorica', SERIES[4], { borderDash: [6, 4] }),
-        serie('Carga real', 'carga_real', SERIES[3]),
-        serie('Descarga real', 'descarga_real', SERIES[0]),
-      ] },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        layout: { padding: { top: alertas.some(n => n) ? 30 : 0 } },
-        plugins: {
-          legend: { position: 'bottom' },
-          alertasViajes: alertas.some(n => n) ? { valores: alertas } : null,
-          tooltip: { callbacks: {
-            label: c => `${c.dataset.label}: ${fmt(Math.round(c.parsed.y))} kg`,
-            afterBody: it => alertas[it[0].dataIndex] ? [`⚠ ${alertas[it[0].dataIndex]} alertas ese día`] : [] } },
-        },
-        scales: { y: { beginAtZero: true, ticks: { callback: n => fmt(n) } } },
-      },
-    });
+    const alertas = v.map(x => x.alertas), hoy = v[v.length - 1].fecha === hoyISO();
+    const kg = x => `${fmt(Math.round(x))} kg`;
+    const serie = (label, clave, color, extra) => ({ label, data: v.map(x => x[clave]), borderColor: color, backgroundColor: color,
+      tension: 0, pointRadius: 2, borderWidth: 2, fill: false, ...extra });
+    // Hoy está a medio cargar: no entra en el total.
+    const cerrados = hoy ? v.slice(0, -1) : v, suma = c => cerrados.reduce((s, x) => s + (x[c] || 0), 0);
+    document.getElementById('tm-viajes-que').textContent = (cerrados.length && suma('teorica')
+      ? `En ${cerrados.length} ${cerrados.length === 1 ? 'día' : 'días'} descargó ${entNum(100 * suma('descarga_real') / suma('teorica'), 1)}% de lo que pedía la ración.` : '')
+      + (hoy ? ' El de hoy está sin terminar.' : '') + (alertas.some(n => n) ? ' Arriba, con ⚠, las alertas de cada día.' : '');
+    document.getElementById('tm-viajes').hidden = false;
+    const o = baseOpts(true);
+    o.interaction = { mode: 'index', intersect: false };
+    o.layout = { padding: { top: alertas.some(n => n) ? 30 : 0 } };
+    o.scales.y.ticks = { callback: n => fmt(n) };
+    o.scales.y.title = { display: true, text: 'kg' };
+    o.plugins.legend.position = 'bottom';
+    o.plugins.alertasViajes = alertas.some(n => n) ? { valores: alertas } : null;
+    o.plugins.tooltip = { callbacks: {
+      title: it => it.length ? valorTarea(v[it[0].dataIndex].fecha) : '',
+      label: it => ` ${it.dataset.label}: ${kg(it.parsed.y)}`,
+      afterBody: it => { const n = alertas[it[0].dataIndex]; return n ? [`${n} ${n === 1 ? 'alerta' : 'alertas'} ese día`] : []; } } };
+    chartTmViajes = dibujar('chart-tm-viajes', chartTmViajes, { type: 'line', options: o, data: { labels: v.map(x => etiquetaDia(x.fecha)), datasets: [
+      serie('Lo que pedía la ración', 'teorica', css('--muted'), { borderDash: [6, 4] }),
+      serie('Cargó', 'carga_real', SERIES[6]),
+      serie('Descargó', 'descarga_real', SERIES[0])] } });
   }
 
-  const o = d.operarios;
-  if (o) {
-    const p = o.porcentajes || {};
-    chartTmOperarios = dibujar('chart-tm-operarios', chartTmOperarios, {
-      type: 'doughnut',
-      data: { labels: ['Bien', 'Regular', 'Mal'], datasets: [{
-        data: [p.bien || 0, p.regular || 0, p.mal || 0],
-        backgroundColor: [css('--good'), css('--warning'), css('--critical')],
-        borderColor: css('--surface-1'), borderWidth: 2 }] },
-      options: { responsive: true, maintainAspectRatio: false, cutout: '68%',
-        plugins: {
-          legend: { position: 'bottom', labels: { boxWidth: 12, boxHeight: 12 } },
-          tooltip: { callbacks: { label: c => `${c.label}: ${c.parsed.toLocaleString('es-AR')} %` } },
-          centro: { valor: o.puntaje == null ? '—' : dec(o.puntaje), etiqueta: 'puntaje' } } },
-    });
-    // De mayor a menor puntaje, como el portal del mixer (la tabla guarda su orden en el contenedor).
-    document.getElementById('tm-tabla-operarios')._tabla = { orden: 'puntaje', asc: false, filtros: {} };
-    tablaInteractiva('tm-tabla-operarios', [
-      { clave: 'nombre', titulo: 'Operario', tipo: 'texto' },
-      { clave: 'puntaje', titulo: 'Puntaje', tipo: 'num', fmt: x => x == null ? '—' : `<b>${dec(x)}</b>` },
-      { clave: 'cargas', titulo: 'Cargas', tipo: 'num' },
-      { clave: 'descargas', titulo: 'Descargas', tipo: 'num' },
-    ], o.lista || [], { orden: 'puntaje' });
+  const op = d.operarios;
+  if (op) {
+    const p = op.porcentajes || {}, con = ['bien', 'regular', 'mal'].filter(x => p[x] != null);
+    document.getElementById('tm-puntaje').textContent = `En conjunto, ${entNum(op.puntaje, 2)}.`
+      + (con.length ? ` ${con.map(x => `${entNum(p[x], p[x] % 1 ? 1 : 0)}% ${x}`).join(', ')}.` : '') + ` Lo calcula ${d.proveedor}.`;
+    document.getElementById('tm-tabla-operarios').innerHTML = mxTabla(['Operario', 'Puntaje', 'Cargas', 'Descargas'],
+      (op.lista || []).slice().sort((a, b) => (b.puntaje ?? -1) - (a.puntaje ?? -1))
+        .map(x => [escHtml(x.nombre || 'Sin nombre'), entNum(x.puntaje, 2), entNum(x.cargas), entNum(x.descargas)]));
+    document.getElementById('tm-operarios').hidden = false;
   }
 }
 
 // ---- Entrega de comida contra producción, por rodeo (/api/alimentacion/entrega-vs-produccion) -------------------
-let evDatos = null, chartEv = null;
+let evDatos = null, chartEv = null, evPedido = 0;
 const EV_ATRASO_MIN = 60;      // el mismo corte del Tablero: 60 minutos o más de atraso es «tarde»
 const EV_ANCHO_ANGOSTO = 600;   // por debajo, el gráfico se arma para el celular (ver graficarEntrega)
 
@@ -146,12 +132,11 @@ function pintarEntregaVsProduccion() {
   const d = evDatos, sel = document.getElementById('ev-rodeo');
   const avisos = document.getElementById('ev-avisos'), info = document.getElementById('ev-info');
   if (chartEv) { chartEv.destroy(); chartEv = null; }
-  document.getElementById('ev-tabla').innerHTML = '';
-  if (!d || !d.disponible) {
-    avisos.innerHTML = d && d.mensaje ? `<div class="aviso">${escHtml(d.mensaje)}</div>` : '';
-    sel.innerHTML = ''; info.textContent = '';
-    return;
-  }
+  const cuerpo = document.getElementById('ev-cuerpo');
+  document.getElementById('ev-tabla').innerHTML = avisos.innerHTML = '';
+  cuerpo.hidden = true;
+  document.getElementById('ev-bloque').hidden = !!d && !d.disponible;      // el motivo ya lo dice el renglón de arriba
+  if (!d || !d.disponible) { sel.innerHTML = ''; info.textContent = d && d.mensaje ? d.mensaje : ''; return; }
   const rodeos = d.rodeos || [];
   const previo = sel.value;
   sel.innerHTML = rodeos.map(r => `<option value="${escHtml(r.rodeo)}">${escHtml(r.rodeo)}</option>`).join('');
@@ -159,33 +144,20 @@ function pintarEntregaVsProduccion() {
   // solo la entrega, y cuando era el primero de la lista el gráfico parecía no haber cargado.
   const r = rodeos.find(x => x.rodeo === previo) || rodeos.find(x => x.con_leche) || rodeos[0];
   if (r) sel.value = r.rodeo;
-  avisos.innerHTML = (d.avisos || []).map(a =>
-    `<div class="alerta-caja" style="margin-top:6px"><b>⚠ Falta una parte.</b><div style="margin-top:4px">${escHtml(a)}</div></div>`).join('');
+  avisos.innerHTML = mxAvisos(d.avisos);
   if (!r) { info.textContent = 'Sin entregas en el período.'; return; }
-  const v = d.ventana || {};
-  info.textContent = `${v.desde ? v.desde.slice(8, 10) + '/' + v.desde.slice(5, 7) : ''} al ` +
-    `${v.hasta ? v.hasta.slice(8, 10) + '/' + v.hasta.slice(5, 7) : ''}` +
-    (r.habitual != null ? ` · primera comida habitual de este rodeo: ${opHora(r.habitual)}` : '') +
-    (r.con_leche ? '' : ' · este rodeo no tiene un grupo de DelPro asignado en Conciliación: se muestra solo la entrega');
-
-  const dias = r.dias || [];
+  const v = d.ventana || {}, dias = r.dias || [], tarde = dias.filter(x => x.atraso >= EV_ATRASO_MIN).length;
+  info.textContent = `Del ${valorTarea(v.desde)} al ${valorTarea(v.hasta)}.` +
+    (r.habitual != null ? ` La primera comida suele ser a las ${opHora(r.habitual)}. ` + (tarde
+      ? `Llegó 60 minutos tarde o más en ${tarde} de ${dias.length} días.` : 'Ningún día llegó 60 minutos tarde.') : '') +
+    (r.con_leche ? '' : ' Este rodeo no tiene un grupo de DelPro asignado en Conciliación de grupos: se muestra solo la entrega.');
+  cuerpo.hidden = false;
   graficarEntrega(dias);
-  document.getElementById('ev-tabla')._tabla = { orden: 'fecha', asc: false, filtros: {} };
-  tablaInteractiva('ev-tabla', [
-    { clave: 'fecha', titulo: 'Día', tipo: 'texto', fmt: x => escHtml(opDia(x)) },
-    { clave: 'leche_vaca', titulo: 'Leche/vaca', tipo: 'num', fmt: x => x == null ? '—' : x.toLocaleString('es-AR', { maximumFractionDigits: 1 }) },
-    { clave: 'vacas', titulo: 'Vacas', tipo: 'num', fmt: x => x == null ? '—' : fmt(x) },
-    { clave: 'cumplimiento', titulo: 'Cumplimiento', tipo: 'num', fmt: x => x == null ? '—' : x.toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' %' },
-    { clave: 'kg_real', titulo: 'Kg entregados', tipo: 'num', fmt: (x, f) => `${fmt(Math.round(x))} / ${fmt(Math.round(f.kg_teorico))}` },
-    { clave: 'primera', titulo: 'Primera comida', tipo: 'num', fmt: x => x == null ? '<span class="aviso">no comió</span>' : `<b>${opHora(x)}</b>` },
-    { clave: 'atraso', titulo: 'Atraso', tipo: 'num', fmt: x => {
-        if (x == null) return '—';
-        if (x >= EV_ATRASO_MIN) return `<span class="chip rojo">+${x} min</span>`;
-        if (x >= 30) return `<span class="chip ambar">+${x} min</span>`;
-        return x > 0 ? `+${x} min` : `${x} min`;
-      } },
-    { clave: 'alertas', titulo: 'Alertas', tipo: 'num', fmt: x => x ? `<b>${x}</b>` : '0' },
-  ], dias, { orden: 'fecha' });
+  document.getElementById('ev-tabla').innerHTML = mxTabla(
+    ['Día', 'Leche por vaca', 'Vacas', 'Entregado', 'Pedía la ración', 'Cumplimiento', 'Primera comida', 'Contra lo habitual', 'Alertas'],
+    dias.slice().reverse().map(x => [valorTarea(x.fecha), x.leche_vaca == null ? '—' : `${entNum(x.leche_vaca, 1)} kg`, entNum(x.vacas),
+      `${entNum(x.kg_real)} kg`, `${entNum(x.kg_teorico)} kg`, x.cumplimiento == null ? '—' : `${entNum(x.cumplimiento, 1)}%`,
+      x.primera == null ? 'No comió' : opHora(x.primera), mxAtrasoHTML(x.atraso), entNum(x.alertas)]));
 }
 
 function graficarEntrega(dias) {
@@ -207,11 +179,11 @@ function graficarEntrega(dias) {
       // Línea y no barras: el eje de la leche no arranca en cero (47 contra 50 kg no se ve desde cero) y unas barras con el
       // eje cortado exagerarían la diferencia. Los puntos ámbar son los días con la primera comida tardía.
       { label: nombre('Leche por vaca (DelPro)', 'Leche/vaca (kg)'), data: dias.map(x => x.leche_vaca), yAxisID: 'y',
-        borderColor: SERIES[0], backgroundColor: SERIES[0], tension: 0.15, borderWidth: 3, spanGaps: false,
+        borderColor: SERIES[0], backgroundColor: SERIES[0], tension: 0, borderWidth: 3, spanGaps: false,
         pointRadius: dias.map(x => tarde(x) ? 7 : 3), pointBackgroundColor: dias.map(x => tarde(x) ? css('--warning') : SERIES[0]),
         pointBorderColor: dias.map(x => tarde(x) ? css('--warning') : SERIES[0]) },
       { label: nombre('Cumplimiento de la entrega (%)', 'Cumplimiento (%)'), data: dias.map(x => x.cumplimiento), yAxisID: 'y1',
-        borderColor: SERIES[4], backgroundColor: SERIES[4], borderDash: [6, 4], tension: 0.15, pointRadius: 2,
+        borderColor: SERIES[6], backgroundColor: SERIES[6], borderDash: [6, 4], tension: 0, pointRadius: 2,
         borderWidth: 2, spanGaps: false },
       // Atraso de la primera comida, en una franja propia abajo (eje y2) para no pisar las líneas. Un día que comió ANTES de
       // lo habitual cuenta 0 (no hay atraso); el tooltip y la tabla muestran el número real.
@@ -231,16 +203,16 @@ function graficarEntrega(dias) {
         legend: { position: 'bottom', ...(angosto ? { labels: { boxWidth: 10, boxHeight: 10, font: { size: 11 } } } : {}) },
         alertasViajes: alertas.some(n => n) ? { valores: alertas } : null,
         tooltip: { ...(angosto ? { titleFont: { size: 11 }, bodyFont: { size: 11 }, boxWidth: 8, boxHeight: 8 } : {}),
-          callbacks: { label: c => c.datasetIndex === 2
+          callbacks: { title: it => it.length ? valorTarea(dias[it[0].dataIndex].fecha) : '', label: c => c.datasetIndex === 2
           ? `${c.dataset.label}: ${c.raw == null ? '—' : c.raw} min` : `${c.dataset.label}: ${c.formattedValue}`,
           afterBody: it => {
           const x = dias[it[0].dataIndex];
           const comida = x.primera == null ? 'Sin comida ese día' : `Primera comida ${opHora(x.primera)}`;
-          const contra = x.primera == null || x.atraso == null ? '' : `${x.atraso > 0 ? '+' : ''}${x.atraso} min contra lo habitual`;
+          const contra = x.primera == null || !x.atraso ? '' : `${mxAtraso(x.atraso)} de lo habitual`;
           // En el celular el renglón entero no entra: va en dos.
-          const l = !contra ? [comida] : angosto ? [comida, contra] : [`${comida} (${contra})`];
-          l.push(`Entregó ${fmt(Math.round(x.kg_real))} de ${fmt(Math.round(x.kg_teorico))} kg teóricos`);
-          if (x.alertas) l.push(`⚠ ${x.alertas} alerta(s) del mixer`);
+          const l = !contra ? [comida] : angosto ? [comida, contra] : [`${comida}, ${contra}`];
+          l.push(`Entregó ${fmt(Math.round(x.kg_real))} de ${fmt(Math.round(x.kg_teorico))} kg que pedía la ración`);
+          if (x.alertas) l.push(`${x.alertas} ${x.alertas === 1 ? 'alerta' : 'alertas'} del mixer`);
           return l;
         } } },
       },
@@ -257,7 +229,7 @@ function graficarEntrega(dias) {
         y: { position: 'left', stack: 'izq', stackWeight: 3, beginAtZero: false, ...lugar, ticks: { ...chico },
              grid: { ...sinMarcas }, title: titulo('kg de leche por vaca') },
         y1: { position: 'right', stack: 'der', stackWeight: 3, beginAtZero: false, suggestedMin: 80, suggestedMax: 120, ...lugar,
-              grid: { drawOnChartArea: false, ...sinMarcas }, ticks: { callback: n => n + ' %', ...chico },
+              grid: { drawOnChartArea: false, ...sinMarcas }, ticks: { callback: n => n + '%', ...chico },
               title: titulo('cumplimiento') },
         y3: { position: 'right', stack: 'der', stackWeight: 2, min: 0, max: evTopeAtraso,
               grid: { drawOnChartArea: false, ...sinMarcas }, border: { display: false }, ticks: { display: false } },
@@ -268,36 +240,37 @@ function graficarEntrega(dias) {
 
 async function cargarEntregaVsProduccion(refrescar) {
   const info = document.getElementById('ev-info');
-  info.textContent = 'Consultando la entrega y la leche…';
+  const este = ++evPedido, tambo = tamboActual, vigente = () => este === evPedido && tambo === tamboActual;
+  evDatos = null;
+  pintarEntregaVsProduccion();       // nada del tambo anterior mientras se lee, ni después si falla
+  info.textContent = 'Leyendo la entrega y la leche…';
   try {
-    evDatos = await pedirJSON('/api/alimentacion/entrega-vs-produccion?tambo=' + encodeURIComponent(tamboActual) +
-      (refrescar ? '&refrescar=1' : ''));
+    const d = await pedirJSON('/api/alimentacion/entrega-vs-produccion?tambo=' + encodeURIComponent(tambo) + (refrescar ? '&refrescar=1' : ''));
+    if (!vigente()) return;
+    evDatos = d;
     pintarEntregaVsProduccion();
-  } catch (e) {
-    evDatos = null;
-    info.textContent = 'Error: ' + e.message;
-  }
+  } catch (e) { if (vigente()) info.textContent = 'No se pudo leer la entrega: ' + e.message; }
 }
 
 document.getElementById('ev-rodeo').addEventListener('change', () => { if (evDatos) pintarEntregaVsProduccion(); });
 
 async function cargarTableroMixer(refrescar) {
   const info = document.getElementById('tm-info');
-  info.textContent = 'Consultando al mixer…';
+  const este = ++tmPedido, tambo = tamboActual, vigente = () => este === tmPedido && tambo === tamboActual;
+  tmDatos = null;
+  limpiarTableroMixer();
+  info.textContent = 'Leyendo el mixer…';
   cargarEntregaVsProduccion(refrescar);
   try {
-    tmDatos = await pedirJSON('/api/alimentacion/tablero?tambo=' + encodeURIComponent(tamboActual) +
-      (refrescar ? '&refrescar=1' : ''));
+    const d = await pedirJSON('/api/alimentacion/tablero?tambo=' + encodeURIComponent(tambo) + (refrescar ? '&refrescar=1' : ''));
+    if (!vigente()) return;
+    tmDatos = d;
     pintarTableroMixer();
-  } catch (e) {
-    tmDatos = null;
-    info.textContent = 'Error: ' + e.message;
-  }
+  } catch (e) { if (vigente()) info.textContent = 'No se pudo leer el mixer: ' + e.message; }
 }
 
 document.getElementById('tm-refrescar').addEventListener('click', () => cargarTableroMixer(true));
-document.getElementById('tm-ver-operarios').addEventListener('click', (ev) => {
-  ev.preventDefault();
+document.getElementById('tm-ver-operarios').addEventListener('click', () => {
   document.querySelector('#alim-tabs [data-tab="operarios"]').click();
 });
 
@@ -305,7 +278,8 @@ document.getElementById('tm-ver-operarios').addEventListener('click', (ev) => {
 // Operarios del mixer: calificación (la calcula el mixer) junto con los eventos que detecta, cada alerta atribuida
 // al operario de la acción que la provocó (ver operarios.py). Todo viene de `/api/alimentacion/operarios`.
 // ---------------------------------------------------------------------------
-let opDatos = null, chartOpAlertas = null;
+let opDatos = null, chartOpAlertas = null, opPedido = 0;
+const OP_COLORES = [0, 6, 3, 2, 7, 1, 4, 5];        // el verde y el rojo al final: son de los estados
 
 // Nombres cortos de los tipos de alerta de MixerOne (el título completo va en el detalle y en el tooltip).
 const OP_TIPO_CORTO = { N02: 'Kg modificados', N04: 'Fuera del corral', N05: 'Stock bajo', N06: 'Carga rápida',
@@ -315,139 +289,101 @@ const opDia = iso => new Date(iso + 'T00:00:00').toLocaleDateString('es-AR', { w
 const opHora = min => min == null ? '—' :
   `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
-function pintarOperarios() {
-  const d = opDatos;
-  const kpis = document.getElementById('op-kpis'), info = document.getElementById('op-info');
-  const avisos = document.getElementById('op-avisos');
+function limpiarOperarios() {
   if (chartOpAlertas) { chartOpAlertas.destroy(); chartOpAlertas = null; }
-  ['op-tabla', 'op-tabla-comidas', 'op-tabla-alertas', 'op-gestion'].forEach(id => document.getElementById(id).innerHTML = '');
-  if (!d.disponible) {
-    kpis.innerHTML = '';
-    avisos.innerHTML = `<div class="aviso">${escHtml(d.mensaje || 'Este análisis no está disponible.')}</div>`;
-    info.textContent = '';
-    return;
-  }
-  const v = d.ventana || {}, r = d.resumen || {}, tipos = d.tipos || {};
-  const dmy = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '—';
-  info.textContent = `Datos de ${d.proveedor}, del ${dmy(v.desde)} al ${dmy(v.hasta)}` +
-    (v.hasta ? '/' + v.hasta.slice(0, 4) : '') + '. Es la misma ventana que muestra el tablero del mixer.';
-  avisos.innerHTML = (d.avisos || []).map(a =>
-    `<div class="alerta-caja" style="margin-top:6px"><b>⚠ No se pudo leer una parte.</b>
-      <div style="margin-top:4px">${escHtml(a)}</div></div>`).join('');
-
-  const dec = x => x == null ? '—' : Number(x).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const pct = r.alertas ? Math.round(100 * r.atribuidas / r.alertas) : null;
-  kpis.innerHTML = [
-    ['Puntaje de operarios', dec(r.puntaje), `lo calcula ${escHtml(d.proveedor)}`],
-    ['Alertas detectadas', fmt(r.alertas), `en el período`],
-    ['De una persona', fmt(r.atribuidas), pct == null ? '' : `${pct} % de las alertas`],
-    ['De la gestión', fmt(r.sin_atribuir), 'stock, consumo de un rodeo, rodeo sin alimentar'],
-  ].map(([l, x, sub]) => `<div class="tile"><div class="label">${l}</div>` +
-    `<div class="value">${x}</div><div class="label">${sub}</div></div>`).join('');
-
-  const ops = d.operarios || [];
-  document.getElementById('op-tabla')._tabla = { orden: 'alertas', asc: false, filtros: {} };
-  tablaInteractiva('op-tabla', [
-    { clave: 'nombre', titulo: 'Operario', tipo: 'texto' },
-    { clave: 'rol', titulo: 'Hace', tipo: 'texto', fmt: x => x || '—' },
-    { clave: 'puntaje', titulo: 'Puntaje', tipo: 'num', fmt: x => x == null ? '—' : `<b>${dec(x)}</b>` },
-    { clave: 'cargas', titulo: 'Cargas', tipo: 'num' },
-    { clave: 'descargas', titulo: 'Descargas', tipo: 'num' },
-    { clave: 'desvio_kg_pct', titulo: 'Desvío de kg en cargas', tipo: 'num',
-      fmt: x => x == null ? '—' : x.toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' %' },
-    { clave: 'alertas', titulo: 'Alertas', tipo: 'num', fmt: x => `<b>${fmt(x)}</b>` },
-    { clave: 'alertas_cada_100', titulo: 'Cada 100 acciones', tipo: 'num',
-      fmt: x => x == null ? '—' : x.toLocaleString('es-AR', { maximumFractionDigits: 1 }) },
-    { clave: 'alertas_por_tipo', titulo: 'Qué tipo', tipo: 'texto',
-      fmt: (x, f) => Object.entries(x || {}).sort((a, b) => b[1] - a[1])
-        .map(([c, n]) => `${escHtml(opTipo(c, tipos))} ${n}`).join(' · ') || '—' },
-  ], ops, { orden: 'alertas' });
-
-  const codigos = [...new Set(ops.flatMap(o => Object.keys(o.alertas_por_tipo || {})))].sort();
-  if (codigos.length) {
-    chartOpAlertas = dibujar('chart-op-alertas', chartOpAlertas, {
-      type: 'bar',
-      data: { labels: ops.map(o => o.nombre), datasets: codigos.map((c, i) => ({
-        label: opTipo(c, tipos), data: ops.map(o => (o.alertas_por_tipo || {})[c] || 0),
-        backgroundColor: SERIES[i % SERIES.length], stack: 'alertas' })) },
-      options: { responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { position: 'bottom' }, title: { display: true, text: 'Alertas por operario y por tipo' } },
-        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } },
-    });
-  }
-
-  const comidas = (d.primeras_comidas || []).map(c => ({ ...c, dia: opDia(c.fecha),
-    retraso_txt: c.retraso == null ? null : c.retraso }));
-  document.getElementById('op-tabla-comidas')._tabla = { orden: 'fecha', asc: false, filtros: {} };
-  tablaInteractiva('op-tabla-comidas', [
-    { clave: 'fecha', titulo: 'Día', tipo: 'texto', fmt: (x, f) => escHtml(f.dia) },
-    { clave: 'primera', titulo: 'Primera comida', tipo: 'num', fmt: x => `<b>${opHora(x)}</b>` },
-    { clave: 'operario', titulo: 'Quién', tipo: 'texto', fmt: x => x ? escHtml(x) : '<span class="aviso">sin dato</span>' },
-    { clave: 'habitual', titulo: 'Lo habitual', tipo: 'num', fmt: x => opHora(x) },
-    { clave: 'retraso', titulo: 'Atraso', tipo: 'num', fmt: x => {
-        if (x == null) return '<span class="aviso">sin historia</span>';
-        if (x >= 60) return `<span class="chip rojo">+${x} min</span>`;
-        if (x >= 30) return `<span class="chip ambar">+${x} min</span>`;
-        return x > 0 ? `+${x} min` : `${x} min`;
-      } },
-  ], comidas, { orden: 'fecha' });
-
-  const g = d.sin_operario || {};
-  document.getElementById('op-gestion').innerHTML = g.total
-    ? `<div class="aviso">${fmt(g.total)} alertas que no se atribuyen a una persona: ` +
-      Object.entries(g.por_tipo || {}).map(([c, n]) => `<b>${escHtml(opTipo(c, tipos))}</b> ${n}`).join(' · ') + '.</div>'
-    : '<div class="aviso">Todas las alertas del período se atribuyeron a una persona.</div>';
-
-  const filas = (d.alertas || []).map(a => ({
-    fecha: a.fecha, hora: a.hora, tipo: opTipo(a.codigo, tipos), titulo: a.tipo || '', operario: a.operario || '',
-    donde: [a.rodeo, a.insumo].filter(Boolean).join(' · '), mensaje: a.mensaje || '',
-    mx: `https://mixerone.net/app/main/trips?d=${a.fecha.slice(8, 10)}/${a.fecha.slice(5, 7)}/${a.fecha.slice(0, 4)}`,
-  }));
-  document.getElementById('op-tabla-alertas')._tabla = { orden: 'fecha', asc: false, filtros: {} };
-  tablaInteractiva('op-tabla-alertas', [
-    { clave: 'fecha', titulo: 'Día', tipo: 'texto', fmt: (x, f) => escHtml(opDia(x) + ' ' + f.hora) },
-    { clave: 'tipo', titulo: 'Tipo', tipo: 'texto', fmt: (x, f) => `<span title="${escHtml(f.titulo)}">${escHtml(x)}</span>` },
-    { clave: 'operario', titulo: 'Operario', tipo: 'texto', fmt: x => x ? escHtml(x) : '<span class="aviso">gestión</span>' },
-    { clave: 'donde', titulo: 'Rodeo / insumo', tipo: 'texto' },
-    { clave: 'mensaje', titulo: 'Detalle', tipo: 'texto' },
-    { clave: 'mx', titulo: 'MixerOne', tipo: 'texto', fmt: x => `<a href="${escHtml(x)}" target="_blank" rel="noopener">viajes del día ↗</a>` },
-  ], filas, { orden: 'fecha' });
+  ['op-kpis', 'op-avisos', 'op-tabla', 'op-tabla-comidas', 'op-tabla-alertas'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+  document.getElementById('op-gestion').textContent = '';
+  document.getElementById('op-cuerpo').hidden = true;
 }
 
-// Estado de la copia local de las alertas (alertas_guardadas.py): que se vea que se están guardando sola.
-async function cargarCopiaDeAlertas() {
+function pintarOperarios() {
+  const d = opDatos, info = document.getElementById('op-info');
+  limpiarOperarios();
+  if (!d.disponible) { info.textContent = d.mensaje || 'Este análisis no está disponible.'; return; }
+  const v = d.ventana || {}, r = d.resumen || {}, tipos = d.tipos || {}, ops = d.operarios || [];
+  const porTipo = x => Object.entries(x || {}).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${opTipo(c, tipos)} ${fmt(n)}`).join(', ');
+  info.textContent = v.desde ? `Del ${valorTarea(v.desde)} al ${valorTarea(v.hasta)}, los mismos días que muestra ${d.proveedor}.` : `Lo que informa ${d.proveedor}.`;
+  document.getElementById('op-avisos').innerHTML = mxAvisos(d.avisos);
+  document.getElementById('op-kpis').innerHTML = entCifras([
+    ['Puntaje de los operarios', entNum(r.puntaje, 2), `Lo calcula ${d.proveedor}.`],
+    ['Alertas', entNum(r.alertas), 'Las que detectó el mixer en esos días.'],
+    ['Por algo que hizo una persona', entNum(r.atribuidas), r.alertas ? `${Math.round(100 * r.atribuidas / r.alertas)}% de las alertas.` : ''],
+    ['De la gestión del tambo', entNum(r.sin_atribuir), 'O sin saber de quién.']]);
+  document.getElementById('op-cuerpo').hidden = false;
+
+  document.getElementById('op-tabla').innerHTML = !ops.length ? '<p class="rend-info">No hay cargas ni descargas con operario en esos días.</p>' : mxTabla(
+    ['Operario', 'Qué hace', 'Puntaje', 'Cargas', 'Descargas', 'Desvío al cargar', 'Alertas', 'Cada 100 acciones'],
+    ops.map(o => [escHtml(o.nombre), escHtml(o.rol || '—'), entNum(o.puntaje, 2), entNum(o.cargas), entNum(o.descargas),
+      o.desvio_kg_pct == null ? '—' : `${entNum(o.desvio_kg_pct, 1)}%`, `${entNum(o.alertas)}<small>${escHtml(porTipo(o.alertas_por_tipo))}</small>`,
+      entNum(o.alertas_cada_100, 1)]), [1]);
+
+  const con = ops.filter(o => o.alertas), codigos = [...new Set(con.flatMap(o => Object.keys(o.alertas_por_tipo || {})))].sort();
+  const caja = document.getElementById('op-caja');
+  caja.hidden = !codigos.length;
+  if (codigos.length) {
+    caja.style.height = `${90 + 38 * con.length}px`;
+    const o = baseOpts(true);
+    o.indexAxis = 'y';
+    o.interaction = { mode: 'index', axis: 'y', intersect: false };
+    o.plugins.legend.position = 'bottom';
+    o.scales = { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, grid: { color: css('--grid') }, title: { display: true, text: 'alertas' } },
+                 y: { stacked: true, grid: { display: false } } };
+    chartOpAlertas = dibujar('chart-op-alertas', chartOpAlertas, { type: 'bar', options: o, data: { labels: con.map(x => x.nombre),
+      datasets: codigos.map((c, i) => ({ label: opTipo(c, tipos), data: con.map(x => (x.alertas_por_tipo || {})[c] || 0),
+        backgroundColor: SERIES[OP_COLORES[i % OP_COLORES.length]], maxBarThickness: 22 })) } });
+  }
+  const g = d.sin_operario || {};
+  document.getElementById('op-gestion').textContent = g.total ? `Sin una persona detrás: ${porTipo(g.por_tipo)}.`
+    : r.alertas ? 'Todas las alertas son por algo que hizo una persona.' : '';
+
+  const comidas = (d.primeras_comidas || []).slice().sort((a, b) => a.fecha < b.fecha ? 1 : -1);
+  document.getElementById('op-comidas').hidden = !comidas.length;
+  document.getElementById('op-tabla-comidas').innerHTML = mxTabla(['Día', 'Quién', 'Hora', 'Hora habitual', 'Contra lo habitual'],
+    comidas.map(c => [valorTarea(c.fecha), escHtml(c.operario || 'Sin dato'), opHora(c.primera), opHora(c.habitual), mxAtrasoHTML(c.retraso)]), [1]);
+
+  const filas = (d.alertas || []).map(a => ({ momento: `${a.fecha} ${a.hora || ''}`.trim(), tipo: opTipo(a.codigo, tipos), operario: a.operario || 'De la gestión',
+    donde: [a.rodeo, a.insumo].filter(Boolean).join(', ') || null, mensaje: a.mensaje || null,
+    mx: `https://mixerone.net/app/main/trips?d=${a.fecha.slice(8, 10)}/${a.fecha.slice(5, 7)}/${a.fecha.slice(0, 4)}` }));
+  document.getElementById('op-detalle').hidden = !filas.length;
+  document.getElementById('op-tabla-alertas')._tabla = { orden: 'momento', asc: false, filtros: {} };
+  tablaInteractiva('op-tabla-alertas', [
+    { clave: 'momento', titulo: 'Cuándo', tipo: 'texto', fmt: x => escHtml(valorTarea(x)), buscar: f => valorTarea(f.momento) },
+    { clave: 'tipo', titulo: 'Tipo', tipo: 'texto' },
+    { clave: 'operario', titulo: 'Operario', tipo: 'texto' },
+    { clave: 'donde', titulo: 'Rodeo o insumo', tipo: 'texto' },
+    { clave: 'mensaje', titulo: 'Detalle', tipo: 'texto' },
+    { clave: 'mx', titulo: 'En MixerOne', tipo: 'texto', fmt: x => `<a href="${escHtml(x)}" target="_blank" rel="noopener">Viajes del día</a>`, buscar: () => '' },
+  ], filas, { orden: 'momento' });
+}
+
+// Estado de la copia local de las alertas (alertas_guardadas.py): que se vea si se están guardando solas.
+async function cargarCopiaDeAlertas(vigente) {
   const el = document.getElementById('op-copia');
+  el.textContent = '';
   try {
     const c = await pedirJSON('/api/alimentacion/alertas-copia?tambo=' + encodeURIComponent(tamboActual));
-    const dmy = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '—';
-    const s = c.ultima_sincronizacion;
-    if (!s) { el.textContent = 'Copia de seguridad de las alertas: todavía no se copió nada. Se copia sola unos minutos ' +
-      'después de que arranca el servidor y después cada 6 horas.'; return; }
-    const cuando = new Date(s.cuando).toLocaleString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit',
-      hour: '2-digit', minute: '2-digit' });
-    if (s.omitido) {            // el tambo no está configurado con un sistema que dé alertas: se dice por qué
-      el.innerHTML = `Copia de seguridad de las alertas: <b style="color:var(--critical)">no se está copiando</b> — ` +
-        `${escHtml(s.omitido)} (${escHtml(cuando)}).`;
-      return;
-    }
-    el.innerHTML = `Copia de seguridad de las alertas: <b>${fmt(c.total)}</b> guardadas (del ${dmy(c.desde)} al ` +
-      `${dmy(c.hasta)}). Última sincronización: ${escHtml(cuando)}` +
-      (s.error ? ` — <b style="color:var(--critical)">falló: ${escHtml(s.error)}</b>` : '') + '.';
-  } catch (e) { el.textContent = ''; }
+    if (!vigente()) return;
+    const s = c.ultima_sincronizacion, cuando = s && valorTarea(s.cuando);
+    el.textContent = !s ? 'LactIA todavía no copió las alertas. Lo hace sola al arrancar el servidor y cada 6 horas.'
+      : s.omitido ? `LactIA no está copiando las alertas: ${s.omitido} (${cuando}).`
+      : `LactIA tiene copiadas ${fmt(c.total)} alertas, del ${valorTarea(c.desde)} al ${valorTarea(c.hasta)}. `
+        + (s.error ? `La última copia falló, ${cuando}: ${s.error}` : `Última copia: ${cuando}.`);
+  } catch (e) { /* es un dato al pie: sin él la pantalla sirve igual */ }
 }
 
 async function cargarOperarios(refrescar) {
   const info = document.getElementById('op-info');
-  info.textContent = 'Consultando al mixer… (puede tardar unos segundos: son los viajes de un mes y todas las alertas)';
-  cargarCopiaDeAlertas();
+  const este = ++opPedido, tambo = tamboActual, vigente = () => este === opPedido && tambo === tamboActual;
+  opDatos = null;
+  limpiarOperarios();
+  info.textContent = 'Leyendo el mixer. Son los viajes de un mes y todas las alertas: puede tardar.';
+  cargarCopiaDeAlertas(vigente);
   try {
-    opDatos = await pedirJSON('/api/alimentacion/operarios?tambo=' + encodeURIComponent(tamboActual) +
-      (refrescar ? '&refrescar=1' : ''));
+    const d = await pedirJSON('/api/alimentacion/operarios?tambo=' + encodeURIComponent(tambo) + (refrescar ? '&refrescar=1' : ''));
+    if (!vigente()) return;
+    opDatos = d;
     pintarOperarios();
-  } catch (e) {
-    opDatos = null;
-    info.textContent = 'Error: ' + e.message;
-  }
+  } catch (e) { if (vigente()) info.textContent = 'No se pudo leer el mixer: ' + e.message; }
 }
 
 document.getElementById('op-refrescar').addEventListener('click', () => cargarOperarios(true));

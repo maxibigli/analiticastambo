@@ -5930,4 +5930,7 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
   * **Entrega de Leche** (`entregas.js`, `balance.js` y la comparación en `repro_gestacion_y_performance.js`): cuatro secciones, cada una con sus fechas. La temperatura dice primero cuántas cargas A LA VENTA pasaron los 4 °C y nombra aparte las de otros destinos. Las bacterias muestran la última entrega que las informó, con su fecha; sin dato no se dice que están normales. Cada sección tiene su contador de pedidos: al cambiar de tambo se borra y lo que llega tarde se descarta.
   * **Análisis de Rentabilidad** (`_rentabilidad.html`, `_recria.html`, `tests/test_rentabilidad_pantalla.py`): lo que se guarda va al tambo y al mes con
     que se abrió el formulario (`abierto`), nunca a lo que digan los selectores; al cambiar de tambo se vacía y no se puede guardar hasta que lea.
+  * **Alimentación, en curso**: el encabezado, «Tablero del mixer» y «Operarios del mixer» (`static/js/pagina/mixer.js`, `tests/test_mixer_pantalla.py`,
+    `tests/test_entrega_pantalla.py`): nada del tambo anterior queda a la vista ni llega tarde. Faltan las otras cuatro pestañas. `tablaInteractiva` ahora escapa
+    el texto de las columnas sin `fmt`; una columna con `fmt` tiene que escapar lo suyo.
   * La portada va en **kg**, no en litros: es lo que mide DelPro. La curva de leche por hora y el resumen de los tres ordeños de la muestra no están: piden una consulta nueva.

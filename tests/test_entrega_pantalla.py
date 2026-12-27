@@ -78,6 +78,7 @@ const escHtml = s => String(s), fmt = x => String(x), css = () => '#000';
 let opDia = x => x, opHora = x => String(x);
 const SERIES = ['a', 'b', 'c', 'd', 'e'], EV_ATRASO_MIN = 60;
 let evDatos = null, chartEv = null, cfg = null, dibujos = 0;
+const valorTarea = x => String(x), entNum = x => String(x);
 const pendientes = [], setTimeout = f => pendientes.push(f);
 const dibujar = (id, ref, c) => { cfg = c; dibujos++; return { destroy() {} }; }, tablaInteractiva = () => {};
 """
@@ -85,7 +86,9 @@ const dibujar = (id, ref, c) => { cfg = c; dibujos++; return { destroy() {} }; }
 
 def pantalla() -> str:
     """La pantalla de mentira con las funciones REALES que pintan el gráfico."""
-    return (PANTALLA + constante("EV_ANCHO_ANGOSTO") + funcion("function evEsAngosto(") +
+    mixer = pagina_web.fuente()
+    ayudas = mixer[mixer.index("const mxTabla = "):mixer.index("// Triángulo ⚠")]
+    return (PANTALLA + ayudas + constante("EV_ANCHO_ANGOSTO") + funcion("function evEsAngosto(") +
             funcion("function graficarEntrega(") + funcion("function pintarEntregaVsProduccion()"))
 
 
@@ -218,10 +221,10 @@ class TestGraficoEnElCelular(unittest.TestCase):
         globo = ("cfg.options.plugins.tooltip.callbacks.afterBody([{ dataIndex: 0 }])")
         antes = ("dias_ = evDatos.rodeos[1].dias; Object.assign(dias_[0], { primera: 537, atraso: 112, kg_real: 8968,"
                  " kg_teorico: 9400, alertas: 12 });\nopHora = x => '08:57';\n")
-        for ancho, esperado in ((277, ["Primera comida 08:57", "+112 min contra lo habitual"]),
-                                (915, ["Primera comida 08:57 (+112 min contra lo habitual)"])):
+        for ancho, esperado in ((277, ["Primera comida 08:57", "112 min después de lo habitual"]),
+                                (915, ["Primera comida 08:57, 112 min después de lo habitual"])):
             l = self.pintar(ancho, antes + f"console.log(JSON.stringify({globo}));")
-            self.assertEqual(l, esperado + ["Entregó 8968 de 9400 kg teóricos", "⚠ 12 alerta(s) del mixer"])
+            self.assertEqual(l, esperado + ["Entregó 8968 de 9400 kg que pedía la ración", "12 alertas del mixer"])
 
     def test_al_girar_el_celular_se_redibuja_y_si_no_cambia_de_tamano_no(self):
         s = self.pintar(277, "const antes = dibujos; const al = w => { el('chart-ev').parentElement.clientWidth = w || 277;\n"

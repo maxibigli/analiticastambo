@@ -560,104 +560,79 @@
   </div>
 
   <div class="page" id="page-alimentacion" hidden>
-  <section class="card" id="conc-card">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">🌾 Alimentación</h2>
-      <span class="aviso">Qué lote del mixer alimenta a qué grupo de DelPro.</span>
-      <div class="lac-segment" id="alim-tabs" role="group" aria-label="Vista" style="margin-left:auto">
+  <section id="conc-card">
+    <div class="rutina-cab">
+      <h1 class="titulo-pagina">Alimentación</h1>
+      <div class="lac-segment" id="alim-tabs" role="group" aria-label="Vista">
         <button class="lac-segment__item" data-tab="conciliacion" aria-pressed="true">Conciliación de grupos</button>
         <button class="lac-segment__item" data-tab="conversion" aria-pressed="false">Eficiencia de conversión</button>
-        <button class="lac-segment__item" data-tab="libres" aria-pressed="false">💵 Litros libres</button>
+        <button class="lac-segment__item" data-tab="libres" aria-pressed="false">Litros libres</button>
         <button class="lac-segment__item" data-tab="historica" aria-pressed="false">Conversión histórica</button>
-        <button class="lac-segment__item" data-tab="tablero" aria-pressed="false">📊 Tablero del mixer</button>
-        <button class="lac-segment__item" data-tab="operarios" aria-pressed="false">👷 Operarios del mixer</button>
+        <button class="lac-segment__item" data-tab="tablero" aria-pressed="false">Tablero del mixer</button>
+        <button class="lac-segment__item" data-tab="operarios" aria-pressed="false">Operarios del mixer</button>
       </div>
     </div>
 
     <div id="alim-panel-operarios" hidden>
-      <p class="explica" style="margin-top:12px">
-        <b>Qué es.</b> La calificación de los operarios del mixer analizada <b>junto con los eventos que detecta el
-        mixer</b> (horario de comida distinto del habitual, cargas demasiado rápidas, descargas lejos del corral,
-        kg de corral modificados…). El <b>puntaje lo calcula el mixer</b>, no LactIA.
-        <br><b>Cada alerta es de quien hizo la acción que la provocó</b>, no de «quien manejó el viaje»: un viaje lo
-        cargan y lo descargan personas distintas, y una alerta de descarga no se le adjudica a quien solo carga.
-        Las alertas de <b>stock, variación del consumo de un rodeo o rodeo sin alimentar</b> son de la gestión del
-        tambo, no de una persona, y van aparte. Es un indicio para conversar, no una sanción: el mismo operario puede
-        tener muchas alertas porque le toca el trabajo más expuesto (descargar, o corregir los kg).
-        <br><b>La primera comida de cada día</b> une esta pantalla con la tarjeta «Retraso de la primera comida» del
-        Tablero: a qué hora arrancó, contra lo habitual, y quién.
-      </p>
-      <div class="controls" style="margin-top:12px;gap:10px;align-items:center">
+      <div class="rutina-cab">
+        <p id="op-info" role="status"></p>
         <button class="secundario" id="op-refrescar">Actualizar</button>
-        <span class="aviso" id="op-info"></span>
       </div>
-      <div id="op-avisos" style="margin-top:10px"></div>
-      <div class="aviso" id="op-copia" style="margin-top:6px"></div>
-      <section class="kpis" id="op-kpis" style="margin-top:10px"></section>
-
-      <h3 class="g-titulo" style="margin-top:20px">Operarios — calificación y alertas</h3>
-      <div style="overflow-x:auto;margin-top:8px" id="op-tabla"></div>
-      <div class="chart-box" style="height:260px;margin-top:14px"><canvas id="chart-op-alertas"></canvas></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Primera comida de cada día</h3>
-      <span class="aviso">Hora de la primera descarga a un rodeo de ordeñe, contra lo habitual del tambo (la mediana de
-        los demás días). 60 minutos o más de atraso es el mismo corte que usa el Tablero.</span>
-      <div style="overflow-x:auto;margin-top:8px" id="op-tabla-comidas"></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Alertas que no son de una persona</h3>
-      <div id="op-gestion" style="margin-top:8px"></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Detalle de alertas</h3>
-      <span class="aviso">Cada alerta con su operario y un enlace a los viajes de ese día en MixerOne.</span>
-      <div style="overflow-x:auto;margin-top:8px" id="op-tabla-alertas"></div>
+      <div id="op-avisos"></div>
+      <div id="op-cuerpo" hidden>
+        <div class="rcs-cifras" id="op-kpis"></div>
+        <section class="rend-g mx-g"><h3>Qué hizo cada uno y qué alertas provocó</h3>
+          <p class="rend-que">Es para conversar, no una sanción: al que descarga o corrige los kg le toca lo más expuesto. Compará las alertas cada 100 acciones.</p>
+          <div class="rend-tabla" id="op-tabla"></div>
+          <div class="chart-box" id="op-caja" style="margin-top:14px"><canvas id="chart-op-alertas"></canvas></div>
+          <p class="rend-que" id="op-gestion" style="margin-top:12px"></p></section>
+        <section class="rend-g mx-g" id="op-comidas"><h3>Primera comida de cada día</h3>
+          <p class="rend-que">La primera descarga a un rodeo de ordeñe, contra la hora habitual del tambo.</p>
+          <div class="rend-tabla rcs-lista" id="op-tabla-comidas"></div></section>
+        <section class="rend-g mx-g" id="op-detalle"><h3>Todas las alertas</h3>
+          <div class="rend-tabla rcs-lista" id="op-tabla-alertas"></div></section>
+        <details class="explica-det"><summary>Cómo se calcula</summary>
+          <p><b>El puntaje</b> lo calcula el sistema del mixer, no LactIA.</p>
+          <p><b>El desvío al cargar</b> es cuántos kg de más o de menos cargó, en promedio, contra lo que pedía la ración.</p>
+          <p><b>De quién es cada alerta.</b> De quien hizo la acción que la provocó. Un viaje lo cargan y lo descargan personas distintas: una alerta de descarga
+            no se le pone a quien solo carga. Las de stock, cambio en el consumo de un rodeo y rodeo sin alimentar son de la gestión del tambo. Un empate tampoco se le pone a nadie.</p>
+          <p><b>La primera comida.</b> Lo habitual es la mediana de los demás días. Desde 60 minutos de atraso se marca como tarde, igual que en el Tablero de Diagnóstico.</p>
+        </details>
+      </div>
+      <p class="rend-info" id="op-copia"></p>
     </div>
 
     <div id="alim-panel-tablero" hidden>
-      <p class="explica" style="margin-top:12px">
-        <b>Qué es.</b> El tablero del mixer, traído tal cual del sistema de alimentación del tambo. Las
-        <b>tarjetas y el puntaje de operarios los calcula el mixer</b>, no LactIA: se muestran rotulados
-        como suyos. <b>Vacas en ordeñe</b> y <b>kg de MS por vaca</b> salen de las cabezas que el tambo
-        carga a mano en cada corral del mixer, no de DelPro. La <b>conversión</b> de acá es
-        <b>kg de leche por kg de MS</b> (41,15 ÷ 22,82 = 1,8); la de la pestaña «Eficiencia de conversión»
-        es de <b>sólidos</b> por kg de MS: es la misma idea en otra unidad.
-        <br><b>Listado de viajes.</b> Suma por día lo que el mixer debía cargar (<b>teórica</b>) contra lo que
-        <b>cargó</b> y <b>descargó</b> de verdad. El triángulo ⚠ de cada día es la cantidad de alertas que
-        registró el mixer ese día; el último día suele estar incompleto.
-      </p>
-      <div class="controls" style="margin-top:12px;gap:10px;align-items:center">
+      <div class="rutina-cab">
+        <p id="tm-info" role="status"></p>
         <button class="secundario" id="tm-refrescar">Actualizar</button>
-        <span class="aviso" id="tm-info"></span>
       </div>
-      <div id="tm-avisos" style="margin-top:10px"></div>
-      <section class="kpis" id="tm-kpis" style="margin-top:10px"></section>
-      <h3 class="g-titulo" style="margin-top:20px">Listado de viajes — kg por día</h3>
-      <div class="chart-box" style="height:320px;margin-top:8px"><canvas id="chart-tm-viajes"></canvas></div>
-      <h3 class="g-titulo" style="margin-top:22px">Entrega de comida contra producción — por rodeo</h3>
-      <p class="explica" style="margin-top:6px">
-        La <b>eficiencia de la entrega</b> tiene dos caras. El <b>cumplimiento</b> (línea) son los kg entregados contra los
-        teóricos del día: casi siempre está cerca de 100 %, porque el mixer entrega lo que le piden. La <b>puntualidad</b>
-        es cuándo llegó la primera comida del rodeo contra lo habitual de <b>ese</b> rodeo: las <b>barras de abajo</b> son
-        los minutos de atraso de cada día, y las <b>ámbar</b> (con el punto ámbar sobre la leche) son los de 60 minutos o más. La línea azul es la <b>leche por vaca de DelPro</b> del mismo rodeo y día
-        (el eje de la izquierda no arranca en cero: mirá la escala), y cada ⚠ son las alertas que detectó el mixer en ese
-        rodeo ese día.
-        <br><b>Con pocos días de historia no se ve una relación clara entre la entrega y la leche</b> (03 al 16/11/2026: ninguna
-        que se sostenga). Es para mirar qué pasó cada día; el análisis formal necesita unas 6 a 8 semanas.
-      </p>
-      <div class="controls" style="margin-top:8px;gap:10px;align-items:center;flex-wrap:wrap">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Rodeo
-          <select id="ev-rodeo" style="padding:6px 8px"></select></label>
-        <span class="aviso" id="ev-info"></span>
-      </div>
-      <div id="ev-avisos" style="margin-top:6px"></div>
-      <div class="chart-box" style="height:320px;margin-top:8px"><canvas id="chart-ev"></canvas></div>
-      <div style="overflow-x:auto;margin-top:10px" id="ev-tabla"></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Puntaje de operarios</h3>
-      <a href="#" id="tm-ver-operarios" class="aviso">Ver cada operario con las alertas que detecta el mixer →</a>
-      <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:center;margin-top:8px">
-        <div class="chart-box" style="height:220px;width:240px"><canvas id="chart-tm-operarios"></canvas></div>
-        <div style="overflow-x:auto;flex:1 1 320px" id="tm-tabla-operarios"></div>
-      </div>
+      <div id="tm-avisos"></div>
+      <div class="rcs-cifras" id="tm-kpis"></div>
+      <section class="rend-g mx-g" id="tm-viajes" hidden><h3>Kilos que cargó y descargó el mixer cada día</h3>
+        <p class="rend-que" id="tm-viajes-que"></p>
+        <div class="chart-box" style="height:300px"><canvas id="chart-tm-viajes"></canvas></div></section>
+      <section class="rend-g mx-g" id="ev-bloque"><h3>La comida y la leche de cada rodeo</h3>
+        <div class="rend-elegir"><label>Rodeo <select id="ev-rodeo"></select></label></div>
+        <p class="rend-que" id="ev-info" role="status"></p>
+        <div id="ev-avisos"></div>
+        <div id="ev-cuerpo" hidden>
+          <div class="chart-box" style="height:320px"><canvas id="chart-ev"></canvas></div>
+          <div class="rend-tabla rcs-lista" id="ev-tabla" style="margin-top:12px"></div>
+          <details class="explica-det"><summary>Cómo leerlo</summary>
+            <p><b>Cumplimiento.</b> Los kilos entregados contra los que pedía la ración. Casi siempre está cerca de 100%, porque el mixer entrega lo que le piden.</p>
+            <p><b>Atraso.</b> Los minutos que se demoró la primera comida contra la hora habitual de ese rodeo. En ámbar, 60 minutos o más.</p>
+            <p><b>Leche por vaca.</b> La de DelPro, del mismo rodeo y día. Su eje no arranca en cero: mirá la escala. El número con ⚠ son las alertas del mixer en ese rodeo.</p>
+            <p><b>Qué no dice.</b> Con dos semanas de datos no se ve una relación clara entre la entrega y la leche. Sirve para mirar qué pasó cada día.</p>
+          </details></div></section>
+      <section class="rend-g mx-g" id="tm-operarios" hidden><h3>Puntaje de los operarios</h3>
+        <p class="rend-que" id="tm-puntaje"></p>
+        <div class="rend-tabla" id="tm-tabla-operarios"></div>
+        <div class="rend-elegir" style="margin-top:12px"><button class="secundario" id="tm-ver-operarios">Ver las alertas de cada operario</button></div></section>
+      <details class="explica-det"><summary>De dónde sale</summary>
+        <p>Las cuatro cifras de arriba y el puntaje los calcula el sistema del mixer, no LactIA. Las vacas y la materia seca salen de las cabezas que el tambo carga a mano en cada corral, no de DelPro.</p>
+        <p>La conversión de acá es kg de leche por kg de materia seca. La de «Eficiencia de conversión» usa sólidos o energía: son otras unidades y no se comparan.</p>
+      </details>
     </div>
 
     <div id="alim-panel-historica" hidden>
