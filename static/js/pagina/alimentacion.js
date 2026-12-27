@@ -652,10 +652,10 @@ document.getElementById('ll-aplicar').addEventListener('click', () => {
 // Conversión histórica. Ver `conversion_historica.py`: dos indicadores con
 // frecuencias distintas a propósito (litros/MS semanal, sólidos/MS mensual).
 // ---------------------------------------------------------------------------
-let chDatos = null, chReintento = null, chTipo = 'line';
+let chDatos = null, chReintento = null, chTipo = 'line', chPedido = 0;
 // `dibujar()` recibe el Chart ANTERIOR para destruirlo: si se le pasa un
 // string, al repintar revienta con `.destroy is not a function`.
-let chartChSem = null, chartChCob = null, chartChMes = null, chartChMesLce = null, chartChLotes = null,
+let chartChSem = null, chartChPartes = null, chartChCob = null, chartChMes = null, chartChMesLce = null, chartChLotes = null,
     chartChLactVacas = null, chartChLactLitros = null, chartChLibres = null;
 
 // Decimales con coma, que es como se escriben los números acá. `fmt()` recorta
@@ -668,423 +668,202 @@ function fmtDec(v, dec) {
 async function cargarConversionHistorica() {
   const info = document.getElementById('ch-info');
   clearTimeout(chReintento);
+  const este = ++chPedido, tambo = tamboActual, vigente = () => este === chPedido && tambo === tamboActual;
   const desde = document.getElementById('ch-desde').value;
+  if (!chDatos) { limpiarConversionHistorica(); info.textContent = 'Leyendo la historia…'; }      // nada de otro tambo ni de otro período
   try {
     const nuevo = await pedirJSON('/api/alimentacion/conversion-historica?tambo=' +
-      encodeURIComponent(tamboActual) + (desde ? '&desde=' + desde : ''));
+      encodeURIComponent(tambo) + (desde ? '&desde=' + desde : ''));
+    if (!vigente()) return;
     const repetida = lecturaRepetida(chDatos, nuevo);
     chDatos = nuevo;
     if (!repetida) pintarConversionHistorica();
     if (nuevo.recalculando) chReintento = setTimeout(cargarConversionHistorica, 15000);
   } catch (e) {
+    if (!vigente()) return;
     if (e.calentando) { info.textContent = e.message; chReintento = setTimeout(cargarConversionHistorica, 4000); return; }
-    info.textContent = 'Error: ' + e.message;
+    chDatos = null;
+    limpiarConversionHistorica();
+    info.textContent = 'No se pudo armar la historia: ' + e.message;
   }
+}
+
+function limpiarConversionHistorica() {
+  [chartChSem, chartChPartes, chartChCob, chartChMes, chartChMesLce, chartChLotes, chartChLactVacas, chartChLactLitros, chartChLibres].forEach(g => g?.destroy());
+  chartChSem = chartChPartes = chartChCob = chartChMes = chartChMesLce = chartChLotes = chartChLactVacas = chartChLactLitros = chartChLibres = null;
+  ['ch-diagnostico', 'ch-kpis', 'ch-composicion', 'ch-libres-aviso', 'ch-tabla-semanas', 'ch-tabla-meses', 'ch-lact-diagnostico', 'ch-excluidos']
+    .forEach(id => { document.getElementById(id).innerHTML = ''; });
+  document.getElementById('ch-cuerpo').hidden = true;
 }
 
 const graficoCH = (canvasId, ref, labels, datasets, options) =>
   graficoTipado(canvasId, ref, labels, datasets, options, chTipo);
 
+// '2026-S47' es la clave de la semana en el servidor; en la pantalla va su lunes ('lun 16/11/2026').
+function chLunes(clave) {
+  const [anio, sem] = clave.split('-S').map(Number), d = new Date(anio, 0, 4);      // el 4 de enero siempre cae en la semana 1
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7 + (sem - 1) * 7);
+  return valorTarea(isoLocal(d));
+}
+const chMes = m => `${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+const chSigno = v => (Math.round(v * 10) > 0 ? '+' : '') + fmtDec(Math.round(v * 10) / 10 || 0, 1);
+const CH_COLORES = [0, 6, 7, 1, 2, 4, 3];      // de SERIES
+const chLinea = (label, data, i, mas) => ({ label, data, borderColor: SERIES[CH_COLORES[i % CH_COLORES.length]],
+  backgroundColor: SERIES[CH_COLORES[i % CH_COLORES.length]], tension: 0, spanGaps: false, maxBarThickness: 26, ...mas });
+function chOpciones(leyenda, dec, detalle) {
+  const o = baseOpts(leyenda);
+  o.interaction = { mode: 'index', intersect: false };
+  o.scales.y.beginAtZero = chTipo === 'bar';      // una barra con el eje cortado exagera la diferencia
+  o.scales.y.ticks = { callback: v => fmtDec(v, dec) };
+  o.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${fmtDec(it.parsed.y, dec)}`,
+    ...(detalle ? { afterBody: it => detalle(it[0].dataIndex) } : {}) } };
+  return o;
+}
+
 function pintarConversionHistorica() {
   const d = chDatos;
   if (!d) return;
-  const sem = d.semanas || [], meses = d.meses || [];
-  const recortadas = d.semanas_recortadas || [];
+  const sem = d.semanas || [], meses = d.meses || [], recortadas = d.semanas_recortadas || [];
+  document.getElementById('ch-cuerpo').hidden = false;          // antes de dibujar: oculto, el gráfico queda de 0 × 0
   document.getElementById('ch-info').textContent =
-    `${sem.length} semanas entre ${d.desde} y ${d.hasta}. ` +
-    `La comida se cruza con la leche del mismo lote y día; la historia arranca en ` +
-    `${d.inicio_alimentacion} porque antes no hay descargas registradas.` +
-    (recortadas.length ? ` Quedaron afuera ${recortadas.join(', ')}: con muy pocos días de datos ` +
-      `para representar la semana.` : '') + textoDiasSinTotal(d.dias_sin_total) + avisoDeLectura(d);
+    `${sem.length} semanas con datos, ${sem.filter(s => !s.parcial).length} completas, del ${valorTarea(d.desde)} al ${valorTarea(d.hasta)}. ` +
+    `Antes del ${valorTarea(d.inicio_alimentacion)} no hay descargas registradas.` +
+    (recortadas.length ? ` Quedaron afuera, por tener muy pocos días de datos, las semanas del ${recortadas.map(chLunes).join(', ')}.` : '') +
+    textoDiasSinTotal(d.dias_sin_total) + avisoDeLectura(d);
 
-  // El diagnóstico va ARRIBA de todo y antes que ningún número: si la serie
-  // está midiendo el registro de descargas en vez del rodeo, leer la tendencia
-  // como "mejoró" es exactamente el error que hay que evitar.
+  // Va antes que ningún número: si la serie mide el registro de descargas y no el rodeo, leer «mejoró» es el error a evitar.
   const dg = d.diagnostico || {};
-  const cajaDg = document.getElementById('ch-diagnostico');
-  if (dg.motivo && !dg.confiable) {
-    cajaDg.innerHTML = `<div class="alerta-caja">
-      <b>⚠ Esta serie todavía no mide el rodeo, mide cómo se cargaron las descargas.</b>
-      <div style="margin-top:6px">Sobre ${dg.semanas} semanas completas, la conversión se mueve
-      junto con los <b>kg de materia seca cargados</b> (r = ${fmtDec(dg.corr_ms)}) y casi nada con
-      los <b>litros producidos</b> (r = ${fmtDec(dg.corr_leche)}). Cuando el gráfico sube, en
-      general no es que las vacas rindieran más: es que se registró menos comida.</div>
-      <div style="margin-top:6px">Se arregla del lado del mixer, no acá: hay que registrar todas
-      las descargas de todos los lotes, todos los días. Mientras tanto, mirá el nivel general y la
-      comparación entre lotes, no el sube-y-baja semana a semana.</div>
-    </div>`;
-  } else if (dg.semanas < 4) {
-    cajaDg.innerHTML = `<div class="aviso">Con ${dg.semanas} semana(s) completa(s) todavía no se
-      puede decir si la serie es confiable. Hacen falta al menos cuatro.</div>`;
-  } else {
-    cajaDg.innerHTML = `<div class="aviso">La conversión sigue a la leche producida
-      (r = ${fmtDec(dg.corr_leche)}) más que a la materia seca cargada
-      (r = ${fmtDec(dg.corr_ms)}): la variación semanal es del rodeo, se puede leer como tendencia.</div>`;
-  }
+  document.getElementById('ch-diagnostico').innerHTML = `<p class="rend-info">${(dg.semanas || 0) < 4
+    ? `${cvAviso('Todavía no se puede leer como tendencia.')} Hacen falta al menos cuatro semanas completas y hay ${fmt(dg.semanas || 0)}.`
+    : !dg.confiable
+      ? `${cvAviso('No la leas como mejora o empeora del rodeo.', 'mal')} En ${fmt(dg.semanas)} semanas completas, la conversión se mueve con los kg de materia seca
+        cargados (correlación ${fmtDec(dg.corr_ms, 2)}) y no con la leche (${fmtDec(dg.corr_leche, 2)}): cuando sube, en general es que se registró menos comida.
+        Se corrige registrando todas las descargas de todos los lotes. Mientras tanto, mirá el nivel general y la comparación entre lotes.`
+      : `${cvAviso('Se puede leer como tendencia.', 'bien')} La conversión sigue a la leche (correlación ${fmtDec(dg.corr_leche, 2)}) más que a la materia seca
+        cargada (${fmtDec(dg.corr_ms, 2)}).`}</p>`;
 
-  const comp = sem.filter(s => !s.parcial);
-  const t = d.tendencia || {};
-  const ult = comp.length ? comp[comp.length - 1] : null;
-  // Cada punto mensual dice de dónde salió su grasa y su proteína (o que no las tiene).
-  const mesesSol = meses.filter(m => m.conversion_solidos != null);
-  const solUlt = mesesSol.length ? mesesSol[mesesSol.length - 1] : null;
-  const origenMes = m => m.fuente === 'control' ? `control del ${m.control}`
-    : m.fuente ? `${CV_ORIGEN[m.fuente]}, ${m.mes}` : `${m.mes}: sin grasa ni proteína`;
-  const controlesN = meses.filter(m => m.fuente === 'control').length;
+  const comp = sem.filter(s => !s.parcial), t = d.tendencia || {}, ult = comp[comp.length - 1];
+  const mesesSol = meses.filter(m => m.conversion_solidos != null), solUlt = mesesSol[mesesSol.length - 1];
+  const origenMes = m => m.fuente === 'control' ? `Control del ${valorTarea(m.control)}`
+    : m.fuente === 'usina' ? 'La Serenísima' : m.fuente === 'manual' ? 'Cargado a mano' : 'Sin grasa ni proteína';
   const sinComposicion = meses.length - mesesSol.length, compo = d.composicion || {};
+  document.getElementById('ch-kpis').innerHTML = entCifras([
+    ['Última semana completa', ult ? `${fmtDec(ult.conversion, 2)} l` : '—', ult ? `Por kg de materia seca. Semana del ${valorTarea(ult.desde)}.` : 'Sin semanas completas.'],
+    ['Últimas 4 semanas', t.ultimas4 == null ? '—' : `${fmtDec(t.ultimas4, 2)} l`,
+      t.previas4 == null ? 'Faltan semanas para comparar.' : `En las 4 anteriores, ${fmtDec(t.previas4, 2)} l.`],
+    ['Sólidos por kg de materia seca', solUlt ? fmtDec(solUlt.conversion_solidos, 3) : '—', solUlt ? `${chMes(solUlt.mes)}. ${origenMes(solUlt)}.` : 'Sin grasa ni proteína.'],
+    ['Corregida por energía', solUlt && solUlt.conversion_lce != null ? `${fmtDec(solUlt.conversion_lce, 2)} kg` : '—',
+      !solUlt ? 'Sin grasa ni proteína.' : solUlt.lactosa == null ? 'Sin lactosa medida.' : `Con lactosa de ${fmtDec(solUlt.lactosa, 2)}%.`]]);
   document.getElementById('ch-composicion').innerHTML = !sinComposicion ? ''
-    : `<span class="chip ambar">${fmt(sinComposicion)} punto(s) sin grasa ni proteína</span> Sin control lechero, ni dato
-      de La Serenísima de ese mes, ni valores cargados a mano (⚙ Configuración › Alimentación): muestran solo la leche
-      por kg de materia seca, en la tabla de abajo.` + (compo.sin_usina ? ` ${escHtml(compo.sin_usina)}` : '');
-  document.getElementById('ch-kpis').innerHTML = [
-    ['Última semana completa', ult ? fmtDec(ult.conversion) : '—',
-      ult ? `${ult.semana} · litros por kg de MS` : 'sin semanas completas'],
-    ['Promedio últimas 4', t.ultimas4 == null ? '—' : fmtDec(t.ultimas4),
-      t.previas4 == null ? 'faltan semanas para comparar'
-        : `contra ${fmtDec(t.previas4)} en las 4 anteriores` +
-          (dg.confiable ? '' : ' — ver la advertencia de arriba')],
-    ['Sólidos por kg de MS', solUlt ? fmtDec(solUlt.conversion_solidos, 4) : '—',
-      solUlt ? origenMes(solUlt) : 'sin grasa ni proteína en el rango'],
-    ['Energía (LCE) por kg de MS', solUlt && solUlt.conversion_lce != null ? fmtDec(solUlt.conversion_lce, 2) : '—',
-      solUlt ? `${origenMes(solUlt)} · ` +
-        (solUlt.lactosa == null ? 'sin lactosa medida' : `lactosa ${fmtDec(solUlt.lactosa, 2)} %`)
-        : 'sin grasa ni proteína en el rango'],
-    ['Semanas completas', String(comp.length),
-      `de ${sem.length} con datos · ${controlesN} controles lecheros`],
-  ].map(([l, v, sub]) => `<div class="tile"><div class="label">${l}</div>` +
-    `<div class="value">${v}</div><div class="label">${sub}</div></div>`).join('');
+    : `${cvAviso(`${sinComposicion === 1 ? 'Un mes' : `${fmt(sinComposicion)} meses`} sin grasa ni proteína.`)} No hay control lechero, ni dato de La Serenísima, ni valores cargados a mano
+      en Configuración, Alimentación. La tabla muestra solo la leche.` + (compo.sin_usina ? ` ${escHtml(compo.sin_usina)}` : '');
 
-  // --- Semanal: las tres series juntas, que es como se lee -----------------
-  // La conversión sola no dice nada: hay que poder ver si la movió la leche o
-  // la materia seca. Por eso van en el mismo gráfico, con la conversión en su
-  // propio eje.
-  const et = sem.map(s => s.semana);
-  const gris = sem.map(s => s.parcial);
-  chartChSem = graficoCH('chart-ch-sem', chartChSem, et, [
-    { label: 'Litros por vaca', data: sem.map(s => s.litros_vaca),
-      borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: .25, yAxisID: 'y' },
-    { label: 'kg de MS por vaca', data: sem.map(s => s.ms_vaca),
-      borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: .25, yAxisID: 'y' },
-    { label: 'Conversión (L / kg MS)', data: sem.map(s => s.conversion),
-      borderColor: '#22c55e', backgroundColor: '#22c55e', tension: .25, yAxisID: 'y1',
-      borderWidth: 3,
-      // Las semanas parciales se marcan en el punto, no se esconden: sacarlas
-      // dejaría un hueco sin explicación.
-      pointRadius: sem.map((s, i) => gris[i] ? 6 : 3),
-      pointStyle: sem.map((s, i) => gris[i] ? 'triangle' : 'circle') },
-  ], {
-    responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-    scales: {
-      y: { title: { display: true, text: 'por vaca y día' } },
-      y1: { position: 'right', grid: { drawOnChartArea: false },
-            title: { display: true, text: 'litros / kg MS' } },
-    },
-    plugins: { tooltip: { callbacks: { afterBody: (it) => {
-      const s = sem[it[0].dataIndex];
-      return `${s.desde} a ${s.hasta} · ${s.vacas_prom} vacas · ${s.dias} día(s) con datos\n` +
-             `cobertura ${fmtDec(s.cobertura, 1)}%` + (s.parcial ? ' · SEMANA PARCIAL' : '');
-    } } } },
-  });
-
-  // --- Cobertura -----------------------------------------------------------
-  chartChCob = dibujar('chart-ch-cob', chartChCob, {
-    type: 'bar',
-    data: { labels: et, datasets: [{
-      label: '% del rodeo en ordeñe incluido', data: sem.map(s => s.cobertura),
-      backgroundColor: sem.map(s => s.parcial ? '#f87171' : '#4ade80'),
-      borderWidth: 0, borderRadius: 3, maxBarThickness: 26,
-    }] },
-    options: { responsive: true, maintainAspectRatio: false,
-      scales: { y: { suggestedMax: 100, title: { display: true, text: '%' } } },
-      plugins: { legend: { display: false } } },
-  });
-
-  // --- Mensual -------------------------------------------------------------
-  chartChMes = graficoCH('chart-ch-mes', chartChMes, meses.map(m => m.mes), [
-    { label: 'kg sólidos / kg MS', data: meses.map(m => m.conversion_solidos),
-      borderColor: '#a78bfa', backgroundColor: '#a78bfa', tension: .25, yAxisID: 'y' },
-    { label: 'Grasa %', data: meses.map(m => m.grasa),
-      borderColor: '#fbbf24', backgroundColor: '#fbbf24', tension: .25, yAxisID: 'y1' },
-    { label: 'Proteína %', data: meses.map(m => m.proteina),
-      borderColor: '#60a5fa', backgroundColor: '#60a5fa', tension: .25, yAxisID: 'y1' },
-  ], {
-    responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-    scales: {
-      y: { title: { display: true, text: 'kg sólidos / kg MS' } },
-      y1: { position: 'right', grid: { drawOnChartArea: false },
-            title: { display: true, text: '% de grasa y proteína' } },
-    },
-    plugins: { tooltip: { callbacks: { afterBody: (it) => {
-      const m = meses[it[0].dataIndex];
-      return origenMes(m) + (m.vacas_control ? ` · ${fmt(m.vacas_control)} vacas` : '') +
-             (m.kg_solidos == null ? '' : `\n${fmt(m.kg_solidos)} kg de sólidos sobre ${fmt(m.kg_ms)} kg de MS`);
-    } } } },
-  });
-
-  // Corregida por energía: otra unidad, otro gráfico. La lactosa va en el eje de la derecha y la línea se
-  // corta en los controles que no la trajeron (spanGaps apagado): ahí la ecuación usó la lactosa supuesta.
-  chartChMesLce = graficoCH('chart-ch-mes-lce', chartChMesLce, meses.map(m => m.mes), [
-    { label: 'kg LCE / kg MS', data: meses.map(m => m.conversion_lce),
-      borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: .25, yAxisID: 'y' },
-    { label: 'Lactosa %', data: meses.map(m => m.lactosa),
-      borderColor: '#f472b6', backgroundColor: '#f472b6', tension: .25, yAxisID: 'y1', spanGaps: false },
-  ], {
-    responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-    scales: {
-      y: { title: { display: true, text: 'kg LCE / kg MS' } },
-      y1: { position: 'right', grid: { drawOnChartArea: false },
-            title: { display: true, text: '% lactosa' } },
-    },
-    plugins: { tooltip: { callbacks: { afterBody: (it) => {
-      const m = meses[it[0].dataIndex];
-      return origenMes(m) + (m.vacas_control ? ` · ${fmt(m.vacas_control)} vacas` : '') +
-             (m.kg_lce == null ? '' : `\n${fmt(m.kg_lce)} kg de leche corregida (${fmtDec(m.energia_mcal_kg, 3)} Mcal/kg) sobre ${fmt(m.kg_ms)} kg de MS` +
-               (m.lactosa == null ? '\nsin lactosa medida: ecuación sin lactosa (4,61 %)' : ''));
-    } } } },
-  });
-
-  tablaInteractiva('ch-tabla-meses', [
-    { clave: 'mes', titulo: 'Mes' },
-    { clave: 'fuente', titulo: 'Origen', fmt: v => CV_ORIGEN[v] || v },
-    { clave: 'control', titulo: 'Fecha del control' },
-    { clave: 'vacas_control', titulo: 'Vacas controladas', tipo: 'num' },
-    { clave: 'grasa', titulo: 'Grasa %', fmt: v => fmtDec(v, 2) },
-    { clave: 'proteina', titulo: 'Proteína %', fmt: v => fmtDec(v, 2) },
-    { clave: 'lactosa', titulo: 'Lactosa %', fmt: v => fmtDec(v, 2) },
-    { clave: 'kg_solidos', titulo: 'kg de sólidos', tipo: 'num' },
-    { clave: 'kg_lce', titulo: 'kg de LCE', tipo: 'num' },
-    { clave: 'kg_ms', titulo: 'kg de MS', tipo: 'num' },
-    { clave: 'conversion_solidos', titulo: 'Sólidos / MS', fmt: v => fmtDec(v, 4) },
-    { clave: 'conversion_lce', titulo: 'LCE / MS', fmt: v => fmtDec(v, 3) },
-    { clave: 'conversion_leche', titulo: 'Litros / MS', fmt: v => fmtDec(v) },
-    { clave: 'cobertura', titulo: 'Cobertura %', fmt: v => fmtDec(v, 1) },
-  ], meses, { orden: 'mes' });
-
-  // --- Por lote ------------------------------------------------------------
-  const COLORES = ['#38bdf8', '#22c55e', '#f59e0b', '#a78bfa', '#f472b6', '#fbbf24', '#2dd4bf'];
+  // --- Semana a semana ---
+  const et = sem.map(s => etiquetaDia(s.desde));
+  const detalle = i => [`Del ${valorTarea(sem[i].desde)} al ${valorTarea(sem[i].hasta)}`, `${fmt(sem[i].vacas_prom)} vacas, ${fmtDec(sem[i].cobertura, 0)}% del rodeo`,
+    ...(sem[i].parcial ? ['Semana parcial'] : [])];
+  chartChSem = graficoCH('chart-ch-sem', chartChSem, et, [chLinea('Litros por kg', sem.map(s => s.conversion), 0,
+    // Las parciales se marcan, no se esconden: sacarlas dejaría un hueco sin explicación.
+    { pointRadius: sem.map(s => s.parcial ? 6 : 3), pointStyle: sem.map(s => s.parcial ? 'triangle' : 'circle') })], chOpciones(false, 2, detalle));
+  chartChPartes = graficoCH('chart-ch-partes', chartChPartes, et, [
+    chLinea('Leche, litros', sem.map(s => s.litros_vaca), 0), chLinea('Materia seca, kg', sem.map(s => s.ms_vaca), 1)], chOpciones(true, 1, detalle));
   const lotes = Object.keys(d.lotes || {}).sort();
-  chartChLotes = graficoCH('chart-ch-lotes', chartChLotes, et,
-    lotes.map((l, i) => {
-      const porSem = Object.fromEntries((d.lotes[l] || []).map(x => [x.semana, x.conversion]));
-      return { label: l, data: et.map(s => porSem[s] ?? null),
-               borderColor: COLORES[i % COLORES.length],
-               backgroundColor: COLORES[i % COLORES.length], tension: .25, spanGaps: false };
-    }), {
-      responsive: true, maintainAspectRatio: false,
-      scales: { y: { title: { display: true, text: 'litros / kg MS' } } },
-    });
+  chartChLotes = graficoCH('chart-ch-lotes', chartChLotes, et, lotes.map((l, i) => {
+    const porSem = Object.fromEntries((d.lotes[l] || []).map(x => [x.semana, x.conversion]));
+    return chLinea(l, sem.map(s => porSem[s.semana] ?? null), i);
+  }), chOpciones(true, 2));
+  const oc = baseOpts(false);
+  oc.scales.y.max = 100;
+  oc.scales.y.ticks = { callback: v => `${v}%` };
+  oc.plugins.tooltip = { callbacks: { label: it => ` ${fmtDec(it.parsed.y, 0)}% del rodeo` } };
+  chartChCob = dibujar('chart-ch-cob', chartChCob, { type: 'bar', options: oc, data: { labels: et,
+    datasets: [{ data: sem.map(s => s.cobertura), backgroundColor: sem.map(s => s.parcial ? css('--warning') : SERIES[0]), maxBarThickness: 26 }] } });
 
-  // --- Por lactancia: composición del rodeo y su efecto en el promedio ----
-  pintarLactanciaHistorica(d.por_lactancia || { semanas: [], descomposiciones: [] });
+  document.getElementById('ch-tabla-semanas').innerHTML = !sem.length ? '<p class="rend-info">Ninguna semana con datos.</p>' : mxTabla(
+    ['Semana del', 'Vacas', 'Leche por vaca', 'Come por vaca', 'Leche por kg de MS', 'Alimento por vaca y día', 'Litros libres', 'Rodeo incluido', 'Días'],
+    [...sem].reverse().map(s => [`${valorTarea(s.desde)}${s.parcial ? `<small>${cvAviso('Parcial')}</small>` : ''}`,
+      fmt(s.vacas_prom), litros(s.litros_vaca), s.ms_vaca == null ? '—' : `${fmtDec(s.ms_vaca, 1)} kg`, `<b>${fmtDec(s.conversion, 2)}</b>`, pesos(s.costo_vaca_dia),
+      // Con la cobertura al lado: una semana valorizada a medias da un margen que parece bueno y no se compara con las completas.
+      s.litros_libres == null ? '—' : `${litros(s.litros_libres)}<small>${s.parcial_costo ? `con costo de ${fmtDec(s.cobertura_costo, 0)}% de las vacas` : `${fmtDec(s.pct_litros_libres, 0)}%`}</small>`,
+      `${fmtDec(s.cobertura, 0)}%`, fmt(s.dias)]));
 
-  // --- Evolución de los litros libres --------------------------------------
-  // Solo si hay precios cargados. Sin ellos la sección entera queda oculta en
-  // vez de mostrar un gráfico vacío que parece un error del sistema.
-  // Las semanas valorizadas A MEDIAS no entran al gráfico. Marcarlas no
-  // alcanza —es el mismo argumento que ya usa este módulo con las semanas
-  // recortadas: el salto se ve igual—. Y acá el salto es grande y engañoso:
-  // medido el 30/07/2026, una semana en la que faltaban los rodeos 2, 3 y 4
-  // daba 4.646 $/vaca contra 9.000 en las completas, o sea 34 litros libres
-  // contra 24, dibujando una mejora del margen que nunca pasó.
-  const todasLibres = sem.filter(s => s.litros_libres != null);
-  const conLibres = todasLibres.filter(s => !s.parcial_costo);
-  const parciales = todasLibres.filter(s => s.parcial_costo);
-  document.getElementById('ch-libres-cont').hidden = !conLibres.length;
-  if (conLibres.length) {
-    const prHist = d.precios || {};
-    const avisos = [];
-    if (prHist.aviso_mixer) avisos.push(`<b style="color:var(--critical)">⚠ ${escHtml(prHist.aviso_mixer)}</b>`);
-    if (prHist.aviso_estimado) {
-      avisos.push(`<span class="chip rojo">Estimado</span> <b style="color:var(--critical)">${escHtml(prHist.aviso_estimado)}</b>`);
-    }
-    if (parciales.length) {
-      avisos.push(`<span class="chip rojo">Fuera del gráfico</span> ` +
-        `<b>${parciales.length} semana(s)</b> quedaron afuera porque solo se pudo valorizar una ` +
-        `parte del rodeo: ` + parciales.map(s =>
-          `${escHtml(s.semana)} <span class="aviso">(${fmtDec(s.cobertura_costo, 0)}% de las vacas)</span>`
-        ).join(' · ') + `. Con media ración sin precio el costo sale bajo y el margen parece ` +
-        `mejor de lo que fue. Están en la tabla de abajo con su cobertura. Se arregla cargando ` +
-        `los precios que faltan (ver el detalle al pie).`);
-    }
-    document.getElementById('ch-libres-aviso').innerHTML =
-      avisos.map(a => `<div class="aviso" style="padding:3px 0">${a}</div>`).join('');
-    const ol = baseOpts(true);
-    ol.scales.x.stacked = true;
-    ol.scales.y.stacked = true;
-    ol.scales.y.title = { display: true, text: 'litros / vaca / día' };
-    chartChLibres = dibujar('chart-ch-libres', chartChLibres, {
-      type: 'bar',
-      data: {
-        labels: conLibres.map(s => s.semana),
-        datasets: [
-          { label: 'Litros libres', data: conLibres.map(s => s.litros_libres),
-            backgroundColor: '#4f9a94', borderWidth: 0, maxBarThickness: 26 },
-          { label: 'Se van en el alimento',
-            data: conLibres.map(s => s.litros_vaca != null && s.litros_libres != null
-              ? +(s.litros_vaca - s.litros_libres).toFixed(1) : null),
-            backgroundColor: '#b3382c', borderWidth: 0, maxBarThickness: 26 },
-          { label: '% que queda libre', type: 'line', yAxisID: 'y1',
-            data: conLibres.map(s => s.pct_litros_libres),
-            borderColor: '#d9a066', borderWidth: 2, pointRadius: 2, tension: .3, fill: false },
-        ],
-      },
-      options: { ...ol, scales: { ...ol.scales,
-        y1: { position: 'right', beginAtZero: true, suggestedMax: 100,
-              grid: { drawOnChartArea: false },
-              title: { display: true, text: '% libre' } } } },
-    });
-  }
+  // --- Litros libres: solo con precios. Las semanas valorizadas a medias no van al gráfico: dibujarían una mejora que no pasó. ---
+  const todasLibres = sem.filter(s => s.litros_libres != null), conLibres = todasLibres.filter(s => !s.parcial_costo);
+  const parciales = todasLibres.filter(s => s.parcial_costo), pr = d.precios || {};
+  document.getElementById('ch-libres-cont').hidden = !todasLibres.length;
+  document.getElementById('ch-libres-aviso').innerHTML = [
+    ...[pr.aviso_mixer, pr.aviso_estimado].filter(Boolean).map(x => cvAviso(escHtml(x))),
+    ...(parciales.length ? [`${cvAviso(`${parciales.length === 1 ? 'Una semana queda' : `${fmt(parciales.length)} semanas quedan`} fuera del gráfico.`)} Solo se pudo valorizar una parte del rodeo:
+      ${parciales.map(s => `${valorTarea(s.desde)} (${fmtDec(s.cobertura_costo, 0)}% de las vacas)`).join(', ')}. Se arregla cargando los precios que faltan, listados en «Litros libres».`] : []),
+  ].map(x => `<p class="rend-info">${x}</p>`).join('');
+  const ol = baseOpts(true);
+  ol.interaction = { mode: 'index', intersect: false };
+  ol.scales.x.stacked = ol.scales.y.stacked = true;
+  ol.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${litros(it.parsed.y)}`,
+    afterBody: it => `Queda libre el ${fmtDec(conLibres[it[0].dataIndex].pct_litros_libres, 0)}%` } };
+  if (chartChLibres) { chartChLibres.destroy(); chartChLibres = null; }
+  if (conLibres.length) chartChLibres = dibujar('chart-ch-libres', null, { type: 'bar', options: ol, data: { labels: conLibres.map(s => etiquetaDia(s.desde)), datasets: [
+    { label: 'Se van en el alimento', data: conLibres.map(s => s.litros_vaca == null ? null : +(s.litros_vaca - s.litros_libres).toFixed(1)), backgroundColor: SERIES[1], maxBarThickness: 26 },
+    { label: 'Litros libres', data: conLibres.map(s => s.litros_libres), backgroundColor: SERIES[0], maxBarThickness: 26 }] } });
 
-  tablaInteractiva('ch-tabla-semanas', [
-    { clave: 'semana', titulo: 'Semana' },
-    { clave: 'desde', titulo: 'Desde' },
-    { clave: 'hasta', titulo: 'Hasta' },
-    { clave: 'vacas_prom', titulo: 'Vacas', tipo: 'num' },
-    { clave: 'litros_vaca', titulo: 'Litros/vaca', fmt: v => fmtDec(v, 1) },
-    { clave: 'ms_vaca', titulo: 'kg MS/vaca', fmt: v => fmtDec(v, 1) },
-    { clave: 'conversion', titulo: 'Conversión', fmt: v => fmtDec(v) },
-    { clave: 'costo_vaca_dia', titulo: '$ alimento/vaca/día', tipo: 'num', fmt: pesos },
-    { clave: 'litros_libres', titulo: 'Litros libres', tipo: 'num',
-      // Con la cobertura pegada al número: una semana valorizada al 50% da un
-      // margen que parece bueno y no se puede comparar con las completas.
-      fmt: (v, f) => v == null ? '—'
-        : (f.parcial_costo ? fmtDec(v, 1) : `<b>${fmtDec(v, 1)}</b>`)
-          + (f.pct_litros_libres != null
-              ? ` <span class="aviso">(${fmtDec(f.pct_litros_libres, 1)}%)</span>` : '')
-          + (f.parcial_costo
-              ? ` <span class="chip rojo">solo ${fmtDec(f.cobertura_costo, 0)}% del rodeo</span>` : '') },
-    { clave: 'cobertura_costo', titulo: 'Cobertura costo %', fmt: v => fmtDec(v, 1) },
-    { clave: 'cobertura', titulo: 'Cobertura %', fmt: v => fmtDec(v, 1) },
-    { clave: 'dias', titulo: 'Días con datos', tipo: 'num' },
-    { clave: 'parcial', titulo: 'Parcial', tipo: 'bool' },
-  ], sem, { orden: 'semana' });
+  // --- Mes a mes ---
+  document.getElementById('ch-meses-graficos').hidden = !mesesSol.length;
+  if (mesesSol.length) {
+    const em = mesesSol.map(m => chMes(m.mes)), de = i => { const m = mesesSol[i]; return [origenMes(m),
+      `Grasa ${fmtDec(m.grasa, 2)}%, proteína ${fmtDec(m.proteina, 2)}%${m.lactosa == null ? ', sin lactosa medida' : `, lactosa ${fmtDec(m.lactosa, 2)}%`}`]; };
+    chartChMes = graficoCH('chart-ch-mes', chartChMes, em, [chLinea('Kg de sólidos', mesesSol.map(m => m.conversion_solidos), 0)], chOpciones(false, 3, de));
+    chartChMesLce = graficoCH('chart-ch-mes-lce', chartChMesLce, em, [chLinea('Kg de leche corregida', mesesSol.map(m => m.conversion_lce), 0)], chOpciones(false, 2, de));
+  }
+  document.getElementById('ch-tabla-meses').innerHTML = !meses.length ? '<p class="rend-info">Ningún mes con datos.</p>' : mxTabla(
+    ['Mes', 'Grasa', 'Proteína', 'Lactosa', 'Materia seca', 'Leche por kg de MS', 'Sólidos por kg de MS', 'Corregida por kg de MS'],
+    [...meses].reverse().map(m => [`${chMes(m.mes)}<small>${origenMes(m)}${m.vacas_control ? `, ${fmt(m.vacas_control)} vacas` : ''}</small>`,
+      ...[m.grasa, m.proteina, m.lactosa].map(v => v == null ? '—' : `${fmtDec(v, 2)}%`), `${fmt(m.kg_ms)} kg<small>${fmtDec(m.cobertura, 0)}% del rodeo</small>`,
+      fmtDec(m.conversion_leche, 2), `<b>${fmtDec(m.conversion_solidos, 3)}</b>`, fmtDec(m.conversion_lce, 2)]));
 
-  // --- Lo que quedó afuera, con el motivo ----------------------------------
-  // Son problemas de carga del tambo, no del código. Si no se muestran, la
-  // pantalla parece decir que cubre todo el rodeo cuando no lo hace.
-  const partes = [];
-  if ((d.descartes || []).length) {
-    partes.push('<h3 class="g-titulo">Lotes que quedaron fuera de alguna semana</h3>' +
-      '<span class="aviso">Se excluyen para que no distorsionen el número: un lote al que le ' +
-      'faltan descargas baja la materia seca y la conversión sale inflada. Esto se arregla en el ' +
-      'sistema de alimentación.</span><ul style="margin-top:8px">' +
-      d.descartes.map(x => `<li><b>${x.lote}</b> — ${x.semanas} semana(s): ${x.motivo}</li>`).join('') +
-      '</ul>');
-  }
-  if ((d.fuera_ordene || []).length) {
-    partes.push('<h3 class="g-titulo" style="margin-top:16px">Grupos que no ordeñan</h3>' +
-      '<span class="aviso">Comen pero no producen leche, así que no pueden entrar en una ' +
-      'conversión. Aparecían con leche porque tienen alguna vaca recién parida sin mover todavía, ' +
-      'y su ración —la de todo el lote, secas incluidas— se repartía entre ese puñado: daba 236 kg ' +
-      'de materia seca por vaca.</span><div style="margin-top:6px">' +
-      d.fuera_ordene.map(x => `<span class="chip">${x}</span>`).join(' ') + '</div>');
-  }
-  if ((d.sin_mapear || []).length) {
-    partes.push('<h3 class="g-titulo" style="margin-top:16px">Grupos sin lote asignado</h3>' +
-      '<span class="aviso">Producen leche pero no se sabe qué lote los alimenta, así que no entran ' +
-      'en el cálculo. Se asignan en la pestaña «Conciliación de grupos».</span>' +
-      '<div style="margin-top:6px">' +
-      d.sin_mapear.map(x => `<span class="chip">${x}</span>`).join(' ') + '</div>');
-  }
-  document.getElementById('ch-excluidos').innerHTML = partes.join('');
+  pintarLactanciaHistorica(d.por_lactancia || {});
+
+  // --- Lo que quedó afuera, con el motivo: son problemas de carga del tambo, y sin verlos parece que se cubre todo el rodeo ---
+  const lista = x => x.map(v => escHtml(v)).join(', '), partes = [];
+  (d.descartes || []).forEach(x => partes.push(`<b>${escHtml(x.lote)}</b>, ${x.semanas === 1 ? 'una semana' : `${fmt(x.semanas)} semanas`}: ` +
+    `${escHtml(String(x.motivo).replace(/(\d)\.(\d)/g, '$1,$2').replace(/ de (\d+)-(\d+)$/, ' de lo posible ($1 a $2)'))}. Se arregla en el sistema de alimentación.`));
+  if ((d.sin_mapear || []).length) partes.push(`<b>Grupos sin lote asignado:</b> ${lista(d.sin_mapear)}. Se asignan en «Conciliación de grupos».`);
+  if ((d.fuera_ordene || []).length) partes.push(`<b>Grupos que no se ordeñan:</b> ${lista(d.fuera_ordene)}. Comen, pero su comida no va a leche.`);
+  document.getElementById('ch-excluidos').innerHTML = !partes.length ? ''
+    : `<section class="rend-g mx-g"><h3>Lo que quedó afuera</h3>${partes.map(x => `<p class="rend-info">${x}</p>`).join('')}</section>`;
 }
 
-const COLORES_LACT = { 'L1': '#f472b6', 'L2': '#38bdf8', 'L3+': '#22c55e' };
-const NOMBRE_LACT = { 'L1': 'L1 · primera cría', 'L2': 'L2 · segunda lactancia', 'L3+': 'L3+ · tercera o más' };
+const NOMBRE_LACT = { 'L1': 'Primera', 'L2': 'Segunda', 'L3+': 'Tercera o más' };
 
 function pintarLactanciaHistorica(pl) {
-  const sem = pl.semanas || [];
-  const buckets = ['L1', 'L2', 'L3+'];
-  const et = sem.map(s => s.semana);
-
-  // --- Vacas por lactancia, apiladas, con el % de L1 como línea ------------
-  chartChLactVacas = dibujar('chart-ch-lact-vacas', chartChLactVacas, {
-    type: 'bar',
-    data: {
-      labels: et,
-      datasets: [
-        ...buckets.map(b => ({
-          type: 'bar', label: NOMBRE_LACT[b], stack: 'vacas',
-          data: sem.map(s => s.buckets[b].vacas),
-          backgroundColor: COLORES_LACT[b], borderWidth: 0, maxBarThickness: 26,
-        })),
-        { type: 'line', label: '% de primera cría (L1)', data: sem.map(s => s.pct_l1),
-          borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 3,
-          yAxisID: 'y1', tension: .25, pointRadius: 2 },
-      ],
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-      scales: {
-        x: { stacked: true },
-        y: { stacked: true, title: { display: true, text: 'vacas-día' } },
-        y1: { position: 'right', grid: { drawOnChartArea: false }, suggestedMax: 100,
-              title: { display: true, text: '% de L1' } },
-      },
-    },
-  });
-
-  // --- Litros por vaca, una línea por lactancia -----------------------------
+  const sem = pl.semanas || [], buckets = ['L1', 'L2', 'L3+'], et = sem.map(s => etiquetaDia(s.desde));
+  const o = baseOpts(true);
+  o.interaction = { mode: 'index', intersect: false };
+  o.scales.x.stacked = o.scales.y.stacked = true;
+  o.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${fmt(it.parsed.y)} vacas`, afterBody: it => `Primera cría: ${fmtDec(sem[it[0].dataIndex].pct_l1, 0)}%` } };
+  chartChLactVacas = dibujar('chart-ch-lact-vacas', chartChLactVacas, { type: 'bar', options: o, data: { labels: et,
+    datasets: buckets.map((b, i) => chLinea(NOMBRE_LACT[b], sem.map(s => s.dias ? Math.round(s.buckets[b].vacas / s.dias) : null), i)) } });
   chartChLactLitros = graficoCH('chart-ch-lact-litros', chartChLactLitros, et,
-    buckets.map(b => ({
-      label: NOMBRE_LACT[b], data: sem.map(s => s.buckets[b].litros_vaca),
-      borderColor: COLORES_LACT[b], backgroundColor: COLORES_LACT[b], tension: .25, spanGaps: true,
-    })), {
-      responsive: true, maintainAspectRatio: false,
-      scales: { y: { title: { display: true, text: 'litros / vaca / día' } } },
-    });
+    buckets.map((b, i) => chLinea(NOMBRE_LACT[b], sem.map(s => s.buckets[b].litros_vaca), i)), chOpciones(true, 1));
 
-  // --- Diagnóstico: mezcla vs. productividad real ---------------------------
-  const cont = document.getElementById('ch-lact-diagnostico');
-  const descs = pl.descomposiciones || [];
-  if (!descs.length) {
-    cont.innerHTML = '<div class="aviso">Todavía no hay suficientes semanas completas para '
-      + 'descomponer el cambio en mezcla y productividad (hacen falta al menos 8).</div>';
-    return;
-  }
-  const TITULOS = { 'todo el rango medido': 'En todo el rango medido',
-                    'desde el pico': 'Desde el mejor momento del rodeo hasta ahora' };
-  cont.innerHTML = descs.map(ds => {
-    const rango = `${ds.semanas_a[0]} a ${ds.semanas_a[ds.semanas_a.length-1]} → ` +
-                  `${ds.semanas_b[0]} a ${ds.semanas_b[ds.semanas_b.length-1]}`;
-    const mezclaDomina = Math.abs(ds.efecto_mezcla) >= Math.abs(ds.efecto_productividad);
-    let veredicto;
-    if (ds.delta_total <= 0 && ds.efecto_mezcla < 0 && mezclaDomina) {
-      veredicto = `<b>La caída está explicada, sobre todo, por la incorporación de vacas de ` +
-        `primera cría.</b> Dentro de cada lactancia la producción se mantuvo estable o mejoró ` +
-        `(efecto productividad ${fmtDec(ds.efecto_productividad, 2)}); lo que bajó el promedio ` +
-        `del tambo fue que hoy hay más L1 y menos L2/L3+ en el rodeo.`;
-    } else if (ds.delta_total > 0 && ds.efecto_mezcla < 0) {
-      veredicto = `A pesar de que la mezcla le restó ${fmtDec(Math.abs(ds.efecto_mezcla), 2)} ` +
-        `L/vaca (más vacas de primera cría), el promedio del tambo subió porque cada lactancia, ` +
-        `por separado, produjo más.`;
-    } else if (ds.efecto_mezcla >= 0) {
-      veredicto = `El cambio de mezcla no le restó al promedio — no explica ninguna caída en ` +
-        `este tramo.`;
-    } else {
-      veredicto = `La mezcla aportó ${fmtDec(ds.efecto_mezcla, 2)} L/vaca, pero el cambio ` +
-        `principal es la productividad dentro de cada lactancia.`;
-    }
-    const filas = buckets.map(b => {
-      const x = ds.detalle[b];
-      return `<tr><td>${NOMBRE_LACT[b]}</td>
-        <td>${fmtDec(x.share_a, 1)}% → ${fmtDec(x.share_b, 1)}%</td>
-        <td>${fmtDec(x.litros_vaca_a, 1)} → ${fmtDec(x.litros_vaca_b, 1)} L/vaca</td></tr>`;
-    }).join('');
-    return `<div class="alerta-caja" style="margin-top:10px">
-      <b>${TITULOS[ds.etiqueta] || ds.etiqueta}</b> (${rango})
-      <div style="margin-top:6px">Litros por vaca del tambo: ${fmtDec(ds.litros_vaca_a, 1)} →
-        ${fmtDec(ds.litros_vaca_b, 1)} (${ds.delta_total >= 0 ? '+' : ''}${fmtDec(ds.delta_total, 2)}).
-        Efecto mezcla ${ds.efecto_mezcla >= 0 ? '+' : ''}${fmtDec(ds.efecto_mezcla, 2)} ·
-        efecto productividad ${ds.efecto_productividad >= 0 ? '+' : ''}${fmtDec(ds.efecto_productividad, 2)}.</div>
-      <div style="margin-top:6px">${veredicto}</div>
-      <table style="margin-top:8px;width:100%;font-size:12.5px;border-collapse:collapse">
-        <thead><tr><th style="text-align:left">Lactancia</th><th style="text-align:left">Participación</th>
-          <th style="text-align:left">Litros/vaca</th></tr></thead>
-        <tbody>${filas}</tbody>
-      </table>
-    </div>`;
-  }).join('');
+  // ¿El promedio cambió porque cada vaca rinde distinto o porque cambió la mezcla de lactancias?
+  const descs = pl.descomposiciones || [], TITULOS = { 'todo el rango medido': 'Desde el comienzo', 'desde el pico': 'Desde el mejor momento del rodeo' };
+  document.getElementById('ch-lact-diagnostico').innerHTML = !descs.length
+    ? '<p class="rend-info">Hacen falta al menos ocho semanas completas para separar cuánto cambió por la mezcla y cuánto por lo que rinde cada lactancia.</p>'
+    : `<div class="rend-grilla mx-g">${descs.map(ds => {
+      const mezcla = ds.efecto_mezcla, manda = Math.abs(mezcla) >= Math.abs(ds.efecto_productividad);
+      const lectura = Math.abs(ds.delta_total) < 0.1 ? 'El promedio casi no cambió.'
+        : mezcla >= 0 ? 'La mezcla no le restó al promedio.'
+        : ds.delta_total > 0 ? 'Entraron más vacas que dan menos, pero el promedio subió porque cada lactancia produjo más.'
+        : manda ? 'La baja se explica sobre todo por la mezcla: hoy hay más vacas de las lactancias que dan menos.'
+        : 'La baja es sobre todo porque cada lactancia produce menos.';
+      const tramo = x => `las semanas del ${chLunes(x[0])} al ${chLunes(x[x.length - 1])}`;
+      return `<section class="rend-g"><h3>${escHtml(TITULOS[ds.etiqueta] || ds.etiqueta)}</h3>
+        <p class="rend-que">Compara ${tramo(ds.semanas_a)} con ${tramo(ds.semanas_b)}.</p>
+        <p class="rend-info"><b>De ${litros(ds.litros_vaca_a)} a ${litros(ds.litros_vaca_b)} por vaca (${chSigno(ds.delta_total)}).</b>
+          Por la mezcla, ${chSigno(mezcla)}. Por lo que rinde cada lactancia, ${chSigno(ds.efecto_productividad)}. ${lectura}</p>
+        <div class="rend-tabla">${mxTabla(['Lactancia', 'Del rodeo, antes', 'Después', 'Leche, antes', 'Después'], buckets.map(b => { const x = ds.detalle[b];
+          return [NOMBRE_LACT[b], `${fmtDec(x.share_a, 0)}%`, `${fmtDec(x.share_b, 0)}%`, litros(x.litros_vaca_a), litros(x.litros_vaca_b)]; }))}</div></section>`;
+    }).join('')}</div>`;
 }
 
 document.getElementById('ch-aplicar').addEventListener('click', () => {

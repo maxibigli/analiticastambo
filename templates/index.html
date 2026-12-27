@@ -636,37 +636,9 @@
     </div>
 
     <div id="alim-panel-historica" hidden>
-      <p class="explica" style="margin-top:12px">
-        <b>Qué contesta.</b> La pestaña anterior dice <b>cuánto</b> convierte hoy cada rodeo. Esta
-        dice si <b>viene mejorando o empeorando</b>, que es lo único que permite saber si un cambio
-        de ración sirvió.
-        <br><b>Dos indicadores, a propósito.</b> No es lo mismo lo que se puede medir seguido que lo
-        que importa económicamente:
-        <br>· <b>Litros por kg de materia seca — semanal.</b> Todo medido, sin interpolar: la leche
-        es diaria y la comida se descarga varias veces por día. Se cambia la ración un lunes y a la
-        semana siguiente ya se ve.
-        <br>· <b>Sólidos por kg de materia seca — mensual.</b> Es el que importa, porque al tambo le
-        pagan por grasa y proteína, no por litros. Pero eso se mide <b>una vez por mes</b>: cada control
-        lechero es un punto. Sin control (o si en ⚙ Configuración › Alimentación se eligió otra fuente)
-        va un punto por mes con lo de La Serenísima de ese mes o lo cargado a mano, y la columna «Origen»
-        lo dice. La Serenísima muestra solo el mes en curso y el anterior.
-        <br>· <b>Leche corregida por energía por kg de materia seca — mensual.</b> Los mismos puntos, con la
-        lactosa sumada a la grasa y la proteína (kg de LCE por kg de MS, otra unidad que la de sólidos).
-        Sin lactosa, el punto usa la ecuación sin lactosa (supone 4,61 %) y la línea de lactosa se corta
-        ahí.
-        <br><b>Lo que a propósito NO se hace.</b> No se calcula una conversión de sólidos semanal
-        arrastrando el último control. Lo único que se movería es la leche multiplicada por una
-        composición vieja: un gráfico que se mueve todos los días sin significar nada es peor que no
-        tenerlo.
-        <br><b>Por qué semanal y no diario.</b> Un día suelto puede tener dos descargas de mixer o
-        ninguna según cuándo cargaron. Eso es ruido del registro, no del rodeo.
-        <br><b>Se usa el grupo del día</b>, no el actual: 2.467 vacas cambiaron de rodeo en 2026, y
-        atribuirles la comida del rodeo donde están hoy sería falso para casi todas.
-      </p>
-      <div class="controls" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
-        <label class="aviso" style="display:flex;align-items:center;gap:5px">Desde
-          <input type="date" id="ch-desde" style="padding:6px 8px">
-        </label>
+      <p class="rend-que">Si la conversión viene mejorando o empeorando. Sirve para saber si un cambio de ración dio resultado.</p>
+      <div class="rend-elegir">
+        <label>Desde <input type="date" id="ch-desde"></label>
         <button class="secundario" id="ch-aplicar">Aplicar</button>
         <span class="lac-segment" id="ch-tipo" role="group" aria-label="Tipo de gráfico">
           <button class="lac-segment__item" data-tipo="line" aria-pressed="true">Líneas</button>
@@ -674,77 +646,71 @@
           <button class="lac-segment__item" data-tipo="point" aria-pressed="false">Puntos</button>
         </span>
       </div>
-      <div class="aviso" id="ch-info" style="margin-top:8px"></div>
-      <div id="ch-diagnostico" style="margin-top:10px"></div>
-      <section class="kpis" id="ch-kpis" style="margin-top:10px"></section>
+      <p class="rend-info" id="ch-info" role="status"></p>
+      <div id="ch-cuerpo" hidden>
+        <div id="ch-diagnostico"></div>
+        <div class="rcs-cifras" id="ch-kpis"></div>
 
-      <h3 class="g-titulo" style="margin-top:20px">Semana a semana — litros por kg de materia seca</h3>
-      <span class="aviso">Mirá siempre las tres líneas juntas. Si la conversión sube mientras la
-        materia seca baja y la leche no se mueve, no mejoró el rodeo: se cargó menos comida.</span>
-      <div class="chart-box" style="height:300px;margin-top:8px"><canvas id="chart-ch-sem"></canvas></div>
+        <h3 class="rp-sec-t">Semana a semana</h3>
+        <div class="rend-grilla mx-g">
+          <section class="rend-g"><h3>Leche por kg de materia seca</h3>
+            <p class="rend-que">Litros. El triángulo marca una semana parcial.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ch-sem"></canvas></div></section>
+          <section class="rend-g"><h3>Leche y materia seca por vaca</h3>
+            <p class="rend-que">Si la conversión sube porque bajó la materia seca y la leche no se movió, no mejoró el rodeo: se cargó menos comida.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ch-partes"></canvas></div></section>
+          <section class="rend-g"><h3>Conversión de cada lote</h3>
+            <p class="rend-que">Muestra si el movimiento del tambo lo explica un lote solo.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ch-lotes"></canvas></div></section>
+          <section class="rend-g"><h3>Rodeo en ordeñe incluido</h3>
+            <p class="rend-que">Porcentaje de las vacas. Por debajo de 85%, en ámbar, la semana es parcial: mide solo a los otros rodeos.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ch-cob"></canvas></div></section>
+        </div>
+        <section class="rend-g mx-g" id="ch-libres-cont" hidden><h3>Litros libres</h3>
+          <p class="rend-que">Litros por vaca y por día. Usa los precios de hoy en todo el período: lo que se mueve es la producción y el consumo, no los precios.</p>
+          <div id="ch-libres-aviso"></div>
+          <div class="chart-box" style="height:260px"><canvas id="chart-ch-libres"></canvas></div></section>
+        <section class="rend-g mx-g"><h3>Cada semana</h3>
+          <div class="rend-tabla rcs-lista" id="ch-tabla-semanas"></div></section>
 
-      <h3 class="g-titulo" style="margin-top:22px">Cobertura del rodeo por semana</h3>
-      <span class="aviso">Qué parte de las vacas en ordeñe entró en el cálculo de esa semana. Un
-        lote al que no le registraron descargas se cae del número y se lleva sus vacas: por debajo
-        del 85% la semana queda marcada como parcial, porque es la conversión de los otros rodeos,
-        no la del tambo.</span>
-      <div class="chart-box" style="height:200px;margin-top:8px"><canvas id="chart-ch-cob"></canvas></div>
+        <h3 class="rp-sec-t">Mes a mes, con grasa y proteína</h3>
+        <p class="rend-info" id="ch-composicion"></p>
+        <div class="rend-grilla mx-g" id="ch-meses-graficos">
+          <section class="rend-g"><h3>Sólidos por kg de materia seca</h3>
+            <p class="rend-que">Kg de grasa y proteína. Un punto por control lechero; sin control, uno por mes.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ch-mes"></canvas></div></section>
+          <section class="rend-g"><h3>Leche corregida por energía, por kg de materia seca</h3>
+            <p class="rend-que">Suma la lactosa. Es otra unidad: no se compara con la de sólidos.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ch-mes-lce"></canvas></div></section>
+        </div>
+        <section class="rend-g mx-g"><h3>Cada mes</h3>
+          <div class="rend-tabla" id="ch-tabla-meses"></div></section>
 
-      <h3 class="g-titulo" style="margin-top:22px">Mes a mes — sólidos por kg de materia seca</h3>
-      <span class="aviso">Un punto por control lechero; sin control, uno por mes. Es el indicador que se traduce
-        en plata.</span>
-      <div class="aviso" id="ch-composicion" style="margin-top:6px"></div>
-      <div class="chart-box" style="height:260px;margin-top:8px"><canvas id="chart-ch-mes"></canvas></div>
-      <h3 class="g-titulo" style="margin-top:22px">Mes a mes — leche corregida por energía por kg de materia seca</h3>
-      <span class="aviso">Lo mismo con la lactosa sumada a la grasa y la proteína (kg de LCE por kg de MS).
-        Otra unidad que la de arriba, por eso va aparte. La línea de lactosa se corta en los controles
-        que no la trajeron: ahí el punto usa la ecuación sin lactosa, que supone 4,61 %.</span>
-      <div class="chart-box" style="height:240px;margin-top:8px"><canvas id="chart-ch-mes-lce"></canvas></div>
-      <div style="overflow-x:auto;margin-top:10px" id="ch-tabla-meses"></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Por lote</h3>
-      <span class="aviso">La misma conversión semanal abierta por rodeo. Sirve para ver si el
-        movimiento del tambo lo explica un lote solo.</span>
-      <div class="chart-box" style="height:280px;margin-top:8px"><canvas id="chart-ch-lotes"></canvas></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Vacas en ordeñe por lactancia</h3>
-      <p class="explica">
-        <b>Para qué sirve.</b> Una vaquillona de primera cría da menos leche que una de 2da o 3ra
-        lactancia — no porque algo esté mal, es biología. Si en un período entraron muchas vacas de
-        primera, el litros por vaca del <b>tambo entero</b> puede caer o amesetarse aunque cada vaca,
-        dentro de su propia categoría, esté dando igual o más que antes. Este gráfico separa esas dos
-        cosas: cuántas vacas hay de cada lactancia, y cuánto da cada categoría por separado.
-        <br><b>L1</b> es primera lactancia (vacas de primera cría), <b>L2</b> segunda, <b>L3+</b>
-        tercera o más. Sale de <code>AnimalDaily</code>, no depende de las descargas del mixer:
-        una semana puede estar completa acá aunque en los gráficos de arriba esté marcada parcial.
-      </p>
-      <div class="chart-box" style="height:260px;margin-top:8px"><canvas id="chart-ch-lact-vacas"></canvas></div>
-
-      <h4 style="margin-top:18px;margin-bottom:4px">Litros por vaca, según lactancia</h4>
-      <span class="aviso">Las tres líneas por separado. Si el tambo se amesetó pero las tres líneas
-        siguen subiendo o se mantienen, la explicación no es que las vacas rindan menos: es que
-        cambió la mezcla.</span>
-      <div class="chart-box" style="height:240px;margin-top:8px"><canvas id="chart-ch-lact-litros"></canvas></div>
-
-      <div id="ch-lact-diagnostico" style="margin-top:14px"></div>
-
-      <section id="ch-libres-cont" hidden>
-        <h3 class="g-titulo" style="margin-top:22px">💵 Litros libres, semana a semana</h3>
-        <span class="aviso">Cuántos litros por vaca quedaron libres después de pagar el alimento, en
-          cada semana. Es la única forma de saber si un cambio de ración mejoró el margen o solo lo
-          movió de lado. Sigue exactamente los mismos descartes que la conversión: una semana con
-          descargas incompletas queda afuera acá también, porque su costo saldría bajo justamente por
-          estar mal cargada y dibujaría una mejora que no pasó.
-          <b>Ojo:</b> son <b>precios de hoy aplicados a todo el período</b> — el movimiento que se ve
-          es de producción y de consumo, no de precios.</span>
-        <div id="ch-libres-aviso" style="margin-top:8px"></div>
-        <div class="chart-box" style="height:280px;margin-top:8px"><canvas id="chart-ch-libres"></canvas></div>
-      </section>
-
-      <h3 class="g-titulo" style="margin-top:22px">Semanas, en detalle</h3>
-      <div style="overflow-x:auto;margin-top:8px" id="ch-tabla-semanas"></div>
-
-      <div id="ch-excluidos" style="margin-top:16px"></div>
+        <h3 class="rp-sec-t">Por lactancia</h3>
+        <p class="rend-info">Una vaca de primera cría da menos leche que una de segunda o tercera. Si entran muchas, el promedio del tambo baja aunque ninguna rinda menos.</p>
+        <div class="rend-grilla mx-g">
+          <section class="rend-g"><h3>Vacas en ordeñe</h3>
+            <p class="rend-que">Promedio por día de cada semana.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ch-lact-vacas"></canvas></div></section>
+          <section class="rend-g"><h3>Leche por vaca</h3>
+            <p class="rend-que">Litros por día. Si las tres se mantienen y el tambo baja, lo que cambió es la mezcla.</p>
+            <div class="chart-box" style="height:260px"><canvas id="chart-ch-lact-litros"></canvas></div></section>
+        </div>
+        <div id="ch-lact-diagnostico"></div>
+        <div id="ch-excluidos"></div>
+      </div>
+      <details class="explica-det"><summary>Cómo se calcula</summary>
+        <p><b>Por semana, la leche.</b> La leche es diaria y la comida se descarga varias veces por día: todo está medido.
+          No se muestra por día porque en uno suelto puede haber dos descargas o ninguna, según cuándo cargaron.</p>
+        <p><b>Por mes, los sólidos.</b> Al tambo le pagan por grasa y proteína, pero eso se mide una vez por mes en el control lechero. Sin control, o si en Configuración, Alimentación,
+          se eligió otra fuente, va un punto por mes con lo de La Serenísima o lo cargado a mano. No se arrastra el último control a las semanas siguientes:
+          sería un número que se mueve sin significar nada.</p>
+        <p><b>Sin lactosa medida</b>, la corrección por energía supone 4,61%.</p>
+        <p><b>El grupo es el del día</b>, no el actual, y la comida se cruza con la leche del mismo lote y del mismo día.</p>
+        <p><b>Semanas y lotes que no entran.</b> Quedan afuera las semanas con menos de cuatro días de datos y los lotes con descargas incompletas:
+          menos comida anotada daría una conversión y un margen mejores que los reales.</p>
+        <p><b>Por lactancia</b> sale solo de DelPro: una semana puede estar completa ahí y parcial arriba.</p>
+      </details>
     </div>
 
     <div id="alim-panel-conversion" hidden>

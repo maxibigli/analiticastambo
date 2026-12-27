@@ -813,6 +813,7 @@
   .rend-grilla[hidden] { display: none; }
   .rend-g:not([hidden]) { display: flex; flex-direction: column; }
   .rend-g > .chart-box { flex: 1 0 auto; min-height: 0; }
+  .rend-g > .rend-info { flex: 0 0 auto; }      /* en columna, sus 260px serían de alto */
   .rend-g { min-width: 0; padding: 16px 18px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; }
   .rend-ancho { grid-column: 1 / -1; }
   .mx-g { margin-bottom: 16px; }
