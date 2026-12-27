@@ -306,8 +306,7 @@ Reproductivo) + `GET /api/reporte-repro`, `GET/POST /api/reporte-repro/config` y
     registro del último envío. El horario se RECLAMA antes de mandar (nunca dos veces), no sale tarde (más de 180 min), reintenta hasta 3 veces solo si ningún
     canal lo mandó y nunca guarda el texto de una excepción. «Mandar ahora» arma y manda de verdad y no reclama nada. Tambo del envío programado = el principal
     (`tambos.principal()`), como Vigilat; el hilo lo arranca `servidor.py` (`iniciar_reporte_repro`), nunca al importar `app`.
-  * **Sin verificar contra SQL Server real**: las columnas son las de `inseminacion.py`, `historial_animal.py` y `reproduccion.py`; la consulta entera no corrió
-    contra una base (la instancia local está detenida). Visto en el navegador con datos inventados.
+  * Comparado con DelPro el 27/12/2026 en La Ponderosa (dos semanas); ver «Dashboard y Reporte semanal: contados como DelPro».
   * Pruebas: `tests/test_reporte_repro.py`, `test_reporte_repro_envio.py` y `test_reporte_repro_api.py`.
   * **Falta**: `actualizar.bat` en SERVER-DELPRO, probar la consulta con La Ponderosa y un envío real por cada canal.
 
@@ -878,6 +877,19 @@ ordenar, y elegir el dibujo, el ancho y (en algunos) el período; hay tres punto
   * Preñez, concepción, servicio y abortos dejan afuera los dos últimos meses (todavía sin chequeos).
   * Sin nada guardado se ve lo de fábrica (lo mismo que mostraba antes). Guardar algo igual a lo de fábrica no deja copia.
   * **Visto solo con datos inventados**; falta con los de un tambo real y `actualizar.bat` en SERVER-DELPRO (cambian `.py`).
+
+## Dashboard y Reporte semanal: contados como DelPro, solo el rebaño del tambo (27/12/2026)
+
+Salió de comparar La Ponderosa contra el tablero de DelPro.
+
+  * **Los kg salen de los ordeños** (`resumen.ORDENOS`: `SessionMilkYield` por su enlace a `AnimalDaily`), no de
+    `AnimalDaily.TotalYield`, que viene recortado en algunas vacas (de 200 a 1.500 kg por día en La Ponderosa; en La Martina, nada).
+    `kg_total` incluye lo sin identificar; el promedio es (total − sin identificar) / todas las vacas con leche.
+  * **Las consultas del Dashboard son plantillas**: `resumen.consulta(plantilla, tambo)` pone el rebaño (de hoy, del día o del evento).
+    Los otros rebaños de la base de La Ponderosa no se cuentan: serán tambos aparte cuando tengan su DelPro.
+  * **Un evento es del rebaño donde estaba la vaca ese día** (`rebano.filtro_del_evento`). Lo usan el Reporte semanal y altas y bajas.
+  * Sin cambiar: «Comparar tambos» y «Análisis de Producción» siguen con las vacas de total cerrado, así que sus kg dan
+    menos que los del Dashboard.
 
 ## Tablero de Diagnóstico con el estilo del Dashboard (15/12/2026)
 

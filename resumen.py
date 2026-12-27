@@ -16,7 +16,26 @@ referencia — no hay un campo explícito "novilla"/"vaca" en DDM, se infiere):
   Novilla sin preñar  = novilla AND NOT IsPregnant.
 """
 
+import rebano
 from alimentacion import FRACCION_VACAS_COMPLETAS
+
+# La base puede tener rebaños de otros tambos (la de La Ponderosa, tres). Las consultas del Dashboard son plantillas:
+# `consulta` les pone el rebaño del tambo. Una marca sin reemplazar rompe el SQL, a propósito: nunca «todos» en silencio.
+HOY_DEL_TAMBO = "/*hoy del tambo*/"          # el animal `b`, por su grupo de hoy
+DIA_DEL_TAMBO = "/*ese dia del tambo*/"      # el registro diario `ad`, por su grupo de ese día
+EVENTO_DEL_TAMBO = "/*evento del tambo*/"    # el evento `a`, por el grupo del animal ese día
+
+
+def consulta(plantilla: str, tambo: str) -> str:
+    filtros = {HOY_DEL_TAMBO: lambda h: rebano.filtro("b", h), DIA_DEL_TAMBO: lambda h: rebano.filtro_del_dia("ad", h),
+               EVENTO_DEL_TAMBO: lambda h: rebano.filtro_del_evento("a", h)}
+    if not any(marca in plantilla for marca in filtros):
+        return plantilla
+    herd = rebano.del_tambo(tambo)
+    for marca, filtro in filtros.items():
+        plantilla = plantilla.replace(marca, filtro(herd))
+    return plantilla
+
 
 PRODUCCION_DIAS = 7          # días a graficar
 PRODUCCION_MARGEN_DIAS = 12  # se piden de más por si algún día queda incompleto
@@ -73,25 +92,22 @@ SQL_ULTIMO_DIA_COMPLETO_ATRASADO = _sql_ultimo_de(_sql_dias_completos("""(
                   SELECT MAX(u.Date) FROM AnimalDaily u
                   WHERE u.GCRecord IS NULL AND u.TotalYield > 0 AND u.Date <= CAST(GETDATE() AS date))"""))
 
-# Dos conteos de vacas, a propósito (ver también `produccion.py`):
-#   `vacas_con_leche`  todas las vacas con leche ese día, tengan o no el total del día
-#                      cerrado. Es "cuántas vacas se ordeñaron".
-#   `vacas_ordenadas`  solo las de total VÁLIDO (`IsYieldValid = 1`). Es el divisor del kg por
-#                      vaca: una vaca a la que le faltan ordeños tiene un total parcial y
-#                      bajaría el promedio. Antes este era el ÚNICO conteo y la tarjeta
-#                      "Vacas ordeñadas" mostraba 1.608 mientras Análisis de Producción
-#                      mostraba 1.730 para el mismo tambo: la diferencia son las vacas con
-#                      el día sin cerrar. `kg_total`/`kg_desconocida` siguen siendo solo de
-#                      días válidos.
+# Los kg salen de los ORDEÑOS (`SessionMilkYield`), como en el tablero de DelPro, y no de `AnimalDaily.TotalYield`: ese total viene
+# recortado en algunas vacas (la 166, mié 18/11/2026: 94,8 kg en tres ordeños y 31,9 en el total) y a alguna le falta entero. En La
+# Ponderosa son de 200 a 1.500 kg por día; en La Martina, nada. `AnimalDaily` da el día y el rodeo de ese día de cada ordeño.
+# La cuenta de DelPro (comprobada con seis días, 20 al 26/12/2026): `kg_total` es TODO lo ordeñado, con `kg_desconocida` (sin vaca
+# identificada) adentro; el promedio es (kg_total - kg_desconocida) / vacas con leche, tengan o no el total del día cerrado.
+ORDENOS = """AnimalDaily ad
+    JOIN SessionMilkYield m ON m.AnimalDaily = ad.OID AND m.TotalYield > 0
+    JOIN BasicAnimal b ON b.OID = ad.BasicAnimal"""
+
 SQL_PRODUCCION_DIARIA = f"""
     SELECT CAST(ad.Date AS date) AS fecha,
-           SUM(CASE WHEN b.Number > 0 AND ad.IsYieldValid = 1 THEN ad.TotalYield ELSE 0 END) AS kg_total,
-           SUM(CASE WHEN b.Number = 0 AND ad.IsYieldValid = 1 THEN ad.TotalYield ELSE 0 END) AS kg_desconocida,
-           COUNT(DISTINCT CASE WHEN b.Number > 0 AND ad.IsYieldValid = 1 THEN b.OID END) AS vacas_ordenadas,
-           COUNT(DISTINCT CASE WHEN b.Number > 0 THEN b.OID END) AS vacas_con_leche
-    FROM AnimalDaily ad
-    JOIN BasicAnimal b ON b.OID = ad.BasicAnimal
-    WHERE ad.GCRecord IS NULL AND ad.TotalYield > 0
+           SUM(m.TotalYield) AS kg_total,
+           SUM(CASE WHEN b.Number = 0 THEN m.TotalYield ELSE 0 END) AS kg_desconocida,
+           COUNT(DISTINCT CASE WHEN b.Number > 0 THEN b.OID END) AS vacas_ordenadas
+    FROM {ORDENOS}
+    WHERE ad.GCRecord IS NULL AND {DIA_DEL_TAMBO}
       AND ad.Date >= DATEADD(day, -{PRODUCCION_DIAS + PRODUCCION_MARGEN_DIAS}, CAST(GETDATE() AS date))
       AND ad.Date IN ({SQL_DIAS_COMPLETOS})
     GROUP BY ad.Date
@@ -99,7 +115,7 @@ SQL_PRODUCCION_DIARIA = f"""
     OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
 """
 
-SQL_ANIMALES = """
+SQL_ANIMALES = f"""
     SELECT
       SUM(CASE WHEN ISNULL(r.LactationNumber,0) > 0 AND ISNULL(r.IsDryingOff,0) = 0 THEN 1 ELSE 0 END) AS vacas_ordeno,
       SUM(CASE WHEN ISNULL(r.LactationNumber,0) > 0 AND r.IsDryingOff = 1 THEN 1 ELSE 0 END) AS vacas_secas,
@@ -111,18 +127,18 @@ SQL_ANIMALES = """
       COUNT(*) AS total
     FROM BasicAnimal b
     LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
-    WHERE b.GCRecord IS NULL AND b.ExitDate IS NULL AND b.Number > 0
+    WHERE b.GCRecord IS NULL AND b.ExitDate IS NULL AND b.Number > 0 AND {HOY_DEL_TAMBO}
 """
 
 # Variación del rodeo vs. ayer: altas y bajas registradas el último día (no hay
 # una foto histórica del total de animales para comparar directamente).
-SQL_ALTAS_BAJAS_AYER = """
+SQL_ALTAS_BAJAS_AYER = f"""
     SELECT
       (SELECT COUNT(*) FROM EventEntry e JOIN AbstractAnimalEvent a ON a.OID = e.OID
-        WHERE a.GCRecord IS NULL
+        WHERE a.GCRecord IS NULL AND {EVENTO_DEL_TAMBO}
           AND CAST(a.DateAndTime AS date) = CAST(DATEADD(day, -1, GETDATE()) AS date)) AS altas,
       (SELECT COUNT(*) FROM EventExit e JOIN AbstractAnimalEvent a ON a.OID = e.OID
-        WHERE a.GCRecord IS NULL
+        WHERE a.GCRecord IS NULL AND {EVENTO_DEL_TAMBO}
           AND CAST(a.DateAndTime AS date) = CAST(DATEADD(day, -1, GETDATE()) AS date)) AS bajas
 """
 
@@ -134,7 +150,8 @@ def sql_dim_promedio(fecha: str) -> str:
     return f"""
         SELECT AVG(CAST(ad.DIM AS float)) AS dim_promedio
         FROM AnimalDaily ad
-        WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
+        JOIN BasicAnimal b ON b.OID = ad.BasicAnimal
+        WHERE ad.GCRecord IS NULL AND ad.TotalYield > 0 AND b.Number > 0 AND {DIA_DEL_TAMBO}
           AND ad.Date = '{fecha}'
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
     """
@@ -147,9 +164,9 @@ def sql_dim_promedio(fecha: str) -> str:
 # que más animales-día acumulan), no de la foto actual del rodeo.
 SQL_PRODUCCION_GRUPO_30D = f"""
     SELECT CAST(ad.Date AS date) AS fecha, ad.AnimalGroup AS grupo,
-           AVG(ad.TotalYield) AS promedio_kg, COUNT(*) AS animales_dia
-    FROM AnimalDaily ad
-    WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
+           SUM(m.TotalYield) / COUNT(DISTINCT b.OID) AS promedio_kg, COUNT(DISTINCT b.OID) AS animales_dia
+    FROM {ORDENOS}
+    WHERE ad.GCRecord IS NULL AND b.Number > 0 AND {DIA_DEL_TAMBO}
       AND ad.Date >= DATEADD(day, -{GRUPO_DIAS}, CAST(GETDATE() AS date))
       AND ad.Date IN ({SQL_DIAS_COMPLETOS})
       AND ad.AnimalGroup IS NOT NULL
@@ -160,9 +177,9 @@ SQL_PRODUCCION_GRUPO_30D = f"""
 
 
 SQL_PRODUCCION_PROMEDIO_GENERAL = f"""
-    SELECT CAST(ad.Date AS date) AS fecha, AVG(ad.TotalYield) AS promedio_kg
-    FROM AnimalDaily ad
-    WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
+    SELECT CAST(ad.Date AS date) AS fecha, SUM(m.TotalYield) / COUNT(DISTINCT b.OID) AS promedio_kg
+    FROM {ORDENOS}
+    WHERE ad.GCRecord IS NULL AND b.Number > 0 AND {DIA_DEL_TAMBO}
       AND ad.Date >= DATEADD(day, -{GRUPO_DIAS}, CAST(GETDATE() AS date))
       AND ad.Date IN ({SQL_DIAS_COMPLETOS})
     GROUP BY ad.Date

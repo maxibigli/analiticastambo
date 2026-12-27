@@ -170,7 +170,7 @@ const dias = prod => prod.dias || [];
 const ultimo = prod => prod.ayer || dias(prod).at(-1) || {};
 const deProd = (campo, unidad) => ({ fuente: 'prod', leer: p => ({
   valor: ultimo(p)[campo] ?? null, unidad, delta: (p.variacion || {})[campo] ?? null, tendencia: dias(p).map(d => d[campo]) }) });
-const pctDesconocida = d => pct(d.kg_desconocida || 0, (d.kg_total || 0) + (d.kg_desconocida || 0));
+const pctDesconocida = d => pct(d.kg_desconocida || 0, d.kg_total || 0);
 const vivo = (fuente, f) => ({ fuente, leer: f });
 
 // El embudo reproductivo sin los dos últimos meses: a esos servicios todavía les falta el chequeo y bajarían el número.
@@ -534,7 +534,7 @@ function htmlDia(p) {
   const previos = lista.filter(d => d.fecha < u.fecha).map(d => d.kg_total);
   const frase = [comparacion(u.kg_total, previos),
     u.vacas_ordenadas ? `${fmt(u.vacas_ordenadas)} vacas ordeñadas, a ${fmt(u.promedio_kg)} kg cada una.` : '',
-    u.kg_desconocida > 0 ? `Aparte hay ${fmt(Math.round(u.kg_desconocida))} kg sin vaca identificada.` : ''].filter(Boolean).join(' ');
+    u.kg_desconocida > 0 ? `El total incluye ${fmt(Math.round(u.kg_desconocida))} kg sin vaca identificada.` : ''].filter(Boolean).join(' ');
   const max = Math.max(1, ...lista.map(d => d.kg_total || 0));
   const columnas = lista.map(d => `<div class="pd-col${d.fecha === u.fecha ? ' hoy' : ''}"><b>${esc(d.kg_total == null ? '—' : fmt(Math.round(d.kg_total)))}</b>
     <i style="height:${Math.round(130 * (d.kg_total || 0) / max)}px"></i>${esc(fechaCorta(d.fecha))}</div>`).join('');

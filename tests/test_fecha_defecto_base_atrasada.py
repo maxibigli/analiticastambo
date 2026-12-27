@@ -22,6 +22,7 @@ with mock.patch.object(threading.Thread, "start", lambda self: None):
 
 import dia_tambo  # noqa: E402
 import db
+import rebano
 import resumen
 
 HOY = datetime.date(2026, 12, 8)
@@ -53,16 +54,16 @@ class LaFechaPorDefecto(unittest.TestCase):
         self.con.create_function("DIAS_DESPUES", 2, dias_despues)
         self.con.executescript("""
             CREATE TABLE BasicAnimal (OID INT, Number INT, GCRecord INT, ExitDate TEXT);
-            CREATE TABLE AnimalDaily (BasicAnimal INT, AnimalGroup INT, Date TEXT, TotalYield REAL, IsYieldValid INT,
+            CREATE TABLE AnimalDaily (OID INTEGER PRIMARY KEY, BasicAnimal INT, AnimalGroup INT, Date TEXT, TotalYield REAL, IsYieldValid INT,
                                       DIM INT, GCRecord INT);
-            CREATE TABLE SessionMilkYield (BeginTime TEXT);
+            CREATE TABLE SessionMilkYield (BeginTime TEXT, AnimalDaily INT, TotalYield REAL);
             CREATE TABLE AnimalReproductionInfo (Animal INT, IsPregnant INT, GCRecord INT);
         """)
         self.con.executemany("INSERT INTO BasicAnimal VALUES (?, ?, NULL, NULL)", [(n, n) for n in range(1, 201)])
         self.consultas = []
 
     def dia(self, fecha, con_leche=200, cerradas=180):
-        self.con.executemany("INSERT INTO AnimalDaily VALUES (?, 10, ?, 30.0, ?, 100, NULL)",
+        self.con.executemany("INSERT INTO AnimalDaily VALUES (NULL, ?, 10, ?, 30.0, ?, 100, NULL)",
                              [(n, fecha, 1 if n <= cerradas else 0) for n in range(1, con_leche + 1)])
 
     def fecha_por_defecto(self):
@@ -72,7 +73,8 @@ class LaFechaPorDefecto(unittest.TestCase):
             cur = self.con.execute(a_sqlite(sql))
             return {"columns": [c[0] for c in cur.description], "rows": [list(f) for f in cur.fetchall()]}
 
-        with mock.patch.object(app.db, "run_query", correr), mock.patch.object(app, "_cache_set", lambda *a: None):
+        with mock.patch.object(app.db, "run_query", correr), mock.patch.object(app, "_cache_set", lambda *a: None), \
+                mock.patch.object(rebano, "del_tambo", lambda tambo: rebano.TODOS):
             return app._calcular_kpis("cualquiera")["fecha_dato"]
 
     def test_base_de_hace_dos_meses(self):

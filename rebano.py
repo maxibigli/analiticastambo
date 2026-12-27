@@ -130,6 +130,32 @@ def filtro_del_animal(columna_oid: str, herd=None) -> str:
     return f"{columna_oid} IN ({_animales_del_rebano(cond)})"
 
 
+def filtro_del_evento(alias_evento: str = "ae", herd=None) -> str:
+    """El evento es del rebaño donde estaba el animal ESE DÍA, no del de hoy (como la lista de eventos de DelPro).
+
+    Con `filtro_del_animal`, una vaca que se muda a otro rebaño se llevaba sus eventos: la semana pasada del tambo cambiaba sola. Cada
+    `AbstractAnimalEvent` trae el registro diario de su fecha (`AnimalDaily`), y ese registro, el grupo del día (en las copias locales
+    ninguno sin enlace ni con otra fecha). Los pocos sin grupo ese día (altas y bajas) van por el animal."""
+    cond = _condicion(herd)
+    if cond is None:
+        return "1 = 1"
+    return (f"(EXISTS (SELECT 1 FROM AnimalDaily d_ev JOIN AnimalGroup g_tb ON g_tb.OID = d_ev.AnimalGroup"
+            f" WHERE d_ev.OID = {alias_evento}.AnimalDaily AND {cond})"
+            f" OR (NOT EXISTS (SELECT 1 FROM AnimalDaily d_ev WHERE d_ev.OID = {alias_evento}.AnimalDaily"
+            f" AND d_ev.AnimalGroup IS NOT NULL)"
+            f" AND {filtro_del_animal(alias_evento + '.BasicAnimal', herd)}))")
+
+
+def filtro_del_dia(alias_diario: str = "ad", herd=None) -> str:
+    """El registro diario (`AnimalDaily`) es del rebaño por su grupo de ESE día. Sin grupo queda adentro: es la leche sin
+    identificar, que se ordeñó en la sala del tambo."""
+    cond = _condicion(herd)
+    if cond is None:
+        return "1 = 1"
+    return (f"({alias_diario}.AnimalGroup IS NULL OR EXISTS (SELECT 1 FROM AnimalGroup g_tb"
+            f" WHERE g_tb.OID = {alias_diario}.AnimalGroup AND {cond}))")
+
+
 def _animales_del_rebano(cond: str) -> str:
     """Subconsulta con los OID de los animales del rebaño: los de un rodeo suyo HOY y los que ya no tienen rodeo pero cuyo último registro diario fue en uno suyo."""
     return (f"SELECT a_tb.OID FROM BasicAnimal a_tb JOIN AnimalGroup g_tb ON g_tb.OID = a_tb.[Group] WHERE {cond}"
@@ -194,6 +220,14 @@ def por_defecto(tambo_id: str):
     import tambos
     declarados = tambos.rebanos_de(tambo_id)
     return declarados or None
+
+
+def del_tambo(tambo_id: str):
+    """Como `por_defecto`, para una consulta que corre en cualquier sala: deducir el rebaño necesita una tabla que solo tiene la
+    rotativa, así que una convencional sin rebaño declarado usa toda su base."""
+    import tambos
+    herd = por_defecto(tambo_id)
+    return TODOS if herd is None and tambos.tipo_sala(tambo_id) == "convencional" else herd
 
 
 SQL_LISTA = """

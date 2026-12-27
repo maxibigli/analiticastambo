@@ -14,6 +14,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.6", "2026-12-27", (
+        "Dashboard: los kg del día, el promedio por vaca y las vacas ordeñadas se cuentan como en DelPro, con todos los ordeños.",
+        "Dashboard: la composición del rodeo muestra solo los animales del tambo, aunque la base tenga rebaños de otros.",
+        "Reporte semanal: cada evento cuenta en el rebaño donde estaba la vaca ese día, aunque después se haya mudado.",
+    )),
     ("2.5", "2026-12-27", (
         "Cada tambo cuenta el día desde la misma hora que DelPro: un ordeño de madrugada puede ser del día anterior.",
         "Configuración, «Sala de ordeño»: se ve esa hora y se puede cambiar.",

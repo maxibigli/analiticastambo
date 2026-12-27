@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
 """Catálogo de consultas predefinidas (funcionan sin API de IA)."""
 
-from resumen import SQL_DIAS_COMPLETOS
+from resumen import DIA_DEL_TAMBO, HOY_DEL_TAMBO, ORDENOS, SQL_DIAS_COMPLETOS
 
 CONSULTAS = {
     "produccion_30d": {
         "titulo": "Producción de leche por día (últimos 30 días)",
         "grafica": {"tipo": "line", "eje_x": "fecha", "series": ["kg_leche"]},
         "sql": f"""
-            SELECT Date AS fecha, ROUND(SUM(TotalYield), 0) AS kg_leche,
-                   COUNT(DISTINCT BasicAnimal) AS vacas_ordenadas
-            FROM AnimalDaily
-            WHERE GCRecord IS NULL AND IsYieldValid = 1
-              AND Date >= DATEADD(day, -30, CAST(GETDATE() AS date))
-              AND Date IN ({SQL_DIAS_COMPLETOS})  -- sin los días incompletos
-            GROUP BY Date
-            ORDER BY Date
+            SELECT ad.Date AS fecha, ROUND(SUM(m.TotalYield), 0) AS kg_leche,
+                   COUNT(DISTINCT CASE WHEN b.Number > 0 THEN b.OID END) AS vacas_ordenadas
+            FROM {ORDENOS}
+            WHERE ad.GCRecord IS NULL AND {DIA_DEL_TAMBO}
+              AND ad.Date >= DATEADD(day, -30, CAST(GETDATE() AS date))
+              AND ad.Date IN ({SQL_DIAS_COMPLETOS})  -- sin los días incompletos
+            GROUP BY ad.Date
+            ORDER BY ad.Date
         """,
     },
     "top_vacas": {
@@ -66,7 +66,7 @@ CONSULTAS = {
     "estado_reproductivo": {
         "titulo": "Estado reproductivo del rodeo activo",
         "grafica": {"tipo": "pie", "eje_x": "estado", "series": ["vacas"]},
-        "sql": """
+        "sql": f"""
             SELECT estado, COUNT(*) AS vacas FROM (
                 SELECT CASE
                          WHEN r.IsDryingOff = 1 THEN 'En secado'
@@ -77,6 +77,7 @@ CONSULTAS = {
                 FROM AnimalReproductionInfo r
                 JOIN BasicAnimal b ON b.OID = r.Animal
                 WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL
+                  AND b.Number > 0 AND {HOY_DEL_TAMBO}
             ) t GROUP BY estado ORDER BY vacas DESC
         """,
     },

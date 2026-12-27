@@ -424,10 +424,10 @@ _SQL["ordeno"] = ORDENO_SQL
 
 
 def _sql_de(consulta_id: str, tambo: str) -> str:
-    """La consulta registrada, lista para ese tambo: las de Tareas llevan su rebaño y su espera voluntaria. Todo lo que corra
+    """La consulta registrada, lista para ese tambo: las de Tareas y las del Dashboard llevan su rebaño. Todo lo que corra
     algo de `_SQL` pasa por acá."""
     texto = _SQL[consulta_id]
-    return tareas.consulta(texto, tambo) if consulta_id.startswith("tarea") else texto
+    return (tareas if consulta_id.startswith("tarea") else resumen).consulta(texto, tambo)
 
 
 _SQL["ordeno_vivo"] = ORDENO_VIVO_SQL
@@ -475,19 +475,18 @@ def sql_kpis(fecha) -> str:
       -- días. Es el mismo criterio que ya usa `resumen.SQL_PRODUCCION_DIARIA`,
       -- y por no compartirlo las dos tarjetas del dashboard mostraban números
       -- distintos para el mismo día.
-      (SELECT COUNT(DISTINCT ad.BasicAnimal) FROM AnimalDaily ad
-         JOIN BasicAnimal b ON b.OID = ad.BasicAnimal
-         WHERE ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
-           AND b.GCRecord IS NULL AND b.Number > 0
+      (SELECT COUNT(DISTINCT b.OID) FROM {resumen.ORDENOS}
+         WHERE ad.GCRecord IS NULL AND b.Number > 0 AND {resumen.DIA_DEL_TAMBO}
            AND ad.Date = {dia}) AS vacas_en_ordeno,
       (SELECT COUNT(*) FROM SessionMilkYield
          WHERE DIA_TAMBO(BeginTime) = {dia}) AS ordenos_ultimo_dia,
-      (SELECT COUNT(*) FROM BasicAnimal
-         WHERE GCRecord IS NULL AND ExitDate IS NULL) AS animales_activos,
+      (SELECT COUNT(*) FROM BasicAnimal b
+         WHERE b.GCRecord IS NULL AND b.ExitDate IS NULL AND b.Number > 0
+           AND {resumen.HOY_DEL_TAMBO}) AS animales_activos,
       (SELECT COUNT(*) FROM AnimalReproductionInfo r
          JOIN BasicAnimal b ON b.OID = r.Animal
          WHERE r.GCRecord IS NULL AND r.IsPregnant = 1
-           AND b.GCRecord IS NULL AND b.ExitDate IS NULL) AS prenadas
+           AND b.GCRecord IS NULL AND b.ExitDate IS NULL AND {resumen.HOY_DEL_TAMBO}) AS prenadas
 """
 
 # Consultas que alimentan el dashboard: se precalientan primero.
@@ -899,7 +898,7 @@ def _calcular_kpis(tambo: str) -> dict:
         fecha = ultimo["rows"][0][0] if ultimo["rows"] else None
         if fecha:
             break
-    kpis = db.run_query(sql_kpis(fecha), validate=False, tambo=tambo)
+    kpis = db.run_query(resumen.consulta(sql_kpis(fecha), tambo), validate=False, tambo=tambo)
     fila = dict(zip(kpis["columns"], kpis["rows"][0])) if kpis["rows"] else {}
     fila["fecha_dato"] = fecha
     _cache_set(_clave(tambo, "__kpis__"), fila)
@@ -943,15 +942,15 @@ def _sin_fecha_por_defecto(tambo: str, kpis: dict | None, como_seguir: str = "")
 def _calcular_resumen_animales(tambo: str) -> dict:
     """Composición del rodeo (donut vacas/novillas) + indicadores de
     reproducción + DIM promedio + altas/bajas de ayer, todo en un cálculo."""
-    animales = db.run_query(resumen.SQL_ANIMALES, tambo=tambo)
+    animales = db.run_query(resumen.consulta(resumen.SQL_ANIMALES, tambo), tambo=tambo)
     fila = dict(zip(animales["columns"], animales["rows"][0])) if animales["rows"] else {}
-    ab = db.run_query(resumen.SQL_ALTAS_BAJAS_AYER, tambo=tambo)
+    ab = db.run_query(resumen.consulta(resumen.SQL_ALTAS_BAJAS_AYER, tambo), tambo=tambo)
     fila_ab = dict(zip(ab["columns"], ab["rows"][0])) if ab["rows"] else {}
     kpis, _ = _cache_get(_clave(tambo, "__kpis__"), allow_stale=True)
     fecha_dato = kpis.get("fecha_dato") if kpis else None
     dim_promedio = None
     if fecha_dato:
-        r = db.run_query(resumen.sql_dim_promedio(str(fecha_dato)[:10]), tambo=tambo)
+        r = db.run_query(resumen.consulta(resumen.sql_dim_promedio(str(fecha_dato)[:10]), tambo), tambo=tambo)
         if r["rows"] and r["rows"][0][0] is not None:
             dim_promedio = round(r["rows"][0][0])
     resultado = {**fila, "altas_ayer": fila_ab.get("altas") or 0, "bajas_ayer": fila_ab.get("bajas") or 0,
@@ -971,12 +970,12 @@ def _calcular_resumen_grupo(tambo: str) -> dict:
     grupos_data = db.run_query(salas.de(tambo).sql_grupos_resumen(), tambo=tambo)
     grupos = [r[0] for r in grupos_data["rows"]]
     grupos_set = set(grupos)
-    todo = db.run_query(resumen.SQL_PRODUCCION_GRUPO_30D, tambo=tambo)
+    todo = db.run_query(resumen.consulta(resumen.SQL_PRODUCCION_GRUPO_30D, tambo), tambo=tambo)
     idx = {c: i for i, c in enumerate(todo["columns"])}
     columnas = ["fecha", "grupo", "promedio_kg"]
     filas = [[r[idx["fecha"]], r[idx["grupo"]], r[idx["promedio_kg"]]]
              for r in todo["rows"] if r[idx["grupo"]] in grupos_set]
-    general = db.run_query(resumen.SQL_PRODUCCION_PROMEDIO_GENERAL, tambo=tambo)
+    general = db.run_query(resumen.consulta(resumen.SQL_PRODUCCION_PROMEDIO_GENERAL, tambo), tambo=tambo)
     resultado = {"grupos": grupos, "nombres": _nombres_grupos(tambo),
                  "detalle": {"columns": columnas, "rows": filas}, "general": general}
     _cache_set(_clave(tambo, "__resumen_grupo__"), resultado)
@@ -2867,7 +2866,7 @@ def consulta():
         return jsonify({"error": str(exc)}), 500
     return jsonify({
         "titulo": item["titulo"], "grafica": item["grafica"],
-        "sql": item["sql"].strip(), **data,
+        "sql": _sql_de(consulta_id, tambo).strip(), **data,
     })
 
 

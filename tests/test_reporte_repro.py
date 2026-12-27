@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
 """Reporte reproductivo y de salud: las consultas son de solo lectura, las cuentas del período y del anterior, y los textos."""
 import datetime
+import sqlite3
 import unittest
+from unittest import mock
 
 import db
+import rebano
 import reporte_repro as rr
 
 HOY = datetime.date(2026, 12, 17)               # jueves: el período semanal es del jue 10/12 al mié 16/12
@@ -38,6 +41,26 @@ class TestConsultas(unittest.TestCase):
     def test_una_fecha_que_no_es_fecha_no_llega_al_sql(self):
         with self.assertRaises(ValueError):
             rr.sql_eventos_repro("2026-12-03'; DROP TABLE x;--", "2026-12-17")
+
+    def test_un_evento_es_del_rebano_donde_estaba_la_vaca_ese_dia(self):
+        """La 2536 (dic/2026): dos celos en La Ponderosa y se mudó a otro rebaño; sus celos no se van con ella."""
+        con = sqlite3.connect(":memory:")
+        self.addCleanup(con.close)
+        con.executescript("""
+            CREATE TABLE BasicAnimal (OID INT, [Group] INT);  CREATE TABLE AnimalGroup (OID INT, Herd INT);
+            CREATE TABLE AnimalDaily (OID INT, AnimalGroup INT);  CREATE TABLE ev (OID INT, BasicAnimal INT, AnimalDaily INT);
+            INSERT INTO AnimalGroup VALUES (1, 1), (20, 6);
+            INSERT INTO BasicAnimal VALUES (2536, 20), (7, 1), (8, 1);
+            INSERT INTO AnimalDaily VALUES (100, 1), (101, 20), (102, NULL);
+            INSERT INTO ev VALUES (1, 2536, 100), (2, 7, 101), (3, 8, 102);
+        """)
+        # Sin la rama de los dados de baja, que usa TOP (SQL Server) y acá no hace falta.
+        solo_hoy = lambda col, herd: f"{col} IN (SELECT b.OID FROM BasicAnimal b JOIN AnimalGroup g ON g.OID = b.[Group] AND g.Herd = 1)"
+        with mock.patch.object(rebano, "filtro_del_animal", solo_hoy):
+            filtro = rebano.filtro_del_evento("ae", [1])
+        self.assertEqual([f[0] for f in con.execute(f"SELECT ae.OID FROM ev ae WHERE {filtro} ORDER BY 1")], [1, 3])
+        self.assertIn(rebano.filtro_del_evento("ae", 1), rr.sql_eventos_repro("2026-12-03", "2026-12-17", herd=1))
+        self.assertIn(rebano.filtro_del_evento("a", 1), rr.sql_eventos_salud("2026-12-03", "2026-12-17", herd=1))
 
     def test_el_rebano_filtra_cada_consulta(self):
         for sql in (rr.sql_eventos_repro("2026-12-03", "2026-12-17", herd=2), rr.sql_eventos_salud("2026-12-03", "2026-12-17", herd=2),

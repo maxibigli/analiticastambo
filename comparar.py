@@ -234,7 +234,7 @@ def sin_repetir(candidatos: list, equipo: str) -> list:
 
 # ------------------------------------------------------------------------------ lo leído de cada base, a dato por día
 def sql_produccion(desde: datetime.date, hasta: datetime.date, rebanos=None) -> str:
-    """Un renglón por día, con las mismas condiciones que `resumen.SQL_PRODUCCION_DIARIA` (la «Producción del día») y las
+    """Un renglón por día, solo con las vacas de total cerrado (desde el 27/12/2026 el Dashboard suma todos los ordeños) y las
     cuentas que hacen falta para saber si el día está completo. `rebanos`: los declarados del tambo (None: sin filtro)."""
     desde, hasta = _fecha(desde), _fecha(hasta)
     filtro = ""

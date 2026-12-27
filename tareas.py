@@ -192,9 +192,7 @@ SQL_PODAL_RECIENTE = _sql_podal()
 
 def consulta(plantilla: str, tambo: str) -> str:
     """La consulta de una tarea para ESE tambo. Puede leer los parámetros reproductivos de la base: llamarla desde el hilo que consulta."""
-    herd = rebano.por_defecto(tambo)
-    if herd is None and tambos.tipo_sala(tambo) == "convencional":
-        herd = rebano.TODOS          # deducir el rebaño necesita una tabla que solo tiene la rotativa
+    herd = rebano.del_tambo(tambo)
     sql = plantilla.replace(DEL_TAMBO, rebano.filtro("b", herd)) \
                    .replace(DEL_TAMBO_O_SIN_RODEO, rebano.filtro_del_animal("b.OID", herd))
     for marca, clave in ((ESPERA, "espera_voluntaria"), (GESTACION, "dias_gestacion"), (PERIODO_SECO, "dias_secado")):

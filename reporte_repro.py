@@ -11,8 +11,8 @@ Es SOLO LECTURA sobre DelPro y no calcula nada que no sea contar: no hay umbrale
 fijas (sin texto de nadie) y se limitan a 2 períodos hacia atrás. Aquí vive todo lo que se puede probar sin base: las consultas,
 las cuentas y los textos (`texto`, `html`). El envío programado está en `reporte_repro_envio.py`.
 
-**Sin verificar contra SQL Server real**: las columnas son las que ya usan `inseminacion.py`, `historial_animal.py` y
-`reproduccion.py`; la consulta entera todavía no corrió contra una base.
+Comparado con DelPro el 27/12/2026 (La Ponderosa, dos semanas). Un evento cuenta en el rebaño donde estaba la vaca ESE día, como en la
+«Lista de eventos» de DelPro; la leche en retiro es de hoy y va por el rebaño de hoy.
 """
 import datetime
 from html import escape as _esc
@@ -45,7 +45,7 @@ def sql_eventos_repro(desde, hasta, herd=None) -> str:
     Columnas: tipo, rp, fecha, detalle, extra1, extra2. En una inseminación `extra1` es el toro y `extra2` el inseminador.
     El secado no tiene tabla propia en DelPro (`EventDryOff` no existe): es un evento general que se reconoce por su tipo."""
     d, h = _fecha_sql(desde), _fecha_sql(hasta)
-    filtro = rebano.filtro_del_animal("ae.BasicAnimal", herd)
+    filtro = rebano.filtro_del_evento("ae", herd)
     ventana = f"ae.GCRecord IS NULL AND ae.DateAndTime >= '{d}' AND ae.DateAndTime < '{h}' AND {filtro}"
     comunes = "CONVERT(varchar(10), ae.DateAndTime, 120) AS fecha"
     return f"""
@@ -105,7 +105,7 @@ def sql_eventos_salud(desde, hasta, herd=None) -> str:
 
     Columnas: rp, fecha, diagnostico, tratamiento, fin_retiro (hasta cuándo se descarta la leche, o NULL)."""
     d, h = _fecha_sql(desde), _fecha_sql(hasta)
-    filtro = rebano.filtro_del_animal("a.BasicAnimal", herd)
+    filtro = rebano.filtro_del_evento("a", herd)
     return f"""
         SELECT b.Number AS rp, CONVERT(varchar(10), a.DateAndTime, 120) AS fecha,
                CAST({_DIAGNOSTICO} AS nvarchar(200)) AS diagnostico,

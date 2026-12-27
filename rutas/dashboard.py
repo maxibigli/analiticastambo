@@ -225,7 +225,7 @@ def api_resumen_produccion():
     filas = [dict(zip(data["columns"], r)) for r in data["rows"]]
     filas = filas[-(resumen.PRODUCCION_DIAS + 1):]  # margen -> últimos N+1 días completos
     for f in filas:
-        f["promedio_kg"] = round(f["kg_total"] / f["vacas_ordenadas"], 1) if f["vacas_ordenadas"] else None
+        f["promedio_kg"] = round((f["kg_total"] - (f["kg_desconocida"] or 0)) / f["vacas_ordenadas"], 1) if f["vacas_ordenadas"] else None
     dias = filas[-resumen.PRODUCCION_DIAS:]
     ayer = filas[-1] if filas else None
     anteayer = filas[-2] if len(filas) > 1 else None
@@ -241,7 +241,6 @@ def api_resumen_produccion():
         "variacion": {
             "kg_total": _variacion("kg_total"), "kg_desconocida": _variacion("kg_desconocida"),
             "promedio_kg": _variacion("promedio_kg"), "vacas_ordenadas": _variacion("vacas_ordenadas"),
-            "vacas_con_leche": _variacion("vacas_con_leche"),
         } if ayer else None,
     })
 
