@@ -845,6 +845,21 @@
   .rend-cuenta[open] > summary { margin-bottom: 10px; }
   .rend-elegir { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 8px; }
   .rend-tabla { overflow-x: auto; }
+  .conc-lote { width: 100%; min-width: 210px; max-width: 320px; }
+  .rcs-tabla small .conc-usar { margin: 6px 6px 4px 0; padding: 5px 10px; font-size: 13px; }
+  /* En el celular cada rodeo es una ficha: nombre y resultado arriba, su lote, y las vacas de los dos lados. */
+  @media (max-width: 600px) {
+    #conc-cuerpo .rcs-tabla, #conc-cuerpo .rcs-tabla tbody { display: block; }
+    #conc-cuerpo .rcs-tabla thead { display: none; }
+    #conc-cuerpo .rcs-tabla tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+    #conc-cuerpo .rcs-tabla td { position: static; min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; }
+    #conc-cuerpo .rcs-tabla td:nth-child(5) { order: 1; }
+    #conc-cuerpo .rcs-tabla td:nth-child(2) { order: 2; grid-column: 1 / -1; }
+    #conc-cuerpo .rcs-tabla td:nth-child(3), #conc-cuerpo .rcs-tabla td:nth-child(4) { order: 3; font-size: 13px; color: var(--text-secondary); }
+    #conc-cuerpo .rcs-tabla td:nth-child(3)::before { content: 'DelPro: '; }
+    #conc-cuerpo .rcs-tabla td:nth-child(4)::before { content: 'Mixer: '; }
+    .conc-lote { max-width: none; }
+  }
   .rend-elegir label { display: flex; align-items: center; gap: 6px; }
   .rod-chips { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; }
   .rod-chips label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 13.5px; cursor: pointer; }

@@ -799,41 +799,32 @@
     </div>
 
     <div id="alim-panel-conciliacion">
-      <p class="explica" style="margin-top:12px">
-        <b>Para qué es.</b> El costo del alimento se mide por <b>lote</b> (lo que el mixer descarga
-        en un corral) y la producción se mide por <b>animal</b>, que en DelPro vive en un
-        <b>grupo</b>. Esta pantalla es el puente: define, una vez, qué lote alimenta a qué grupo.
-        <br><b>Por qué se define a mano.</b> Si un rodeo se mapea mal, el costo por vaca igual da un
-        número plausible y nadie se entera. Por eso la aplicación <b>propone</b> y vos
-        <b>confirmás</b>: no adivina. Las sugerencias dicen siempre de dónde salieron.
-        <br><b>Lo que viene después.</b> Con esto definido se puede calcular costo por vaca,
-        eficiencia de conversión e IOFC. Tené presente que el costo por animal va a ser un
-        <b>reparto del costo del grupo, no una medición</b>: no hay comederos individuales, el TMR
-        se entrega al corral. Nunca descartes una vaca creyendo que ese número se midió.
-      </p>
-
-      <div class="aviso" id="conc-info" style="margin-top:8px"></div>
-      <div id="conc-frescura" class="aviso" style="margin-top:6px"></div>
-      <section class="kpis" id="conc-kpis" style="margin-top:10px"></section>
-      <div id="conc-alertas" style="margin-top:10px"></div>
-
-      <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
-        <button class="secundario" id="conc-guardar">Guardar mapeo</button>
-        <button class="secundario" id="conc-revertir">Descartar cambios</button>
-        <button class="secundario" id="conc-refrescar">Volver a leer del proveedor</button>
+      <h2 class="tb-tramo">¿De qué lote del mixer come cada rodeo?</h2>
+      <p class="rend-que">Con esto, la comida que entrega el mixer se le carga a las vacas que la comen. Se elige una vez y se cambia solo si cambian los rodeos.</p>
+      <p class="rend-info" id="conc-info" role="status"></p>
+      <div id="conc-cuerpo" hidden>
+        <div id="conc-avisos"></div>
+        <div id="conc-acciones" hidden>
+          <div class="rend-elegir">
+            <b>Hay cambios sin guardar.</b>
+            <button id="conc-guardar">Guardar</button>
+            <button class="secundario" id="conc-revertir">Descartar</button>
+          </div>
+        </div>
+        <section class="rend-g mx-g"><h3>Rodeos en ordeñe</h3>
+          <div class="rend-tabla" id="conc-tabla"></div></section>
+        <details class="rend-g rend-cuenta mx-g" id="conc-otros"><summary id="conc-otros-titulo"></summary>
+          <p class="rend-que">Elegí el lote solo de los que comen del mixer. Los demás se dejan como están.</p>
+          <div class="rend-tabla" id="conc-tabla-otros"></div></details>
       </div>
-
-      <div id="conc-sugerencias" style="margin-top:16px"></div>
-
-      <h3 class="g-titulo" style="margin-top:20px">Lotes del proveedor</h3>
-      <span class="aviso">Elegí para cada lote qué grupo o grupos de DelPro alimenta. Un grupo
-        puede estar en un solo lote: si lo asignás a otro, se saca del anterior.</span>
-      <div style="overflow-x:auto;margin-top:8px" id="conc-tabla-lotes"></div>
-
-      <h3 class="g-titulo" style="margin-top:22px">Grupos de DelPro</h3>
-      <span class="aviso">Los de ordeñe son los que tienen que tener lote sí o sí. Los demás solo
-        avisan si los marcás como alimentados desde el proveedor.</span>
-      <div style="overflow-x:auto;margin-top:8px" id="conc-tabla-grupos"></div>
+      <div class="rend-elegir"><button class="secundario" id="conc-refrescar">Volver a leer</button></div>
+      <details class="explica-det"><summary>Cómo funciona</summary>
+        <p>El mixer anota la comida por <b>lote</b> y DelPro anota la leche por <b>rodeo</b>. De unirlos salen la conversión, el costo del alimento y los litros libres.</p>
+        <p><b>Un lote puede alimentar a varios rodeos</b>, pero cada rodeo come de un solo lote.</p>
+        <p><b>Lo elegís vos.</b> LactIA propone cuando los nombres coinciden o cuando el propio mixer lo dice, pero no lo aplica: un rodeo mal unido da un costo creíble y nadie se entera.</p>
+        <p><b>Las vacas de los dos lados</b> se comparan para detectar errores. <span id="conc-tolerancia"></span></p>
+        <p><b>El costo por vaca es un reparto</b> del costo del lote entre sus vacas, no una medición de lo que comió cada una.</p>
+      </details>
     </div>
   </section>
   </div>

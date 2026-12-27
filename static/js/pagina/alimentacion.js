@@ -1,269 +1,139 @@
 // --- Alimentación: conciliación de lotes con grupos --------------------------
-// `concEstado` es lo último que devolvió el servidor y `concMapeo` lo que el
-// usuario viene editando sin guardar. Se mantienen separados a propósito: así
-// "Descartar cambios" es volver a pedir, sin estado intermedio raro.
-let concEstado = null, concMapeo = null;
+// Un renglón por rodeo y una sola elección: su lote. Así un rodeo no puede quedar en dos (el servidor igual lo rechaza).
+// `concEstado` es lo último que mandó el servidor; `concElegido` = { oid: lote | '' (sin elegir) | '-' (no come del mixer) }.
+let concEstado = null, concElegido = {}, concPedido = 0;
 
-const CONC_ESTADOS = {
-  ok: ['chip', 'Coincide'],
-  revisar: ['chip ambar', 'Revisar'],
-  grave: ['chip rojo', 'No coincide'],
-  sin_grupos: ['chip violeta', 'Sin grupo'],
-};
-
-// Qué grupo está en qué lote, según lo que se está editando ahora.
-function concLoteDeGrupo() {
-  const m = {};
-  (concMapeo.lotes || []).forEach(l => (l.grupos || []).forEach(o => { m[o] = l.lote; }));
-  return m;
-}
-
-// Asignar un grupo a un lote lo saca de cualquier otro: un grupo en dos lotes
-// dejaría su costo ambiguo, y el backend lo rechaza igual.
-function concAsignar(lote, oids) {
-  concMapeo.lotes.forEach(l => {
-    if (l.lote !== lote) l.grupos = (l.grupos || []).filter(o => !oids.includes(o));
-  });
-  let entrada = concMapeo.lotes.find(l => l.lote === lote);
-  if (!entrada) { entrada = { lote, grupos: [], nota: '' }; concMapeo.lotes.push(entrada); }
-  entrada.grupos = oids;
-  concMapeo.grupos_sin_alimentacion =
-    (concMapeo.grupos_sin_alimentacion || []).filter(o => !oids.includes(o));
-  concPintar(true);
-}
-
-function concPintar(sucio) {
-  const d = concEstado, r = d.resumen || {};
-  const asignado = concLoteDeGrupo();
-
-  document.getElementById('conc-kpis').innerHTML = [
-    ['Cabezas en DelPro', fmt(r.cabezas_delpro_total), `${r.grupos} grupos`],
-    ['Cabezas en el proveedor', fmt(r.cabezas_proveedor),
-      `${r.lotes} lotes en uso` + (r.lotes_inactivos ? ` · ${r.lotes_inactivos} sin uso` : '')],
-    ['Vacas de ordeñe sin lote', fmt(r.cabezas_sin_lote),
-      r.grupos_sin_lote ? `${r.grupos_sin_lote} grupo(s)` : 'todos asignados'],
-    ['Lotes sin grupo', fmt(r.lotes_sin_grupo), 'su costo no se reparte'],
-  ].map(([l, v, sub]) => `<div class="tile"><div class="label">${l}</div>` +
-    `<div class="value">${v}</div><div class="label">${sub}</div></div>`).join('');
-
-  document.getElementById('conc-alertas').innerHTML = (d.alertas || []).length
-    ? (d.alertas || []).map(a =>
-        `<div class="aviso" style="padding:6px 0"><span class="${
-          a.nivel === 'grave' ? 'chip rojo' : 'chip ambar'}">${
-          a.nivel === 'grave' ? 'Grave' : 'Revisar'}</span> ${a.texto}</div>`).join('')
-    : '<div class="aviso">Sin diferencias por encima del umbral.</div>';
-
-  // Sugerencias: se aceptan de a una y cada una dice por qué se propone.
-  const sug = (d.sugerencias || []).filter(s => !(concMapeo.lotes || [])
-    .some(l => l.lote === s.lote && (l.grupos || []).length));
-  document.getElementById('conc-sugerencias').innerHTML = sug.length ? `
-    <h3 class="g-titulo">Sugerencias sin confirmar (${sug.length})</h3>
-    <span class="aviso">La aplicación no las aplica sola. Mirá el motivo y aceptá las que
-      correspondan.</span>
-    <div class="tabla-scroll" style="max-height:260px;margin-top:8px"><table class="lac-table">
-      <thead><tr><th>Lote</th><th>Se propone</th><th>Por qué</th><th></th></tr></thead>
-      <tbody>${sug.map(s => s.candidatos.map((c, i) => `<tr>
-        <td>${i === 0 ? s.lote : ''}</td>
-        <td>${c.nombre} <span class="aviso">(${fmt(c.cabezas)} cabezas)</span></td>
-        <td class="aviso">${c.motivo}${s.ambigua ? ' <span class="chip ambar">ambigua</span>' : ''}</td>
-        <td><button class="secundario conc-aceptar" data-lote="${encodeURIComponent(s.lote)}"
-             data-oid="${c.oid}">Aceptar</button></td>
-      </tr>`).join('')).join('')}</tbody></table></div>` : '';
-
-  // Selector de grupos por lote: CASILLAS, no un <select multiple>. Con el
-  // select, un clic simple reemplaza toda la selección y la primera opción de
-  // la lista es siempre "Rodeo 1": un clic de más lo sacaba de su propio lote
-  // sin que se notara. Pasó de verdad. Con casillas cada clic afecta a un solo
-  // grupo. Las cabezas van a la vista para comparar a ojo, que es lo que
-  // reemplaza a la sugerencia por cantidad (se sacó por inventar parejas).
-  const opciones = (lote, oids) => (d.grupos || []).map(g => {
-    const otro = asignado[g.oid];
-    const ocupado = otro && !oids.includes(g.oid);
-    return `<label style="display:block;white-space:nowrap;font-size:12.5px;padding:1px 0">
-      <input type="checkbox" class="conc-grupo" data-lote="${encodeURIComponent(lote)}"
-        value="${g.oid}"${oids.includes(g.oid) ? ' checked' : ''}>
-      ${g.numero} · ${g.nombre} <span class="aviso">(${fmt(g.cabezas)}${
-        g.es_ordene ? ' · ordeñe' : ''}${ocupado ? ' · ya está en ' + otro : ''})</span>
-    </label>`;
-  }).join('');
-
-  const lotes = (d.lotes || []).slice().sort((a, b) =>
-    (a.activo === b.activo ? 0 : (a.activo ? -1 : 1)) || a.lote.localeCompare(b.lote));
-  const activos = lotes.filter(l => l.activo), relleno = lotes.filter(l => !l.activo);
-  const filaLote = (f) => {
-    const oids = (concMapeo.lotes.find(l => l.lote === f.lote) || {}).grupos || [];
-    const cabDel = oids.reduce((s, o) => s + ((d.grupos.find(g => g.oid === o) || {}).cabezas || 0), 0);
-    const dif = f.cabezas_proveedor == null || !oids.length ? null : f.cabezas_proveedor - cabDel;
-    const pct = dif != null && cabDel ? (dif / cabDel * 100) : null;
-    // Mismo criterio que `_estado` en conciliacion.py. `dif` nulo con grupos
-    // asignados es el lote que desapareció del proveedor: no es "coincide".
-    const est = (!oids.length || dif == null) ? 'sin_grupos'
-      : (Math.abs(dif) <= r.umbral_cabezas || (pct != null && Math.abs(pct) <= r.umbral_pct)) ? 'ok'
-      : (pct == null || Math.abs(pct) > 2 * r.umbral_pct) ? 'grave' : 'revisar';
-    const [cls, txt] = CONC_ESTADOS[est];
-    return `<tr>
-      <td><b>${f.lote}</b>${f.en_proveedor ? '' : ' <span class="chip ambar">ya no está en el proveedor</span>'}
-        ${f.en_uso === false ? ' <span class="chip rojo">sin descargas</span>' : ''}
-        ${f.indice_ordene != null ? `<div class="aviso">${escHtml((d.proveedor || {}).nombre || 'El mixer')} lo asocia al grupo N° ${f.indice_ordene}</div>` : ''}</td>
-      <td class="aviso">${f.categoria || '—'}</td>
-      <td class="num">${f.cabezas_proveedor == null ? '—' : fmt(f.cabezas_proveedor)}</td>
-      <td class="num">${f.kg_ms_cabeza == null ? '—' : fmt(f.kg_ms_cabeza)}</td>
-      <td><div style="max-height:104px;overflow:auto;min-width:260px;padding:4px;
-           border:1px solid var(--border);border-radius:6px">${opciones(f.lote, oids)}</div></td>
-      <td class="num">${oids.length ? fmt(cabDel) : '—'}</td>
-      <td class="num">${dif == null ? '—' : (dif > 0 ? '+' : '') + fmt(dif) +
-        (pct == null ? '' : ` <span class="aviso">(${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)</span>`)}</td>
-      <td><span class="${cls}">${txt}</span></td></tr>`;
-  };
-  const cabecera = `<thead><tr><th>Lote</th><th>Categoría</th><th class="num">Cabezas prov.</th>
-      <th class="num">kg MS/cab</th><th>Grupos de DelPro</th><th class="num">Cabezas DelPro</th>
-      <th class="num">Diferencia</th><th>Estado</th></tr></thead>`;
-  document.getElementById('conc-tabla-lotes').innerHTML =
-    `<table class="lac-table">${cabecera}<tbody>${activos.map(filaLote).join('')}</tbody></table>` +
-    (relleno.length ? `<details style="margin-top:10px"><summary class="aviso">
-        ${relleno.length} lote(s) que <b>no alimentan a nadie</b> — o no tienen ración configurada,
-        o hace ${d.proveedor && d.proveedor.dias_uso || 30} días que no reciben una descarga.
-        No hace falta mapearlos: son configuración vieja del mixer, no corrales.
-        Se listan por si alguno se empieza a usar.</summary>
-      <table class="lac-table" style="margin-top:6px">${cabecera}
-        <tbody>${relleno.map(filaLote).join('')}</tbody></table></details>` : '');
-
-  // Grupos: primero los de ordeñe, que son los que obligan.
-  const filaGrupo = (g) => {
-    const lote = asignado[g.oid];
-    const silenciado = (concMapeo.grupos_sin_alimentacion || []).includes(g.oid);
-    return `<tr${g.falta_lote && !lote ? ' class="pm-pisado"' : ''}>
-      <td class="num">${g.numero}</td><td>${g.nombre}</td>
-      <td class="num">${fmt(g.cabezas)}</td>
-      <td>${g.es_ordene ? '<span class="chip violeta">ordeñe</span>' : ''}</td>
-      <td>${lote ? lote : '<span class="aviso">sin asignar</span>'}</td>
-      <td><label class="aviso" style="display:flex;align-items:center;gap:5px"
-          title="${lote ? 'Un grupo no puede tener lote y a la vez no alimentarse desde acá: al tildarlo se le saca el lote ' + escHtml(lote) + '.' : 'Este grupo no come del mixer (por ejemplo, pastoreo): no se le reclama lote.'}">
-        <input type="checkbox" class="conc-silenciar" data-oid="${g.oid}"
-          ${silenciado ? 'checked' : ''}> no se alimenta desde acá${lote ? ' <span class="aviso">(le saca el lote)</span>' : ''}
-      </label></td></tr>`;
-  };
-  const grupos = (d.grupos || []).slice().sort((a, b) => a.numero - b.numero);
-  const ordene = grupos.filter(g => g.es_ordene), otros = grupos.filter(g => !g.es_ordene);
-  const cabG = `<thead><tr><th class="num">N°</th><th>Grupo</th><th class="num">Cabezas</th>
-      <th></th><th>Lote</th><th></th></tr></thead>`;
-  document.getElementById('conc-tabla-grupos').innerHTML =
-    `<table class="lac-table">${cabG}<tbody>${ordene.map(filaGrupo).join('')}</tbody></table>` +
-    `<details style="margin-top:10px"${otros.some(g => asignado[g.oid]) ? ' open' : ''}>
-      <summary class="aviso">${otros.length} grupo(s) que no son de ordeñe (secas, recría,
-        crianza, vaquillonas)</summary>
-      <table class="lac-table" style="margin-top:6px">${cabG}
-        <tbody>${otros.map(filaGrupo).join('')}</tbody></table></details>`;
-
-  if (sucio) document.getElementById('conc-info').innerHTML =
-    '<b>Hay cambios sin guardar.</b> Las diferencias de arriba se recalculan al guardar.';
-}
-
-// Los listeners van UNA vez sobre los contenedores, no sobre cada control:
-// `concPintar` reescribe el innerHTML en cada cambio y volver a enganchar
-// cientos de casillas en cada repintado es tan lento como frágil.
-document.getElementById('conc-tabla-lotes').addEventListener('change', (ev) => {
-  const c = ev.target.closest('.conc-grupo');
-  if (!c) return;
-  const lote = decodeURIComponent(c.dataset.lote);
-  const previos = (concMapeo.lotes.find(l => l.lote === lote) || {}).grupos || [];
-  const oid = Number(c.value);
-  concAsignar(lote, c.checked ? [...new Set([...previos, oid])]
-                              : previos.filter(o => o !== oid));
-});
-
-document.getElementById('conc-sugerencias').addEventListener('click', (ev) => {
-  const b = ev.target.closest('.conc-aceptar');
-  if (!b) return;
-  const lote = decodeURIComponent(b.dataset.lote);
-  const previos = (concMapeo.lotes.find(l => l.lote === lote) || {}).grupos || [];
-  concAsignar(lote, [...new Set([...previos, Number(b.dataset.oid)])]);
-});
-
-document.getElementById('conc-tabla-grupos').addEventListener('change', (ev) => {
-  const c = ev.target.closest('.conc-silenciar');
-  if (!c) return;
-  const oid = Number(c.dataset.oid);
-  const lista = new Set(concMapeo.grupos_sin_alimentacion || []);
-  c.checked ? lista.add(oid) : lista.delete(oid);
-  concMapeo.grupos_sin_alimentacion = [...lista];
-  // Las dos cosas se excluyen (el servidor rechaza un grupo con lote que además «no se alimenta
-  // desde acá»): al tildarlo se lo saca del lote que tuviera, igual que asignarle un lote lo saca
-  // de esta lista (`concAsignar`). Antes la casilla quedaba deshabilitada y no había forma de
-  // tildarla sin desasignar el lote a mano primero.
-  if (c.checked) concMapeo.lotes.forEach(l => { l.grupos = (l.grupos || []).filter(o => o !== oid); });
-  concPintar(true);
-});
-
-function concFrescura(d) {
-  const f = d.frescura || {};
-  const dias = (a, b) => (a && b) ? Math.round((new Date(b) - new Date(a)) / 86400000) : null;
-  const dCambio = dias(f.ultimo_cambio_grupo, f.hoy);
-  const eq = (d.proveedor || {}).equipos || [];
-  const ultProv = eq.map(e => e.ultimo_dato).filter(Boolean).sort().pop();
-  const dProv = dias(ultProv, f.hoy);
-  document.getElementById('conc-frescura').innerHTML =
-    `<b>Frescura de cada lado.</b> DelPro: último cambio de grupo registrado el ` +
-    `${f.ultimo_cambio_grupo ? f.ultimo_cambio_grupo.slice(0, 10) : '—'}` +
-    `${dCambio != null ? ` (hace ${dCambio} día${dCambio === 1 ? '' : 's'})` : ''}` +
-    `, último día completo de datos diarios el ${(f.animaldaily || {}).fecha || '—'}. ` +
-    `Proveedor: ${ultProv ? ultProv.slice(0, 10) : '—'}` +
-    `${dProv != null ? ` (hace ${dProv} día${dProv === 1 ? '' : 's'})` : ''}. ` +
-    (dCambio > 1
-      ? `<b>Las cabezas de DelPro no son de hoy</b>: son de la última vez que se registró un
-         movimiento. Parte de las diferencias de abajo pueden ser solo eso.`
-      : '');
-}
-
-async function cargarConciliacion(refrescar) {
-  const info = document.getElementById('conc-info');
-  info.textContent = refrescar ? 'Volviendo a leer del proveedor…' : 'Leyendo grupos y lotes…';
-  let d;
-  try {
-    d = await pedirJSON('/api/alimentacion/conciliacion?tambo=' +
-      encodeURIComponent(tamboActual) + (refrescar ? '&refrescar=1' : ''));
-  } catch (e) { info.textContent = 'Error: ' + e.message; return; }
+function concRecibir(d) {
   concEstado = d;
-  concMapeo = {
-    lotes: (d.mapeo.lotes || []).map(l => ({ ...l, grupos: [...(l.grupos || [])] })),
-    grupos_sin_alimentacion: [...(d.mapeo.grupos_sin_alimentacion || [])],
-  };
-  concPintar(false);
-  concFrescura(d);
-  const err = (d.proveedor || {}).error;
-  const eq = (d.proveedor || {}).equipos || [];
-  info.innerHTML = err
-    ? `<span class="chip rojo">Sin datos del proveedor</span> ${err}<br>
-       Igual podés ver los grupos de DelPro y el mapeo que ya estaba guardado.`
-    : `${d.proveedor.nombre}: ${eq.map(e => `${e.alias || e.serial} (${e.tipo})`).join(', ') || '—'}` +
-      ` · mapeo guardado ${d.mapeo.actualizado
-        ? `el ${d.mapeo.actualizado.replace('T', ' ')}${d.mapeo.por ? ' por ' + d.mapeo.por : ''}`
-        : '<b>nunca</b> — todavía no se confirmó ninguna asignación'}.`;
+  concElegido = Object.fromEntries((d.grupos || []).map(g => [g.oid, g.sin_alimentacion ? '-' : g.lote || '']));
+}
+const concCambio = () => (concEstado.grupos || []).some(g => concElegido[g.oid] !== (g.sin_alimentacion ? '-' : g.lote || ''));
+const concVacas = n => n === 1 ? 'una vaca' : `${fmt(n)} vacas`;
+
+function concOpciones(g) {
+  const elegido = concElegido[g.oid], lotes = [...(concEstado.lotes || [])].sort((a, b) => a.lote.localeCompare(b.lote, 'es', { numeric: true }));
+  const opcion = (valor, texto) => `<option value="${escHtml(valor)}"${valor === elegido ? ' selected' : ''}>${escHtml(texto)}</option>`;
+  const lote = l => opcion(l.lote, l.lote + (l.cabezas_proveedor == null ? '' : ` (${fmt(l.cabezas_proveedor)})`));
+  const sinUso = lotes.filter(l => !l.activo);
+  return `<select class="conc-lote" data-oid="${Number(g.oid)}" aria-label="Lote del mixer de ${escHtml(g.nombre)}">${opcion('', g.es_ordene ? 'Elegir lote…' : 'Sin lote')}` +
+    lotes.filter(l => l.activo).map(lote).join('') + (g.es_ordene || elegido === '-' ? opcion('-', 'No come del mixer') : '') +
+    (sinUso.length ? `<optgroup label="Sin uso">${sinUso.map(lote).join('')}</optgroup>` : '') + '</select>';
 }
 
-document.getElementById('conc-revertir').addEventListener('click', () => cargarConciliacion(false));
+// La propuesta para un rodeo sin lote. No se aplica sola: hay que tocarla, y después guardar.
+function concPropuesta(g) {
+  if (concElegido[g.oid]) return null;
+  const usados = new Set(Object.values(concElegido));
+  for (const s of concEstado.sugerencias || []) {
+    const c = usados.has(s.lote) ? null : s.candidatos.find(x => x.oid === g.oid);
+    if (c) return { lote: s.lote, motivo: c.motivo + (s.ambigua ? '. Hay otro rodeo que también podría ser' : '') };
+  }
+  return null;
+}
+
+// Las vacas de un lado contra las del otro, con el mismo criterio que `_estado` en conciliacion.py. Es por lote: si alimenta a varios rodeos, se suman.
+function concComparar(g) {
+  const elegido = concElegido[g.oid];
+  if (!elegido) return g.es_ordene && g.cabezas ? cvAviso('Falta elegir', 'mal') : '';
+  if (elegido === '-') return '';
+  const l = concEstado.lotes.find(x => x.lote === elegido), r = concEstado.resumen, con = concEstado.grupos.filter(x => concElegido[x.oid] === elegido);
+  if (concEstado.proveedor.error) return '';
+  if (!l || !l.en_proveedor) return cvAviso('Ese lote ya no está en el mixer', 'mal');
+  const suma = con.reduce((s, x) => s + x.cabezas, 0), dif = l.cabezas_proveedor == null ? null : l.cabezas_proveedor - suma;
+  const pct = dif != null && suma ? Math.abs(dif) / suma * 100 : null;
+  const nivel = dif == null || Math.abs(dif) <= r.umbral_cabezas || (pct != null && pct <= r.umbral_pct) ? 'bien' : pct == null || pct > 2 * r.umbral_pct ? 'mal' : 'atencion';
+  return (l.en_uso === false ? cvAviso(`Sin comida en ${fmt(concEstado.proveedor.dias_uso || 30)} días`, 'mal')
+    : dif == null ? '' : cvAviso(nivel === 'bien' ? 'Coincide' : `El mixer tiene ${fmt(Math.abs(dif))} ${dif > 0 ? 'más' : 'menos'}`, nivel)) +
+    (con.length > 1 ? `<small>Suma ${con.map(x => escHtml(x.nombre)).join(' y ')}: ${fmt(suma)} en DelPro</small>` : '');
+}
+
+function concFila(g) {
+  const p = concPropuesta(g), l = concEstado.lotes.find(x => x.lote === concElegido[g.oid]);
+  return [`<b>${escHtml(g.nombre)}</b>`, concOpciones(g) + (!p ? ''
+    : `<small><button class="secundario conc-usar" data-oid="${Number(g.oid)}" data-lote="${escHtml(p.lote)}">Usar «${escHtml(p.lote)}»</button> ${escHtml(p.motivo)}.</small>`),
+    fmt(g.cabezas), l && l.cabezas_proveedor != null ? fmt(l.cabezas_proveedor) : '—', concComparar(g)];
+}
+
+function concPintar() {
+  const d = concEstado, r = d.resumen || {}, prov = d.proveedor || {}, y = x => x.length > 1 ? `${x.slice(0, -1).join(', ')} y ${x[x.length - 1]}` : x.join('');
+  const grupos = [...(d.grupos || [])].sort((a, b) => a.numero - b.numero);
+  const principales = grupos.filter(g => g.es_ordene && (g.cabezas || concElegido[g.oid])), otros = grupos.filter(g => !principales.includes(g));
+  const faltan = principales.filter(g => g.cabezas && !concElegido[g.oid]);
+  const usados = new Set(Object.values(concElegido)), libres = (d.lotes || []).filter(l => l.activo && l.en_proveedor && !usados.has(l.lote));
+  const guardado = d.mapeo.actualizado, cambio = (d.frescura || {}).ultimo_cambio_grupo;
+
+  document.getElementById('conc-info').textContent = (guardado ? `Guardado el ${valorTarea(guardado.slice(0, 10))}${d.mapeo.por ? ` por ${d.mapeo.por}` : ''}.` : 'Todavía no se guardó.') +
+    (cambio ? ` En DelPro, el último cambio de rodeo es del ${valorTarea(String(cambio).slice(0, 10))}: si después se movieron vacas, los números pueden no coincidir.` : '');
+  document.getElementById('conc-tolerancia').textContent = `Se toma como igual una diferencia de hasta ${fmt(r.umbral_cabezas)} vacas o ${fmtDec(r.umbral_pct, 0)}%.`;
+
+  const avisos = [];
+  if (prov.error) avisos.push(`${cvAviso('No se pudieron leer los lotes del mixer.', 'mal')} ${escHtml(prov.error)} Se muestra lo que estaba guardado.`);
+  if (faltan.length) avisos.push(`${cvAviso(faltan.length === 1 ? 'Falta elegir el lote de un rodeo.' : `Falta elegir el lote de ${faltan.length} rodeos.`, 'mal')}
+    ${y(faltan.map(g => escHtml(g.nombre)))}: ${concVacas(faltan.reduce((s, g) => s + g.cabezas, 0))} sin costo de alimento.`);
+  if (libres.length) avisos.push(`${cvAviso(libres.length === 1 ? 'Un lote del mixer no tiene rodeo.' : `${libres.length} lotes del mixer no tienen rodeo.`)}
+    ${y(libres.map(l => escHtml(l.lote)))}: esa comida no se le carga a nadie. Elegí el lote en el rodeo que lo come; secas y recría están más abajo.`);
+  if ((d.huerfanos || []).length) avisos.push(`${cvAviso('Hay un rodeo guardado que ya no existe en DelPro.')} Se limpia la próxima vez que guardes.`);
+  if (!avisos.length) {
+    const distintos = principales.filter(g => /data-nivel="(mal|atencion)"/.test(concComparar(g))).length;
+    avisos.push(`${cvAviso('Cada rodeo en ordeñe tiene su lote.', 'bien')} ${distintos ? 'Revisá los que no coinciden: puede ser otro lote, o cabezas sin actualizar en el mixer.' : ''}`);
+  }
+  document.getElementById('conc-avisos').innerHTML = avisos.map(x => `<p class="rend-info">${x}</p>`).join('');
+
+  const tabla = filas => mxTabla(['Rodeo', 'Come del lote', 'Vacas en DelPro', 'Vacas en el mixer', 'Resultado'], filas.map(concFila), [1, 4]);
+  document.getElementById('conc-tabla').innerHTML = principales.length ? tabla(principales) : '<p class="rend-info">DelPro no tiene rodeos en ordeñe con vacas.</p>';
+  const conLote = otros.filter(g => concElegido[g.oid] && concElegido[g.oid] !== '-').length;
+  document.getElementById('conc-otros').hidden = !otros.length;
+  document.getElementById('conc-otros-titulo').textContent = `Secas, recría y otros: ${conLote} de ${otros.length} con lote`;
+  document.getElementById('conc-tabla-otros').innerHTML = otros.length ? tabla(otros) : '';
+  document.getElementById('conc-acciones').hidden = !concCambio();
+  document.getElementById('conc-cuerpo').hidden = false;
+}
+
+function concElegir(oid, lote) {
+  concElegido[oid] = lote;
+  concPintar();
+  document.querySelector(`.conc-lote[data-oid="${Number(oid)}"]`)?.focus();      // se redibujó la tabla: el foco sigue en el mismo rodeo
+}
+
+// Un solo oyente por tabla: `concPintar` las reescribe en cada cambio.
+['conc-tabla', 'conc-tabla-otros'].forEach(id => {
+  document.getElementById(id).addEventListener('change', ev => { const s = ev.target.closest('.conc-lote'); if (s) concElegir(s.dataset.oid, s.value); });
+  document.getElementById(id).addEventListener('click', ev => { const b = ev.target.closest('.conc-usar'); if (b) concElegir(b.dataset.oid, b.dataset.lote); });
+});
+
+// Al empezar se vacía: con lo de otro tambo a la vista, «Guardar» lo escribiría en el que está elegido ahora.
+async function cargarConciliacion(refrescar) {
+  const info = document.getElementById('conc-info'), este = ++concPedido, tambo = tamboActual, vigente = () => este === concPedido && tambo === tamboActual;
+  concEstado = null;
+  document.getElementById('conc-cuerpo').hidden = true;
+  info.textContent = refrescar ? 'Volviendo a leer del mixer…' : 'Leyendo rodeos y lotes…';
+  try {
+    const d = await pedirJSON('/api/alimentacion/conciliacion?tambo=' + encodeURIComponent(tambo) + (refrescar ? '&refrescar=1' : ''));
+    if (!vigente()) return;
+    concRecibir(d);
+    concPintar();
+  } catch (e) { if (vigente()) { concEstado = null; info.textContent = 'No se pudieron leer los rodeos: ' + e.message; } }
+}
+
+document.getElementById('conc-revertir').addEventListener('click', () => { concRecibir(concEstado); concPintar(); });
 document.getElementById('conc-refrescar').addEventListener('click', () => cargarConciliacion(true));
 document.getElementById('conc-guardar').addEventListener('click', async () => {
-  const info = document.getElementById('conc-info');
+  const info = document.getElementById('conc-info'), boton = document.getElementById('conc-guardar'), este = ++concPedido, tambo = tamboActual;
+  const vigente = () => este === concPedido && tambo === tamboActual, porLote = new Map();
+  Object.entries(concElegido).forEach(([oid, lote]) => { if (lote && lote !== '-') porLote.set(lote, [...(porLote.get(lote) || []), Number(oid)]); });
+  const nota = lote => ((concEstado.lotes || []).find(l => l.lote === lote) || {}).nota || '';
   info.textContent = 'Guardando…';
+  boton.disabled = true;
   try {
-    const d = await pedirJSON('/api/alimentacion/conciliacion?tambo=' +
-      encodeURIComponent(tamboActual), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        // Se mandan solo los lotes con grupos: los vacíos no son un mapeo.
-        body: JSON.stringify({
-          lotes: concMapeo.lotes.filter(l => (l.grupos || []).length),
-          grupos_sin_alimentacion: concMapeo.grupos_sin_alimentacion,
-        }),
-      });
-    concEstado = d;
-    concMapeo = {
-      lotes: (d.mapeo.lotes || []).map(l => ({ ...l, grupos: [...(l.grupos || [])] })),
-      grupos_sin_alimentacion: [...(d.mapeo.grupos_sin_alimentacion || [])],
-    };
-    concPintar(false);
-    info.textContent = 'Mapeo guardado.';
-  } catch (e) { info.textContent = 'Error al guardar: ' + e.message; }
+    const d = await pedirJSON('/api/alimentacion/conciliacion?tambo=' + encodeURIComponent(tambo), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lotes: [...porLote].map(([lote, grupos]) => ({ lote, grupos, nota: nota(lote) })),
+        grupos_sin_alimentacion: Object.keys(concElegido).filter(o => concElegido[o] === '-').map(Number) }) });
+    if (!vigente()) return;
+    concRecibir(d);
+    concPintar();
+    cvDatos = llDatos = chDatos = tmDatos = evDatos = null;      // salieron con la unión anterior: se piden de nuevo al abrirlas
+  } catch (e) { if (vigente()) info.textContent = 'No se pudo guardar: ' + e.message; } finally { boton.disabled = false; }
 });
 
 // --- Alimentación: eficiencia de conversión ----------------------------------
