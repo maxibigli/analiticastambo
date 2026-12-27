@@ -95,13 +95,12 @@ class LasListasDeAtencion(unittest.TestCase):
         senal = {"clave": "x", "sistemas": {}, "texto": self.MALO}
         vaca = {"rp": 7, "grupo": self.MALO, "del": 30, "lactancia": 2, "score": 5.0, "sistema": "UBRE", "S_ubre": 5.0,
                 "S_metab": None, "S_sist": 0, "motivos": [{"texto": self.MALO}], "padre": self.MALO, "madre": self.MALO,
-                "riesgo_genetico": 62, "riesgo_padre": 62, "riesgo_madre": None, "genetica_simulada": True,
+                "riesgo_genetico": 62, "riesgo_padre": 62, "riesgo_madre": None,
                 "detalle_padre": [{"label": self.MALO, "valor": self.MALO, "direccion": self.MALO, "percentil": 9}],
                 "parametros": [{**senal, "label": "Medida", "evidencia": 0}, {**senal, "label": "Falta", "evidencia": None}]}
-        html = self.pintar("pintarSaludAtencionV2", {"vacas": [vaca], "genetica": {"aviso_simulado": self.MALO}})
+        html = self.pintar("pintarSaludAtencionV2", {"vacas": [vaca], "genetica": {"error": self.MALO}})
         self.assertNotIn("<img", html)
         self.assertEqual(html.count('class="vu sin'), 2)          # Metabólico y «Falta»
-        self.assertIn("dato ficticio de prueba", html)
         self.assertIn("Riesgo heredado: 62 de 100", html)
 
 

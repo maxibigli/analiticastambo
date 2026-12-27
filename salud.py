@@ -964,8 +964,7 @@ def calcular_atencion_v2(columns, rows, top: int = TOP_ATENCION,
             {"clave": "genetica", "label": "Riesgo heredado (padre + madre)",
              "evidencia": round(riesgo_gen / 100.0, 3) if riesgo_gen is not None else None,
              "texto": _texto_herencia(gen, padre, madre),
-             "sistemas": {}, "contexto": True,
-             "simulado": bool(gen.get("simulado")) if gen else False},
+             "sistemas": {}, "contexto": True},
         ]
 
         fichas.append({
@@ -985,7 +984,6 @@ def calcular_atencion_v2(columns, rows, top: int = TOP_ATENCION,
             "parametros": parametros,
             # True = el riesgo sale de datos FICTICIOS de prueba. La pantalla
             # TIENE que decirlo: nadie puede descartar una vaca por esto.
-            "genetica_simulada": bool(gen.get("simulado")) if gen else False,
             "_orden": score + PESO_GENETICA * (riesgo_gen / 100.0 if riesgo_gen is not None else 0),
         })
     # Se ordena por el score ajustado, pero el que se muestra es el crudo.

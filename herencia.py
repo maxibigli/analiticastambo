@@ -306,7 +306,6 @@ def de(padre_fn, madres: dict, padre, madre_rp) -> dict | None:
         # Con qué ramas se calculó: "padre+madre", "solo padre", "solo madre".
         "ramas": ("padre+madre" if len(partes) == 2
                   else ("solo padre" if r_padre is not None else "solo madre")),
-        "simulado": bool(gen.get("simulado")) if gen else False,
     }
 
 
@@ -330,7 +329,6 @@ def arbol(pedigri: dict, madres: dict, produccion: dict, padre_fn) -> dict:
             "parentesco": parentesco, "clase": "toro", "aporte": aporte,
             "id": nombre, "en_catalogo": bool(t),
             "riesgo": (t or {}).get("riesgo"),
-            "simulado": bool((t or {}).get("simulado")),
             "salud": genetica_explicar(t),
             "produccion": (t or {}).get("produccion") or {},
             "motivo": None if t else ("No está en el catálogo de toros."
@@ -361,7 +359,6 @@ def arbol(pedigri: dict, madres: dict, produccion: dict, padre_fn) -> dict:
             "parentesco": parentesco, "clase": "vaca", "aporte": aporte,
             "id": rp_int, "en_catalogo": bool(m),
             "riesgo": (m or {}).get("riesgo"),
-            "simulado": False,      # el fenotipo siempre es real, es de la base
             "salud": explicar_madre(m, rp_int),
             "produccion": {k: prod.get(k) for k in
                            ("lactancias", "kg_dia_prom", "kg_dia_max")} if prod else {},

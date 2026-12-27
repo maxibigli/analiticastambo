@@ -24,8 +24,7 @@ CÓMO ESTÁ ARMADA LA PLANILLA (`Precios_alimentos.xlsx`, generada por la app):
     "$/litro manual" al lado.
   * Cada fila dice si su precio es ESTIMADO. Los que genera la app arrancan
     estimados y `resumen()` lo reporta, para que ninguna pantalla muestre un
-    costo inventado como si fuera el del tambo — la misma regla que se aplica a
-    los datos genéticos simulados (ver genetica.py).
+    costo inventado como si fuera el del tambo.
 
 SE BUSCA POR ETIQUETA, NO POR POSICIÓN. El tambo va a abrir este archivo y
 agregar filas, notas, una columna. Si el lector dependiera de que el tipo de

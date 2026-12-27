@@ -59,14 +59,12 @@ _DIR = os.path.dirname(__file__)
 #   Padres_del_rodeo.xlsx          los padres REALES del rodeo (`FatherId` de
 #                                  PedigreeInfo), para completar a mano — es el
 #                                  que hace falta para puntuar las vacas de hoy
-#   Padres_del_rodeo_SIMULADO.xlsx datos FICTICIOS para probar el pipeline
 #
-# El tercero lleva una columna "Simulado" en SI: los toros que salgan de ahí
-# quedan marcados `simulado: True` y `resumen()` lo reporta, para que ninguna
-# pantalla muestre un riesgo inventado sin decirlo. Si un toro aparece en más
-# de un archivo gana el PRIMERO de la lista (el dato real le gana al simulado).
-RUTAS = [os.path.join(_DIR, n) for n in
-         ("Toros.xlsx", "Padres_del_rodeo.xlsx", "Padres_del_rodeo_SIMULADO.xlsx")]
+# Si un toro aparece en más de un archivo gana el PRIMERO de la lista. Los datos
+# inventados NO se usan (pedido del tambo, 27/12/2026): la planilla de prueba
+# `Padres_del_rodeo_SIMULADO.xlsx` no se busca, y una fila con "Simulado" en SI
+# se saltea esté en el archivo que esté. Ese toro queda sin dato.
+RUTAS = [os.path.join(_DIR, n) for n in ("Toros.xlsx", "Padres_del_rodeo.xlsx")]
 
 COL_SIMULADO = "simulado"
 
@@ -128,6 +126,7 @@ RASGOS = {
 # Columnas de identificación del toro (para poder cruzarlo con la base).
 COL_NAAB = "naab code"
 COL_NOMBRE = "nombre"
+COL_PADRE = "padre (fatherid)"   # así se llama la del nombre en Padres_del_rodeo.xlsx
 COL_REG = "reg name"
 
 # Pedigrí del propio toro, para poder mostrar el árbol en la ficha del animal:
@@ -173,8 +172,8 @@ def _leer_excel(ruta: str) -> dict:
     mayúsculas, y además se indexa por nombre para poder cruzar cuando la base
     guarda el nombre del padre y no el código.
 
-    El encabezado no siempre está en la primera fila (el archivo simulado abre
-    con una fila de aviso), así que se busca la primera fila que contenga la
+    El encabezado no siempre está en la primera fila (la planilla de padres abre
+    con una fila de ayuda), así que se busca la primera fila que contenga la
     columna de nombre del toro."""
     import openpyxl   # import perezoso: si falta, `catalogo()` lo reporta
     wb = openpyxl.load_workbook(ruta, data_only=True, read_only=True)
@@ -183,8 +182,9 @@ def _leer_excel(ruta: str) -> dict:
     pos = None
     for cruda in filas:
         encabezado = [_norm(c) for c in cruda]
-        if COL_NOMBRE in encabezado:
+        if COL_NOMBRE in encabezado or COL_PADRE in encabezado:
             pos = {nombre: i for i, nombre in enumerate(encabezado)}
+            pos.setdefault(COL_NOMBRE, pos.get(COL_PADRE))
             break
     if pos is None:
         return {}
@@ -198,11 +198,15 @@ def _leer_excel(ruta: str) -> dict:
         nombre = celda(COL_NOMBRE)
         if not naab and not nombre:
             continue          # fila vacía o de relleno
+        if _norm(celda(COL_SIMULADO)) in ("si", "true", "1"):
+            continue          # dato inventado: nunca entra
         rasgos = {}
         for col, (clave, _) in RASGOS.items():
             v = celda(col)
             if isinstance(v, (int, float)):
                 rasgos[clave] = float(v)
+        if not rasgos and COL_PADRE in pos:
+            continue          # padre todavía sin completar: no tapa al mismo toro de otro catálogo
         produccion = {}
         for col, (clave, _) in RASGOS_PRODUCCION.items():
             v = celda(col)
@@ -216,7 +220,6 @@ def _leer_excel(ruta: str) -> dict:
             "nombre": str(nombre).strip() if nombre else None,
             "reg": str(celda(COL_REG)).strip() if celda(COL_REG) else None,
             "rasgos": rasgos,
-            "simulado": _norm(celda(COL_SIMULADO)) in ("si", "sí", "true", "1"),
             "archivo": os.path.basename(ruta),
         }
     wb.close()
@@ -250,7 +253,7 @@ def catalogo(rutas=None) -> dict:
         for ruta in presentes:
             try:
                 # El primero que trae un toro gana: los archivos van de más
-                # confiable a menos (el real le gana al simulado).
+                # confiable a menos.
                 for clave, datos_toro in _leer_excel(ruta).items():
                     crudos.setdefault(clave, datos_toro)
             except ImportError:
@@ -289,7 +292,6 @@ def catalogo(rutas=None) -> dict:
                            if t.get("nombre")},
             "error": "; ".join(errores) if errores else None,
             "archivos": [os.path.basename(r) for r in presentes],
-            "simulados": sum(1 for t in crudos.values() if t.get("simulado")),
             "escala": (f"Percentil entre los {len(crudos)} toros del catálogo "
                        "(100 = el peor para salud, 0 = el mejor). Al agregar "
                        "toros los valores se reescalan."),
@@ -329,23 +331,15 @@ def buscador(rutas=None):
 
 def resumen(rutas=None) -> dict:
     """Para la pantalla de configuración/diagnóstico: cuántos toros tiene el
-    catálogo, cuántos quedaron con riesgo calculable, y —importante— cuántos
-    salen de datos SIMULADOS, para que la pantalla lo avise en vez de mostrar
-    un riesgo inventado como si fuera medido."""
+    catálogo y cuántos quedaron con riesgo calculable."""
     cat = catalogo(rutas)
     toros = cat["toros"]
     con_riesgo = [t for t in toros.values() if t.get("riesgo") is not None]
-    simulados = cat.get("simulados", 0)
     return {
         "error": cat.get("error"),
         "toros": len(toros),
         "con_riesgo": len(con_riesgo),
         "sin_rasgos": len(toros) - len(con_riesgo),
-        "simulados": simulados,
-        "hay_simulados": bool(simulados),
-        "aviso_simulado": ("Hay datos genéticos FICTICIOS en uso "
-                           f"({simulados} de {len(toros)} toros): sirven para probar el "
-                           "cálculo, no para decidir nada sobre el rodeo.") if simulados else None,
         "archivos": cat.get("archivos", []),
         "escala": cat.get("escala"),
         "rasgos": [clave for clave, _ in RASGOS.values()],

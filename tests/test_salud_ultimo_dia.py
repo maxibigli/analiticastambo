@@ -207,7 +207,7 @@ class LasPantallas(Base):
 
         sala = mock.MagicMock()
         sala.sql_grupos.return_value = GRUPOS
-        genetica = {"toros": 0, "con_riesgo": 0, "aviso_simulado": None, "escala": None, "error": None}
+        genetica = {"toros": 0, "con_riesgo": 0, "escala": None, "error": None}
         for objeto, nombre, valor in (
                 (app.db, "run_query", correr), (app.salas, "de", lambda tambo: sala),
                 (app.tambos, "tipo_sala", lambda tambo: "convencional"), (app, "_tiene_bcs_de", lambda tambo: True),

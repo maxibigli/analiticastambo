@@ -204,11 +204,10 @@ function pintarFichaRent(r) {
     (sinLote.length ? ` Pasó por rodeos sin lote del mixer: ${sinLote.join(', ')}.` : '');
 }
 
-function pintarFichaHerencia(h, aviso) {
+function pintarFichaHerencia(h) {
   const card = document.getElementById('ficha-herencia-card');
   if (!h) { card.hidden = true; return; }
   card.hidden = false;
-  document.getElementById('ficha-herencia-aviso').innerHTML = aviso ? cvAviso(fichaTexto(aviso)) : '';
 
   const bloque = a => {
     const esToro = a.clase === 'toro';
@@ -220,7 +219,6 @@ function pintarFichaHerencia(h, aviso) {
       .map(([k, v]) => `<div><dt>${escHtml(PROD_LABEL[k] || k)}</dt><dd>${escHtml(fmt(v))}</dd></div>`).join('');
     return `<section class="rend-g"><h3>${escHtml(a.parentesco)}: ${ident}</h3>
       <p class="rend-que">Aporta el ${escHtml(a.aporte)}% de los genes. ${esToro ? 'Dato genético, del catálogo de toros.' : 'Dato medido en este tambo.'}</p>
-      ${a.simulado ? `<p class="rend-info">${cvAviso('Datos ficticios, no sirven para decidir.')}</p>` : ''}
       ${a.riesgo == null ? `<p class="rend-info">${fichaTexto(a.motivo || 'Sin datos de salud.')}</p>`
         : `<div class="fic-rasgo"><b>Riesgo de enfermar: ${Math.round(a.riesgo)} de 100</b>${fichaBarra(a.riesgo)}</div>${salud}`}
       ${prod ? `<dl class="fic-datos">${prod}</dl>` : a.nota_produccion ? `<p class="rend-que">${fichaTexto(a.nota_produccion)}</p>` : ''}
@@ -337,7 +335,7 @@ const FICHA_SOLAPAS = {
   produccion: d => { document.getElementById('ficha-prod-card').hidden = false; pintarFichaProduccion(d.produccion); },
   test: d => { document.getElementById('ficha-test-card').hidden = false; pintarFichaTest(d.test_diario, d.test_controles); },
   herencia: (d, avisar) => {
-    pintarFichaHerencia(d.herencia, d.genetica_aviso);
+    pintarFichaHerencia(d.herencia);
     if (!d.herencia) avisar('No hay datos de sus ancestros para mostrar.');
   },
   rentabilidad: (d, avisar) => {

@@ -22,8 +22,8 @@ import rebano
 app._warmup = lambda *a, **k: None
 
 URL = "/api/animal/ficha?tambo=lamartina_local&rp=1835"
-TODA = {"info", "eventos", "produccion", "bcs", "test_diario", "test_controles", "rentabilidad", "merito", "herencia",
-        "genetica_aviso"}                       # las claves que ya traía la ficha entera (la usa el agente de IA)
+TODA = {"info", "eventos", "produccion", "bcs", "test_diario", "test_controles", "rentabilidad", "merito",
+        "herencia"}                             # las claves que ya traía la ficha entera (la usa el agente de IA)
 
 
 def consultas_de(rp=1835) -> dict:
@@ -91,7 +91,7 @@ class DeAPartes(Base):
                 ("produccion", {"produccion"}, ["produccion_diaria"]),
                 ("test", {"test_diario", "test_controles"}, ["test_leche_controles", "test_leche_diario"]),
                 ("merito", {"merito", "eventos"}, ["eventos"]),             # la línea de tiempo se dibuja con los eventos
-                ("herencia", {"herencia", "genetica_aviso"}, ["pedigri"])):
+                ("herencia", {"herencia"}, ["pedigri"])):
             self.corridas.clear()
             r = self.pedir(parte)
             self.assertEqual((r.status_code, set(r.get_json()), self.corridas), (200, claves, consultas), parte)

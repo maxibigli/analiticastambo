@@ -328,8 +328,6 @@ def api_salud_atencion_v2():
                     "genetica": {
                         "toros": gen["toros"], "con_riesgo": gen["con_riesgo"],
                         "peso": salud.PESO_GENETICA,
-                        # Si hay datos ficticios en juego, la pantalla lo avisa.
-                        "aviso_simulado": gen["aviso_simulado"],
                         "escala": gen["escala"], "error": gen["error"],
                     }})
 

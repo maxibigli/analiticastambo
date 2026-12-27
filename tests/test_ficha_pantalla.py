@@ -43,7 +43,7 @@ def el_merito(rp=1835):
 def la_herencia(padre="TORO UNO"):
     cols = ["rp", "anios", "mastitis", "metritis", "dias_ult_mastitis", "dias_ult_metritis"]
     madres = herencia.indice_madres(cols, [[700, 4.2, 3, 0, 200, None], [701, 3.0, 0, 0, None, None], [702, 3.0, 1, 1, 90, 900]])
-    toro = {"riesgo": 31.4, "sire": "TORO DOS", "simulado": True, "percentiles": {"mastitis": 22}, "rasgos": {"mastitis": 3.3},
+    toro = {"riesgo": 31.4, "sire": "TORO DOS", "percentiles": {"mastitis": 22}, "rasgos": {"mastitis": 3.3},
             "produccion": {"pta_leche": 812, "tpi": 2875}}
     return herencia.arbol({"rp": 1835, "padre": padre, "madre_rp": 700, "abuelo_materno": None, "abuela_rp": 650, "abuela_salida": "2024-03-02"},
                           madres, {700: {"lactancias": 4, "kg_dia_prom": 38.4, "kg_dia_max": 61.2}}, lambda n: toro if n == padre else None)
@@ -132,11 +132,10 @@ class Ficha(unittest.TestCase):
         self.assertIn("Sin medir", r[2])
 
     def test_la_herencia(self):
-        r = self.correr(f"pintarFichaHerencia({json.dumps(la_herencia(MALO))}, {json.dumps(MALO)})", "[x('ficha-herencia-cuerpo'), x('ficha-herencia-aviso')]")
+        r = self.correr(f"pintarFichaHerencia({json.dumps(la_herencia(MALO))})", "[x('ficha-herencia-cuerpo')]")
         for html in r:
             self.limpio(html)
         self.assertIn('Madre: <a data-ficha="700">', r[0])
-        self.assertIn("Datos ficticios", r[0])
         self.assertIn("salió del rodeo el sáb 02/03/2024", r[0])
         self.assertIn("38,4", r[0])
 

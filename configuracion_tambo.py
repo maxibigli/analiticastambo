@@ -268,9 +268,8 @@ DEFAULT = {
 }
 
 # Nombres que se buscan cuando la ruta configurada es una CARPETA. Los de toros
-# son varios a propósito y en este orden: el dato real le gana al simulado (ver
-# genetica.RUTAS).
-ARCHIVOS_TOROS = ("Toros.xlsx", "Padres_del_rodeo.xlsx", "Padres_del_rodeo_SIMULADO.xlsx")
+# son varios a propósito y en este orden (ver genetica.RUTAS).
+ARCHIVOS_TOROS = ("Toros.xlsx", "Padres_del_rodeo.xlsx")
 ARCHIVOS_PRECIOS = ("Precios_alimentos.xlsx",)
 
 

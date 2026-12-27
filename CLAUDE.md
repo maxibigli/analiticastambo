@@ -1961,6 +1961,13 @@ Probado con un cliente de mentira (`tests/test_agente.py`); **falta una pregunta
   * Los errores se cuentan en castellano (`agente.motivo_de_falla`), nunca con el texto de la excepción. Por WhatsApp una respuesta larga sale en varios
     mensajes (`whatsapp.partes`; Twilio rechaza más de 1.600 caracteres).
 
+## Genética: los toros inventados no se usan (27/12/2026)
+
+Pedido del tambo. `Padres_del_rodeo_SIMULADO.xlsx` ya no se busca y una fila con «Simulado» en SI se saltea en cualquier planilla
+(`genetica.py`): sin dato real, el padre queda «sin dato» y el riesgo heredado sale solo de la madre. De paso, `Padres_del_rodeo.xlsx` no
+se leía (su columna es «Padre (FatherId)», no «Nombre»): ahora sí, y un padre sin completar no tapa al mismo toro de `Toros.xlsx`.
+**Falta que el tambo cargue los valores reales** (están vacíos). Pruebas: `tests/test_genetica_sin_inventos.py`.
+
 ## Número de versión al pie del menú (27/12/2026)
 
 `versiones.py` tiene el registro (`VERSIONES`); el menú muestra la última y, al tocarla, qué trajo cada una (`templates/_version.html`).

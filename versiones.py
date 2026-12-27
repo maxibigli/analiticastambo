@@ -14,6 +14,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.3", "2026-12-27", (
+        "Genética: ya no se usan los datos de toros inventados para las pruebas. El padre sin datos reales queda «sin dato».",
+        "La planilla para completar los padres del rodeo ahora sí se lee.",
+    )),
     ("2.2", "2026-12-27", (
         "Consultas e IA: cada respuesta se puede imprimir, guardar en PDF y mandar por WhatsApp o por correo.",
         "El número de versión y lo que trajo cada una, al pie del menú.",

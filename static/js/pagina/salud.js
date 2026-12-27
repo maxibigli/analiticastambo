@@ -72,10 +72,7 @@ function pintarSaludAtencionV2(d) {
   const vacas = d.vacas || [];
   const gen = d.genetica || {};
   const aviso = t => `<p class="rend-que">${t}</p>`;
-  // Con datos genéticos ficticios se avisa FUERTE: nadie puede descartar una vaca por un número inventado.
-  const notas = (gen.aviso_simulado
-      ? `<p class="rend-que" style="color:var(--critical)"><b>${escHtml(gen.aviso_simulado)}</b></p>`
-      : gen.error ? aviso(`Riesgo heredado no disponible: ${escHtml(gen.error)}`) : '')
+  const notas = (gen.error ? aviso(`Riesgo heredado no disponible: ${escHtml(gen.error)}`) : '')
     + (d.incluye_alarmas_equipo === false
       ? aviso('Esta sala no tiene las alarmas del equipo de la rotativa: el índice usa las demás señales.') : '');
   if (!vacas.length) {
@@ -104,8 +101,7 @@ function pintarSaludAtencionV2(d) {
       return '<h4>Riesgo heredado</h4><div class="aten2-nota">Sin dato: ni el padre está en el catálogo de toros ni la madre tiene historia clínica. No quiere decir que no haya riesgo.</div>';
     }
     return `<h4>Riesgo heredado: ${Math.round(v.riesgo_genetico)} de 100</h4>
-      <div class="aten2-nota">100 es el peor. No suma al índice: solo desempata el orden.${
-        v.genetica_simulada ? ' <b style="color:var(--critical)">El lado del padre es un dato ficticio de prueba.</b>' : ''}</div>
+      <div class="aten2-nota">100 es el peor. No suma al índice: solo desempata el orden.</div>
       <div class="aten2-nota">Padre ${escHtml(v.padre || 'sin cargar')}: ${riesgo(v.riesgo_padre)}</div>
       ${dp.map(p => rasgo(p.label, `${p.valor} (${p.direccion})`, p.percentil)).join('')}
       <div class="aten2-nota">Madre ${escHtml(v.madre || 'sin cargar')}: ${riesgo(v.riesgo_madre)}</div>
@@ -117,7 +113,7 @@ function pintarSaludAtencionV2(d) {
         fila(NOMBRE[s], n == null ? null : n / 10, '', n == null ? null : fmt(n), v.sistema === s ? 'top' : '')).join('')}
       <h4>Evidencia de cada señal</h4>
       ${(v.parametros || []).map(p => fila(p.label, p.evidencia,
-        [p.texto, p.contexto && 'no suma al índice', p.simulado && 'dato ficticio de prueba'].filter(Boolean).join('; '),
+        [p.texto, p.contexto && 'no suma al índice'].filter(Boolean).join('; '),
         null, p.via ? 'vu-sub' : '')).join('')}
       ${herencia(v)}
     </details>`;

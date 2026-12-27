@@ -233,7 +233,7 @@ document.getElementById('config-lavado-auto-guardar').addEventListener('click', 
 // tambo escribió, es decir QUÉ ARCHIVOS SE ESTÁN LEYENDO: una ruta con un error
 // de tipeo cae en silencio a los archivos de al lado de la app, y sin verlo uno
 // cree que está usando la carpeta nueva. Y si hay datos inventados en juego
-// —toros simulados o precios estimados— se avisa acá, que es donde se cargan.
+// —precios estimados— se avisa acá, que es donde se cargan.
 function pintarEstadoArchivos(d) {
   const a = d.archivos || {};
   const rojo = t => `<b style="color:var(--critical)">${t}</b>`;
@@ -246,7 +246,6 @@ function pintarEstadoArchivos(d) {
     : rojo('No se encontró ningún catálogo de toros.'));
   if (g.error) ht.push(rojo('' + escHtml(g.error)));
   else if (g.toros != null) ht.push(`${g.toros} toros, ${g.con_riesgo} con datos de salud`);
-  if (g.aviso_simulado) ht.push(rojo('' + escHtml(g.aviso_simulado)));
   document.getElementById('cfg-estado-toros').innerHTML = ht.join('<br>');
 
   const p = a.precios || {}, pr = d.precios || {};

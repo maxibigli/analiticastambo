@@ -200,12 +200,7 @@ def _ficha_herencia(tambo: str, rp: int) -> dict:
     except Exception as exc:  # noqa: BLE001
         nucleo._registrar("_ficha_herencia", exc)
         arbol = None
-    try:
-        aviso = genetica.resumen(configuracion_tambo.rutas_toros(tambo)).get("aviso_simulado")
-    except Exception as exc:  # noqa: BLE001
-        nucleo._registrar("_ficha_herencia", exc)
-        aviso = None      # falta el Excel de toros: la ficha se muestra igual
-    return {"herencia": arbol, "genetica_aviso": aviso}
+    return {"herencia": arbol}
 
 
 def _ficha_rentabilidad(tambo: str, rp: int) -> dict:
