@@ -8,12 +8,17 @@ dibujo y de qué pantalla de LactIA salen los datos. No calcula nada: cada dato 
 
 Lo ELEGIDO es una lista ordenada por tambo, en `dashboard_config.json` (fuera de git, de cada instalación). Sin nada
 guardado se ve lo de fábrica, que es lo que el Dashboard mostraba antes.
+
+La PORTADA (28/12/2026) son los bloques de la pantalla, en orden: la leche del último día, «Para resolver», la leche por rodeo
+y los indicadores. En el archivo, un tambo con la portada de fábrica sigue siendo solo la lista de tarjetas; con una propia es
+`{"tarjetas": lista o null, "portada": lista}` (null = las de fábrica).
 """
 import json
 import os
 import threading
 
 import tablero
+import tareas
 
 RUTA = os.path.join(os.path.dirname(__file__), "dashboard_config.json")
 _lock = threading.Lock()
@@ -115,6 +120,61 @@ MODELOS = [
 ]
 
 
+# Los bloques de la pantalla. «indicadores» son las tarjetas elegidas: se mueve, pero no se quita (para eso se quitan las tarjetas).
+VACAS_A_LA_VISTA = (0, 3, 5, 10)
+BLOQUES = [
+    {"clave": "dia", "nombre": "Leche del último día completo", "anchos": [2], "dibujos": ["columnas", "texto"]},
+    {"clave": "tareas", "nombre": "Para resolver", "anchos": [1, 2], "vacas": list(VACAS_A_LA_VISTA)},
+    {"clave": "rodeos", "nombre": "Leche por vaca en cada rodeo", "anchos": [1, 2]},
+    {"clave": "indicadores", "nombre": "Indicadores del tambo", "anchos": [2], "fijo": True},
+]
+PORTADA_FABRICA = [
+    {"clave": "dia", "ancho": 2, "dibujo": "columnas"},
+    {"clave": "tareas", "ancho": 1, "vacas": 5, "ocultas": []},
+    {"clave": "rodeos", "ancho": 1},
+    {"clave": "indicadores", "ancho": 2},
+]
+# Las listas de «Para resolver». Se guardan las OCULTAS: una lista nueva de LactIA aparece sola en todos los tambos.
+LISTAS_DE_TAREAS = [[k, t["titulo"]] for k, t in tareas.TAREAS.items()] + [
+    ["renguera", "Renguera para revisar"], ["mantenimiento", "Mantenimiento preventivo"], ["unidades", "Unidades de ordeño a revisar"]]
+
+
+def _bloque(dato) -> dict:
+    """Un bloque de la portada, validado. ValueError con el motivo."""
+    clave = dato.get("clave") if isinstance(dato, dict) else None
+    base = next((b for b in BLOQUES if b["clave"] == clave), None)
+    if base is None:
+        raise ValueError(f"No existe el bloque {clave!r}.")
+    salida = dict(next(b for b in PORTADA_FABRICA if b["clave"] == clave))
+    ancho = dato.get("ancho", salida["ancho"])
+    if type(ancho) is not int or ancho not in base["anchos"]:
+        raise ValueError(f"Ancho inválido en «{base['nombre']}».")
+    salida["ancho"] = ancho
+    if "dibujos" in base:
+        salida["dibujo"] = dato.get("dibujo", salida["dibujo"])
+        if salida["dibujo"] not in base["dibujos"]:
+            raise ValueError(f"«{base['nombre']}» no se puede dibujar así.")
+    if "vacas" in base:
+        vacas, ocultas = dato.get("vacas", salida["vacas"]), dato.get("ocultas", [])
+        if type(vacas) is not int or vacas not in base["vacas"]:
+            raise ValueError(f"Cantidad de vacas inválida en «{base['nombre']}».")
+        if not isinstance(ocultas, list):
+            raise ValueError("Las listas ocultas tienen que venir en una lista.")
+        # Una que ya no existe se saltea: puede venir de una versión anterior. El orden no importa.
+        salida.update(vacas=vacas, ocultas=[k for k, _ in LISTAS_DE_TAREAS if k in ocultas])
+    return salida
+
+
+def _portada(datos) -> list:
+    if not isinstance(datos, list) or len(datos) > len(BLOQUES):
+        raise ValueError("La portada tiene que ser una lista de bloques.")
+    bloques = [_bloque(b) for b in datos]
+    claves = [b["clave"] for b in bloques]
+    if len(set(claves)) != len(claves):
+        raise ValueError("Hay un bloque repetido.")
+    return bloques if "indicadores" in claves else bloques + [_bloque({"clave": "indicadores"})]
+
+
 def _entrada(dato, permitidas: dict) -> dict:
     """Una tarjeta elegida, validada contra el catálogo. ValueError con el motivo."""
     if not isinstance(dato, dict):
@@ -151,14 +211,29 @@ def _leer() -> dict:
     return datos
 
 
+def _partes(guardado) -> tuple:
+    """(tarjetas, portada) de lo guardado de un tambo; None = la de fábrica."""
+    if isinstance(guardado, dict):
+        lista, portada = guardado.get("tarjetas"), guardado.get("portada")
+    else:
+        lista, portada = guardado, None
+    if portada is not None:
+        try:
+            portada = _portada(portada)
+        except ValueError:
+            portada = None
+    return lista if isinstance(lista, list) else None, portada
+
+
 def config_de(tambo: str) -> dict:
-    """{tarjetas, propio}. Lo guardado que ya no existe en el catálogo se saltea sin romper el resto."""
+    """{tarjetas, portada, propio}. Lo guardado que ya no existe en el catálogo se saltea sin romper el resto."""
     try:
-        guardado = _leer().get(tambo)
+        guardado, portada = _partes(_leer().get(tambo))
     except (OSError, ValueError):
-        guardado = None
-    if not isinstance(guardado, list):
-        return {"tarjetas": [dict(t) for t in FABRICA], "propio": False}
+        guardado = portada = None
+    resto = {"portada": portada or [_bloque(b) for b in PORTADA_FABRICA], "propio": guardado is not None or portada is not None}
+    if guardado is None:
+        return {"tarjetas": [dict(t) for t in FABRICA], **resto}
     permitidas = {c["clave"]: c for c in catalogo()}
     tarjetas = []
     for dato in guardado:
@@ -166,11 +241,14 @@ def config_de(tambo: str) -> dict:
             tarjetas.append(_entrada(dato, permitidas))
         except ValueError:
             continue
-    return {"tarjetas": tarjetas, "propio": True}
+    return {"tarjetas": tarjetas, **resto}
 
 
-def guardar(tambo: str, tarjetas, sala: str | None = None) -> dict:
-    """Valida y guarda la lista de un tambo. Con `tarjetas=None` vuelve a lo de fábrica."""
+def guardar(tambo: str, tarjetas, sala: str | None = None, portada=None) -> dict:
+    """Valida y guarda lo elegido de un tambo. Con `tarjetas=None` vuelve todo a lo de fábrica; sin `portada` queda la que había.
+    Lo que es igual a lo de fábrica no se copia: así el tambo sigue lo de fábrica cuando cambie."""
+    if portada is not None:
+        portada = _portada(portada)
     if tarjetas is not None:
         if not isinstance(tarjetas, list) or len(tarjetas) > MAXIMO:
             raise ValueError(f"Se espera una lista de hasta {MAXIMO} tarjetas.")
@@ -186,7 +264,15 @@ def guardar(tambo: str, tarjetas, sala: str | None = None) -> dict:
         if tarjetas is None:
             datos.pop(tambo, None)
         else:
-            datos[tambo] = tarjetas
+            if portada is None:
+                portada = _partes(datos.get(tambo))[1]
+            lista = None if tarjetas == FABRICA else tarjetas
+            if portada is not None and portada != PORTADA_FABRICA:
+                datos[tambo] = {"tarjetas": lista, "portada": portada}
+            elif lista is not None:
+                datos[tambo] = lista
+            else:
+                datos.pop(tambo, None)
         temporal = RUTA + ".tmp"
         with open(temporal, "w", encoding="utf-8") as f:
             json.dump(datos, f, ensure_ascii=False, indent=1)

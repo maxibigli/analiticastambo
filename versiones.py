@@ -18,6 +18,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.16", "2026-12-28", (
+        "Inicio: la parte de arriba también se personaliza. Con «Personalizar» se elige qué bloques se ven, en qué orden y con qué ancho, qué listas muestra «Para resolver» y cuántas vacas de cada una.",
+        "Renguera para revisar: cuando todavía no llegaron pasadas de las cámaras lo dice así, y no como una falla de lectura.",
+    )),
     ("2.15", "2026-12-28", (
         "Panel de despliegue: pestaña «Versiones» con cada actualización de este servidor, el día y la hora, y qué trajo. El estado de LactIA dice qué versión está corriendo.",
         "Al actualizar, el log dice de qué versión a cuál se pasó.",

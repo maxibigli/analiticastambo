@@ -734,7 +734,7 @@ function pintarTareas() {
   const fila = t => {
     const numero = t.calculando ? '…' : t.problema ? '—' : escHtml(fmt(t.cantidad));    // si no se pudo leer, un 0 se leería como «todo bien»
     return `<button type="button" class="tarea-fila${hay(t) ? '' : ' cero'}" data-id="${escHtml(t.id)}" aria-pressed="${t.id === tareaAbierta}">
-      <span class="t-num">${numero}</span><span>${escHtml(t.titulo)}${t.calculando ? '<small>Leyendo…</small>' : t.problema ? '<small>No se pudo leer</small>' : porTipoTarea(t) ? `<small>${porTipoTarea(t)}</small>` : ''}</span></button>`;
+      <span class="t-num">${numero}</span><span>${escHtml(t.titulo)}${t.calculando ? '<small>Leyendo…</small>' : t.problema ? `<small>${t.sin_datos ? 'Sin datos todavía' : 'No se pudo leer'}</small>` : porTipoTarea(t) ? `<small>${porTipoTarea(t)}</small>` : ''}</span></button>`;
   };
   const alDia = lista.filter(t => !hay(t));
   const grid = document.getElementById('tareas-grid');

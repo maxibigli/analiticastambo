@@ -56,7 +56,7 @@ FUENTES = {
 ARNES = r"""
 const entrada = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const cajas = {};
-const caja = () => ({ innerHTML: '', textContent: '', hidden: false, disabled: false, lienzo: false, addEventListener() {},
+const caja = () => ({ innerHTML: '', textContent: '', hidden: false, disabled: false, lienzo: false, addEventListener(que, f) { (this.oyentes ||= {})[que] = f; }, append(...h) { this.hijos = h; },
   querySelector() { this.lienzo = true; return {}; } });
 global.document = { getElementById: k => (cajas[k] ||= caja()), body: { classList: { add() {}, remove() {} } } };
 global.window = {};
@@ -71,7 +71,9 @@ global.SERIES = ['#111111', '#222222', '#333333'];
 const graficos = [];
 global.Chart = class { constructor(_, cfg) { graficos.push(cfg); } destroy() {} };
 const pedidas = [];
-global.pedirJSON = async url => {
+const mandado = [];
+global.pedirJSON = async (url, op) => {
+  if (op && op.body) mandado.push(JSON.parse(op.body));
   pedidas.push(url.split('?')[0]);
   if (url.startsWith('/api/dashboard/config')) return entrada.config;
   const [nombre] = Object.entries(window.dashboard.FUENTES).find(([, r]) => url.startsWith(r.split('?')[0] + '?'));
@@ -81,9 +83,11 @@ eval(entrada.js);
 (async () => {
   await window.dashboard.cargar();
   await new Promise(r => setTimeout(r, 50));
+  if (entrada.despues) { await new Function('cajas', 'entrada', `return (async () => {${entrada.despues}})()`)(cajas, entrada); await new Promise(r => setTimeout(r, 50)); }
+  const orden = (cajas['pd-bloques'].hijos || []).map(h => Object.keys(cajas).find(k => cajas[k] === h));
   const tarjetas = {};
   for (const t of entrada.config.tarjetas) tarjetas[t.clave] = cajas['db-w-' + t.clave];
-  process.stdout.write(JSON.stringify({ tarjetas, pedidas, graficos: graficos.map(g => ({ type: g.type, n: g.data.datasets.length })),
+  process.stdout.write(JSON.stringify({ orden, mandado, bloques: (cajas['db-bloques'] || {}).innerHTML, estado: cajas['db-estado'].textContent, tarjetas, pedidas, graficos: graficos.map(g => ({ type: g.type, n: g.data.datasets.length })),
     fecha: cajas['db-fecha'].innerHTML, portada: Object.fromEntries(['pd-dia', 'pd-tareas', 'pd-rodeos'].map(k => [k, cajas[k]])), lectores: [...Object.keys(window.dashboard.NUMEROS), ...Object.keys(window.dashboard.GRAFICOS)] }));
 })().catch(e => { console.error(e.stack); process.exit(1); });
 """
@@ -99,14 +103,18 @@ class ElDashboard(unittest.TestCase):
         i = fuente.index("const ORDEN_TAREAS")
         cls.orden = fuente[i:fuente.index("\n}\n", i) + 3]
 
-    def correr(self, tarjetas, fuentes=None, paginas=("dashboard", "tareas")):
-        config = {"tarjetas": tarjetas, "catalogo": dc.catalogo(), "areas": dc.AREAS, "modelos": dc.MODELOS, "nombre": "X"}
+    def correr(self, tarjetas, fuentes=None, paginas=("dashboard", "tareas"), portada=None, despues=""):
+        config = {"tarjetas": tarjetas, "catalogo": dc.catalogo(), "areas": dc.AREAS, "modelos": dc.MODELOS, "nombre": "X",
+                  "portada": portada or dc.PORTADA_FABRICA, "portada_fabrica": dc.PORTADA_FABRICA, "bloques": dc.BLOQUES, "listas_tareas": dc.LISTAS_DE_TAREAS}
+        if portada == "servidor viejo":
+            for k in ("portada", "portada_fabrica", "bloques", "listas_tareas"):
+                config.pop(k)
         with tempfile.TemporaryDirectory() as carpeta:
             ruta = os.path.join(carpeta, "arnes.js")
             with open(ruta, "w", encoding="utf-8") as f:
                 f.write(ARNES)
             p = subprocess.run([NODE, ruta], input=json.dumps({"js": self.js, "config": config, "fuentes": fuentes or FUENTES,
-                                                                  "paginas": list(paginas), "orden": self.orden}),
+                                                                  "paginas": list(paginas), "orden": self.orden, "despues": despues}),
                                capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertNotIn("dashboard ", p.stderr, "un lector falló")
@@ -171,6 +179,52 @@ class ElDashboard(unittest.TestCase):
         self.assertIn("−1,5", html)
         self.assertIn("db-baja", html)
         self.assertNotIn("<img", html)
+
+    def test_la_portada_sigue_el_orden_y_pide_solo_lo_suyo(self):
+        r = self.correr([], portada=[{"clave": "rodeos", "ancho": 1}, {"clave": "dia", "ancho": 2, "dibujo": "texto"}, {"clave": "indicadores", "ancho": 2}])
+        self.assertEqual(r["orden"], ["pd-rodeos", "pd-dia"])
+        self.assertEqual(r["pedidas"], ["/api/dashboard/config", "/api/resumen/produccion", "/api/resumen/produccion_grupo"])
+        self.assertTrue(r["portada"]["pd-tareas"]["hidden"])
+        self.assertIn("pd-ancho", r["portada"]["pd-rodeos"]["className"])       # sin compañero al lado, no deja media pantalla vacía
+        self.assertNotIn("pd-dias", r["portada"]["pd-dia"]["innerHTML"])
+
+    def test_de_fabrica_tareas_y_rodeos_van_lado_a_lado(self):
+        r = self.correr([{"clave": "dim", "tipo": "numero", "ancho": 1, "periodo": None}])
+        self.assertEqual(r["orden"], ["pd-dia", "pd-tareas", "pd-rodeos", "pd-indicadores"])
+        self.assertNotIn("pd-ancho", r["portada"]["pd-tareas"]["className"] + r["portada"]["pd-rodeos"]["className"])
+
+    def test_se_eligen_las_listas_y_cuantas_vacas(self):
+        portada = [{"clave": "tareas", "ancho": 2, "vacas": 3, "ocultas": ["mantenimiento", "retiro_leche"]}, {"clave": "indicadores", "ancho": 2}]
+        html = self.correr([], portada=portada)["portada"]["pd-tareas"]["innerHTML"]
+        self.assertIn("y 4 más", html)
+        self.assertNotIn("retiro_leche", html)
+        self.assertNotIn("mantenimiento", html)
+
+    def test_lo_que_todavia_no_tiene_datos_no_se_muestra_como_falla(self):
+        tareas = {"tareas": [{"id": "renguera", "titulo": "Renguera", "cantidad": 0, "columns": [], "rows": [], "problema": "Todavía no llegaron pasadas.", "sin_datos": True}]}
+        html = self.correr([], {**FUENTES, "tareas": tareas})["portada"]["pd-tareas"]["innerHTML"]
+        self.assertIn("Todavía no llegaron pasadas.", html)
+        self.assertNotIn("No se pudo leer", html)
+
+    def test_con_el_servidor_sin_reiniciar_se_ve_la_de_siempre(self):
+        r = self.correr([], portada="servidor viejo", despues="cajas['db-personalizar'].oyentes.click();")
+        self.assertEqual(r["orden"], ["pd-dia", "pd-tareas", "pd-rodeos"])
+        self.assertEqual(r["bloques"], "")
+
+    def test_editar_y_guardar_la_portada(self):
+        r = self.correr([], despues="""
+          const caja = cajas['db-bloques'], accion = (b, a) => caja.oyentes.click({ target: { closest: s => s === '[data-b]' ? { dataset: { b } }
+            : { dataset: { accion: a }, closest: () => ({ dataset: { b } }) } } });
+          const cambiar = (dataset, extra) => caja.oyentes.change({ target: { dataset, ...extra } });
+          cajas['db-personalizar'].oyentes.click();
+          accion('dia', 'quitar'); accion('rodeos', 'subir');
+          cambiar({ lista: 'renguera' }, { checked: false });
+          cambiar({ campo: 'vacas' }, { value: '10', closest: () => ({ dataset: { b: 'tareas' } }) });
+          cambiar({ bloque: 'dia' });
+          await cajas['db-guardar'].oyentes.click();""")
+        self.assertEqual(r["mandado"], [{"tarjetas": [], "portada": [
+            {"clave": "rodeos", "ancho": 1}, {"clave": "tareas", "ancho": 1, "vacas": 10, "ocultas": ["renguera"]},
+            {"clave": "dia", "ancho": 2, "dibujo": "columnas"}, {"clave": "indicadores", "ancho": 2}]}])
 
     def test_los_numeros(self):
         claves = ["kg_dia", "sin_identificar", "tasa_prenez", "partos_prox", "tab:rutina_score"]

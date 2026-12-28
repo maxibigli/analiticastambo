@@ -186,7 +186,8 @@ def dashboard():
 def _respuesta_dashboard(tambo: str, config: dict):
     sala = tambos.tipo_sala(tambo)
     return jsonify({**config, "catalogo": dashboard_config.catalogo(sala), "areas": dashboard_config.AREAS,
-                    "modelos": dashboard_config.MODELOS, "tambo": tambo, "nombre": tambos.nombre_de(tambo)})
+                    "modelos": dashboard_config.MODELOS, "bloques": dashboard_config.BLOQUES,
+                    "portada_fabrica": dashboard_config.PORTADA_FABRICA, "listas_tareas": dashboard_config.LISTAS_DE_TAREAS, "tambo": tambo, "nombre": tambos.nombre_de(tambo)})
 
 
 @nucleo.app.get("/api/dashboard/config")
@@ -206,7 +207,8 @@ def api_dashboard_config_guardar():
         return jsonify({"error": "Falta la lista de tarjetas."}), 400
     try:
         config = dashboard_config.guardar(
-            tambo, None if datos.get("restablecer") is True else datos["tarjetas"], sala=tambos.tipo_sala(tambo))
+            tambo, None if datos.get("restablecer") is True else datos["tarjetas"], sala=tambos.tipo_sala(tambo),
+            portada=datos.get("portada"))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     except OSError:
@@ -452,7 +454,8 @@ def _renguera_a_revisar(tambo: str) -> dict | None:
         nucleo.app.logger.warning("No se pudo leer la renguera de %s", tambo, exc_info=True)
         return {**tarea, "cantidad": 0, "columns": [], "rows": [], "problema": "No se pudieron leer las pasadas de las cámaras."}
     if not pasadas["pasadas"]:
-        return {**tarea, "cantidad": 0, "columns": [], "rows": [],
+        # `sin_datos`: no es una falla de lectura, y las pantallas no la muestran como tal.
+        return {**tarea, "cantidad": 0, "columns": [], "rows": [], "sin_datos": True,
                 "problema": f"Todavía no llegaron pasadas de las cámaras en los últimos {p['dias']} días."}
     podal = None
     if pasadas["a_revisar"]:

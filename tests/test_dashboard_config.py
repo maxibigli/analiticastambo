@@ -52,7 +52,8 @@ class LaConfiguracion(Base):
         self.assertFalse(dc.config_de(OTRO)["propio"])
 
     def test_una_lista_vacia_es_una_eleccion_y_no_lo_de_fabrica(self):
-        self.assertEqual(dc.guardar(TAMBO, []), {"tarjetas": [], "propio": True})
+        c = dc.guardar(TAMBO, [])
+        self.assertEqual((c["tarjetas"], c["propio"]), ([], True))
 
     def test_restablecer_vuelve_a_lo_de_fabrica_sin_tocar_a_otro(self):
         dc.guardar(TAMBO, [{"clave": "kg_dia"}])
@@ -85,6 +86,43 @@ class LaConfiguracion(Base):
             self.assertEqual(f.read(), "{roto")
 
 
+class LaPortada(Base):
+    def test_lo_guardado_antes_de_la_portada_se_sigue_leyendo(self):
+        with open(self.ruta, "w", encoding="utf-8") as f:
+            json.dump({TAMBO: [{"clave": "dim"}]}, f)
+        c = dc.config_de(TAMBO)
+        self.assertEqual(([t["clave"] for t in c["tarjetas"]], c["portada"], c["propio"]), (["dim"], dc.PORTADA_FABRICA, True))
+
+    def test_se_guardan_el_orden_y_las_opciones(self):
+        elegida = [{"clave": "indicadores"}, {"clave": "tareas", "ancho": 2, "vacas": 10, "ocultas": ["renguera", "ya_no_existe"]}]
+        c = dc.guardar(TAMBO, dc.FABRICA, portada=elegida)
+        self.assertEqual(c["portada"], [{"clave": "indicadores", "ancho": 2}, {"clave": "tareas", "ancho": 2, "vacas": 10, "ocultas": ["renguera"]}])
+        self.assertTrue(c["propio"])
+        with open(self.ruta, encoding="utf-8") as f:
+            self.assertIsNone(json.load(f)[TAMBO]["tarjetas"])      # las tarjetas siguen siendo las de fábrica, sin copia
+
+    def test_los_indicadores_no_se_pierden(self):
+        self.assertEqual([b["clave"] for b in dc.guardar(TAMBO, [], portada=[{"clave": "dia"}])["portada"]], ["dia", "indicadores"])
+
+    def test_guardar_solo_tarjetas_conserva_la_portada(self):
+        dc.guardar(TAMBO, [], portada=[{"clave": "rodeos"}])
+        self.assertEqual([b["clave"] for b in dc.guardar(TAMBO, [{"clave": "dim"}])["portada"]], ["rodeos", "indicadores"])
+
+    def test_todo_de_fabrica_no_deja_copia(self):
+        dc.guardar(TAMBO, [], portada=[{"clave": "rodeos"}])
+        self.assertFalse(dc.guardar(TAMBO, dc.FABRICA, portada=dc.PORTADA_FABRICA)["propio"])
+
+    def test_rechaza_lo_que_no_sirve_y_lo_danado_cae_a_fabrica(self):
+        for malo in ({}, "dia", ["dia"], [{"clave": "x"}], [{"clave": ["x"]}], [{"clave": "dia"}] * 2, [{"clave": "dia", "ancho": 1}], [{"clave": "dia", "dibujo": "torta"}],
+                     [{"clave": "tareas", "vacas": 7}], [{"clave": "tareas", "vacas": True}], [{"clave": "tareas", "ocultas": "renguera"}]):
+            with self.assertRaises(ValueError, msg=repr(malo)):
+                dc.guardar(TAMBO, [], portada=malo)
+        with open(self.ruta, "w", encoding="utf-8") as f:
+            json.dump({TAMBO: {"tarjetas": [{"clave": "dim"}], "portada": [{"clave": "x"}]}}, f)
+        c = dc.config_de(TAMBO)
+        self.assertEqual((len(c["tarjetas"]), c["portada"]), (1, dc.PORTADA_FABRICA))
+
+
 class LasRutas(Base):
     @staticmethod
     def cliente(rol, tambos_del_usuario=None):
@@ -105,6 +143,15 @@ class LasRutas(Base):
         self.assertEqual([t["clave"] for t in r.get_json()["tarjetas"]], ["dim"])
         r = admin.post(f"/api/dashboard/config?tambo={TAMBO}", json={"restablecer": True}).get_json()
         self.assertFalse(r["propio"])
+
+    def test_la_portada_va_y_vuelve_por_la_ruta(self):
+        admin = self.cliente("admin")
+        r = admin.get(f"/api/dashboard/config?tambo={TAMBO}").get_json()
+        self.assertEqual((r["portada"], r["portada_fabrica"], r["bloques"]), (dc.PORTADA_FABRICA, dc.PORTADA_FABRICA, dc.BLOQUES))
+        r = admin.post(f"/api/dashboard/config?tambo={TAMBO}", json={"tarjetas": [], "portada": [{"clave": "rodeos", "ancho": 2}]})
+        self.assertEqual(r.get_json()["portada"][0], {"clave": "rodeos", "ancho": 2})
+        r = admin.post(f"/api/dashboard/config?tambo={TAMBO}", json={"tarjetas": [], "portada": [{"clave": "nada"}]})
+        self.assertEqual(r.status_code, 400)
 
     def test_un_pedido_mal_formado_no_borra_nada(self):
         admin = self.cliente("admin")

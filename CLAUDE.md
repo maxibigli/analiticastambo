@@ -876,6 +876,11 @@ ordenar, y elegir el dibujo, el ancho y (en algunos) el período; hay tres punto
     `tests/test_dashboard_js.py` falla si falta uno de los dos.
   * Preñez, concepción, servicio y abortos dejan afuera los dos últimos meses (todavía sin chequeos).
   * Sin nada guardado se ve lo de fábrica (lo mismo que mostraba antes). Guardar algo igual a lo de fábrica no deja copia.
+  * **La parte de arriba también (28/12/2026).** La pantalla son cuatro bloques (`BLOQUES`): leche del último día, «Para resolver», leche
+    por rodeo e indicadores. Se eligen cuáles, el orden, el ancho y, en «Para resolver», qué listas y cuántas vacas. Se guardan las listas
+    OCULTAS, así una lista nueva aparece sola: sumarla a `LISTAS_DE_TAREAS` si no está en `tareas.TAREAS`. Los indicadores se mueven
+    pero no se quitan como bloque. Un bloque de media pantalla sin compañero ocupa todo el ancho.
+  * Una lista con `sin_datos` (renguera sin pasadas de las cámaras) no se muestra como falla de lectura.
   * **Visto solo con datos inventados**; falta con los de un tambo real y `actualizar.bat` en SERVER-DELPRO (cambian `.py`).
 
 ## Dashboard y Reporte semanal: contados como DelPro, solo el rebaño del tambo (27/12/2026)
@@ -6008,7 +6013,7 @@ Muestra aprobada por el tambo; se pasa a la app de a una pantalla (van el menú,
   * **Colores** en `lactia-tokens.css` (valen para toda la app): fondo celeste grisáceo, tinta marino; el oscuro es azul, no gris.
   * **El número de la vaca va siempre sobre su caravana amarilla** (`.rp-link`, lo que devuelven `enlaceRP` y `botonRP`): no escribir un RP suelto.
   * **Menú** marino en los dos temas. En el celular (hasta 760 px), barra de abajo `#barra-abajo` (Inicio, Tareas, Sala en vivo, Más); el ☰ queda para la tablet.
-  * **Inicio** (`_dashboard.html`, clases `pd-`): portada fija (último día completo, «Para resolver», leche por rodeo) y debajo los indicadores que cada tambo personaliza. La página se sigue llamando `dashboard` por dentro.
+  * **Inicio** (`_dashboard.html`, clases `pd-`): último día completo, «Para resolver», leche por rodeo e indicadores; cada tambo elige los bloques y su orden (ver «Dashboard personalizable»). La página se sigue llamando `dashboard` por dentro.
   * **Tareas** (`salud_rcs.js`): a la izquierda qué hay para hacer, por urgencia (`ORDEN_TAREAS`, el mismo orden de «Para resolver»), con lo que está en cero aparte; a la derecha la lista abierta, con fechas con día y columnas con nombre (`TITULO_COLUMNA`).
   * **Sala en vivo** (rotativa y convencional): el panel va siempre oscuro (`.sala-oscura`, que redefine adentro los nombres de color; `data-sala="oscura"` en `<html>` para los dibujos). Las tablets comparten el dibujo y siguen su tema.
     Cada puesto **se llena según los kg contra lo esperado** cuando DelPro guarda el ordeño (la vaca terminó); hasta ahí va entero, porque la base no tiene la leche en curso. En la rotativa no están la leche total, las vacas por hora ni la hora de fin de la muestra: piden una consulta nueva.
