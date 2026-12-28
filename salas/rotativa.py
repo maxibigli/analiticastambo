@@ -232,6 +232,40 @@ def sql_unidades(desde: str, hasta: str) -> str:
     """
 
 
+# En qué tabla está `ManualID` no está comprobado: se busca antes de nombrarla (nombrar una columna que no existe tira toda la consulta).
+SQL_COLUMNAS_DETALLADO = """SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE COLUMN_NAME = 'ManualID' AND TABLE_NAME IN ('MilkingDeviceVisit', 'CMSDeviceVisit')"""
+
+
+def sql_detallado(desde: str, hasta: str, tablas_con_manual=()) -> str:
+    """Un renglón por visita con las columnas de `detallado.COLUMNAS`. Mismos JOIN y mismo margen que `rutina.sql_rendimiento`:
+    sin exigir `IDTime`. `tablas_con_manual`: dónde está `ManualID` en esta base (ver `SQL_COLUMNAS_DETALLADO`)."""
+    desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
+    alias = "m" if "MilkingDeviceVisit" in tablas_con_manual else "c" if "CMSDeviceVisit" in tablas_con_manual else None
+    manual = f"CAST({alias}.ManualID AS int)" if alias else "CAST(NULL AS int)"
+    return f"""
+        SELECT m.Place AS puesto, b.Number AS rp, b.[Group] AS grupo, m.IDTime AS hora_id, m.CreationTime AS hora_creacion,
+               c.VerifiedTime AS hora_pezonera, s.BeginTime AS hora_leche, s.EndTime AS hora_fin, y.AverageFlow AS flujo,
+               c.BatchOrRotation AS rotacion, c.ParlorSession AS sesion_parlor, c.VisitedInGroup AS turno,
+               NULL AS lado, NULL AS bloque,
+               y.NoOfReattaches AS recolocaciones, CASE WHEN y.ManualMode <> 0 THEN 1 WHEN y.ManualMode = 0 THEN 0 END AS control_manual,
+               CAST(y.ManualDetach AS int) AS retirada_manual, CAST(y.BlockOverride AS int) AS anulados,
+               y.Slips AS deslizamientos, y.Blocks AS bloqueos, y.KickOffs AS patadas,
+               CAST(y.BloodAlarm AS int) AS alarma_sangre, CAST(y.ConductivityAlarm AS int) AS alarma_conductividad,
+               CAST(m.SecondLap AS int) AS segunda_vuelta, {manual} AS id_manual
+        FROM MilkingDeviceVisit m
+        LEFT JOIN BasicAnimal b ON b.OID = m.Animal
+        LEFT JOIN CMSDeviceVisit c ON c.OID = m.OID
+        LEFT JOIN CMSMilkYield y ON y.MilkingDeviceVisit = m.OID
+        LEFT JOIN SessionMilkYield s ON s.OID = y.OID
+        WHERE m.GCRecord IS NULL
+          AND COALESCE(m.IDTime, m.CreationTime) >= DATEADD(hour, -6, DESDE_CORTE('{desde}'))
+          AND COALESCE(m.IDTime, m.CreationTime) < DATEADD(hour, 6, DATEADD(day, 1, DESDE_CORTE('{hasta}')))
+        ORDER BY COALESCE(m.IDTime, m.CreationTime)
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 25)
+    """
+
+
 def sql_identificacion(desde: str, hasta: str) -> str:
     return rutina.sql_identificacion(desde, hasta)
 

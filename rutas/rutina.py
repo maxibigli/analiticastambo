@@ -14,8 +14,10 @@ import calificacion
 import conciliacion
 import configuracion_tambo
 import db
+import detallado
 import devolucion
 import devolucion_config
+import dia_tambo
 import flujos
 import rebano
 import rutina
@@ -822,6 +824,80 @@ def api_rutina_unidades_config_guardar():
     except unidades_config.ConfigError as exc:
         return jsonify({"error": str(exc)}), 400
     return jsonify({"config": cfg})
+
+
+# --- Análisis detallado: los valores de DelPro, vuelta por vuelta ------------
+# Se guarda cada día ya analizado: sirve para verlo y para lo habitual de los días siguientes. La comparación va en otro hilo, de
+# a un día, para que el ordeño elegido se vea sin esperarla y entre día y día pasen las demás consultas.
+DETALLADO_TTL_S = 900
+DETALLADO_TTL_COMPARADO_S = 6 * 3600        # los días anteriores ya están cerrados
+DETALLADO_DIAS_GUARDADOS = 24               # por tambo
+_tablas_con_manual: dict[str, tuple] = {}   # tambo -> dónde tiene `ManualID` (estructural: no cambia)
+
+
+def _clave_detallado(tambo: str, dia: datetime.date) -> str:
+    return nucleo._clave(tambo, f"detallado:{dia}")
+
+
+def _leer_detallado(tambo: str, dia: datetime.date) -> None:
+    """Lee y analiza un día, y lo deja en el caché."""
+    sala, texto = salas.de(tambo), dia.isoformat()
+    if sala.SQL_COLUMNAS_DETALLADO and tambo not in _tablas_con_manual:
+        _tablas_con_manual[tambo] = tuple(f[0] for f in db.run_query(sala.SQL_COLUMNAS_DETALLADO, tambo=tambo)["rows"])
+    data = db.run_query(sala.sql_detallado(texto, texto, _tablas_con_manual.get(tambo, ())), tambo=tambo,
+                        max_rows=rutina.MAX_FILAS_DIA)
+    sesiones = detallado.analizar_dia(data["columns"], data["rows"], texto, tambos.tipo_sala(tambo),
+                                      nucleo._max_sesiones(tambo), nucleo._nombres_grupos(tambo), dia_tambo.hora(tambo))
+    nucleo._cache_set(_clave_detallado(tambo, dia), {"sesiones": sesiones, "truncado": bool(data.get("truncated"))})
+    prefijo = nucleo._clave(tambo, "detallado:")
+    with nucleo._cache_lock:
+        guardados = sorted((k for k in nucleo._cache if k.startswith(prefijo)), key=lambda k: nucleo._cache[k][0])
+        for k in guardados[:-DETALLADO_DIAS_GUARDADOS]:
+            del nucleo._cache[k]
+
+
+@nucleo.app.get("/api/rutina/detallado")
+@auth.requiere_rol("admin")
+def api_rutina_detallado():
+    """Los ordeños de un día, vuelta por vuelta o mangada por mangada, y lo habitual de cada uno (ver `detallado.py`).
+    `comparacion.leyendo`: todavía se están leyendo los días anteriores, hay que volver a preguntar."""
+    tambo = nucleo._tambo_del_request()
+    texto = request.args.get("fecha", "")
+    try:
+        dia = datetime.date.fromisoformat(texto) if texto else _ultimo_dia_devolucion(tambo)
+        if not 2000 <= dia.year <= 2100:
+            raise ValueError(texto)
+    except ValueError:
+        return jsonify({"error": "Fecha inválida (se espera AAAA-MM-DD)."}), 400
+    clave = _clave_detallado(tambo, dia)
+    datos, fresca = nucleo._cache_get(clave, allow_stale=True, ttl=DETALLADO_TTL_S)
+    if not fresca:
+        nucleo._de_fondo(clave, lambda: _leer_detallado(tambo, dia))
+    if datos is None:
+        return nucleo._esperando(clave, "Leyendo los ordeños de ese día…", fecha=dia.isoformat())
+    comparacion, sesiones = None, datos["sesiones"]
+    if request.args.get("comparar") == "1" and sesiones:
+        anteriores, faltan = {}, []
+        for n in range(1, detallado.DIAS_COMPARACION + 1):
+            otro = dia - datetime.timedelta(days=n)
+            leido, vigente = nucleo._cache_get(_clave_detallado(tambo, otro), allow_stale=True, ttl=DETALLADO_TTL_COMPARADO_S)
+            if leido:
+                anteriores[otro.isoformat()] = leido["sesiones"]
+            if not vigente:
+                faltan.append(otro)
+        clave_comp = nucleo._clave(tambo, f"detallado_comparar:{dia}")
+        if faltan:
+            def leer_los_que_faltan():
+                for otro in faltan:
+                    _leer_detallado(tambo, otro)
+
+            nucleo._de_fondo(clave_comp, leer_los_que_faltan)
+        sin_leer = [d for d in faltan if d.isoformat() not in anteriores]
+        fallo = nucleo._fallo_de(clave_comp) if faltan else None
+        comparacion = {"leyendo": len(sin_leer) if not fallo else 0, "fallo": fallo}
+        sesiones = [{**s, "habitual": detallado.comparar(s, dia.isoformat(), anteriores)} for s in sesiones]
+    return jsonify({"fecha": dia.isoformat(), "sala": tambos.tipo_sala(tambo), "medidas": detallado.medidas(), "sesiones": sesiones,
+                    "truncado": datos["truncado"], "comparacion": comparacion, "min_dias": detallado.MIN_DIAS_HABITUAL})
 
 
 # --- Análisis de flujos de ordeño -------------------------------------------

@@ -14,6 +14,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.6", "2026-12-28", (
+        "Rutina de ordeño, «Análisis detallado»: los 18 valores del gráfico de rendimiento de DelPro, vuelta por vuelta o mangada por mangada.",
+        "Se compara con lo habitual de ese ordeño en los 7 días anteriores y se ve qué vaca y puesto tuvo cada evento. No califica.",
+    )),
     ("2.5", "2026-12-27", (
         "Cada tambo cuenta el día desde la misma hora que DelPro: un ordeño de madrugada puede ser del día anterior.",
         "Configuración, «Sala de ordeño»: se ve esa hora y se puede cambiar.",

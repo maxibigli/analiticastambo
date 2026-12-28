@@ -6022,3 +6022,17 @@ DelPro no corta el día de ordeñe a la medianoche: usa `FarmSetting.DayshiftHou
   * Medido en las copias locales: La Martina, 24/11 al 02/12/2026, 7 de 9 días con los mismos ordeños y kg que DelPro. En los otros dos hay 13
     ordeños (139 kg) corridos: la sesión de la madrugada del lun 30/11 terminó 09:07 y DelPro la deja entera en el día en que empezó. La
     Ponderosa, 14 al 19/11/2026: los 6 días iguales.
+
+## Rutina de ordeño › «Análisis detallado» (28/12/2026)
+
+Pedido del tambo: los 18 valores del «Gráfico de rendimiento del ordeño» de DelPro, **sin calificar** (ni nota ni colores de bien y mal). `detallado.py`
+(cuentas, puro), `sql_detallado` de cada sala, `GET /api/rutina/detallado` (admin) y `templates/_detallado.html`. Diseño:
+`docs/superpowers/specs/2026-12-28-analisis-detallado-ordeno-design.md`.
+
+  * Por vuelta (`BatchOrRotation`) en la rotativa; por mangada (cada vez que se llena un lado) en la convencional. Lo que la sala no registra es None, nunca 0.
+  * **Lo habitual** es el promedio de la misma vuelta en el ordeño que empezó a la hora más parecida de cada uno de los 7 días anteriores (hasta 3 h de
+    diferencia; mínimo 3 días), no el del mismo número. Se lee aparte, de a un día: el ordeño elegido se ve sin esperarlo.
+  * **SIN COMPROBAR contra DelPro ni contra SQL Server real**: las cuentas de «Carga» e «Inactividad» son una definición propia; que «Anular» sea
+    `BlockOverride`; que los eventos se sumen; y en qué tabla está `ManualID` (se busca antes de nombrarla; si no está, «sin dato»). Se cotejan con la solapa
+    «Detalle» del mismo ordeño. La pantalla lo dice en «Cómo se calcula cada valor»: al comprobarlo, sacar ese aviso.
+  * Pruebas: `tests/test_detallado.py`. Visto en el navegador con datos inventados.

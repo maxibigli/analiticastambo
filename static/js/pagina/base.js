@@ -252,6 +252,7 @@ const NOMBRE_PROCESO = [
   [/\/api\/reproduccion\/parametros/, 'Parámetros'],
   [/\/api\/rutina\/devolucion/, 'Devolución semanal'],
   [/\/api\/(rutina|rotativa)\/unidades/, 'Unidades de ordeño'],
+  [/\/api\/rutina\/detallado/, 'Análisis detallado del ordeño'],
   [/\/api\/rutina\/rendimiento/, 'Rendimiento de sala'],
   [/\/api\/rutina/, 'Rutina de ordeño'],
   [/\/api\/ordeno|\/api\/incidentes/, 'Ordeño'],

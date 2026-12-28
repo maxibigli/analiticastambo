@@ -791,7 +791,7 @@ _en_el_disco: dict[str, float] = {}             # clave -> de cuándo es lo que 
 CACHE_DISCO_CADA_S = 60
 # Lo que es de ahora (el ordeño en vivo), lo que sale de afuera y lo que lleva precios se vuelve a leer: un reinicio tiene que
 # servir para verlo nuevo.
-_NO_AL_DISCO = ("ordeno", "sala_", "alim_", "tablero", "unidades", "laser", "ficha", "__ficha")
+_NO_AL_DISCO = ("ordeno", "sala_", "alim_", "tablero", "unidades", "detallado", "laser", "ficha", "__ficha")
 
 
 @functools.lru_cache(maxsize=1)
