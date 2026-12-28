@@ -7,7 +7,7 @@ categorías principales.
 
 LAS CONSULTAS DE ESTE MÓDULO SON PLANTILLAS: la base puede tener rebaños de
 varios tambos, así que cada una lleva una marca (`DEL_TAMBO`, `DEL_TAMBO_O_SIN_RODEO`,
-`ESPERA`, `GESTACION`, `PERIODO_SECO`) que `consulta()` cambia por el rebaño del
+`ESPERA`, `GESTACION`, `PERIODO_SECO` y las del celo) que `consulta()` cambia por el rebaño del
 tambo y por sus parámetros reproductivos. Nunca se corren sin pasar por ahí (`app._sql_de`).
 
 Todas usan tablas livianas (AnimalReproductionInfo, BasicAnimal,
@@ -26,6 +26,10 @@ DEL_TAMBO_O_SIN_RODEO = "/*del tambo o sin rodeo*/"      # también la que qued�
 ESPERA = "/*espera voluntaria*/"
 GESTACION = "/*gestacion*/"
 PERIODO_SECO = "/*periodo seco*/"
+EDAD_NOVILLA = "/*edad de servicio*/"
+CICLO = "/*ciclo de celo*/"
+CELO_ANTES = "/*atencion antes del celo*/"
+CELO_DESPUES = "/*atencion despues del celo*/"
 
 # Cuántos días hacia adelante entra una vaca en «Vacas para secar»: los mismos de la lista «Secado esperado» de DelPro.
 SECADO_DIAS = 15
@@ -76,20 +80,43 @@ TAREAS = {
         """,
     },
     "para_inseminar": {
-        "titulo": "Vacas para inseminar",
-        "descripcion": "Vacas que ya cumplieron la espera voluntaria configurada en los "
-                       "parámetros reproductivos, vacías, sin inseminar y sin estar en secado.",
+        "titulo": "Vacas y novillas para inseminar",
+        "descripcion": "La lista «Inseminación esperada» de DelPro: vacas vacías que ya cumplieron la espera voluntaria y novillas con edad de "
+                       "servicio, sin inseminar. No están las marcadas para descarte. La que tiene un celo cargado entra alrededor de su próximo celo.",
+        # Las fórmulas `ExpectedInseminationDate` e `InseminationDue` de DelPro (`DDMReportItem`). Dom 27/12/2026, La Ponderosa: 470, igual que DelPro.
+        # `esperada`: con un celo de más de 2 días, el primer celo siguiente (cada `CICLO` días) cuya ventana no haya pasado; si no, hoy.
         "sql": f"""
-            SELECT b.Number AS vaca, r.LactationNumber AS lactancia,
-                   CAST(r.LastLactationChangeDate AS date) AS ultimo_parto,
-                   DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche
+            SELECT b.Number AS vaca, CASE WHEN f.parto IS NULL THEN 'Novilla' ELSE 'Vaca' END AS tipo,
+                   r.LactationNumber AS lactancia, f.parto AS ultimo_parto,
+                   DATEDIFF(day, f.parto, f.hoy) AS dias_en_leche,
+                   CASE WHEN f.parto IS NULL THEN DATEDIFF(day, f.nacio, f.hoy) END AS edad_dias,
+                   CASE WHEN r.IsHeatReported = 1 THEN f.celo END AS ultimo_celo
             FROM AnimalReproductionInfo r
             JOIN BasicAnimal b ON b.OID = r.Animal
+            LEFT JOIN AnimalLatestHistoryIndex ix ON ix.Animal = r.Animal AND ix.GCRecord IS NULL
+            LEFT JOIN AbstractAnimalEvent h ON h.OID = ix.Heat AND h.GCRecord IS NULL
+            CROSS APPLY (SELECT CAST(GETDATE() AS date) AS hoy, CAST(r.LastLactationChangeDate AS date) AS parto,
+                                CAST(b.BirthDate AS date) AS nacio, CAST(h.DateAndTime AS date) AS celo) f
+            CROSS APPLY (SELECT DATEADD(day, {ESPERA}, f.parto) AS cumple_espera, DATEADD(day, {EDAD_NOVILLA}, f.nacio) AS cumple_edad) c
+            CROSS APPLY (SELECT CASE WHEN r.BreedingState = 2 THEN 1
+                                     WHEN r.IsInseminated = 1 THEN 0
+                                     WHEN f.parto IS NOT NULL AND f.hoy < c.cumple_espera THEN 1
+                                     WHEN r.IsPregnant = 0 AND f.hoy >= COALESCE(c.cumple_espera, c.cumple_edad) THEN 1
+                                     ELSE 0 END AS vacia,
+                                CASE WHEN r.IsHeatReported = 1 AND DATEDIFF(day, f.celo, f.hoy) > 2 THEN 1 ELSE 0 END AS con_celo,
+                                DATEADD(day, -{CELO_DESPUES}, CASE WHEN f.hoy <= c.cumple_espera THEN c.cumple_espera ELSE f.hoy END) AS desde) e
+            CROSS APPLY (SELECT CASE WHEN e.vacia = 0 THEN NULL
+                                     WHEN e.con_celo = 1 AND f.celo >= e.desde THEN f.celo
+                                     WHEN e.con_celo = 1 THEN DATEADD(day, (DATEDIFF(day, f.celo, e.desde) + {CICLO} - 1) / {CICLO} * {CICLO}, f.celo)
+                                     WHEN r.BreedingState = 2 THEN c.cumple_edad
+                                     WHEN f.hoy < c.cumple_espera THEN c.cumple_espera
+                                     ELSE f.hoy END AS esperada) x
             WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL AND {DEL_TAMBO}
-              AND b.Number > 0 AND r.IsPregnant = 0 AND r.IsInseminated = 0
-              AND r.IsDryingOff = 0 AND r.LastLactationChangeDate IS NOT NULL
-              AND r.LastLactationChangeDate <= DATEADD(day, -{ESPERA}, GETDATE())
-            ORDER BY r.LastLactationChangeDate
+              AND b.Number > 0 AND ISNULL(b.ToBeCulled, 0) = 0
+              AND (c.cumple_edad IS NULL OR x.esperada >= c.cumple_edad)
+              AND ((ISNULL(r.IsHeatReported, 0) = 0 AND x.esperada <= f.hoy)
+                   OR (r.IsHeatReported = 1 AND f.hoy BETWEEN DATEADD(day, -{CELO_ANTES}, x.esperada) AND DATEADD(day, {CELO_DESPUES}, x.esperada)))
+            ORDER BY CASE WHEN f.parto IS NULL THEN 1 ELSE 0 END, f.parto, f.nacio
         """,
     },
     "para_secar": {
@@ -195,7 +222,9 @@ def consulta(plantilla: str, tambo: str) -> str:
     herd = rebano.del_tambo(tambo)
     sql = plantilla.replace(DEL_TAMBO, rebano.filtro("b", herd)) \
                    .replace(DEL_TAMBO_O_SIN_RODEO, rebano.filtro_del_animal("b.OID", herd))
-    for marca, clave in ((ESPERA, "espera_voluntaria"), (GESTACION, "dias_gestacion"), (PERIODO_SECO, "dias_secado")):
+    for marca, clave in ((ESPERA, "espera_voluntaria"), (GESTACION, "dias_gestacion"), (PERIODO_SECO, "dias_secado"),
+                         (EDAD_NOVILLA, "novillas_primera_ia"), (CICLO, "ciclo_celo"), (CELO_ANTES, "aten_antes_celo"),
+                         (CELO_DESPUES, "aten_despues_celo")):
         if marca in sql:
             sql = sql.replace(marca, str(int(parametros.valor(clave, tambo))))
     return sql

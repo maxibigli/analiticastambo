@@ -227,6 +227,17 @@ async function cargarRetiradasVsRutina(desde, hasta, retiradasDeFecha) {
   }
 }
 
+// Un día en que la tanda siguiente arrancó antes del horario de DelPro: esa sesión figura larga y con pocos kg por hora.
+function avisoCorteHTML(sesiones) {
+  const horas = seg => `${Math.floor(seg / 3600)} h ${String(Math.round(seg % 3600 / 60)).padStart(2, '0')} min`;
+  return sesiones.filter(s => s.aviso_corte).map(s => {
+    const a = s.aviso_corte;
+    return `<p><b>${escHtml(valorTarea(s.fecha))}, sesión ${escHtml(s.sesion)}:</b> suma ${fmt(a.ordenos)} ${a.ordenos === 1 ? 'ordeño' : 'ordeños'} de otra tanda, `
+      + `desde las ${escHtml(a.desde.slice(11, 16))}, porque DelPro separa las sesiones por horario. Por eso figura con ${horas(s.duracion_seg)} y `
+      + `${fmt(s.kg_por_hora)} kg por hora. La tanda principal duró ${horas(a.duracion_seg)} y rindió ${fmt(a.kg_por_hora)} kg por hora.</p>`;
+  }).join('');
+}
+
 function etiquetaSesion(s) {
   const [, m, d] = s.fecha.split('-');
   return `${d}/${m} S${s.sesion}`;
@@ -256,6 +267,9 @@ async function cargarRendimiento() {
       document.getElementById('rend-kpis').innerHTML = '';
       return;
     }
+    const corte = avisoCorteHTML(sesiones), avisoCorte = document.getElementById('rend-corte');
+    avisoCorte.innerHTML = corte;
+    avisoCorte.hidden = !corte;
     const labels = sesiones.map(etiquetaSesion);
     const kgTotal = sesiones.reduce((a, s) => a + (s.kg_total || 0), 0);
     const ordTotal = sesiones.reduce((a, s) => a + (s.n_ordenios || 0), 0);

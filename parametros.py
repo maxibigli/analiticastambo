@@ -58,8 +58,11 @@ PARAMETROS = {
 USADO_EN = {
     "dias_gestacion": ["Proyección de Rebaños", "Partos y Secados", "Indicadores de Preñez", "Tareas: vacas para secar"],
     "dias_secado": ["Proyección de Rebaños", "Partos y Secados", "Análisis Reproductivo", "Tareas: vacas para secar"],
-    "espera_voluntaria": ["Análisis Reproductivo", "Tareas: vacas para inseminar", "Tasa de preñez por ciclo"],
-    "ciclo_celo": ["Análisis Reproductivo", "Tasa de preñez por ciclo"],
+    "espera_voluntaria": ["Análisis Reproductivo", "Tareas: vacas y novillas para inseminar", "Tasa de preñez por ciclo"],
+    "novillas_primera_ia": ["Tareas: vacas y novillas para inseminar"],
+    "aten_antes_celo": ["Tareas: vacas y novillas para inseminar"],
+    "aten_despues_celo": ["Tareas: vacas y novillas para inseminar"],
+    "ciclo_celo": ["Análisis Reproductivo", "Tareas: vacas y novillas para inseminar", "Tasa de preñez por ciclo"],
     "diag_gestacion_1": ["Tasa de preñez por ciclo"],
 }
 
@@ -68,6 +71,7 @@ USADO_EN = {
 RESPALDO = {
     "dias_gestacion": 280, "dias_secado": 50,
     "espera_voluntaria": 53, "ciclo_celo": 21,
+    "novillas_primera_ia": 447, "aten_antes_celo": 3, "aten_despues_celo": 3,
 }
 
 # --- Ajustes propios del tambo ----------------------------------------------

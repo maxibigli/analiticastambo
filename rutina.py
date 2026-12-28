@@ -14,6 +14,7 @@ estimulación, no un simple "cuanto antes mejor" (ver `_credito_prep`).
 import datetime
 import re
 import statistics
+from collections import Counter
 
 import dia_tambo
 
@@ -352,6 +353,10 @@ def sql_rendimiento(desde: str, hasta: str) -> str:
         más corto que la vuelta completa de la plataforma.
       * `sesion_parlor` es `CMSDeviceVisit.ParlorSession`: la sesión de ordeño
         según la máquina (un solo valor para toda la primera sesión del día).
+      * `sesion_delpro` es el número de sesión con el que DelPro cuenta esa
+        visita en su reporte: el horario del tambo (`CMSSessionSetting`,
+        segundos del día) en el que cae `CreationTime`. Ver
+        `_sesiones_delpro`.
       * `turno` es `CMSDeviceVisit.VisitedInGroup`: EN QUÉ RODEO PASÓ la vaca
         ese día. NO confundir con `BasicAnimal.[Group]` (la columna `grupo`),
         que es el rodeo en el que está HOY: una vaca que cambió de rodeo desde
@@ -372,7 +377,11 @@ def sql_rendimiento(desde: str, hasta: str) -> str:
           s.BeginTime AS hora_coloc, s.EndTime AS hora_fin,
           s.TotalYield AS kg, y.ForcedRetract AS retirada_forzada,
           c.BatchOrRotation AS rotacion, c.ParlorSession AS sesion_parlor,
-          c.VisitedInGroup AS turno
+          c.VisitedInGroup AS turno,
+          (SELECT MAX(h.SessionNumber) FROM CMSSessionSetting h
+           WHERE h.GCRecord IS NULL
+             AND DATEDIFF(second, CAST(m.CreationTime AS date), m.CreationTime) >= h.SessionStart
+             AND DATEDIFF(second, CAST(m.CreationTime AS date), m.CreationTime) < h.SessionEnd) AS sesion_delpro
         FROM MilkingDeviceVisit m
         JOIN BasicAnimal b ON b.OID = m.Animal
         LEFT JOIN CMSDeviceVisit c ON c.OID = m.OID
@@ -839,6 +848,60 @@ def _separar_sesiones(visitas: list) -> list:
     return bloques
 
 
+def _sesiones_delpro(visitas: list, corte: int = 0) -> list | None:
+    """Las sesiones como las cuenta el reporte «Rendimiento Sala» de DelPro:
+    por el HORARIO que el tambo tiene cargado, no por la tanda de la sala.
+    Lista de `(día, número, visitas, visitas de sus tandas)` en orden, o None
+    si alguna visita no trae el número (sala convencional, datos guardados
+    antes, un hueco en los horarios): ahí se separa como siempre.
+
+    Medido del dom 20 al sáb 26/12/2026 en La Ponderosa: 20 de las 21 sesiones
+    son iguales con los dos criterios. El jue 24/12 la tarde arrancó unos
+    minutos antes de las 14:00 y DelPro cuenta esos 22 ordeños en la sesión 2;
+    así dan exactos los 16 datos que diferían. La hora que decide es la de
+    creación de la visita: con la de identificación o la de arranque de leche
+    son 24 u 8 ordeños, y no cierra.
+
+    `visitas de sus tandas` son las de las sesiones de la máquina cuya mayoría
+    cae en ese número: con ellas se mide cada rodeo, que si no quedaría
+    «en ordeño» durante todo el hueco entre dos tandas."""
+    if not visitas or any(v.get("sesion_delpro") is None or v.get("hora_creacion") is None for v in visitas):
+        return None
+    por_sesion: dict = {}
+    por_tanda: dict = {}
+    for v in visitas:
+        clave = (dia_tambo.fecha(v["hora_creacion"], corte), v["sesion_delpro"])
+        por_sesion.setdefault(clave, []).append(v)
+        por_tanda.setdefault(v["sesion_parlor"], []).append((clave, v))
+    de_sus_tandas: dict = {}
+    for tanda in por_tanda.values():
+        mayoria = Counter(clave for clave, _ in tanda).most_common(1)[0][0]
+        de_sus_tandas.setdefault(mayoria, []).extend(v for _, v in tanda)
+    return [(dia, numero, vs, sorted(de_sus_tandas.get((dia, numero)) or vs, key=lambda v: v["hora_id"]))
+            for (dia, numero), vs in sorted(por_sesion.items(), key=lambda kv: kv[1][0]["hora_id"])]
+
+
+def _aviso_de_corte(vs: list, resumen: dict) -> dict | None:
+    """Cuando el horario de DelPro le suma a una sesión el comienzo de la tanda
+    siguiente (o el final de la anterior), la sesión se estira por todo el
+    hueco y sus promedios por hora caen. Devuelve qué pasó y lo que rindió la
+    tanda principal sola, para decirlo en la pantalla; None si no pasó."""
+    tandas: dict = {}
+    for v in vs:
+        tandas.setdefault(v["sesion_parlor"], []).append(v)
+    if len(tandas) < 2:
+        return None
+    principal = max(tandas.values(), key=len)
+    otras = [v for t in tandas.values() if t is not principal for v in t]
+    sola = _resumen_sesion_rendimiento(principal)
+    if resumen["duracion_seg"] - sola["duracion_seg"] <= GAP_SESION_MIN * 60:
+        return None
+    return {"ordenos": sum(1 for v in otras if v["kg"] is not None),
+            "desde": min(v["hora_creacion"] for v in otras).isoformat(),
+            "duracion_seg": sola["duracion_seg"], "kg_por_hora": sola["kg_por_hora"],
+            "ordenios_por_hora": sola["ordenios_por_hora"]}
+
+
 def _duracion_activa_grupo(horas: list) -> float:
     """Segundos en que un grupo estuvo EFECTIVAMENTE pasando por la máquina
     dentro de una sesión -- para medir VELOCIDAD de paso (ordeños/hora por
@@ -907,8 +970,32 @@ def analizar_rendimiento(columns, rows, desde: str, hasta: str, max_sesiones: in
             "bloque": r[idx["bloque"]] if "bloque" in idx else None,
             "retirada_forzada": bool(r[idx["retirada_forzada"]])
                 if "retirada_forzada" in idx and r[idx["retirada_forzada"]] is not None else False,
+            "hora_creacion": _parse(r[idx["hora_creacion"]]) if "hora_creacion" in idx else None,
+            "sesion_delpro": r[idx["sesion_delpro"]] if "sesion_delpro" in idx else None,
         })
     visitas.sort(key=lambda v: v["hora_id"])
+
+    de_delpro = _sesiones_delpro(visitas, corte)
+    if de_delpro is not None:
+        # La máquina vuelve a numerar las vueltas en cada tanda: dos tandas en
+        # una misma sesión no pueden compartir el número de vuelta.
+        for v in visitas:
+            if v["rotacion"] is not None:
+                v["rotacion"] = (v["sesion_parlor"], v["rotacion"])
+        vacas: dict = {}
+        for dia, _, vs, _ in de_delpro:
+            vacas.setdefault(dia, set()).update(v["rp"] for v in vs if v["rp"])
+        sesiones = []
+        for dia, numero, vs, de_sus_tandas in de_delpro:
+            if dia < desde_d or dia > hasta_d:
+                continue
+            resumen = _resumen_sesion_rendimiento(vs, rotaciones_fn, arranque_creible_s)
+            resumen.update(fecha=dia.isoformat(), sesion=numero, vacas_dia=len(vacas[dia]),
+                           aviso_corte=_aviso_de_corte(vs, resumen),
+                           grupos=_grupos_sesion(de_sus_tandas, nombres, grupos_ordene),
+                           retiradas_grupo_actual=_retiradas_grupo_actual(vs, nombres, grupos_ordene))
+            sesiones.append(resumen)
+        return sorted(sesiones, key=lambda s: (s["fecha"], s["sesion"]))
 
     bloques = _separar_sesiones(visitas)
 

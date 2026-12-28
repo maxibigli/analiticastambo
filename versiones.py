@@ -14,6 +14,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.9", "2026-12-28", (
+        "Tareas pendientes: «Vacas y novillas para inseminar» es la misma lista que «Inseminación esperada» de DelPro. Suma las novillas con edad de servicio, saca las marcadas para descarte y espera al próximo celo de la que tiene uno cargado.",
+        "Rendimiento Sala, en la rotativa: las sesiones se separan por los horarios cargados en DelPro. Si una suma ordeños de otra tanda, la pantalla lo avisa y muestra cuánto rindió la tanda principal.",
+    )),
     ("2.8", "2026-12-28", (
         "Rutina de ordeño, «Análisis detallado»: los 18 valores del gráfico de rendimiento de DelPro, vuelta por vuelta o mangada por mangada.",
         "Se compara con lo habitual de ese ordeño en los 7 días anteriores y se ve qué vaca y puesto tuvo cada evento. No califica.",

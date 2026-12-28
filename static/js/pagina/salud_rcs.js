@@ -733,7 +733,7 @@ function pintarTareas() {
   const fila = t => {
     const numero = t.calculando ? '…' : t.problema ? '—' : escHtml(fmt(t.cantidad));    // si no se pudo leer, un 0 se leería como «todo bien»
     return `<button type="button" class="tarea-fila${hay(t) ? '' : ' cero'}" data-id="${escHtml(t.id)}" aria-pressed="${t.id === tareaAbierta}">
-      <span class="t-num">${numero}</span><span>${escHtml(t.titulo)}${t.calculando ? '<small>Leyendo…</small>' : t.problema ? '<small>No se pudo leer</small>' : ''}</span></button>`;
+      <span class="t-num">${numero}</span><span>${escHtml(t.titulo)}${t.calculando ? '<small>Leyendo…</small>' : t.problema ? '<small>No se pudo leer</small>' : porTipoTarea(t) ? `<small>${porTipoTarea(t)}</small>` : ''}</span></button>`;
   };
   const alDia = lista.filter(t => !hay(t));
   const grid = document.getElementById('tareas-grid');
@@ -753,7 +753,7 @@ function abrirTarea(id) {
 }
 
 const TITULO_COLUMNA = { vaca: 'Vaca', lactancia: 'Lactancia', dias_en_leche: 'Días en leche', celo: 'Celo', horas_desde_el_celo: 'Horas desde el celo',
-  fecha_chequeo: 'Chequeo previsto', dias_atraso: 'Días de atraso', ultimo_parto: 'Último parto', diagnostico: 'Diagnóstico',
+  fecha_chequeo: 'Chequeo previsto', dias_atraso: 'Días de atraso', ultimo_parto: 'Último parto', edad_dias: 'Edad en días', ultimo_celo: 'Último celo', diagnostico: 'Diagnóstico',
   fin_tratamiento: 'Fin del tratamiento', fin_retiro: 'Fin del retiro', dias_restantes: 'Días que faltan',
   secado_esperado: 'Secado esperado', dias_al_secado: 'Días hasta el secado', parto_esperado: 'Parto esperado' };
 const tituloColumna = c => TITULO_COLUMNA[c] || String(c).replace(/_/g, ' ').replace(/^./, l => l.toUpperCase());
@@ -773,6 +773,14 @@ function atendidasTareaHTML(t) {
     '<div class="tabla-scroll"><table><thead><tr><th>vaca</th><th>tratamiento en DelPro</th><th>fecha</th></tr></thead><tbody>' +
     t.atendidas.map(a => `<tr><td class="num">${enlaceRP(a.vaca) || escHtml(a.vaca)}</td><td>${escHtml(a.diagnostico)}</td><td>${escHtml(a.fecha)}</td></tr>`).join('') +
     '</tbody></table></div></details>';
+}
+
+// «113 vacas y 357 novillas», en la lista que trae las dos: juntas, las novillas tapan a las vacas.
+function porTipoTarea(t) {
+  const i = (t.columns || []).indexOf('tipo');
+  if (i < 0 || !t.rows.length) return '';
+  const novillas = t.rows.filter(r => r[i] === 'Novilla').length, vacas = t.rows.length - novillas;
+  return `${fmt(vacas)} ${vacas === 1 ? 'vaca' : 'vacas'} y ${fmt(novillas)} ${novillas === 1 ? 'novilla' : 'novillas'}`;
 }
 
 function pintarDetalleTarea() {

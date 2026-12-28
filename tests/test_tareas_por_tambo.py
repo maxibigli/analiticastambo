@@ -43,7 +43,17 @@ class LaConsultaDeCadaTambo(unittest.TestCase):
     def test_para_inseminar_usa_la_espera_configurada(self):
         for tambo, dias in self.dias.items():
             sql = app._sql_de("tarea:para_inseminar", tambo)
-            self.assertEqual(re.findall(r"DATEADD\(day, -(\d+)", sql), [str(dias)])
+            self.assertIn(f"DATEADD(day, {dias}, f.parto) AS cumple_espera", sql)
+
+    def test_para_inseminar_lleva_cada_parametro_a_su_lugar(self):
+        dias = {"espera_voluntaria": 55, "novillas_primera_ia": 447, "ciclo_celo": 21, "aten_antes_celo": 4, "aten_despues_celo": 3}
+        with mock.patch.object(parametros, "valor", lambda clave, tambo, defecto=None: dias[clave]):
+            sql = app._sql_de("tarea:para_inseminar", "ponderosa_local")
+        self.assertNotIn("/*", sql)
+        self.assertIn("DATEADD(day, 447, f.nacio) AS cumple_edad", sql)
+        self.assertIn("BETWEEN DATEADD(day, -4, x.esperada) AND DATEADD(day, 3, x.esperada)", sql)
+        self.assertIn("+ 21 - 1) / 21 * 21, f.celo)", sql)
+        self.assertIn("ISNULL(b.ToBeCulled, 0) = 0", sql)
 
     def test_para_secar_lista_las_que_faltan_secar_y_no_las_secas(self):
         dias = {"dias_gestacion": 280, "dias_secado": 45}
