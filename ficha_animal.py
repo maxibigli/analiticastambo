@@ -31,6 +31,16 @@ def el_animal(rp: int) -> str:
             "ORDER BY CASE WHEN x.ExitDate IS NULL THEN 0 ELSE 1 END, x.ExitDate DESC, x.OID DESC)")
 
 
+def sql_dias_en_leche(del_registro: str) -> str:
+    """Días en leche contados hasta hoy desde el último parto, como en la ficha de DelPro.
+
+    `del_registro` es el DIM del último registro diario. Se usa en la seca (los días que tenía al secarse) y en la que salió del
+    tambo, que no siguen sumando. En las demás ese registro es de uno o dos días antes. Espera los alias `r` (AnimalReproductionInfo) y `b` (BasicAnimal).
+    """
+    return (f"CASE WHEN r.IsDryingOff = 1 OR b.ExitDate IS NOT NULL OR r.LastLactationChangeDate IS NULL THEN {del_registro} "
+            "ELSE DATEDIFF(day, r.LastLactationChangeDate, DIA_TAMBO(GETDATE())) END")
+
+
 def sql_info_general(rp: int) -> str:
     return f"""
         WITH dia AS (
@@ -69,7 +79,10 @@ def sql_info_general(rp: int) -> str:
           SELECT TOP 1 a.DateAndTime AS fecha
           FROM EventInsemination e JOIN AbstractAnimalEvent a ON a.OID = e.OID
           JOIN BasicAnimal b ON b.OID = a.BasicAnimal
+          LEFT JOIN AnimalReproductionInfo ri ON ri.Animal = b.OID AND ri.GCRecord IS NULL
           WHERE b.OID = {el_animal(rp)} AND a.GCRecord IS NULL
+            -- Solo las de la lactancia actual: la que ya parió no muestra el servicio de la preñez anterior.
+            AND (ri.LastLactationChangeDate IS NULL OR a.DateAndTime >= ri.LastLactationChangeDate)
           ORDER BY a.DateAndTime DESC
         )
         SELECT b.Number AS rp, CONVERT(varchar(10), b.BirthDate, 120) AS nacimiento,
@@ -80,7 +93,7 @@ def sql_info_general(rp: int) -> str:
                CASE WHEN r.IsDryingOff = 1 THEN 'En secado' WHEN r.IsPregnant = 1 THEN 'Preñada'
                     WHEN r.IsInseminated = 1 THEN 'Inseminada' WHEN r.Animal IS NULL THEN '-'
                     ELSE 'Vacía' END AS reproductivo,
-               dia.DIM AS del, prod7.kg_prom AS produccion_media_7d, prod_ayer.kg AS produccion_ayer,
+               {sql_dias_en_leche("dia.DIM")} AS del, prod7.kg_prom AS produccion_media_7d, prod_ayer.kg AS produccion_ayer,
                CONVERT(varchar(10), DATEADD(day, -1, GETDATE()), 120) AS fecha_ayer,
                scc.SCC AS ultimo_rcs, CONVERT(varchar(10), scc.fecha, 120) AS fecha_rcs,
                CONVERT(varchar(10), heat.fecha, 120) AS ultimo_celo,

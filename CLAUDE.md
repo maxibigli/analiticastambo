@@ -892,6 +892,13 @@ Salió de comparar La Ponderosa contra el tablero de DelPro.
   * Sin cambiar: «Comparar tambos» y «Análisis de Producción» siguen con las vacas de total cerrado, así que sus kg dan
     menos que los del Dashboard.
 
+## Ficha de la vaca: días en leche hasta hoy e inseminación de esta lactancia (28/12/2026)
+
+Salió de comparar diez fichas contra DelPro. `ficha_animal.sql_dias_en_leche` cuenta desde el último parto hasta hoy; la seca y la que
+salió del tambo quedan en su último registro diario. La usan la ficha y la ventana de la sala (`historial_animal.sql_quien_es`, donde
+la seca va sin DEL). La última inseminación es solo la posterior al último parto; la novilla conserva la suya. **El último celo no se
+cambió**: sigue mostrando el de la lactancia anterior. Prueba: `tests/test_ficha_lactancia_actual.py`.
+
 ## Tablero de Diagnóstico con el estilo del Dashboard (15/12/2026)
 
 Pedido del tambo: misma gráfica y letras que el Dashboard, en azules del sistema. **El verde, el ámbar y el rojo quedan solo para

@@ -14,6 +14,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.14", "2026-12-28", (
+        "Ficha de la vaca: los días en leche se cuentan hasta hoy, como en DelPro. Antes quedaban en el último día con registro, uno o dos menos.",
+        "La última inseminación es la de la lactancia actual: una vaca recién parida ya no muestra el servicio de la preñez anterior.",
+    )),
     ("2.13", "2026-12-28", (
         "Tasa de preñez de novillas: ahora cuenta a las que se inseminaron antes de la edad de primera inseminación, que faltaban. Los servicios, las preñeces y los abortos salen del mismo historial que usa DelPro.",
         "Van a verse más novillas inseminadas y preñadas que antes, y una concepción algo más baja.",
