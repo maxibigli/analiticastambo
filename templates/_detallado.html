@@ -1,0 +1,290 @@
+{# «Rutina de ordeño» › Análisis detallado: los valores del «Gráfico de rendimiento del ordeño» de DelPro, vuelta por vuelta (o
+   mangada por mangada), y lo habitual de ese ordeño. No califica: sin nota ni colores de bien y mal. Va incluida dentro de
+   #page-rutina en index.html. El cálculo está en `detallado.py`.
+   Diseño: docs/superpowers/specs/2026-12-28-analisis-detallado-ordeno-design.md #}
+{% raw %}
+<div id="panel-detallado" hidden>
+  <style>
+    #panel-detallado .det-barra { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; margin: 0 0 12px; }
+    #panel-detallado .det-barra label { display: grid; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+    #panel-detallado input[type=date], #panel-detallado select { padding: 7px 8px; background: var(--surface-1); color: var(--text-primary);
+      border: 1px solid var(--border); border-radius: 8px; font: inherit; max-width: 100%; }
+    #panel-detallado .det-quien { margin: 0 0 4px; font-size: 15px; }
+    #panel-detallado .det-nota { margin: 0 0 12px; font-size: 13.5px; color: var(--text-secondary); }
+    #panel-detallado .det-aviso { margin: 0 0 10px; padding: 9px 13px; border-radius: 10px; font-size: 14px;
+      background: color-mix(in srgb, var(--text-secondary) 12%, var(--surface-1)); }
+    #panel-detallado .rend-g { margin: 0 0 14px; }
+    #panel-detallado .det-curvas { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+    #panel-detallado button.det-curva { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; font: inherit; font-size: 13px;
+      background: transparent; color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; }
+    #panel-detallado button.det-curva[aria-pressed="false"] { color: var(--text-secondary); border-style: dashed; }
+    #panel-detallado .det-raya { width: 18px; height: 0; border-top: 3px solid; }
+    #panel-detallado .det-raya.punteada { border-top-style: dashed; }
+    #panel-detallado button.det-curva[aria-pressed="false"] .det-raya { opacity: .35; }
+    #panel-detallado .det-lienzo { position: relative; height: 260px; }
+    #panel-detallado .det-lienzo.bajo { height: 170px; }
+    #panel-detallado .det-datos { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 12px; font-size: 14px; }
+    #panel-detallado .rend-tabla td, #panel-detallado .rend-tabla th { font-variant-numeric: tabular-nums; }
+    #panel-detallado .rend-tabla thead th { white-space: normal; min-width: 84px; vertical-align: bottom; }
+    #panel-detallado .rend-tabla td small { display: block; color: var(--text-secondary); font-size: 12px; }
+    #panel-detallado .rend-tabla tr.det-elegida > * { background: color-mix(in srgb, var(--accent) 13%, var(--surface-1)); }
+    #panel-detallado .rend-tabla th:first-child { position: sticky; left: 0; z-index: 1; min-width: 64px; }
+    #panel-detallado button.det-ir { min-width: 44px; padding: 4px 8px; font: inherit; background: transparent; color: var(--text-primary);
+      border: 1px solid var(--border); border-radius: 6px; }
+  </style>
+  <div class="det-barra">
+    <button type="button" class="secundario" data-mover="-1">◀ Ordeño anterior</button>
+    <label>Día <input type="date" id="det-fecha"></label>
+    <label>Ordeño <select id="det-ordeno"></select></label>
+    <button type="button" class="secundario" data-mover="1">Ordeño siguiente ▶</button>
+    <label style="display:flex;align-items:center;gap:7px"><input type="checkbox" id="det-comparar" checked> Ver lo habitual (línea gris)</label>
+  </div>
+  <div id="det-info" class="aviso" aria-live="polite"></div>
+  <div id="det-cuerpo" hidden>
+    <div id="det-resumen"></div>
+    <div id="det-graficos"></div>
+    <section class="rend-g" id="det-lote" aria-live="polite"></section>
+    <section class="rend-g"><h3 id="det-tabla-titulo"></h3><div class="rend-tabla" id="det-tabla"></div></section>
+    <details class="explica-det"><summary>Cómo se calcula cada valor</summary><div id="det-explica"></div></details>
+  </div>
+</div>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const GRUPOS = [['tiempos', 'Tiempos', 'minutos', ''], ['flujo', 'Flujo promedio', 'kg/min', ' bajo'], ['eventos', 'Eventos y alarmas', 'cantidad', '']];
+  // Los colores de los gráficos de la app menos el verde y el rojo, que acá se leerían como «bien» y «mal». Al repetirse, punteado.
+  const COLORES = [0, 3, 6, 7, 2, 1];
+  const HORA = iso => iso.slice(11, 16);
+  let pedido = 0, reloj = null, d = null, sesion = null, lote = null, pide = 'ultimo';
+  let apagadas = null, gris = {}, graficos = {};
+
+  const num = (v, m) => v == null ? 'sin dato' : m.grupo === 'eventos' && Number.isInteger(v) ? String(v)
+    : Number(v).toFixed(m.grupo === 'flujo' ? 2 : 1).replace('.', ',');
+  const diaTexto = iso => { const f = new Date(iso + 'T12:00:00');
+    return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][f.getDay()] + ' ' + iso.slice(8, 10) + '/' + iso.slice(5, 7); };
+  const nombreLote = () => d.sala === 'convencional' ? 'mangada' : 'vuelta';
+  const del = g => d.medidas.filter(m => m.grupo === g);
+  const valoresDe = c => sesion.lotes.map(l => l.valores[c]);
+  const registra = c => valoresDe(c).some(v => v != null);
+  const habitual = () => $('det-comparar').checked && sesion.habitual ? sesion.habitual.lotes : null;
+  const color = i => SERIES[COLORES[i % COLORES.length]];
+
+  function destruir() { Object.values(graficos).forEach(g => g.destroy()); graficos = {}; }
+
+  function olvidar() {
+    pedido++; clearTimeout(reloj); destruir();
+    d = sesion = lote = apagadas = null; gris = {}; pide = 'ultimo';
+    $('det-cuerpo').hidden = true;
+    $('det-fecha').value = ''; $('det-ordeno').innerHTML = '';
+    ['det-info', 'det-resumen', 'det-graficos', 'det-lote', 'det-tabla'].forEach(id => { $(id).innerHTML = ''; });
+  }
+
+  async function cargar(releyendo) {
+    const este = releyendo === true ? pedido : ++pedido, tambo = tamboActual, vigente = () => este === pedido && tambo === tamboActual;
+    clearTimeout(reloj);
+    if (releyendo !== true) { destruir(); d = sesion = null; $('det-cuerpo').hidden = true; $('det-info').textContent = 'Leyendo los ordeños de ese día…'; }
+    const fecha = $('det-fecha').value;
+    try {
+      const nuevo = await pedirJSON('/api/rutina/detallado?tambo=' + encodeURIComponent(tambo) + (fecha ? '&fecha=' + fecha : '')
+        + ($('det-comparar').checked ? '&comparar=1' : ''));
+      if (!vigente()) return;
+      d = nuevo; $('det-fecha').value = d.fecha;
+      $('det-info').textContent = '';
+      elegir();
+      if (d.comparacion && d.comparacion.leyendo) reloj = setTimeout(() => cargar(true), 4000);
+    } catch (e) {
+      if (!vigente()) return;
+      if (e.calentando) {
+        if (e.info && e.info.fecha) $('det-fecha').value = e.info.fecha;
+        $('det-info').textContent = e.message;
+        reloj = setTimeout(() => cargar(true), 3000);
+      } else if (d) {
+        $('det-info').textContent = 'No se pudo leer lo habitual: ' + e.message;       // el ordeño ya está a la vista: queda
+      } else {
+        $('det-info').textContent = e.message;
+      }
+    }
+  }
+
+  function elegir() {
+    const n = d.sesiones.length;
+    if (!n) {
+      sesion = null; $('det-ordeno').innerHTML = ''; $('det-cuerpo').hidden = true;
+      $('det-info').textContent = `No hay ordeños registrados el ${diaTexto(d.fecha)}.`;
+      return;
+    }
+    const cual = pide === 'ultimo' ? n : pide === 'primero' ? 1 : Math.min(Math.max(1, pide), n);
+    pide = cual;
+    sesion = d.sesiones[cual - 1];
+    $('det-ordeno').innerHTML = d.sesiones.map(s => `<option value="${s.numero}"${s.numero === cual ? ' selected' : ''}>${s.numero} · ${HORA(s.inicio)} a ${HORA(s.fin)}</option>`).join('');
+    if (lote != null && lote >= sesion.lotes.length) lote = null;
+    if (!apagadas) apagadas = new Set(del('eventos').filter(m => !valoresDe(m.clave).some(v => v)).map(m => m.clave));   // sin ninguno: apagada
+    $('det-cuerpo').hidden = false;              // antes de dibujar: oculto, un gráfico queda de 0x0
+    pintar();
+  }
+
+  function pintarResumen() {
+    const s = sesion, plural = nombreLote() + 's', avisos = [];
+    if (d.truncado) avisos.push('La base devolvió demasiadas filas: faltan vacas en este día.');
+    if (s.pct_con_fin < 90) avisos.push(`Solo el ${s.pct_con_fin} % de los ordeños tiene una hora de fin válida: la duración y el ordeño completo salen de esos.`);
+    if (s.sin_lote) avisos.push(`${s.sin_lote} ${s.sin_lote === 1 ? 'ordeño no trae' : 'ordeños no traen'} el dato para saber en qué ${nombreLote()} ${s.sin_lote === 1 ? 'fue: no está' : 'fueron: no están'} abajo.`);
+    let nota = '';
+    if ($('det-comparar').checked) {
+      const c = d.comparacion, dias = s.habitual ? s.habitual.dias : [];
+      if (c && c.fallo) nota = `Lo habitual: ${c.fallo}`;
+      else if (c && c.leyendo) nota = `Leyendo los días anteriores para saber lo habitual (${c.leyendo === 1 ? 'falta 1' : 'faltan ' + c.leyendo})…`;
+      else if (dias.length < d.min_dias) nota = `No hay suficientes días anteriores con este ordeño para saber lo habitual (hay ${dias.length} y hacen falta ${d.min_dias}).`;
+      else nota = `Lo habitual es el promedio de la misma ${nombreLote()} en el ordeño de esa hora de estos días: ${dias.map(diaTexto).join(', ')}.`;
+    }
+    $('det-resumen').innerHTML = avisos.map(a => `<div class="det-aviso">${escHtml(a)}</div>`).join('')
+      + `<p class="det-quien"><b>${escHtml(diaTexto(d.fecha))}, ordeño ${s.numero}</b> · ${HORA(s.inicio)} a ${HORA(s.fin)} · ${s.vacas} vacas · ${s.lotes.length} ${plural}</p>`
+      + `<p class="det-nota">Son los valores medidos, sin calificar. ${escHtml(nota)}</p>`;
+  }
+
+  // La línea de la vuelta elegida, a la misma altura en los tres gráficos.
+  const marca = { id: 'detMarca', beforeDatasetsDraw(g) {
+    if (lote == null) return;
+    const x = g.scales.x.getPixelForValue(lote), a = g.chartArea, c = g.ctx;
+    c.save(); c.strokeStyle = css('--text-secondary'); c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, a.top); c.lineTo(x, a.bottom); c.stroke(); c.restore();
+  } };
+
+  function dibujarGrupo(g, unidad) {
+    const base = habitual(), series = [];
+    del(g).forEach((m, i) => {
+      if (apagadas.has(m.clave) || !registra(m.clave)) return;
+      series.push({ label: m.nombre, clave: m.clave, data: valoresDe(m.clave), borderColor: color(i), backgroundColor: color(i),
+        borderDash: i >= COLORES.length ? [6, 4] : [], borderWidth: 2, pointRadius: 2.5, tension: 0 });
+    });
+    const elegida = del(g).find(m => m.clave === gris[g]);
+    if (base && elegida && base.some(l => l[elegida.clave] != null))
+      series.push({ label: `${elegida.nombre}, lo habitual`, clave: elegida.clave, esHabitual: true, data: base.map(l => l[elegida.clave]),
+        borderColor: css('--muted'), backgroundColor: css('--muted'), borderWidth: 4, pointRadius: 0, tension: 0, order: 10 });
+    const o = baseOpts(false);
+    o.animation = false;
+    o.interaction = { mode: 'index', intersect: false };
+    o.scales.y.title = { display: true, text: unidad };
+    o.scales.y.afterFit = eje => { eje.width = 62; };            // el mismo ancho en los tres: las vueltas quedan una debajo de otra
+    if (g === 'flujo') { o.scales.y.beginAtZero = false; o.scales.y.grace = '40%'; }     // desde 0, las diferencias no se ven
+    if (g === 'eventos') o.scales.y.ticks = { precision: 0 };
+    o.scales.x.title = { display: true, text: nombreLote() };
+    o.onClick = (ev, tocados, chart) => {
+      const p = chart.getElementsAtEventForMode(ev, 'index', { intersect: false }, true)[0];
+      if (p) elegirLote(p.index);
+    };
+    o.plugins.tooltip = { callbacks: {
+      title: t => t.length ? tituloLote(t[0].dataIndex) : '',
+      label: t => {
+        const m = d.medidas.find(x => x.clave === t.dataset.clave), h = base && base[t.dataIndex] && base[t.dataIndex][m.clave];
+        return `${t.dataset.label}: ${num(t.raw, m)}` + (!t.dataset.esHabitual && h != null ? ` (habitual ${num(h, m)})` : '');
+      } } };
+    if (graficos[g]) graficos[g].destroy();
+    graficos[g] = new Chart($('det-chart-' + g), { type: 'line', data: { labels: sesion.lotes.map(l => l.numero), datasets: series }, options: o, plugins: [marca] });
+  }
+
+  function tituloLote(i) {
+    const l = sesion.lotes[i], nombre = nombreLote();
+    return `${nombre[0].toUpperCase()}${nombre.slice(1)} ${l.numero}${l.lado != null ? `, lado ${l.lado}` : ''} · ${HORA(l.inicio)}${l.rodeo ? ' · ' + l.rodeo : ''}`;
+  }
+
+  function pintarGraficos() {
+    destruir();
+    $('det-graficos').innerHTML = GRUPOS.map(([g, titulo, unidad, alto]) => {
+      const conDato = del(g).filter(m => registra(m.clave));
+      if (!conDato.some(m => m.clave === gris[g])) gris[g] = (conDato.find(m => !apagadas.has(m.clave)) || conDato[0] || {}).clave;
+      const curvas = del(g).map((m, i) => {
+        if (!registra(m.clave)) return `<button type="button" class="det-curva" disabled aria-pressed="false">${escHtml(m.nombre)}: sin dato</button>`;
+        const total = g === 'eventos' ? ` <b>${valoresDe(m.clave).reduce((a, v) => a + (v || 0), 0)}</b>` : '';
+        return `<button type="button" class="det-curva" data-curva="${m.clave}" aria-pressed="${!apagadas.has(m.clave)}"><i class="det-raya${i >= COLORES.length ? ' punteada' : ''}"
+          style="border-color:var(--serie-${COLORES[i % COLORES.length]})"></i>${escHtml(m.nombre)}${total}</button>`;
+      }).join('');
+      const elegir = habitual() && conDato.length > 1 ? `<label class="det-nota">Línea gris: lo habitual de <select data-gris="${g}">${conDato.map(m =>
+        `<option value="${m.clave}"${m.clave === gris[g] ? ' selected' : ''}>${escHtml(m.nombre)}</option>`).join('')}</select></label>` : '';
+      return `<section class="rend-g"><h3>${titulo}</h3>${g === 'flujo' ? '' : `<div class="det-curvas">${curvas}</div>`}${elegir}
+        <div class="det-lienzo${alto}"><canvas id="det-chart-${g}" role="img" aria-label="${titulo} por ${nombreLote()}; los mismos valores están en la tabla de abajo"></canvas></div></section>`;
+    }).join('');
+    GRUPOS.forEach(([g, , unidad]) => dibujarGrupo(g, unidad));
+  }
+
+  function pintarLote() {
+    const caja = $('det-lote');
+    if (lote == null) {
+      caja.innerHTML = `<p class="det-nota" style="margin:0">Tocá una ${nombreLote()} en un gráfico o en la tabla para ver qué vacas tuvieron cada evento.</p>`;
+      return;
+    }
+    const l = sesion.lotes[lote], base = habitual(), h = base && base[lote], nombreDe = Object.fromEntries(d.medidas.map(m => [m.clave, m.nombre]));
+    const filas = l.con_eventos.map(v => `<tr><td>${enlaceRP(v.rp) || 'sin identificar'}</td><td>${escHtml(v.puesto ?? '—')}</td><td>${HORA(v.hora)}</td>
+      <td class="texto">${Object.entries(v.eventos).map(([e, n]) => escHtml(nombreDe[e]) + (n > 1 ? ` (${Number(n)})` : '')).join(', ')}</td></tr>`).join('');
+    caja.innerHTML = `<h3>${escHtml(tituloLote(lote))}</h3>
+      <div class="det-datos"><span><b>${l.vacas}</b> vacas</span>${l.sin_identificar ? `<span><b>${l.sin_identificar}</b> sin identificar</span>` : ''}
+      ${d.medidas.filter(m => m.grupo !== 'eventos').map(m => `<span>${escHtml(m.nombre)}: <b>${num(l.valores[m.clave], m)}</b>${h && h[m.clave] != null ? ` (habitual ${num(h[m.clave], m)})` : ''}</span>`).join('')}</div>
+      ${filas ? `<div class="rend-tabla"><table><thead><tr><th class="texto">Vaca</th><th>Puesto</th><th>Hora</th><th class="texto">Qué pasó</th></tr></thead><tbody>${filas}</tbody></table></div>`
+        : `<p class="det-nota">Ninguna vaca tuvo eventos ni alarmas en esta ${nombreLote()}.</p>`}`;
+  }
+
+  function pintarTabla() {
+    const base = habitual(), lado = d.sala === 'convencional';
+    $('det-tabla-titulo').textContent = `Todos los valores, ${nombreLote()} por ${nombreLote()}`;
+    $('det-tabla').innerHTML = `<table><thead><tr><th>${nombreLote()}</th>${lado ? '<th>Lado</th>' : ''}<th>Hora</th><th class="texto">Rodeo</th><th>Vacas</th>
+      ${d.medidas.map(m => `<th>${escHtml(m.nombre)}${m.grupo === 'tiempos' ? ' (min)' : m.grupo === 'flujo' ? ' (kg/min)' : ''}</th>`).join('')}</tr></thead><tbody>${sesion.lotes.map((l, i) =>
+      `<tr${i === lote ? ' class="det-elegida"' : ''}><th scope="row"><button type="button" class="det-ir" data-lote="${i}">${l.numero}</button></th>${lado ? `<td>${escHtml(l.lado)}</td>` : ''}
+        <td>${HORA(l.inicio)}</td><td class="texto">${escHtml(l.rodeo || 'sin dato')}</td><td>${l.vacas}</td>${d.medidas.map(m =>
+        `<td>${num(l.valores[m.clave], m)}${base && base[i] && base[i][m.clave] != null ? `<small>hab. ${num(base[i][m.clave], m)}</small>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+
+  function pintarExplica() {
+    $('det-explica').innerHTML = `<ul>${d.medidas.filter(m => m.que).map(m => `<li><b>${escHtml(m.nombre)}</b>: ${escHtml(m.que)}</li>`).join('')}</ul>
+      <p>Los demás eventos son la suma de lo que contó el equipo. «Sin dato» quiere decir que esta sala no lo registra.</p>
+      <p><b>Falta comparar con DelPro</b> la cuenta de «Carga», la de «Inactividad», «Anular» y si los eventos se suman igual: pueden no dar lo mismo que en su pantalla.</p>`;
+  }
+
+  function pintar() { pintarResumen(); pintarGraficos(); pintarLote(); pintarTabla(); pintarExplica(); }
+
+  function elegirLote(i) {
+    lote = i;
+    pintarLote();
+    $('det-tabla').querySelectorAll('tbody tr').forEach((f, n) => f.classList.toggle('det-elegida', n === i));
+    Object.values(graficos).forEach(g => g.draw());
+  }
+
+  function mover(paso) {
+    if (!d) return;
+    const n = d.sesiones.length ? pide + paso : 0;
+    lote = null;
+    if (n >= 1 && n <= d.sesiones.length) { pide = n; elegir(); return; }
+    const f = new Date(d.fecha + 'T12:00:00'); f.setDate(f.getDate() + paso);
+    $('det-fecha').value = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+    pide = paso < 0 ? 'ultimo' : 'primero';
+    cargar();
+  }
+
+  $('panel-detallado').addEventListener('click', ev => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.mover) mover(Number(b.dataset.mover));
+    else if (b.dataset.lote) { elegirLote(Number(b.dataset.lote)); $('det-lote').scrollIntoView({ block: 'nearest' }); }
+    else if (b.dataset.curva) {
+      const c = b.dataset.curva, prender = apagadas.has(c);
+      apagadas[prender ? 'delete' : 'add'](c);
+      b.setAttribute('aria-pressed', String(prender));
+      const m = d.medidas.find(x => x.clave === c), g = GRUPOS.find(x => x[0] === m.grupo);
+      dibujarGrupo(g[0], g[2]);
+    }
+  });
+  $('panel-detallado').addEventListener('change', ev => {
+    const t = ev.target;
+    if (t.id === 'det-fecha') { if (t.value) { lote = null; pide = typeof pide === 'number' ? pide : 'ultimo'; cargar(); } }
+    else if (t.id === 'det-ordeno') { lote = null; pide = Number(t.value); elegir(); }
+    else if (t.id === 'det-comparar') {
+      if (!sesion) return;
+      if (t.checked && !sesion.habitual) cargar(true); else { clearTimeout(reloj); pintar(); if (t.checked && d.comparacion && d.comparacion.leyendo) cargar(true); }
+    } else if (t.dataset.gris) {
+      gris[t.dataset.gris] = t.value;
+      const g = GRUPOS.find(x => x[0] === t.dataset.gris);
+      dibujarGrupo(g[0], g[2]);
+    }
+  });
+  window.cargarDetallado = cargar;
+  window.olvidarDetallado = olvidar;
+})();
+</script>
+{% endraw %}

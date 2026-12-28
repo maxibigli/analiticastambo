@@ -1096,6 +1096,31 @@ def sql_unidades(desde: str, hasta: str) -> str:
     """
 
 
+SQL_COLUMNAS_DETALLADO = None       # acá `ManualID` se sabe dónde está
+
+
+def sql_detallado(desde: str, hasta: str, tablas_con_manual=()) -> str:
+    """Un renglón por ordeño con las columnas de `detallado.COLUMNAS`. No hay registro aparte de la colocación (va el arranque
+    de la leche) ni segunda vuelta: queda en NULL."""
+    desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
+    return f"""
+        SELECT ex.MPCNo AS puesto, b.Number AS rp, b.[Group] AS grupo, ex.IdTimestamp AS hora_id, y.BeginTime AS hora_creacion,
+               y.BeginTime AS hora_pezonera, y.BeginTime AS hora_leche, {_FIN_VALIDO} AS hora_fin, ex.AverageFlow AS flujo,
+               NULL AS rotacion, NULL AS sesion_parlor, NULL AS turno, ex.SideNo AS lado, ex.BatchNo AS bloque,
+               ex.NoOfReattaches AS recolocaciones, CAST(ex.ManualMode AS int) AS control_manual,
+               CAST(ex.ManualDetach AS int) AS retirada_manual, CAST(ex.BlockOverride AS int) AS anulados,
+               ex.Slips AS deslizamientos, ex.Blocks AS bloqueos, ex.KickOffs AS patadas,
+               CAST(ex.BloodAlarm AS int) AS alarma_sangre, CAST(ex.ConductivityAlarm AS int) AS alarma_conductividad,
+               NULL AS segunda_vuelta, CAST(ex.ManualID AS int) AS id_manual
+        FROM SessionMilkYield y
+        JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
+        LEFT JOIN BasicAnimal b ON b.OID = y.BasicAnimal
+        WHERE {_en_ventana(desde, hasta, 6, 6)}
+        ORDER BY COALESCE(ex.IdTimestamp, y.BeginTime), y.OID
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
+    """
+
+
 def sql_identificacion(desde: str, hasta: str) -> str:
     """Ordeños que la sala no logró atribuir a una vaca, por día.
 

@@ -10,6 +10,7 @@ const RUTINA_TABS = {
   evolucion: ['panel-evolucion'],
   devolucion: ['panel-devolucion'],
   unidades: ['panel-unidades'],
+  detallado: ['panel-detallado'],
 };
 
 // Rendimiento Sala y Flujos son consultas PESADAS. Cuando eran páginas se
@@ -29,6 +30,8 @@ function prepararTabRutina(tab) {
     activarAPedido('flu-info', cargarFlujos, 'flujos de ordeño', DEMORA);
   } else if (tab === 'rodeos') {
     activarAPedido('rod-info', cargarRodeos, 'los rodeos por día', DEMORA);
+  } else if (tab === 'detallado') {
+    activarAPedido('det-info', () => window.cargarDetallado(), 'el análisis detallado', DEMORA);     // _detallado.html (solo administradores)
   }
   // 'evolucion' no se prepara: espera "Aplicar" / "Ver mes completo".
 }
@@ -44,6 +47,7 @@ function olvidarRutina() {
     const el = document.getElementById(id);
     if (el) el.hidden = true;
   });
+  window.olvidarDetallado?.();
   RUTINA_TABS_PREPARADAS.clear();
   const abierta = document.querySelector('#rutina-tabs [aria-pressed="true"]');
   if (abierta) prepararTabRutina(abierta.dataset.tab);
