@@ -13,9 +13,12 @@ import dia_tambo
 import ia_analiticas
 import ia_eventos
 import produccion
+import rebano
+import reporte_repro
 import resumen
 import rutina
 import salas
+import salud
 import tablero
 import tambos
 import tareas
@@ -476,6 +479,32 @@ def _renguera_a_revisar(tambo: str) -> dict | None:
             "truncated": False, "atendidas": r["atendidas"]}
 
 
+def _mastitis_a_revisar(tambo: str) -> dict:
+    """La tarjeta «Mastitis para revisar» (ver `tareas.sql_mastitis`). Se cierra sola cuando DelPro tiene la mastitis."""
+    key = nucleo._clave(tambo, tareas.ID_MASTITIS)
+    data, fresca = nucleo._cache_get(key, allow_stale=True)
+    if not fresca:
+        nucleo._refresh_async(tambo, tareas.ID_MASTITIS, nucleo._sql_salud(tambo, tareas.sql_mastitis, rebano.del_tambo(tambo)))
+    tarea = {"id": "mastitis", "titulo": "Mastitis para revisar", "descripcion": ""}
+    if data is None:
+        return {**tarea, **_sin_lista(key)}
+    r = tareas.armar_mastitis(data)
+    if not r["medidas"]:
+        return {**tarea, "cantidad": 0, "columns": [], "rows": [], "sin_datos": True,
+                "problema": "No hay ordeños con conductividad y leche esperada: sin esas dos medidas esta lista no se puede armar."}
+    descripcion = (f"Vacas con conductividad alta (más de {salud.COND_ALTA}) en algún ordeño y menos del {tareas.MASTITIS_LECHE_PCT} % de su leche "
+                   f"esperada, en los {tareas.MASTITIS_DIAS} días completos hasta el {reporte_repro.fecha_corta(r['hasta'])}. Es para mirarles la "
+                   "ubre, no un diagnóstico, y no reemplaza el despunte: muchas mastitis no dan esta señal antes. ")
+    if r["cargadas"]:
+        descripcion += (f"Se sale de la lista sola cuando DelPro tiene la mastitis cargada (en los últimos {tareas.MASTITIS_ATENDIDA_DIAS} días) "
+                        "o cuando la vaca se normaliza.")
+    else:
+        descripcion += (f"En DelPro no hay ninguna mastitis cargada en los últimos {tareas.MASTITIS_CARGA_DIAS} días: mientras no se carguen, una "
+                        "vaca ya tratada sigue acá hasta que se normaliza.")
+    return {**tarea, "descripcion": descripcion, "cantidad": len(r["rows"]), "columns": r["columns"], "rows": r["rows"],
+            "truncated": False, "atendidas": r["atendidas"]}
+
+
 def _sin_lista(key: str) -> dict:
     """Lo que lleva la tarjeta de una tarea sin datos: «calculando», o por qué no se pudo leer (no un 0, que se leería como
     «todo bien»)."""
@@ -493,6 +522,7 @@ def api_tareas():
     renguera = _renguera_a_revisar(tambo)
     if renguera:
         salida.append(renguera)
+    salida.append(_mastitis_a_revisar(tambo))
     for tid, meta in TAREAS.items():
         key = nucleo._clave(tambo, f"tarea:{tid}")
         data, fresca = nucleo._cache_get(key, allow_stale=True)

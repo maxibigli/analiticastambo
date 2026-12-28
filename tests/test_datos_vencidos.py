@@ -67,11 +67,12 @@ class Base(unittest.TestCase):
 
 
 class ListasDeTareas(Base):
-    IDS = [f"tarea:{t}" for t in app.TAREAS] + ["mantenimiento", "ordeno_inc"]
+    IDS = [f"tarea:{t}" for t in app.TAREAS] + [app.tareas.ID_MASTITIS, "mantenimiento", "ordeno_inc"]
 
     def guardar_todas(self, hace_s=0):
         for t in app.TAREAS:
             self.guardar(f"tarea:{t}", {"columns": ["vaca"], "rows": [[101], [102]]}, hace_s)
+        self.guardar(app.tareas.ID_MASTITIS, {"columns": ["hasta", "medidas", "cargadas", "vaca"], "rows": [["2026-11-19", 900, 5, None]]}, hace_s)
         self.guardar("mantenimiento", {"columns": ["limite", "acumulado", "alarma"], "rows": [[100, 90, 0]]}, hace_s)
         self.guardar("ordeno_inc", {"columns": ["posicion", "ordenos_dia"], "rows": []}, hace_s)
 

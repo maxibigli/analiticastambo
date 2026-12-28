@@ -341,6 +341,20 @@ así que una tarea se cierra cuando DelPro muestra la acción, no con un botón 
     período seco del tambo). **El secado no tiene tabla en DelPro**: es un `AbstractAnimalEvent` de tipo `%.EventDryOff`; el «Reporte
     semanal» pedía una tabla `EventDryOff` que no existe y se quedaba sin toda la parte reproductiva.
 
+### «Mastitis para revisar» y más datos en «Vacas para secar» (28/12/2026)
+
+  * **Mastitis** (`tareas.sql_mastitis`, `armar_mastitis`; tarjeta en `rutas/dashboard._mastitis_a_revisar`, caché `tareas.ID_MASTITIS`): conductividad
+    > 115 en algún ordeño **y** menos del 90 % de la leche esperada, en los 3 días completos hasta el ancla de Salud. **Van las dos juntas porque se
+    midió**: en La Ponderosa (30 fechas, ago-nov 2026) tuvo mastitis en 7 días el 11 a 15 % de las marcadas, contra 1,6 % del rodeo y 4 a 5 % con
+    la conductividad sola. Cubre solo ~3 % de los casos: la tarjeta dice que no reemplaza el despunte. En otros tambos no está medido.
+  * Se cierra con cualquier diagnóstico que contenga «mastitis» (también «Clinical mastitis» y «Alta Mastitis») de los 10 días anteriores, o con
+    tratamiento o retiro vigente. **Un tambo que no carga mastitis en DelPro** (La Martina, ninguna desde junio) no las cierra así, y la tarjeta lo avisa.
+    Sin conductividad o sin leche esperada va `sin_datos`, no un 0.
+  * No está en `TAREAS`: necesita los rodeos de ordeñe y el ancla (`_sql_salud`), así que no se precalienta; se calcula al abrir (menos de 1 s).
+  * **Para secar** suma leche por día (7 últimos días cerrados), último ordeño, RCS del último control y mastitis cargadas, todo de esta lactancia. Un
+    último ordeño vacío o viejo suele ser una vaca seca sin el secado cargado (5 en La Martina).
+  * Las dos consultas corrieron en las copias locales. Pruebas: `tests/test_tareas_mastitis.py`. **Falta** verlo en SERVER-DELPRO.
+
 ### Pestaña «Precios»: llevar la planilla de precios al servidor (15/11/2026)
 
 `Precios_alimentos.xlsx` está en `.gitignore` (es de cada instalación), así que `git pull` NUNCA la actualiza. Pasó: la del servidor

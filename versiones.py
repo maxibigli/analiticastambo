@@ -18,6 +18,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.17", "2026-12-28", (
+        "Tareas pendientes, lista nueva «Mastitis para revisar»: vacas con conductividad alta y menos leche que la esperada en los últimos tres días completos. Se sale sola cuando DelPro tiene la mastitis cargada o cuando la vaca se normaliza. Es para mirarles la ubre: no es un diagnóstico ni reemplaza el despunte.",
+        "Vacas para secar: ahora muestra la leche por día, el último ordeño, las células del último control y las mastitis cargadas en la lactancia, para decidir cuándo y cómo secar cada una.",
+    )),
     ("2.16", "2026-12-28", (
         "Inicio: la parte de arriba también se personaliza. Con «Personalizar» se elige qué bloques se ven, en qué orden y con qué ancho, qué listas muestra «Para resolver» y cuántas vacas de cada una.",
         "Renguera para revisar: cuando todavía no llegaron pasadas de las cámaras lo dice así, y no como una falla de lectura.",

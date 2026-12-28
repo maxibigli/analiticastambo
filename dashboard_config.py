@@ -136,7 +136,7 @@ PORTADA_FABRICA = [
 ]
 # Las listas de «Para resolver». Se guardan las OCULTAS: una lista nueva de LactIA aparece sola en todos los tambos.
 LISTAS_DE_TAREAS = [[k, t["titulo"]] for k, t in tareas.TAREAS.items()] + [
-    ["renguera", "Renguera para revisar"], ["mantenimiento", "Mantenimiento preventivo"], ["unidades", "Unidades de ordeño a revisar"]]
+    ["mastitis", "Mastitis para revisar"], ["renguera", "Renguera para revisar"], ["mantenimiento", "Mantenimiento preventivo"], ["unidades", "Unidades de ordeño a revisar"]]
 
 
 def _bloque(dato) -> dict:

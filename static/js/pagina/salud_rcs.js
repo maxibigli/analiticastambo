@@ -720,7 +720,7 @@ document.getElementById('salud-solo-cronicas').addEventListener('change', render
 let tareasData = [], tareaAbierta = null, tareasTimer = null;
 
 // Primero lo que no puede esperar (leche que no se debe mandar, celos). Lo usa también la portada de Inicio.
-const ORDEN_TAREAS = ['retiro_leche', 'celo_sin_inseminar', 'renguera', 'chequeo_prenez', 'para_secar', 'tratamiento_curso', 'para_inseminar'];
+const ORDEN_TAREAS = ['retiro_leche', 'celo_sin_inseminar', 'mastitis', 'renguera', 'chequeo_prenez', 'para_secar', 'tratamiento_curso', 'para_inseminar'];
 function ordenarTareas(lista) {
   const peso = t => { const i = ORDEN_TAREAS.indexOf(t.id); return i < 0 ? ORDEN_TAREAS.length : i; };
   return [...lista].sort((a, b) => peso(a) - peso(b));
@@ -756,7 +756,9 @@ function abrirTarea(id) {
 const TITULO_COLUMNA = { vaca: 'Vaca', lactancia: 'Lactancia', dias_en_leche: 'Días en leche', celo: 'Celo', horas_desde_el_celo: 'Horas desde el celo',
   fecha_chequeo: 'Chequeo previsto', dias_atraso: 'Días de atraso', dias_inseminada: 'Días desde la inseminación', para_descarte: 'Para descarte', ultimo_parto: 'Último parto', edad_dias: 'Edad en días', ultimo_celo: 'Último celo', diagnostico: 'Diagnóstico',
   fin_tratamiento: 'Fin del tratamiento', fin_retiro: 'Fin del retiro', dias_restantes: 'Días que faltan',
-  secado_esperado: 'Secado esperado', dias_al_secado: 'Días hasta el secado', parto_esperado: 'Parto esperado' };
+  secado_esperado: 'Secado esperado', dias_al_secado: 'Días hasta el secado', parto_esperado: 'Parto esperado',
+  leche_por_dia: 'Leche por día (kg)', ultimo_ordeno: 'Último ordeño', rcs: 'Células somáticas', control_lechero: 'Control lechero', mastitis_lactancia: 'Mastitis cargadas en esta lactancia',
+  ordenos_conductividad_alta: 'Ordeños con conductividad alta', conductividad_max: 'Conductividad más alta', leche_pct: '% de la leche esperada' };
 const tituloColumna = c => TITULO_COLUMNA[c] || String(c).replace(/_/g, ' ').replace(/^./, l => l.toUpperCase());
 
 // «2026-12-24» → «jue 24/12/2026»; con hora, se la agrega. Lo que no es una fecha queda igual.
@@ -767,7 +769,7 @@ function valorTarea(v) {
   return `${dia} ${m[3]}/${m[2]}/${m[1]}${m[4] ? ' ' + m[4] : ''}`;
 }
 
-// Las vacas que dejaron de estar pendientes porque DelPro ya tiene la acción (hoy: renguera con un tratamiento de pata cargado).
+// Las vacas que dejaron de estar pendientes porque DelPro ya tiene la acción (renguera con un tratamiento de pata cargado, mastitis con la mastitis cargada).
 function atendidasTareaHTML(t) {
   if (!t.atendidas || !t.atendidas.length) return '';
   return `<details style="margin-top:10px"><summary class="aviso">${t.atendidas.length} ya atendida${t.atendidas.length === 1 ? '' : 's'} (salieron de la lista)</summary>` +

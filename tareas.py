@@ -19,6 +19,7 @@ import parametros
 import rebano
 from proyeccion import PRENEZ_MAX_DIAS
 import reporte_repro
+import salud
 import tambos
 
 DEL_TAMBO = "/*del tambo*/"                              # la vaca está hoy en un rodeo del tambo
@@ -41,6 +42,10 @@ CHEQUEO_MAX_DIAS = 310
 # Celo sin inseminar: cuánto hacia atrás se mira. Pasado ese tiempo el momento de inseminar ya se fue (la vaca vuelve al celo a los ~21
 # días); un celo más viejo es un dato del historial, no una tarea.
 CELO_DIAS = 3
+
+# El nombre del diagnóstico de un tratamiento (`tn`/`dg`), sin mirar mayúsculas ni acentos.
+_ES_MASTITIS = "COALESCE(tn.ItemValue, dg.Description, '') COLLATE Latin1_General_CI_AI LIKE '%mastitis%'"
+_ES_ALTA = "COALESCE(tn.ItemValue, dg.Description, '') COLLATE Latin1_General_CI_AI LIKE 'alta%'"      # «Alta Mastitis»: el fin de un caso
 
 TAREAS = {
     "celo_sin_inseminar": {
@@ -132,18 +137,39 @@ TAREAS = {
     "para_secar": {
         "titulo": "Vacas para secar",
         "descripcion": f"Vacas preñadas en ordeñe con fecha de secado en los próximos {SECADO_DIAS} días, o ya pasada. Se sale de la lista "
-                       "sola cuando DelPro tiene el secado.",
+                       "sola cuando DelPro tiene el secado. La leche, las células y las mastitis de esta lactancia son para decidir cuándo y cómo secarla. "
+                       "Si el último ordeño es viejo o no hay, puede estar seca sin el secado cargado en DelPro.",
         # `IsDryingOff = 1` es la vaca que YA está seca. La fecha es la de «Partos y Secados»: inseminación efectiva + gestación - período seco.
         "sql": f"""
-            SELECT b.Number AS vaca, r.LactationNumber AS lactancia,
+            SELECT b.Number AS vaca,
                    CAST(DATEADD(day, {GESTACION} - {PERIODO_SECO}, ae.DateAndTime) AS date) AS secado_esperado,
                    DATEDIFF(day, GETDATE(), DATEADD(day, {GESTACION} - {PERIODO_SECO}, ae.DateAndTime)) AS dias_al_secado,
-                   CAST(DATEADD(day, {GESTACION}, ae.DateAndTime) AS date) AS parto_esperado,
-                   DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche
+                   CAST(leche.kg AS decimal(6,1)) AS leche_por_dia, control.rcs, mast.casos AS mastitis_lactancia,
+                   CAST(ordeno.ultimo AS date) AS ultimo_ordeno, r.LactationNumber AS lactancia,
+                   DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche,
+                   CAST(DATEADD(day, {GESTACION}, ae.DateAndTime) AS date) AS parto_esperado, CAST(control.fecha AS date) AS control_lechero
             FROM AnimalReproductionInfo r
             JOIN BasicAnimal b ON b.OID = r.Animal
             JOIN AnimalLatestHistoryIndex ix ON ix.Animal = r.Animal AND ix.GCRecord IS NULL
             JOIN AbstractAnimalEvent ae ON ae.OID = ix.EffectiveInsemination AND ae.GCRecord IS NULL
+            OUTER APPLY (SELECT AVG(d.TotalYield) AS kg
+                         FROM (SELECT TOP 7 ad.TotalYield FROM AnimalDaily ad
+                               WHERE ad.BasicAnimal = b.OID AND ad.GCRecord IS NULL AND ad.IsYieldValid = 1 AND ad.TotalYield > 0
+                                 AND ad.Date >= r.LastLactationChangeDate
+                               ORDER BY ad.Date DESC) d) leche
+            OUTER APPLY (SELECT MAX(s.BeginTime) AS ultimo FROM SessionMilkYield s WHERE s.BasicAnimal = b.OID) ordeno
+            OUTER APPLY (SELECT TOP 1 CAST(mt.SCC * {salud.RCS_A_CELULAS} AS int) AS rcs, h.DateAndTime AS fecha
+                         FROM AnimalHistoricalData h JOIN MilkTest mt ON mt.OID = h.OID
+                         WHERE h.BasicAnimal = b.OID AND h.GCRecord IS NULL AND mt.SCC IS NOT NULL
+                           AND h.DateAndTime >= r.LastLactationChangeDate
+                         ORDER BY h.DateAndTime DESC) control
+            OUTER APPLY (SELECT COUNT(*) AS casos
+                         FROM AbstractAnimalEvent a
+                         JOIN DiagnosisTreatmentEvent e ON e.OID = a.OID
+                         LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
+                         LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
+                         WHERE a.BasicAnimal = b.OID AND a.GCRecord IS NULL AND a.DateAndTime >= r.LastLactationChangeDate
+                           AND {_ES_MASTITIS} AND NOT {_ES_ALTA}) mast
             WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL AND {DEL_TAMBO}
               AND b.Number > 0 AND r.IsPregnant = 1 AND ISNULL(r.IsDryingOff, 0) = 0 AND r.LactationNumber >= 1
               AND DATEDIFF(day, GETDATE(), DATEADD(day, {GESTACION} - {PERIODO_SECO}, ae.DateAndTime)) <= {SECADO_DIAS}
@@ -238,6 +264,92 @@ def consulta(plantilla: str, tambo: str) -> str:
         if marca in sql:
             sql = sql.replace(marca, str(int(parametros.valor(clave, tambo))))
     return sql
+
+
+# --- Mastitis para revisar -------------------------------------------------------------------------------------------------------------
+# Las vacas con conductividad alta Y menos leche que la esperada en los últimos días completos, menos las que DelPro ya muestra con una
+# mastitis cargada. Es para ir a mirar la ubre, no un diagnóstico.
+#
+# POR QUÉ LAS DOS SEÑALES JUNTAS. Medido en la copia de La Ponderosa (30 fechas de agosto a noviembre de 2026, partidas en dos períodos),
+# vacas sin mastitis cargada que la tuvieron en los 7 días siguientes:
+#     todo el rodeo                               1,6 y 1,7 %
+#     conductividad alta en 2 ordeños o más       5,2 y 3,8 %   (9 a 12 vacas por día)
+#     conductividad alta y leche 10 % por debajo  15,0 y 11,0 % (7 vacas por día)
+# La lista encuentra pocas (3 de cada 100 casos): no reemplaza el despunte, y la pantalla lo dice.
+ID_MASTITIS = "tarea_mastitis"
+MASTITIS_DIAS = 3                  # días completos que se miran
+MASTITIS_LECHE_PCT = 90            # % de la leche esperada (la de DelPro para esa vaca) por debajo del cual cuenta como caída
+MASTITIS_ATENDIDA_DIAS = 10        # una mastitis cargada en DelPro en estos días la saca de la lista
+MASTITIS_CARGA_DIAS = 90           # sin ninguna cargada en este plazo, el tambo no las anota en DelPro y la pantalla avisa que no se cierra así
+
+
+def sql_mastitis(grupos_sql: str, herd=None, ancla: str | None = None) -> str:
+    """Una fila por vaca con las dos señales. La primera parte (`t`) es una sola fila que está SIEMPRE: `medidas` son las vacas que
+    tienen las dos medidas, para no mostrar un 0 en un tambo donde no se miden; `cargadas`, las mastitis que el tambo anotó en DelPro."""
+    return f"""
+        WITH ancla AS ({salud._sql_ancla(ancla)}),
+        ord AS (
+          SELECT s.BasicAnimal AS animal, COUNT(s.RelativeConductivity) AS con_conductividad,
+                 SUM(CASE WHEN s.RelativeConductivity > {salud.COND_ALTA} THEN 1 ELSE 0 END) AS altas, COUNT(*) AS ordenos,
+                 MAX(s.RelativeConductivity) AS cond_max, 100.0 * SUM(s.TotalYield) / NULLIF(SUM(s.ExpectedYield), 0) AS pct
+          FROM SessionMilkYield s CROSS JOIN ancla
+          WHERE DIA_TAMBO(s.BeginTime) BETWEEN DATEADD(day, -{MASTITIS_DIAS - 1}, ancla.d) AND ancla.d AND s.TotalYield IS NOT NULL
+          GROUP BY s.BasicAnimal
+        ),
+        vacas AS (
+          SELECT o.*, b.Number AS vaca, g.Name AS rodeo
+          FROM ord o
+          JOIN BasicAnimal b ON b.OID = o.animal AND b.GCRecord IS NULL AND b.ExitDate IS NULL AND b.Number > 0
+          JOIN AbstractGroup g ON g.OID = b.[Group] AND g.GCRecord IS NULL
+          JOIN ({salud._grupos_subquery(grupos_sql)}) gr ON gr.grupo = b.[Group]
+          WHERE o.con_conductividad > 0 AND o.pct IS NOT NULL AND {rebano.filtro('b', herd)}
+        )
+        SELECT CONVERT(varchar(10), t.hasta, 120) AS hasta, t.medidas, t.cargadas, v.vaca, v.rodeo, r.LactationNumber AS lactancia,
+               DATEDIFF(day, r.LastLactationChangeDate, t.hasta) AS dias_en_leche, v.altas, v.ordenos, v.cond_max,
+               CAST(ROUND(v.pct, 0) AS int) AS leche_pct, CONVERT(varchar(10), m.fecha, 120) AS atendida, m.diagnostico
+        FROM (SELECT (SELECT d FROM ancla) AS hasta, (SELECT COUNT(*) FROM vacas) AS medidas,
+                     (SELECT COUNT(*) FROM DiagnosisTreatmentEvent e
+                      JOIN AbstractAnimalEvent a ON a.OID = e.OID
+                      JOIN BasicAnimal b ON b.OID = a.BasicAnimal
+                      LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
+                      LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
+                      WHERE a.GCRecord IS NULL AND {_ES_MASTITIS} AND {rebano.filtro_del_animal('b.OID', herd)}
+                        AND a.DateAndTime >= DATEADD(day, -{MASTITIS_CARGA_DIAS}, (SELECT d FROM ancla))) AS cargadas) t
+        LEFT JOIN vacas v ON v.altas > 0 AND v.pct < {MASTITIS_LECHE_PCT}
+        LEFT JOIN AnimalReproductionInfo r ON r.Animal = v.animal AND r.GCRecord IS NULL
+        OUTER APPLY (SELECT TOP 1 a.DateAndTime AS fecha, COALESCE(tn.ItemValue, dg.Description) AS diagnostico
+                     FROM AbstractAnimalEvent a
+                     JOIN DiagnosisTreatmentEvent e ON e.OID = a.OID
+                     LEFT JOIN Diagnosis dg ON dg.OID = e.Diagnosis
+                     LEFT JOIN TextLookupItem tn ON tn.OID = dg.DiagnosisName
+                     WHERE a.BasicAnimal = v.animal AND a.GCRecord IS NULL AND {_ES_MASTITIS}
+                       AND (a.DateAndTime >= DATEADD(day, -{MASTITIS_ATENDIDA_DIAS}, t.hasta)
+                            OR (e.IsTreatmentStopped = 0 AND e.TreatmentEndDate >= t.hasta) OR e.MilkWithholdEndDate >= t.hasta)
+                     ORDER BY a.DateAndTime DESC) m
+        ORDER BY v.pct, v.vaca
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
+    """
+
+
+COLUMNAS_MASTITIS = ["vaca", "rodeo", "leche_pct", "conductividad_max", "ordenos_conductividad_alta", "lactancia", "dias_en_leche"]
+
+
+def armar_mastitis(data: dict) -> dict:
+    """Lo que trae `sql_mastitis`, partido en pendientes y atendidas: `{"hasta", "medidas", "cargadas", "columns", "rows", "atendidas"}`."""
+    filas = [dict(zip(data["columns"], f)) for f in data["rows"]]
+    pendientes, atendidas = [], []
+    for f in filas:
+        if f["vaca"] is None:
+            continue
+        if f["atendida"]:
+            atendidas.append({"vaca": f["vaca"], "fecha": f["atendida"], "diagnostico": f["diagnostico"]})
+        else:
+            pendientes.append([f["vaca"], f["rodeo"], f["leche_pct"], f["cond_max"], f"{f['altas']} de {f['ordenos']}", f["lactancia"],
+                               f["dias_en_leche"]])
+    return {"hasta": filas[0]["hasta"] if filas else None, "medidas": filas[0]["medidas"] if filas else 0,
+            "cargadas": filas[0]["cargadas"] if filas else 0,
+            "columns": COLUMNAS_MASTITIS, "rows": pendientes, "atendidas": atendidas}
+
 
 COLUMNAS_RENGUERA = ["vaca", "pasadas_marcadas", "peor_puntaje", "ultima_pasada_marcada", "ultimo_puntaje"]
 
