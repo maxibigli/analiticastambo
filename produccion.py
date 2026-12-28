@@ -52,10 +52,15 @@ def sql_ultimo_dia() -> str:
             "WHERE d.GCRecord IS NULL AND d.TotalYield > 0")
 
 
+# DelPro deja a veces en 0 el total del día de una vaca que sí se ordeñó, y la cuenta entre las vacas con leche (comparado el
+# 28/12/2026, los cinco rodeos de un día). Los kg por vaca no cambian: ese día no es válido.
+_CON_ORDENO = "EXISTS (SELECT 1 FROM SessionMilkYield s_o WHERE s_o.AnimalDaily = d.OID AND s_o.TotalYield > 0)"
+
+
 def _filtro(desde: str, hasta: str) -> str:
     d, h = validar_fecha(desde), validar_fecha(hasta)
     return (f"d.[Date] >= '{d}' AND d.[Date] <= '{h}' AND d.GCRecord IS NULL "
-            "AND d.TotalYield > 0")
+            f"AND (d.TotalYield > 0 OR {_CON_ORDENO})")
 
 
 def sql_por_rodeo_dia(desde: str, hasta: str, grupos_sub: str) -> str:

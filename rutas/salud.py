@@ -13,6 +13,7 @@ import ia_analiticas
 import ia_eventos
 import podal
 import problemas
+import rebano
 import salas
 import salud
 import salud_rcs_informe
@@ -71,6 +72,18 @@ def api_salud_rcs_vacas():
         "cronicas": [v for v in todas if v.get("cronica")],
         "umbral": salud.UMBRAL_RCS,
     })
+
+
+@nucleo.app.get("/api/salud/rcs_secas")
+@auth.requiere_rol("admin")
+def api_salud_rcs_secas():
+    """Las vacas secas, con el último control que tuvieron antes de secarse (ver `salud.sql_rcs_secas`)."""
+    tambo = nucleo._tambo_del_request()
+    sql = salud.sql_rcs_secas(salas.de(tambo).sql_grupos(), rebano.del_tambo(tambo))
+    data, espera = nucleo._servir_cacheado(tambo, "salud_rcs_secas", "Calculando las vacas secas…", sql)
+    if espera:
+        return espera
+    return jsonify(salud.resumen_secas([dict(zip(data["columns"], r)) for r in data["rows"]]))
 
 
 @nucleo.app.get("/api/salud/rcs_historico")

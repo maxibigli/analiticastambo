@@ -17,6 +17,7 @@ import collections
 import datetime
 import re
 
+import rebano
 import veredicto_baja
 
 # `salas.de(tambo).sql_grupos()` viene armado para correr SOLO (trae su
@@ -181,6 +182,36 @@ def sql_rcs_vacas(grupos_sql: str, ancla: str | None = None) -> str:
         ORDER BY u.scc_ultimo DESC
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
     """
+
+# --- Vacas secas ------------------------------------------------------------
+# Las dos consultas de arriba miran los rodeos de ordeñe. Las secas van aparte, para no mezclarlas en los promedios de los
+# rodeos ni en el Tablero: su último control es de antes de secarse y no describe la leche de hoy.
+def sql_rcs_secas(grupos_sql: str, herd=None) -> str:
+    """Una fila por vaca seca del rebaño con control lechero en los últimos `MESES_TESTS` meses."""
+    return f"""
+        WITH {_CTE_TESTS}
+        SELECT b.Number AS rp, g.Name AS grupo, r.LactationNumber AS lactancia, u.scc_ultimo, u.scc_anterior,
+               CONVERT(varchar(10), u.fecha_ultimo, 120) AS fecha_ultimo
+        FROM ult u
+        JOIN BasicAnimal b ON b.OID = u.Animal
+        JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL AND r.IsDryingOff = 1
+        JOIN AbstractGroup g ON g.OID = b.[Group] AND g.GCRecord IS NULL
+        WHERE b.GCRecord IS NULL AND b.ExitDate IS NULL AND b.Number > 0 AND {rebano.filtro('b', herd)}
+          AND NOT EXISTS (SELECT 1 FROM ({_grupos_subquery(grupos_sql)}) gr WHERE gr.grupo = b.[Group])
+        ORDER BY u.scc_ultimo DESC, b.Number
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 20)
+    """
+
+
+def resumen_secas(filas: list) -> dict:
+    """De las filas de `sql_rcs_secas` (dicts, en miles) al resumen y la lista de altas, en células/ml."""
+    cel = lambda v: None if v is None else round(v * RCS_A_CELULAS)  # noqa: E731
+    altas = [{**f, "scc_ultimo": cel(f["scc_ultimo"]), "scc_anterior": cel(f["scc_anterior"]),
+              "cronica": f["scc_anterior"] is not None and f["scc_anterior"] > UMBRAL_RCS_BASE}
+             for f in filas if f["scc_ultimo"] > UMBRAL_RCS_BASE]
+    return {"vacas": len(filas), "altas": altas, "umbral": UMBRAL_RCS,
+            "scc_promedio": cel(sum(f["scc_ultimo"] for f in filas) / len(filas)) if filas else None}
+
 
 # --- Análisis de RCS en el tiempo: un renglón por (control, rodeo) ----------
 # Alimenta la pestaña "Análisis de RCS". Devuelve AGREGADOS por control lechero

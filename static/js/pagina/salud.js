@@ -177,6 +177,25 @@ function renderSaludRcsVacas() {
     </tr>`).join('') + `</tbody></table></div>`;
 }
 
+function pintarSaludRcsSecas(d) {
+  const cont = document.getElementById('salud-rcs-secas-cuerpo');
+  const altas = d.altas || [];
+  if (!d.vacas) {
+    cont.innerHTML = '<p class="rend-que">Ninguna vaca seca tiene control lechero en el último año.</p>';
+    return;
+  }
+  const fecha = f => escHtml(String(f || '').split('-').reverse().join('/') || '—');
+  cont.innerHTML = `<p class="rend-que"><b>${fmt(altas.length)}</b> de ${fmt(d.vacas)} ${d.vacas === 1 ? 'vaca seca' : 'vacas secas'} con más de 300.000. RCS promedio de todas: ${milesRCS(d.scc_promedio)}.</p>`
+    + (!altas.length ? '' : `<div class="rcs-lista"><table class="rcs-tabla">
+    <thead><tr><th>Vaca</th><th>Último RCS</th><th>Fecha del control</th><th>RCS anterior</th><th>Estado</th><th>Rodeo</th><th>Lactancia</th></tr></thead>
+    <tbody>` + altas.map(v => `<tr>
+      <td>${enlaceRP(v.rp) ?? escHtml(fmt(v.rp))}</td>
+      <td><b>${milesRCS(v.scc_ultimo)}</b></td><td>${fecha(v.fecha_ultimo)}</td><td>${milesRCS(v.scc_anterior)}</td>
+      <td>${v.cronica ? '<b>Crónica</b>' : 'Nueva'}</td>
+      <td>${escHtml(v.grupo || '—')}</td><td>${fmt(v.lactancia)}</td>
+    </tr>`).join('') + `</tbody></table></div>`);
+}
+
 let saludBcs = null, chartBcs = null;
 const BCS_REPRO_ORDEN = ['Vacía', 'Inseminada', 'Preñada', 'En secado', '-'];
 

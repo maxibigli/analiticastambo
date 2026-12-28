@@ -7,7 +7,7 @@ const SALUD_TABS = {
   atencion2: ['salud-atencion2-card'],
   // Todo lo de células somáticas junto: el último control por rodeo, las vacas
   // con RCS alto, y el análisis en el tiempo.
-  rcs: ['salud-rcs-grupo-card', 'salud-rcs-vacas-card', 'salud-rcs-analisis-card', 'salud-rcs-dinamica-card', 'salud-rcs-prod-card'],
+  rcs: ['salud-rcs-grupo-card', 'salud-rcs-vacas-card', 'salud-rcs-secas-card', 'salud-rcs-analisis-card', 'salud-rcs-dinamica-card', 'salud-rcs-prod-card'],
   bcs: ['salud-bcs-card', 'salud-bcs-capturas-card', 'salud-peso-card', 'salud-decision-card'],
   cond: ['salud-cond-card'],
   prod: ['salud-caidas-card', 'salud-prod-card'],
@@ -680,6 +680,7 @@ async function cargarSalud(limpiar = true) {
       rcsGrupoD = d; pintarSaludRcsGrupo(d);
     } },
     { url: '/api/salud/rcs_vacas', destino: 'salud-rcs-vacas-cuerpo', pintar: pintarSaludRcsVacas },
+    { url: '/api/salud/rcs_secas', destino: 'salud-rcs-secas-cuerpo', pintar: pintarSaludRcsSecas },
     { url: '/api/salud/bcs_vacas', destino: 'bcs-info', pintar: d => {
       bcsD = d; pintarSaludBcs(d);
     } },
