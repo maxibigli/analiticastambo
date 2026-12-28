@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.20", "2026-12-28", (
+        "Configuración: «Caudalímetro» y «Usina láctea» son dos sectores aparte. El caudalímetro ahora tiene su usuario y su contraseña para cada tambo; vacíos, sigue la cuenta del servidor.",
+        "Cada sector tiene un botón para probar la cuenta antes de guardar: dice si conectó y cuántas cargas o entregas ve, o por qué no.",
+        "Entregas de leche: un tambo sin caudalímetro ya no muestra las cargas de otro.",
+    )),
     ("2.19", "2026-12-28", (
         "Configuración, «Cámaras»: cada cámara tiene un botón «Probar» que abre su grabación ahí mismo, sin pasar por «Rutina de ordeño».",
         "Cuando un video no abre, el mensaje dice qué revisar y ya no muestra la contraseña del grabador.",

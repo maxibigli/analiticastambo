@@ -5732,7 +5732,7 @@ fijo en el código (hasta ese día era el 1565 para todos). **De paso se corrigi
 y «Caudalímetro vs. Comprador» mostraban lo de La Ponderosa con CUALQUIER tambo elegido, y elegir «La Serenísima» en otro tambo
 metía en su balance los litros de La Ponderosa.
 
-**Dónde:** ⚙ Configuración › Entrega de leche: «Usina láctea» = La Serenísima muestra usuario, contraseña y número de tambo.
+**Dónde:** ⚙ Configuración › Usina láctea (hasta el 28/12/2026, «Entrega de leche»): «Usina láctea» = La Serenísima muestra usuario, contraseña y número de tambo.
 Lo resuelve `laserenisima.conexion(tambo, cfg)` (única puerta; devuelve la conexión o el motivo, que la pantalla muestra):
   * **El número nunca se adivina.** Solo La Ponderosa tiene el suyo en el código (`laserenisima.TAMBOS_CONOCIDOS`, 1565), así
     que sigue andando sin cargar nada. Para apagarla ahí hay que elegir «Sin datos» y guardar.
@@ -5747,6 +5747,20 @@ Lo resuelve `laserenisima.conexion(tambo, cfg)` (única puerta; devuelve la cone
 **No comprobado:** qué devuelve el portal si el número no es de la cuenta (podría contestar con la leche de otro tambo). Al
 cargar un tambo, mirar que las entregas sean las suyas. Pruebas: `tests/test_laserenisima_por_tambo.py` (sin red). **Falta
 actualizar SERVER-DELPRO** (cambian `.py`: `actualizar.bat` como Administrador).
+
+## Caudalímetro y Usina láctea: dos sectores, cada uno con su cuenta y su «Probar» (28/12/2026)
+
+Pedido del tambo: en ⚙ Configuración estaban juntos en «Entrega de leche» y el caudalímetro no tenía dónde cargar su cuenta.
+  * **Cuenta de Milky por tambo** (`milky_usuario`, `milky_contrasena`): `app._conexion_milky(tambo)` es la única puerta (exige
+    `_tambo_con_milky` y llama a `cicla.conexion`). Mismas reglas que La Serenísima: la propia manda, a medias no se completa,
+    sin ninguna van `MILKY_*` del servidor. La cambia solo el superadministrador y la contraseña no vuelve al navegador.
+  * El caché es `<tambo>:cicla:<desde>:<hasta>` y el token se guarda por cuenta: antes eran comunes a todos los tambos.
+    `/api/cicla/cargas` de un tambo sin caudalímetro contesta 400 (antes mostraba las cargas de La Ponderosa).
+  * **«Probar»** (`POST /api/configuracion/probar/caudalimetro|usina`): usa lo ESCRITO sin guardarlo; contraseña en blanco = la
+    guardada. Solo lee. Contesta 200 con `ok` falso y el motivo cuando no anda. Con origen DelPro prueba los despachos.
+  * **Límite:** los códigos de destino de las cargas (`cicla.DESTINOS`) son los de La Ponderosa: con la cuenta de otro tambo
+    hay que sumar los suyos, o sus cargas no cuentan como venta.
+  * **Sin probar:** con cuentas reales. Pruebas: `tests/test_caudalimetro_y_usina.py` (sin red).
 
 ## Eficiencia de conversión: las cifras de MixerOne al lado de las de LactIA (07/12/2026)
 

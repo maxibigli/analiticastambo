@@ -86,6 +86,32 @@ function pintarMixerOne(cfg) {
   mostrarMixerOne();
 }
 
+// --- El caudalímetro de este tambo (Milky / CICLA): usuario y contraseña -----------------------------------------------
+function mostrarMilky() {
+  const origen = document.getElementById('cfg-caudalimetro').value;
+  document.getElementById('cfg-milky').hidden = origen !== 'cicla';
+  document.getElementById('cfg-probar-caudalimetro-cont').hidden = !['cicla', 'delpro'].includes(origen);
+}
+function pintarMilky(cfg) {
+  document.getElementById('cfg-milky-usuario').value = cfg.milky_usuario || '';
+  document.getElementById('cfg-milky-contrasena').value = '';
+  document.getElementById('cfg-milky-contrasena').placeholder = cfg.milky_contrasena_configurada ? '(sin cambios)' : '';
+  const nota = [];
+  if (cfg.milky_cuenta === 'tambo') {
+    nota.push(cfg.milky_usuario && cfg.milky_contrasena_configurada
+      ? 'Este tambo usa la cuenta cargada acá: dejá la contraseña vacía para conservarla.'
+      : '<b>La cuenta de este tambo está incompleta</b>: cargá usuario y contraseña y guardá.');
+  } else if (cfg.milky_cuenta === 'entorno') {
+    nota.push('Hoy usa la cuenta del servidor (<code>MILKY_USUARIO</code>). Lo que cargues acá manda sobre esa.');
+  } else {
+    nota.push('<b>Falta la cuenta del caudalímetro</b>: cargá usuario y contraseña y guardá.');
+  }
+  nota.push('Es la cuenta de Milky (Controllac). La contraseña queda guardada en este servidor (fuera de git) y no se vuelve '
+    + 'a mostrar. Para volver a la cuenta del servidor, borrá el usuario y guardá.');
+  document.getElementById('config-milky-nota').innerHTML = nota.join(' ');
+  mostrarMilky();
+}
+
 // --- La Serenísima de este tambo: usuario, contraseña y su número allá ------------------------------------------------
 function mostrarLaser() {
   document.getElementById('cfg-laser').hidden = document.getElementById('cfg-usina-lactea').value !== 'la_serenisima';
@@ -112,7 +138,7 @@ function pintarLaser(cfg) {
       ? `Se usa el tambo <b>${escHtml(cfg.laser_tambo_conocido)}</b>.`
       : '<b>Falta el número de tambo</b>: sin eso no se piden datos.');
   }
-  nota.push('Después de guardar, mirá en «Entrega de leche» que las entregas sean las de este tambo. La contraseña queda '
+  nota.push('Después de guardar, mirá en la página «Entrega de Leche» que las entregas sean las de este tambo. La contraseña queda '
     + 'guardada en este servidor (fuera de git) y no se vuelve a mostrar. Para volver a la cuenta del servidor, borrá el '
     + 'usuario y guardá.');
   document.getElementById('config-laser-nota').innerHTML = nota.join(' ');
@@ -153,6 +179,7 @@ async function cargarConfiguracion() {
     _llenarSelect('cfg-sistema-actividad', cat.sistema_actividad, cfg.sistema_actividad);
     _llenarSelect('cfg-caudalimetro', cat.caudalimetro, cfg.caudalimetro);
     _llenarSelect('cfg-usina-lactea', cat.usina_lactea, cfg.usina_lactea);
+    pintarMilky(cfg);
     pintarLaser(cfg);
     // Estos dos aceptan "sin override" (cfg.sistema_alimentacion/sala === null,
     // cae al defecto de código) — se agrega una opción explícita para eso, en
@@ -188,6 +215,10 @@ async function cargarConfiguracion() {
     const bloqueados = d.campos_bloqueados || [];
     document.querySelectorAll('#config-general-card [data-origen]').forEach(e => { e.disabled = bloqueados.includes(e.dataset.origen); });
     document.getElementById('config-bloqueo-nota').hidden = !bloqueados.length;
+    for (const sector of ['caudalimetro', 'usina']) {
+      document.getElementById('cfg-probar-' + sector).disabled = bloqueados.length > 0;
+      document.getElementById('cfg-prueba-' + sector).textContent = '';
+    }
 
     await _actualizarPuestosConfig(cfg.sala_efectiva === 'convencional');
     cargarCalificacion();

@@ -2602,17 +2602,38 @@
       </label>
     </div>
 
-    <h3>Entrega de leche</h3>
+    <!-- Dos sectores aparte, cada uno con su cuenta y su «Probar» (28/12/2026). Los campos se llenan aunque estén ocultos,
+         así que guardar otra cosa no los borra. `new-password`: como en MixerOne, más abajo. -->
+    <h3>Caudalímetro</h3>
     <div class="cfg-campos">
-      <label class="cfg-campo">Origen de las cargas (caudalímetro)
+      <label class="cfg-campo">Origen de las cargas
         <select id="cfg-caudalimetro" data-origen="caudalimetro" style="padding:7px 8px"></select>
       </label>
+    </div>
+    <div id="cfg-milky" hidden>
+      <div class="cfg-campos">
+        <label class="cfg-campo">Usuario del caudalímetro
+          <input type="text" id="cfg-milky-usuario" data-origen="milky_usuario" autocomplete="off" style="width:220px;padding:7px 8px">
+        </label>
+        <label class="cfg-campo">Contraseña del caudalímetro
+          <input type="password" id="cfg-milky-contrasena" data-origen="milky_contrasena" autocomplete="new-password" placeholder="(sin cambios)"
+                 style="width:160px;padding:7px 8px">
+        </label>
+      </div>
+      <div class="aviso" id="config-milky-nota" style="margin-top:6px"></div>
+    </div>
+    <div id="cfg-probar-caudalimetro-cont" style="margin-top:8px" hidden>
+      <button type="button" class="secundario" id="cfg-probar-caudalimetro">Probar caudalímetro</button>
+      <div class="aviso" id="cfg-prueba-caudalimetro" role="status" style="margin-top:6px"></div>
+    </div>
+
+    <h3>Usina láctea</h3>
+    <div class="cfg-campos">
       <label class="cfg-campo">Usina láctea
         <select id="cfg-usina-lactea" data-origen="usina_lactea" style="padding:7px 8px"></select>
       </label>
     </div>
-    <!-- La Serenísima de ESTE tambo (07/12/2026): se ve solo si es la usina elegida. Los campos se llenan aunque estén
-         ocultos, así que guardar otra cosa no los borra. `new-password`: como en MixerOne, más abajo. -->
+    <!-- La Serenísima de ESTE tambo (07/12/2026): se ve solo si es la usina elegida. -->
     <div id="cfg-laser" hidden>
       <div class="cfg-campos">
         <label class="cfg-campo">Usuario de La Serenísima
@@ -2628,6 +2649,8 @@
         </label>
       </div>
       <div class="aviso" id="config-laser-nota" style="margin-top:6px"></div>
+      <button type="button" class="secundario" id="cfg-probar-usina" style="margin-top:8px">Probar usina</button>
+      <div class="aviso" id="cfg-prueba-usina" role="status" style="margin-top:6px"></div>
     </div>
 
     <h3>Alimentación</h3>
@@ -2687,7 +2710,7 @@
       </label>
     </div>
     <div class="aviso" style="margin-top:6px">Es para la eficiencia de conversión. El control lechero mide vaca por vaca; La
-      Serenísima (si es la usina del tambo, ver «Entrega de leche») y lo cargado a mano son un mismo valor para todas. Si a la
+      Serenísima (si es la usina del tambo, ver «Usina láctea») y lo cargado a mano son un mismo valor para todas. Si a la
       fuente elegida le falta el dato se usa otra, y la pantalla dice cuál. Sin ninguna, la materia seca, la leche, el costo y
       los litros libres salen igual.</div>
 

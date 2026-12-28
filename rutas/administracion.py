@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 """LactIA — rutas de «administracion». Lo compartido está en `app` y se usa como `nucleo.…`."""
 from urllib.parse import quote
+import datetime
 import os
 
 from flask import jsonify, request, session
 from proveedores import mixerone
 import auth
+import cicla
 import configuracion_tambo
 import db
+import despachos_delpro
 import dia_tambo
 import genetica
 import laserenisima
@@ -331,13 +334,13 @@ def _estado_archivos(tambo: str) -> dict:
     return salida
 
 
-_CONTRASENAS_DE_CONFIGURACION = ("contrasena", "nvr_contrasena", "mixerone_contrasena", "laser_contrasena")
+_CONTRASENAS_DE_CONFIGURACION = ("contrasena", "nvr_contrasena", "mixerone_contrasena", "laser_contrasena", "milky_contrasena")
 
 # Lo que decide DE DÓNDE salen los datos de un tambo (la base, las cuentas de los proveedores, los archivos). Cambiarlo es
 # poder ver los de otro: solo el superadministrador.
 _CAMPOS_DE_ORIGEN_DE_DATOS = ("ip", "puerto", "usuario", "contrasena", "base_datos", "caudalimetro", "usina_lactea",
                               "sistema_alimentacion", "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente",
-                              "laser_usuario", "laser_contrasena", "laser_tambo", "sensehub_ip", "ruta_toros",
+                              "laser_usuario", "laser_contrasena", "laser_tambo", "milky_usuario", "milky_contrasena", "sensehub_ip", "ruta_toros",
                               "ruta_precios")
 
 
@@ -381,6 +384,8 @@ def _config_para_el_navegador(tambo: str, cfg: dict) -> dict:
     cfg["laser_tambo_conocido"] = laserenisima.TAMBOS_CONOCIDOS.get(tambo)
     cfg["laser_cuenta"] = ("tambo" if cfg.get("laser_usuario") or cfg["laser_contrasena_configurada"] else
                            "entorno" if laserenisima.cuenta_del_entorno()[0] else None)
+    cfg["milky_cuenta"] = ("tambo" if cfg.get("milky_usuario") or cfg["milky_contrasena_configurada"] else
+                           "entorno" if all(cicla.credenciales()) else None)
     cfg["usina_lactea"] = "la_serenisima" if laserenisima.elegida(tambo, cfg) else "sin_datos"
     return cfg
 
@@ -448,6 +453,77 @@ def _olvidar_datos_de(tambo: str):
     dia_tambo.olvidar(tambo)
 
 
+def _acomodar_contrasenas(datos: dict):
+    """Lo que la pantalla quiere decir con sus campos de contraseña, sobre `datos`: en blanco conserva la guardada (nunca
+    viaja al navegador), y borrar el usuario de MixerOne, La Serenísima o el caudalímetro es volver a la cuenta del
+    servidor: la contraseña guardada se va con él (suelta, dejaría al tambo sin ninguna de las dos cuentas)."""
+    for campo in _CONTRASENAS_DE_CONFIGURACION:
+        if not datos.get(campo):
+            datos.pop(campo, None)
+    for proveedor in ("mixerone", "laser", "milky"):
+        usuario, contrasena = f"{proveedor}_usuario", f"{proveedor}_contrasena"
+        if usuario in datos and not str(datos[usuario] or "").strip() and contrasena not in datos:
+            datos[contrasena] = None
+
+
+def _probar_caudalimetro(tambo: str, cfg: dict) -> str:
+    if cfg.get("caudalimetro") == "delpro":
+        hoy = datetime.date.today()
+        cargas, _incompleto = despachos_delpro.obtener_cargas(tambo, hoy - datetime.timedelta(days=30), hoy)
+        return (f"DelPro contestó: {len(cargas)} despachos cargados en los últimos 30 días." if cargas else
+                "DelPro contestó, pero no tiene despachos cargados en los últimos 30 días.")
+    if cfg.get("caudalimetro") != "cicla":
+        raise cicla.CiclaError("Elegí primero el origen de las cargas.")
+    cuenta, motivo = cicla.conexion(cfg)
+    if cuenta is None:
+        raise cicla.CiclaError(motivo)
+    return cicla.probar(*cuenta)
+
+
+def _probar_usina(tambo: str, cfg: dict) -> str:
+    cx, motivo = laserenisima.conexion(tambo, cfg)
+    if cx is None:
+        raise laserenisima.LaserError(motivo)
+    return laserenisima.probar(cx)
+
+
+# Qué prueba cada botón «Probar» y qué campos de la pantalla mira.
+_PRUEBAS = {
+    "caudalimetro": (_probar_caudalimetro, ("caudalimetro", "milky_usuario", "milky_contrasena")),
+    "usina": (_probar_usina, ("usina_lactea", "laser_usuario", "laser_contrasena", "laser_tambo")),
+}
+
+
+@nucleo.app.post("/api/configuracion/probar/<sector>")
+@auth.requiere_rol("admin")
+def api_configuracion_probar(sector):
+    """Prueba el caudalímetro o la usina con lo ESCRITO en la pantalla, sin guardarlo (una contraseña en blanco es la
+    guardada). Solo lee. Que no ande no es un error de este servidor: contesta 200 con `ok` falso y el motivo."""
+    tambo = nucleo._tambo_del_request()
+    if sector not in _PRUEBAS:
+        return jsonify({"error": "No hay nada con ese nombre para probar."}), 404
+    if not auth.es_superadmin():
+        return jsonify({"error": "Las cuentas de cada tambo las maneja el superadministrador."}), 403
+    prueba, campos = _PRUEBAS[sector]
+    enviados = request.json or {}
+    datos = {c: enviados[c] for c in campos if c in enviados}
+    _acomodar_contrasenas(datos)
+    guardada = configuracion_tambo.config_de(tambo)
+    try:
+        nuevos = configuracion_tambo.limpiar(tambo, datos)
+        texto = prueba(tambo, {**guardada, **nuevos, **({"usina_elegida": True} if "usina_lactea" in nuevos else {})})
+    except (ValueError, cicla.CiclaError, laserenisima.LaserError, despachos_delpro.DespachosError) as exc:
+        return jsonify({"ok": False, "texto": str(exc)})
+    except Exception as exc:  # noqa: BLE001
+        nucleo._registrar("api_configuracion_probar", exc)
+        return jsonify({"ok": False, "texto": f"La prueba falló ({type(exc).__name__})."})
+    if laserenisima.elegida(tambo, guardada):
+        guardada["usina_lactea"] = "la_serenisima"         # La Ponderosa la tiene sin haberla guardado
+    if any(nuevos[c] != guardada.get(c) for c in nuevos):
+        texto += " Falta guardar la configuración."
+    return jsonify({"ok": True, "texto": texto})
+
+
 @nucleo.app.post("/api/configuracion")
 @auth.requiere_rol("admin")
 def api_guardar_configuracion():
@@ -459,23 +535,13 @@ def api_guardar_configuracion():
     # cachean 6 horas el costo con eso adentro) y de qué mixer son los datos de alimentación.
     sensibles = ("precio_leche", "tipo_cambio", "sistema_alimentacion",
                  "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente", "precios_mixerone",
-                 "hora_cambio_dia")
+                 "hora_cambio_dia", "caudalimetro", "milky_usuario", "milky_contrasena")
     antes = [cfg_anterior.get(c) for c in sensibles]
     usina_antes = nucleo._conexion_laser(tambo)             # con qué se consultaba La Serenísima (o por qué no se podía)
-    # Campo de UI, no de configuracion_tambo.guardar(): si el usuario no tocó
-    # el campo contraseña (lo dejó en blanco a propósito, ver el frontend),
-    # no hay que pisar la que ya estaba guardada con un vacío.
-    for campo in _CONTRASENAS_DE_CONFIGURACION:
-        if not datos.get(campo):
-            datos.pop(campo, None)
     if not auth.es_superadmin() and not _sacar_campos_de_origen(tambo, datos, cfg_anterior):
         return jsonify({"error": "La conexión y las cuentas de un tambo deciden qué datos se ven: las cambia el "
                                  "superadministrador."}), 403
-    # Borrar el usuario de MixerOne o de La Serenísima es volver a la cuenta del servidor: la contraseña guardada se va
-    # con él (suelta, dejaría al tambo sin ninguna de las dos cuentas).
-    for usuario, contrasena in (("mixerone_usuario", "mixerone_contrasena"), ("laser_usuario", "laser_contrasena")):
-        if usuario in datos and not str(datos[usuario] or "").strip() and contrasena not in datos:
-            datos[contrasena] = None
+    _acomodar_contrasenas(datos)
     try:
         cfg = configuracion_tambo.guardar(tambo, datos)
     except ValueError as e:

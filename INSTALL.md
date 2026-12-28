@@ -410,6 +410,9 @@ en cada consulta, no del entorno con el que arrancó el proceso. Si el servidor 
 usuario de Windows que el que hizo el `setx`, cargalas con `setx /M` (como Administrador). Los "litros declarados" salen de `LitrosEstimados`
 (supuesto sin verificar, ver `cicla.py`) y el pH ya no está disponible.
 
+Con esas variables el caudalímetro anda sin cargar nada. La cuenta de un tambo en particular se carga en ⚙ Configuración ›
+Caudalímetro y manda sobre las variables; «Probar caudalímetro» dice si conecta.
+
 **Balance de leche.** La tarjeta "Balance de leche" (sala → tanque → camión) usa estas credenciales de Milky y,
 si están, las de La Serenísima (sin ellas sale solo sala → tanque). Guarda en el servidor, junto al código,
 `balance_leche_avisos.json`: el último día ya avisado por la alerta. Es estado propio de cada instalación (está en
@@ -426,7 +429,7 @@ Trae litros, grasa, proteínas, U.F.C. y temperatura oficiales por entrega
 (tarjeta "Calidad de leche"), y alimenta la comparación diaria contra CICLA.
 
 Con esas variables La Ponderosa (tambo 1565) anda sin cargar nada. Otro tambo (u otra cuenta) se carga en
-⚙ Configuración › Entrega de leche: usina «La Serenísima», usuario, contraseña y número de tambo. Lo cargado ahí
+⚙ Configuración › Usina láctea: usina «La Serenísima», usuario, contraseña y número de tambo. Lo cargado ahí
 manda sobre las variables.
 
 ### Haasten (computadora del mixer — sección "🌾 Alimentación")

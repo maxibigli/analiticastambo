@@ -98,7 +98,9 @@ _CAMPOS_TEXTO = ("nombre", "ip", "usuario", "contrasena", "base_datos", "ruta_to
                  # Vacío = las variables de entorno del servidor, como antes.
                  "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente",
                  # La cuenta de La Serenísima de este tambo y SU número allá (ver laserenisima.conexion). Mismo criterio.
-                 "laser_usuario", "laser_contrasena", "laser_tambo")
+                 "laser_usuario", "laser_contrasena", "laser_tambo",
+                 # La cuenta del caudalímetro (Milky / CICLA) de este tambo (ver cicla.conexion). Mismo criterio.
+                 "milky_usuario", "milky_contrasena")
 # El establecimiento es el número que MixerOne le pone («623»), no su nombre. El de La Serenísima también es un número:
 # va dentro de la dirección que se pide, así que solo cifras.
 _RE_MIXERONE_CLIENTE = re.compile(r"[0-9]{1,10}")
@@ -218,9 +220,11 @@ DEFAULT = {
     "usina_lactea": "sin_datos",
     # Verdadero desde que alguien guarda la usina: antes, «sin_datos» podía estar escrito sin que nadie lo eligiera.
     "usina_elegida": False,
-    # La Serenísima de este tambo (⚙ Configuración › Entrega de leche). None = variables LASER_USUARIO / LASER_PASSWORD
+    # La Serenísima de este tambo (⚙ Configuración › Usina láctea). None = variables LASER_USUARIO / LASER_PASSWORD
     # del servidor y, en La Ponderosa, su número (ver laserenisima.TAMBOS_CONOCIDOS).
     "laser_usuario": None, "laser_contrasena": None, "laser_tambo": None,
+    # El caudalímetro de este tambo (⚙ Configuración › Caudalímetro). None = MILKY_USUARIO / MILKY_PASSWORD del servidor.
+    "milky_usuario": None, "milky_contrasena": None,
     "sistema_alimentacion": None,
     "sala": None,
     "personas": None,

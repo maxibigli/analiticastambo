@@ -253,8 +253,8 @@ class TestCacheVencida(Base):
 
     def test_milky_vencido_se_vuelve_a_traer(self):
         desde, hasta = datetime.date(2026, 10, 24), datetime.date(2026, 10, 27)
-        self._vencer(f"cicla:{desde}:{hasta}", {"cargas": [], "incompleto": False})
-        self.assertEqual(len(app._cargas_cicla(desde, hasta, "u", "p")["cargas"]), len(CARGAS))
+        self._vencer(f"{TAMBO}:cicla:{desde}:{hasta}", {"cargas": [], "incompleto": False})
+        self.assertEqual(len(app._cargas_cicla(TAMBO, desde, hasta, "u", "p")["cargas"]), len(CARGAS))
 
 
 class TestTamboConMilky(Base):

@@ -2711,13 +2711,13 @@ def _cache_o_traer(key: str, ttl: float, traer):
     return nuevo
 
 
-def _cargas_cicla(desde, hasta, usuario, password) -> dict:
+def _cargas_cicla(tambo, desde, hasta, usuario, password) -> dict:
     """Cargas de Milky del rango, cacheadas (`/api/entregas/comparar` y el Balance de leche
     comparten la misma clave, así que no se loguea dos veces). Lanza lo que lance `cicla`."""
     def traer():
         cargas, incompleto = cicla.obtener_cargas(desde, hasta, usuario, password)
         return {"cargas": cargas, "incompleto": incompleto}
-    return _cache_o_traer(f"cicla:{desde.isoformat()}:{hasta.isoformat()}", CICLA_CACHE_TTL_S, traer)
+    return _cache_o_traer(_clave_cicla(tambo, desde, hasta), CICLA_CACHE_TTL_S, traer)
 
 
 def _entregas_laser(tambo: str, cx: dict) -> dict:
@@ -2742,6 +2742,19 @@ def _tambo_con_milky(tambo: str) -> bool:
     declaró el caudalímetro CICLA en su configuración. Sin esto, elegir otro tambo en el selector cruzaba SU DelPro
     con los litros de La Ponderosa y mostraba, en rojo, desvíos de decenas de % como si fueran pérdidas."""
     return tambo == tambos.PRINCIPAL_DE_FABRICA or configuracion_tambo.config_de(tambo).get("caudalimetro") == "cicla"
+
+
+def _conexion_milky(tambo: str) -> tuple:
+    """La cuenta del caudalímetro de ESTE tambo: ((usuario, contraseña), None) o (None, por qué no hay)."""
+    if not _tambo_con_milky(tambo):
+        return None, ("Milky (el caudalímetro CICLA) no está configurado para este tambo "
+                      "(Configuración › Caudalímetro).")
+    return cicla.conexion(configuracion_tambo.config_de(tambo))
+
+
+def _clave_cicla(tambo: str, desde, hasta) -> str:
+    """Caché de las cargas de Milky de un tambo: cada uno puede entrar con otra cuenta."""
+    return _clave(tambo, f"cicla:{desde.isoformat()}:{hasta.isoformat()}")
 
 
 CAMION_FUENTES = {"la_serenisima": "La Serenísima", "delpro": "DelPro (despachos)"}
@@ -2807,11 +2820,11 @@ def _balance_leche(tambo: str, desde: datetime.date, hasta: datetime.date) -> di
     tiene_milky = _tambo_con_milky(tambo)
     cargas = {"cargas": [], "incompleto": False}
     if tiene_milky:
-        usuario, password = cicla.credenciales()
-        if not (usuario and password):
-            raise BalanceError("Faltan las variables de entorno de Milky (MILKY_USUARIO/MILKY_PASSWORD).", 400)
+        cuenta, motivo = _conexion_milky(tambo)
+        if cuenta is None:
+            raise BalanceError(motivo, 400)
         try:
-            cargas = _cargas_cicla(desde, hasta, usuario, password)
+            cargas = _cargas_cicla(tambo, desde, hasta, *cuenta)
         except Exception as exc:  # noqa: BLE001
             raise BalanceError(f"CICLA: {exc}", 502) from exc
 
@@ -3261,8 +3274,7 @@ def _lineas_alerta_balance(tambo: str, registrar: bool = False) -> list:
     avisa el tramo sala -> camión si tiene despachos de DelPro o La Serenísima, y si no tiene ninguna
     fuente de camión no dice nada (no es una falla). Una fuente caída es
     una línea de advertencia, nunca una excepción: no tiene que cortar las demás alertas."""
-    usuario, password = cicla.credenciales()
-    if _tambo_con_milky(tambo) and not (usuario and password):
+    if _tambo_con_milky(tambo) and _conexion_milky(tambo)[0] is None:
         return []
     try:
         hoy = datetime.date.today()
@@ -3347,11 +3359,11 @@ def _lineas_alertas_puntuales(tambo: str, registrar: bool = False) -> list:
             return f"{lo:.{decimales}f}"
         return f"{lo:.{decimales}f} – {hi:.{decimales}f}"
 
-    usuario, password = cicla.credenciales()
-    if usuario and password:
+    cuenta, _ = _conexion_milky(tambo)
+    if cuenta:
         try:
             hoy = datetime.date.today()
-            cargas, _incompleto = cicla.obtener_cargas(hoy - datetime.timedelta(days=1), hoy, usuario, password)
+            cargas, _incompleto = cicla.obtener_cargas(hoy - datetime.timedelta(days=1), hoy, *cuenta)
             # SOLO las cargas que se venden. Medido sobre 130 cargas (17/10 al 07/11/2026): de
             # las 50 que pasaron de 5 °C, 49 eran de guachera (leche para los terneros, mediana
             # 6,6 °C) y 1 de las 65 de venta. Contarlas todas hacía sonar el aviso todos los días

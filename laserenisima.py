@@ -4,7 +4,7 @@ datos físicos OFICIALES del comprador por entrega — litros, grasa, proteínas
 UFC y temperatura.
 
 Cada tambo tiene lo suyo (usuario, contraseña y número de tambo), cargado en
-⚙ Configuración › Entrega de leche; sin usuario ni contraseña propios, se usan
+⚙ Configuración › Usina láctea; sin usuario ni contraseña propios, se usan
 las variables LASER_USUARIO / LASER_PASSWORD del servidor (nunca en el código).
 Ver `conexion`. El número nunca se adivina: es el que define de quién es la leche.
 
@@ -36,7 +36,7 @@ BASE = "https://www.pmpl-laserenisima.com.ar"
 LOGIN_URL = BASE + "/pages/publico/login2.aspx"
 # Los tambos de `tambos.py` cuyo número ya se conoce (La Ponderosa, en vivo y en la copia local): andan sin cargar nada.
 TAMBOS_CONOCIDOS = {"ponderosa": "1565", "ponderosa_local": "1565"}
-_DONDE = "Configuración › Entrega de leche"
+_DONDE = "Configuración › Usina láctea"
 
 _lock = threading.Lock()
 
@@ -171,3 +171,17 @@ def obtener_periodos(usuario: str, password: str, numero: str, periodos=("anteri
     with _lock:
         s = _iniciar_sesion(usuario, password)
         return {p: _leer_periodo(s, numero, p) for p in periodos}
+
+
+def probar(cx: dict) -> str:
+    """Entra a La Serenísima con esta conexión (`conexion`) y cuenta qué entregas ve. Lanza LaserError si no se pudo."""
+    try:
+        p = obtener_periodos(cx["usuario"], cx["password"], cx["tambo"], ("anterior", "actual"))
+    except requests.RequestException as exc:
+        raise LaserError(f"No se pudo conectar con el sitio de La Serenísima ({type(exc).__name__}).") from exc
+    entregas = p["anterior"] + p["actual"]
+    if not entregas:
+        return (f"Conectó con La Serenísima, pero el tambo {cx['tambo']} no tiene entregas este mes ni el anterior. "
+                "Revisá el número de tambo.")
+    return (f"Conectó con La Serenísima: {len(entregas)} entregas del tambo {cx['tambo']}, "
+            f"del {entregas[0]['fecha']} al {entregas[-1]['fecha']}.")

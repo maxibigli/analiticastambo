@@ -13,12 +13,11 @@ import laserenisima
 import app as nucleo
 
 
-def _refresh_cicla_async(desde, hasta):
-    key = f"cicla:{desde.isoformat()}:{hasta.isoformat()}"
+def _refresh_cicla_async(tambo, desde, hasta, cuenta):
+    key = nucleo._clave_cicla(tambo, desde, hasta)
 
     def calcular():
-        usuario, password = cicla.credenciales()
-        cargas, incompleto = cicla.obtener_cargas(desde, hasta, usuario, password)
+        cargas, incompleto = cicla.obtener_cargas(desde, hasta, *cuenta)
         nucleo._cache_set(key, {"cargas": cargas, "incompleto": incompleto})
 
     nucleo._de_fondo(key, calcular)
@@ -71,8 +70,7 @@ def _respuesta_despachos_delpro(tambo: str, desde: datetime.date, hasta: datetim
 def api_cicla_cargas():
     """Cargas de leche del tambo: litros medidos (CICLA) vs declarados y temperatura de entrega, por
     carga del caudalímetro, o los despachos cargados en DelPro (ver `_origen_cargas`). El de CICLA
-    se lee de la API de Milky (ver cicla.py), con las credenciales MILKY_USUARIO/MILKY_PASSWORD
-    (env). OJO: "declarados" = LitrosEstimados, supuesto sin verificar."""
+    se lee de la API de Milky (ver cicla.py), con la cuenta de ese tambo (`cicla.conexion`). OJO: "declarados" = LitrosEstimados, supuesto sin verificar."""
     hoy = datetime.date.today()
     try:
         hasta = (datetime.datetime.strptime(request.args["hasta"], "%Y-%m-%d").date()
@@ -88,16 +86,15 @@ def api_cicla_cargas():
     if _origen_cargas(tambo, request.args.get("origen")) == "delpro":
         return _respuesta_despachos_delpro(tambo, desde, hasta)
 
-    usuario, password = cicla.credenciales()
-    if not usuario or not password:
-        return jsonify({"error": "Faltan las variables de entorno MILKY_USUARIO / "
-                                 "MILKY_PASSWORD (ver INSTALL.md)."}), 400
+    cuenta, motivo = nucleo._conexion_milky(tambo)
+    if cuenta is None:
+        return jsonify({"error": motivo}), 400
 
-    key = f"cicla:{desde.isoformat()}:{hasta.isoformat()}"
+    key = nucleo._clave_cicla(tambo, desde, hasta)
     data, fresh = nucleo._cache_get(key, allow_stale=True, ttl=nucleo.CICLA_CACHE_TTL_S)
     if data is None:
         try:
-            cargas, incompleto = cicla.obtener_cargas(desde, hasta, usuario, password)
+            cargas, incompleto = cicla.obtener_cargas(desde, hasta, *cuenta)
         except cicla.CiclaError as exc:
             return jsonify({"error": str(exc)}), 502
         except Exception as exc:  # noqa: BLE001
@@ -105,7 +102,7 @@ def api_cicla_cargas():
         data = {"cargas": cargas, "incompleto": incompleto}
         nucleo._cache_set(key, data)
     elif not fresh:
-        _refresh_cicla_async(desde, hasta)
+        _refresh_cicla_async(tambo, desde, hasta, cuenta)
 
     return jsonify({
         "origen": "cicla", "origen_label": ORIGENES_CARGAS["cicla"], "origenes": _origenes_disponibles(tambo),
@@ -208,18 +205,15 @@ def api_entregas_comparar():
         desde, hasta = hasta, desde
 
     tambo = nucleo._tambo_del_request()
-    if not nucleo._tambo_con_milky(tambo):
-        return jsonify({"error": "Milky (el caudalímetro CICLA) no está configurado para este tambo "
-                                 "(Configuración › Entrega de leche)."}), 400
-    cicla_usuario, cicla_pw = cicla.credenciales()
-    if not (cicla_usuario and cicla_pw):
-        return jsonify({"error": "Faltan las variables de entorno de Milky (MILKY_USUARIO/MILKY_PASSWORD)."}), 400
+    cuenta, motivo = nucleo._conexion_milky(tambo)
+    if cuenta is None:
+        return jsonify({"error": motivo}), 400
     cx, motivo = nucleo._conexion_laser(tambo)
     if cx is None:
         return jsonify({"error": motivo}), 400
 
     try:
-        data_c = nucleo._cargas_cicla(desde, hasta, cicla_usuario, cicla_pw)
+        data_c = nucleo._cargas_cicla(tambo, desde, hasta, *cuenta)
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": f"CICLA: {exc}"}), 502
     try:

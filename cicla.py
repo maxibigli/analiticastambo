@@ -9,7 +9,8 @@ ASP.NET) dejó de servir el informe: el login pasa pero la página de cargas ya 
 se puede leer. Su código sigue más abajo como `obtener_cargas_sitio_viejo`, sin
 usarse, por si hay que consultarlo.
 
-Credenciales SOLO por variable de entorno (nunca en el código):
+Cada tambo puede tener su cuenta, cargada en ⚙ Configuración › Caudalímetro; sin cuenta propia se usan las variables
+del servidor (nunca en el código; ver `conexion`):
   MILKY_USUARIO, MILKY_PASSWORD
 Se leen del entorno del proceso y, si no están, del REGISTRO de Windows (donde las deja `setx`):
 así una variable recién cargada se ve sin reiniciar el servidor (ver `_variable`).
@@ -237,7 +238,8 @@ TOKEN_VIDA_S = 7.5 * 3600   # el token dura 8 h: se renueva un poco antes de que
 TIMEOUT_S = 30
 
 _token_lock = threading.Lock()
-_token_cache = {"usuario": None, "token": None, "vence": 0.0}
+_token_cache = {}         # (usuario, contraseña) -> (token, cuándo vence): cada tambo puede entrar con su cuenta
+_DONDE = "Configuración › Caudalímetro"
 
 
 def _variable(nombre: str) -> str | None:
@@ -283,6 +285,38 @@ def credenciales() -> tuple[str | None, str | None]:
     return _variable("MILKY_USUARIO"), _variable("MILKY_PASSWORD")
 
 
+def conexion(cfg: dict) -> tuple:
+    """Con qué cuenta de Milky entra un tambo, según su configuración (`configuracion_tambo.config_de`):
+    ((usuario, contraseña), None) o (None, por qué no se puede).
+
+    La cuenta propia manda; incompleta NO se completa con la del servidor, que puede ser de otro tambo."""
+    usuario, password = cfg.get("milky_usuario"), cfg.get("milky_contrasena")
+    if usuario or password:
+        if not (usuario and password):
+            falta = "la contraseña" if usuario else "el usuario"
+            return None, f"La cuenta de Milky (caudalímetro) de este tambo está incompleta: falta {falta} ({_DONDE})."
+        return (usuario, password), None
+    usuario, password = credenciales()
+    if not (usuario and password):
+        return None, (f"Falta la cuenta de Milky (caudalímetro): cargá usuario y contraseña en {_DONDE} "
+                      "(o las variables MILKY_USUARIO / MILKY_PASSWORD en el servidor).")
+    return (usuario, password), None
+
+
+def probar(usuario: str, password: str, dias: int = 7) -> str:
+    """Entra a Milky con esta cuenta y cuenta qué cargas ve. Ingresa SIEMPRE de nuevo: con un token guardado, una
+    contraseña que ya no sirve parecería andar. Lanza CiclaError si no se pudo."""
+    _token(usuario, password, forzar=True)
+    hoy = datetime.date.today()
+    cargas, _incompleto = obtener_cargas(hoy - datetime.timedelta(days=dias), hoy, usuario, password)
+    if not cargas:
+        return f"Conectó con Milky, pero esta cuenta no tiene cargas en los últimos {dias} días."
+    ultima = cargas[-1]
+    litros = ", " + f"{ultima['lts_cicla']:,.0f}".replace(",", ".") + " litros" if ultima["lts_cicla"] else ""
+    cuantas = "1 carga" if len(cargas) == 1 else f"{len(cargas)} cargas"
+    return f"Conectó con Milky: {cuantas} en los últimos {dias} días. La última empezó el {ultima['fecha'][:16]}{litros}."
+
+
 def _mensaje_error(r) -> str:
     try:
         d = r.json()
@@ -294,22 +328,24 @@ def _mensaje_error(r) -> str:
 def _token(usuario: str, password: str, forzar: bool = False) -> str:
     """Token vigente, reutilizado hasta que vence (la API pide no loguearse por consulta)."""
     with _token_lock:
-        c = _token_cache
-        if (not forzar and c["token"] and c["usuario"] == usuario and time.time() < c["vence"]):
-            return c["token"]
+        guardado, vence = _token_cache.get((usuario, password), (None, 0.0))
+        if not forzar and guardado and time.time() < vence:
+            return guardado
         try:
             r = requests.post(MILKY_BASE + "/api/Auth/Login",
                               json={"userName": usuario, "password": password}, timeout=TIMEOUT_S)
         except requests.RequestException as exc:
             raise CiclaError(f"No se pudo conectar con Milky: {exc}") from exc
         if r.status_code == 401:
-            raise CiclaError("Milky rechazó el usuario/contraseña (revisá MILKY_USUARIO/MILKY_PASSWORD).")
+            raise CiclaError(f"Milky rechazó el usuario o la contraseña: revisalos en {_DONDE} "
+                             "(o en MILKY_USUARIO / MILKY_PASSWORD del servidor).")
         if r.status_code != 200:
-            raise CiclaError(f"Milky respondió {r.status_code} al iniciar sesión: {_mensaje_error(r)}")
+            detalle = _mensaje_error(r).replace(password, "***")      # podría repetir lo que se le mandó
+            raise CiclaError(f"Milky respondió {r.status_code} al iniciar sesión: {detalle}")
         token = (r.json() or {}).get("access_token")
         if not token:
             raise CiclaError("Milky no devolvió un token de acceso.")
-        c.update(usuario=usuario, token=token, vence=time.time() + TOKEN_VIDA_S)
+        _token_cache[(usuario, password)] = (token, time.time() + TOKEN_VIDA_S)
         return token
 
 
@@ -375,7 +411,7 @@ def obtener_cargas(desde: datetime.date, hasta: datetime.date, usuario: str, pas
     cubrir `total` (no debería pasar); ya no hay "más páginas que no se pudieron traer".
     Una carga cuenta en el día en que EMPEZÓ (es el criterio del filtro de la API)."""
     if not usuario or not password:
-        raise CiclaError("Faltan las variables de entorno MILKY_USUARIO / MILKY_PASSWORD (ver INSTALL.md).")
+        raise CiclaError(f"Falta la cuenta de Milky ({_DONDE}).")
     params = {"fechaDesde": f"{desde.isoformat()}T00:00:00",
               "fechaHasta": f"{hasta.isoformat()}T23:59:59", "pageSize": PAGE_SIZE}
     items, total, incompleto = [], None, False

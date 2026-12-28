@@ -501,7 +501,7 @@ class LaUsinaEsSoloDeSuTambo(Parchable):
             with self.subTest(tambo=tambo):
                 entregas, motivo = app._entregas_para_solidos(tambo)
                 self.assertEqual(entregas, [])
-                self.assertIn("Entrega de leche", motivo)
+                self.assertIn("Usina láctea", motivo)
         self.laser.assert_not_called()
 
     def test_sin_las_variables_lo_dice(self):

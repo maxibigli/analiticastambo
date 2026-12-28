@@ -1,4 +1,4 @@
-"""La Serenísima de cada tambo, cargada en ⚙ Configuración › Entrega de leche (07/12/2026).
+"""La Serenísima de cada tambo, cargada en ⚙ Configuración › Usina láctea (07/12/2026).
 
 Pedido del tambo: que se maneje desde la configuración, no fijo en el código. De paso, cada tambo ve solo lo suyo: antes el
 UFC del Tablero, las dos tarjetas del comprador y el balance mostraban lo de La Ponderosa con cualquier tambo elegido.
@@ -99,7 +99,7 @@ class TestLaConexion(Base):
         self.guardar(laser_tambo="2001")
         cx, motivo = self.conexion()
         self.assertIsNone(cx)
-        self.assertIn("Entrega de leche", motivo)
+        self.assertIn("Usina láctea", motivo)
 
     def test_con_su_numero_y_su_cuenta(self):
         self.guardar(usina_lactea="la_serenisima", laser_tambo="2001", laser_usuario="martina",
@@ -128,7 +128,7 @@ class TestLaConexion(Base):
             del os.environ[variable]
         cx, motivo = self.conexion(PO)
         self.assertIsNone(cx)
-        self.assertIn("Entrega de leche", motivo)
+        self.assertIn("Usina láctea", motivo)
         self.assertIn("LASER_USUARIO", motivo)
 
 
@@ -225,14 +225,14 @@ class TestCadaTamboVeLoSuyo(Base):
     def test_un_tambo_sin_la_serenisima_lo_dice_y_no_consulta(self):
         r = self.client.get(f"/api/laser/entregas?tambo={SJ}")
         self.assertEqual(r.status_code, 400)
-        self.assertIn("Entrega de leche", r.get_json()["error"])
+        self.assertIn("Usina láctea", r.get_json()["error"])
         self.assertEqual(self.pedidos, [])
 
     def test_la_composicion_de_la_leche(self):
         self.assertEqual([e["litros"] for e in app._entregas_para_solidos(LM)[0]], [2001.0])
         entregas, motivo = app._entregas_para_solidos(SJ)
         self.assertEqual(entregas, [])
-        self.assertIn("Entrega de leche", motivo)
+        self.assertIn("Usina láctea", motivo)
 
     def test_el_ufc_del_tablero(self):
         self.parchar(app, "_base_responde", lambda tambo: "sin base (prueba)")
@@ -246,7 +246,7 @@ class TestCadaTamboVeLoSuyo(Base):
         self.assertEqual(app._valores_tablero(LM)["ufc"]["valor"], 2001.0)
         de_san_jose = app._valores_tablero(SJ)["ufc"]
         self.assertEqual((de_san_jose["valor"], de_san_jose["calculando"]), (None, False))
-        self.assertIn("Entrega de leche", de_san_jose["falta"])
+        self.assertIn("Usina láctea", de_san_jose["falta"])
 
     def test_el_aviso_de_ufc_mira_la_usina_de_ese_tambo(self):
         consultas = []
@@ -288,7 +288,7 @@ class TestCadaTamboVeLoSuyo(Base):
         self.guardar(SJ, caudalimetro="cicla")
         r = self.client.get(url + SJ)
         self.assertEqual(r.status_code, 400)
-        self.assertIn("Entrega de leche", r.get_json()["error"])
+        self.assertIn("Usina láctea", r.get_json()["error"])
 
 
 class TestPantalla(unittest.TestCase):

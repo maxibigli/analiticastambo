@@ -326,6 +326,44 @@ document.getElementById('cfg-bases-ver').addEventListener('click', async () => {
 
 document.getElementById('cfg-sistema-alimentacion').addEventListener('change', mostrarMixerOne);
 document.getElementById('cfg-usina-lactea').addEventListener('change', mostrarLaser);
+document.getElementById('cfg-caudalimetro').addEventListener('change', mostrarMilky);
+
+// «Probar» del caudalímetro y de la usina: con lo escrito en la pantalla, sin guardarlo. Una contraseña vacía es la guardada.
+const PRUEBAS_LECHE = {
+  caudalimetro: { caudalimetro: 'cfg-caudalimetro', milky_usuario: 'cfg-milky-usuario', milky_contrasena: 'cfg-milky-contrasena' },
+  usina: { usina_lactea: 'cfg-usina-lactea', laser_usuario: 'cfg-laser-usuario', laser_contrasena: 'cfg-laser-contrasena',
+           laser_tambo: 'cfg-laser-tambo' },
+};
+const pruebaLecheNro = { caudalimetro: 0, usina: 0 };
+async function probarLeche(sector) {
+  const boton = document.getElementById('cfg-probar-' + sector), salida = document.getElementById('cfg-prueba-' + sector);
+  const datos = Object.fromEntries(Object.entries(PRUEBAS_LECHE[sector])
+    .map(([campo, id]) => [campo, campo.endsWith('_contrasena') ? document.getElementById(id).value || null
+                                                               : document.getElementById(id).value.trim() || null]));
+  const tambo = tamboActual, nro = ++pruebaLecheNro[sector];
+  const vigente = () => tambo === tamboActual && nro === pruebaLecheNro[sector];   // no cambió el tambo ni lo escrito
+  boton.disabled = true;
+  salida.textContent = 'Probando…';
+  try {
+    const d = await pedirJSON(`/api/configuracion/probar/${sector}?tambo=` + encodeURIComponent(tambo), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos),
+    });
+    if (vigente()) salida.textContent = (d.ok ? '' : 'No anduvo. ') + d.texto;
+  } catch (e) {
+    if (vigente()) salida.textContent = 'No anduvo. ' + e.message;
+  } finally {
+    boton.disabled = false;
+  }
+}
+for (const [sector, campos] of Object.entries(PRUEBAS_LECHE)) {
+  document.getElementById('cfg-probar-' + sector).addEventListener('click', () => probarLeche(sector));
+  for (const id of Object.values(campos)) {
+    document.getElementById(id).addEventListener('input', () => {     // el resultado de antes ya no es de lo que se ve
+      pruebaLecheNro[sector]++;
+      document.getElementById('cfg-prueba-' + sector).textContent = '';
+    });
+  }
+}
 document.getElementById('cfg-mixerone-ver').addEventListener('click', async () => {
   const boton = document.getElementById('cfg-mixerone-ver');
   const lista = document.getElementById('config-mixerone-lista');
@@ -373,6 +411,8 @@ document.getElementById('config-guardar').addEventListener('click', async () => 
     tiene_podal: document.getElementById('cfg-tiene-podal').checked,
     sistema_actividad: document.getElementById('cfg-sistema-actividad').value,
     caudalimetro: document.getElementById('cfg-caudalimetro').value,
+    milky_usuario: document.getElementById('cfg-milky-usuario').value.trim() || null,
+    milky_contrasena: document.getElementById('cfg-milky-contrasena').value || null,
     usina_lactea: document.getElementById('cfg-usina-lactea').value,
     laser_usuario: document.getElementById('cfg-laser-usuario').value.trim() || null,
     laser_contrasena: document.getElementById('cfg-laser-contrasena').value || null,
