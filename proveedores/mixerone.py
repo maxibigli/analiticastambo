@@ -239,6 +239,18 @@ def _json(r, ruta: str):
         raise MixerOneError(f"MixerOne devolvió algo que no es JSON en {ruta}.")
 
 
+def _motivo_del_rechazo(r, clave: str) -> str:
+    """Lo que MixerOne dice de por qué no dejó entrar, o "" si no dice nada legible (o si repite la contraseña)."""
+    try:
+        datos = json.loads(r.content.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return ""
+    texto = (datos.get("detail") or datos.get("message")) if isinstance(datos, dict) else None
+    if not isinstance(texto, str) or (clave and clave in texto):
+        return ""
+    return texto.strip().rstrip(".")[:200]
+
+
 def _sesion(tambo=None) -> tuple[str, list, str]:
     """(token, establecimientos, llave) de la cuenta de este tambo. Cacheada unos minutos, POR CUENTA."""
     usuario, clave, origen = credenciales(tambo)
@@ -255,9 +267,16 @@ def _sesion(tambo=None) -> tuple[str, list, str]:
         BASE + "auth/loginuser", json={"username": usuario, "password": clave},
         headers={"Accept": "application/json"}, timeout=_TOPES))
     if r.status_code not in (200, 201):
+        motivo = _motivo_del_rechazo(r, clave)
+        if r.status_code == 403 and "tipo de sesi" in motivo.lower():
+            # Contesta esto a cualquier usuario, exista o no: no llegó a mirar la contraseña (medido el 28/12/2026).
+            raise MixerOneError(
+                f"MixerOne no acepta la conexión de LactIA (HTTP 403: «{motivo}»). No es el usuario ni la contraseña: "
+                f"hay que pedirle a MixerOne que habilite el acceso para sistemas externos.")
+        dice = f": «{motivo}»" if motivo else ""
         revisar = (f"el usuario y la contraseña de este tambo en {_EN_CONFIGURACION}" if origen == "tambo"
                    else f"{VAR_USUARIO} / {VAR_PASSWORD} (o cargá la cuenta del tambo en {_EN_CONFIGURACION})")
-        raise MixerOneError(f"MixerOne rechazó el login (HTTP {r.status_code}). Revisá {revisar}.")
+        raise MixerOneError(f"MixerOne rechazó el login (HTTP {r.status_code}{dice}). Revisá {revisar}.")
     resp = (_json(r, "auth/loginuser") or {}).get("response") or {}
     token = resp.get("access_token")
     if not token:

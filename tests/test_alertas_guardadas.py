@@ -110,7 +110,19 @@ class TestSincronizar(Base):
         ag.sincronizar("ponderosa", prov, HOY, AHORA)
         prov.pedidos.clear()
         ag.sincronizar("ponderosa", prov, HOY + datetime.timedelta(days=1), AHORA)
-        self.assertEqual(prov.pedidos[0][0], HOY + datetime.timedelta(days=1) - datetime.timedelta(days=ag.REPASO_DIAS))
+        self.assertEqual(prov.pedidos[0][0], HOY - datetime.timedelta(days=ag.REPASO_DIAS))
+
+    def test_despues_de_un_corte_largo_retoma_desde_la_ultima_copia_buena(self):
+        """MixerOne cortó el acceso el 23/12/2026: repasando solo los últimos 3 días quedaba un hueco para siempre."""
+        ag.sincronizar("ponderosa", ProveedorFalso([alerta(1)]), HOY, AHORA)
+        for d in (5, 20):
+            ag.sincronizar("ponderosa", ProveedorFalso(error=RuntimeError("HTTP 403")),
+                           HOY + datetime.timedelta(days=d), AHORA)
+        ag.sincronizar("ponderosa", SinAlertas(), HOY + datetime.timedelta(days=25), AHORA)
+        prov = ProveedorFalso([alerta(2)])
+        ag.sincronizar("ponderosa", prov, HOY + datetime.timedelta(days=30), AHORA)
+        self.assertEqual(prov.pedidos[0][:2], (HOY - datetime.timedelta(days=ag.REPASO_DIAS),
+                                               HOY + datetime.timedelta(days=30)))
 
     def test_un_proveedor_sin_conexion_se_omite_con_el_motivo_y_no_pide_nada(self):
         prov = ProveedorFalso(disponible=(False, "Falta MIXERONE_USUARIO"))

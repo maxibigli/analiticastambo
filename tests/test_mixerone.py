@@ -97,6 +97,7 @@ class ApiFalsa:
         self.clientes = clientes
         self.viajes = viajes if viajes is not None else [VIAJE_1, VIAJE_2]
         self.login_estado = login_estado
+        self.login_error = {"status": False, "detail": "Credenciales inválidas"}
         self.token = TOKEN                # lo que hoy acepta el servidor: cambiarlo es «el token venció»
         self.por_pagina = por_pagina
         self.llamadas = []
@@ -113,7 +114,7 @@ class ApiFalsa:
 
     def _login(self, cuerpo):
         if self.login_estado != 201:
-            return Respuesta({"status": False, "detail": "Credenciales inválidas"}, self.login_estado)
+            return Respuesta(self.login_error, self.login_estado)
         return Respuesta({"status": True, "response": {"access_token": self.token, "associated_clients": self.clientes}})
 
     def _autorizado(self, headers):
@@ -256,6 +257,34 @@ class TestSesion(Base):
             self.p.lotes()
         self.assertIn("rechaz", str(cm.exception).lower())
         self.assertIn("MIXERONE_USUARIO", str(cm.exception))
+
+    def test_si_mixerone_no_acepta_el_tipo_de_conexion_no_culpa_a_la_contrasena(self):
+        """Desde el 23/12/2026 contesta esto sin mirar el usuario: pedir que se revise la contraseña manda a buscar mal."""
+        self.api.login_estado = 403
+        self.api.login_error = {"message": "Origen o tipo de sesión inválido", "error": "Forbidden", "statusCode": 403}
+        with self.assertRaises(mixerone.MixerOneError) as cm:
+            self.p.lotes()
+        texto = str(cm.exception)
+        self.assertIn("Origen o tipo de sesión inválido", texto)
+        self.assertIn("HTTP 403", texto)
+        self.assertNotIn("Revisá", texto)
+
+    def test_otro_rechazo_muestra_el_motivo_y_que_revisar(self):
+        self.api.login_estado = 401
+        with self.assertRaises(mixerone.MixerOneError) as cm:
+            self.p.lotes()
+        self.assertIn("Credenciales inválidas", str(cm.exception))
+        self.assertIn("Revisá", str(cm.exception))
+
+    def test_un_rechazo_raro_o_que_repite_la_contrasena_no_rompe_ni_la_muestra(self):
+        for cuerpo in (["x"], {"message": "clave incorrecta"}, {"message": ["a", "b"]}, {}):
+            with self.subTest(cuerpo=cuerpo):
+                mixerone._cache.clear()
+                self.api.login_estado, self.api.login_error = 400, cuerpo
+                with self.assertRaises(mixerone.MixerOneError) as cm:
+                    self.p.lotes()
+                self.assertIn("HTTP 400", str(cm.exception))
+                self.assertNotIn("clave", str(cm.exception))
 
     def test_la_contrasena_nunca_aparece_en_el_error(self):
         self.api.login_estado = 401

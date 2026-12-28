@@ -9,7 +9,8 @@ SE GUARDA TODO, CRUDO: cada alerta queda con los campos neutrales (los que usa `
 completo de MixerOne, para poder rehacer cualquier análisis sin volver a pedirlo.
 
 CÓMO SE SINCRONIZA: la primera vez de cada tambo trae todo el historial que haya (`INICIAL_DIAS` hacia atrás) y las
-siguientes repasan los últimos `REPASO_DIAS` días, porque una alerta puede llegar tarde o cambiar (por ejemplo cuando
+siguientes van desde `REPASO_DIAS` días antes de la última copia BUENA (si MixerOne estuvo cortado una semana, trae
+la semana entera y no queda un hueco). Se repasan esos días porque una alerta puede llegar tarde o cambiar (por ejemplo cuando
 alguien la marca como leída en el portal) y `visto_ultimo` dice hasta cuándo siguió figurando en MixerOne. Una alerta que
 MixerOne deja de devolver NO se borra: es justamente lo que esta copia protege. Es idempotente: sincronizar dos veces no
 duplica nada.
@@ -101,10 +102,12 @@ def _registrar(tambo, ahora, desde, hasta, leidas, nuevas, error, omitido=None):
                     (tambo, _iso(ahora), desde and str(desde), hasta and str(hasta), leidas, nuevas, error, omitido))
 
 
-def _hay_copia(tambo: str) -> bool:
+def _ultima_copia(tambo: str):
+    """Hasta qué día llegó la última sincronización que salió bien (las fallidas y las omitidas no cuentan), o None."""
     with _lock, _con() as con:
-        return con.execute("SELECT 1 FROM sincronizaciones WHERE tambo = ? AND error IS NULL AND omitido IS NULL "
-                           "LIMIT 1", (tambo,)).fetchone() is not None
+        hasta = con.execute("SELECT MAX(hasta) FROM sincronizaciones WHERE tambo = ? AND error IS NULL "
+                            "AND omitido IS NULL", (tambo,)).fetchone()[0]
+    return datetime.date.fromisoformat(hasta) if hasta else None
 
 
 def sincronizar(tambo: str, proveedor, hoy: datetime.date = None, ahora: datetime.datetime = None) -> dict:
@@ -125,7 +128,9 @@ def sincronizar(tambo: str, proveedor, hoy: datetime.date = None, ahora: datetim
         # y, sin esto, nadie se enteraría.
         _registrar(tambo, ahora, None, None, 0, 0, None, omitido)
         return {"omitido": omitido}
-    desde = hoy - datetime.timedelta(days=REPASO_DIAS if _hay_copia(tambo) else INICIAL_DIAS)
+    ultima = _ultima_copia(tambo)
+    desde = (min(ultima, hoy) - datetime.timedelta(days=REPASO_DIAS) if ultima
+             else hoy - datetime.timedelta(days=INICIAL_DIAS))
     try:
         lista = proveedor.alertas(desde, hoy, crudo=True)
         r = guardar(tambo, lista, ahora)
