@@ -4,9 +4,12 @@ import datetime
 import math
 import os
 import queue
+import re
 import shutil
 import subprocess
 import threading
+
+import urllib.parse
 
 from flask import Response, jsonify, request
 import auth
@@ -113,6 +116,32 @@ def api_rutina_camaras():
 # ruta hardcodeada (ver CLAUDE.md, sección Credenciales).
 FFMPEG_PATH = os.environ.get("FFMPEG_PATH", "ffmpeg")
 _FFMPEG_BOUNDARY = b"lactiaframe"
+
+
+def _sin_clave(texto: str) -> str:
+    """Saca el usuario y la contraseña de los links que ffmpeg repite en sus errores: ese texto va a la pantalla."""
+    return re.sub(r"(\w+://)[^/\s]*@", r"\1***@", texto)
+
+
+def _motivo_camara(salida: str, url: str) -> str:
+    """El error de ffmpeg dicho para el tambo. `salida` es todo lo que ffmpeg escribió (vacío si no dijo nada)."""
+    limpio = _sin_clave(salida).strip()      # antes de recortar: un link cortado al medio ya no se reconoce
+    try:
+        partes = urllib.parse.urlsplit(url)
+        donde = f"{partes.hostname}, puerto {partes.port or 554}"
+    except ValueError:
+        donde = "la dirección cargada"
+    bajo = limpio.lower()
+    if "401" in bajo or "unauthorized" in bajo:
+        motivo = "El grabador rechazó el usuario o la contraseña."
+    elif "404" in bajo or "not found" in bajo:
+        motivo = "El grabador contestó, pero no tiene ese canal o no hay grabación en ese momento."
+    elif not limpio or ("connection to" in bajo and "failed" in bajo):
+        motivo = (f"No se llega al grabador en {donde}. Revisá la IP y el puerto en Configuración, en «Cámaras», "
+                  "y que este servidor tenga acceso a esa red.")
+    else:
+        motivo = "El grabador no mandó video. Puede que no haya grabación en ese momento."
+    return motivo + (f" Detalle: {limpio[-300:]}" if limpio else "")
 
 
 @nucleo.app.get("/api/rutina/camara_stream")
@@ -237,12 +266,7 @@ def api_rutina_camara_stream():
     if primer_frame is None:
         proc.kill()
         proc.wait()
-        detalle = "".join(stderr_lineas).strip()
-        mensaje = (f"No se pudo obtener video de la cámara. ffmpeg dijo: "
-                   f"{detalle[-500:]}" if detalle else
-                   "No se pudo obtener video de la cámara, y ffmpeg no dio ningún "
-                   "detalle -- puede ser que este servidor no tenga acceso de red al NVR.")
-        return jsonify({"error": mensaje}), 502
+        return jsonify({"error": _motivo_camara("".join(stderr_lineas), url)}), 502
 
     def generar():
         try:

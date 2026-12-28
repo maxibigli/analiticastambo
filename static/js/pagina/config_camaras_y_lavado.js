@@ -24,6 +24,7 @@ function filaCamara(cam) {
            value="${escHtml(cam.nombre || '')}" style="flex:1 1 220px">
     <input type="number" class="cam-canal" placeholder="Canal" min="1" max="${MAX_CAMARAS}"
            value="${cam.canal ?? ''}" style="flex:0 0 90px">
+    <button type="button" class="secundario cam-probar">Probar</button>
     <button type="button" class="secundario cam-quitar" >Quitar</button>
   </div>`;
 }
@@ -59,8 +60,31 @@ function snapshotCamaras() {
 }
 
 function marcarCamarasCambiadas() {
-  document.getElementById('cam-guardar').disabled =
-    camarasOriginal === null || snapshotCamaras() === camarasOriginal;
+  const sinCambios = camarasOriginal === null || snapshotCamaras() === camarasOriginal;
+  document.getElementById('cam-guardar').disabled = sinCambios;
+  document.querySelectorAll('#cam-lista .cam-probar').forEach(b => {
+    b.disabled = !sinCambios;     // se prueba con lo guardado: la contraseña no vuelve nunca a esta pantalla
+    b.title = sinCambios ? 'Ver la grabación de esta cámara' : 'Guardá los cambios para probar';
+  });
+}
+
+// El momento a probar: el elegido o, vacío, uno reciente cuya ventana completa ya esté grabada.
+function momentoDePruebaCamara() {
+  const elegido = document.getElementById('cam-probar-momento').value;
+  return elegido ? new Date(elegido) : new Date(Date.now() - Math.max(600, camaraSegDespues + 120) * 1000);
+}
+
+async function probarCamara(fila) {
+  const estado = document.getElementById('cam-estado');
+  const i = [...document.querySelectorAll('#cam-lista .cam-fila')].indexOf(fila);
+  estado.textContent = '';
+  await cargarRutinaCamaras();    // los mismos enlaces y márgenes que usa «Rutina de ordeño»
+  const cam = rutinaCamaras[i];
+  if (!cam || !cam.url) {
+    estado.textContent = 'No se puede probar: falta la dirección IP del grabador o el canal de esta cámara.';
+    return;
+  }
+  mostrarVideoCamara(cam.nombre || 'Cámara ' + (i + 1), cam.url, momentoDePruebaCamara().toISOString());
 }
 
 function actualizarCupoCamaras() {
@@ -70,6 +94,7 @@ function actualizarCupoCamaras() {
 }
 
 function ligarFilaCamara(fila) {
+  fila.querySelector('.cam-probar').addEventListener('click', () => probarCamara(fila));
   fila.querySelector('.cam-quitar').addEventListener('click', () => {
     fila.remove();
     if (!document.querySelector('#cam-lista .cam-fila')) {
@@ -120,7 +145,7 @@ async function cargarConfigCamaras() {
     document.getElementById('cam-nvr-seg-despues').value = cfg.camara_seg_despues ?? '';
     pintarCamaras(cfg.camaras || []);
     camarasOriginal = snapshotCamaras();
-    document.getElementById('cam-guardar').disabled = true;
+    marcarCamarasCambiadas();
     estado.textContent = '';
   } catch (e) {
     estado.textContent = 'Error: ' + e.message;

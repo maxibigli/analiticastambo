@@ -193,6 +193,7 @@ function _conectarStreamCamara() {
   estado.textContent = 'Conectando…';
   estado.hidden = false;
   img.removeAttribute('src');   // corta cualquier stream anterior antes de arrancar uno nuevo
+  img.hidden = true;            // hasta el primer cuadro: si no, se ve el ícono de imagen rota sobre el aviso
   img.onerror = () => {
     // Un <img> no deja leer el cuerpo de la respuesta que falló -- por eso
     // se repite el pedido con fetch, SOLO para leer el error real (si el
@@ -212,7 +213,7 @@ function _conectarStreamCamara() {
     });
     estado.hidden = false;
   };
-  img.onload = () => { estado.hidden = true; };
+  img.onload = () => { if (!camModalPausado) img.hidden = false; estado.hidden = true; };
   img.src = streamUrl;
 }
 
@@ -236,6 +237,9 @@ function cerrarVideoCamara() {
   camModalPosCongeladaMs = null;
 }
 
+// La ventanita viene dentro de «Rutina de ordeño», que se oculta al cambiar de página: colgada del body se ve
+// también desde el «Probar» de Configuración, «Cámaras».
+document.body.appendChild(document.getElementById('cam-modal-fondo'));
 document.getElementById('cam-modal-cerrar').addEventListener('click', cerrarVideoCamara);
 document.getElementById('cam-modal-fondo').addEventListener('click', (e) => {
   if (e.target.id === 'cam-modal-fondo') cerrarVideoCamara();   // click en el fondo, no en la ventanita

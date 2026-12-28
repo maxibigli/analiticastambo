@@ -18,6 +18,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.19", "2026-12-28", (
+        "Configuración, «Cámaras»: cada cámara tiene un botón «Probar» que abre su grabación ahí mismo, sin pasar por «Rutina de ordeño».",
+        "Cuando un video no abre, el mensaje dice qué revisar y ya no muestra la contraseña del grabador.",
+    )),
     ("2.18", "2026-12-28", (
         "Configuración, pestaña «VPN»: permite llegar a equipos que están en otra red, como la grabadora de cámaras de un local. Arma el archivo para el MikroTik y prueba si los equipos responden.",
     )),
