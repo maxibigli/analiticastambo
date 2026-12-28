@@ -464,7 +464,7 @@ async function cargarComparar() {
   limpiarComparar();
   compararCalculado = true;
   const pedido = compararPedido, tambo = tamboActual, vigente = () => pedido === compararPedido && tambo === tamboActual;
-  info.textContent = 'Leyendo el caudalímetro y La Serenísima…';
+  info.textContent = 'Leyendo lo que midió el tambo y lo que informó la usina…';
   try {
     const d = await pedirJSON(`/api/entregas/comparar?desde=${desde}&hasta=${hasta}&tambo=${encodeURIComponent(tambo)}`);
     if (!vigente()) return;
@@ -474,7 +474,7 @@ async function cargarComparar() {
     info.textContent = [
       !dias.length ? `No hay días con las dos mediciones ${rango}.`
         : `${dias.length} ${dias.length === 1 ? 'día' : 'días'} para comparar ${rango}: ${pasan.length ? `${pasan.length} con más de 3% de diferencia` : 'ninguno con más de 3% de diferencia'}.`,
-      peor ? `La mayor, el ${valorTarea(peor.fecha)}: el caudalímetro midió ${entNum(Math.abs(peor.diferencia_pct), 1)}% ${peor.diferencia_pct > 0 ? 'más' : 'menos'} que el comprador.` : '',
+      peor ? `La mayor, el ${valorTarea(peor.fecha)}: ${d.origen === 'cicla' ? 'el caudalímetro' : 'el tambo'} midió ${entNum(Math.abs(peor.diferencia_pct), 1)}% ${peor.diferencia_pct > 0 ? 'más' : 'menos'} que el comprador.` : '',
       otros ? `Quedan afuera ${entNum(otros)} litros que no se vendieron.` : '',
       d.cicla_incompleto ? 'Pueden faltar cargas del caudalímetro: probá con menos días.' : ''].filter(Boolean).join(' ');
     $('comparar-cuerpo').hidden = !dias.length;

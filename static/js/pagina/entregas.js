@@ -58,7 +58,7 @@ function limpiarCicla() {
 
 function pintarCicla(d) {
   const $ = id => document.getElementById(id);
-  const esDelpro = d.origen === 'delpro', r = d.resumen, cargas = d.cargas, uso = d.uso_interno || [];
+  const esDelpro = d.origen !== 'cicla', r = d.resumen, cargas = d.cargas, uso = d.uso_interno || [];
   const cosa = n => esDelpro ? (n === 1 ? 'despacho' : 'despachos') : (n === 1 ? 'carga' : 'cargas');
   $('cicla-cuerpo').hidden = !cargas.length && !uso.length;
 
@@ -73,7 +73,7 @@ function pintarCicla(d) {
 
   const litros = cargas.map(c => c.lts_cicla).filter(v => v != null);
   const prom = litros.length ? litros.reduce((a, b) => a + b, 0) / litros.length : null;
-  // Calidad que informa la usina (solo DelPro), con cuántos despachos la informaron.
+  // Calidad que informa la usina (DelPro y la planilla), con cuántos despachos la informaron.
   const cal = (k, titulo, dec, u) => {
     const q = (d.calidad || {})[k];
     return q && q.promedio != null ? [titulo, entNum(q.promedio, dec) + u, `Informada en ${q.n} de ${cargas.length} despachos.`] : null;
@@ -97,7 +97,7 @@ function pintarCicla(d) {
     dest.map(x => [x.label, ...(esDelpro ? [] : [x.codigos.join(', ')]), entNum(x.cargas), entNum(x.lts_cicla), x.pct == null ? '—' : `${entNum(x.pct, 1)}%`]), esDelpro ? 1 : 2)
     + (sin.length ? `<p class="rend-que">Códigos sin clasificar: ${escHtml(sin.join(', '))}. No cuentan como venta hasta asignarles un destino.</p>` : '') : '');
 
-  // Solo DelPro: lo que el caudalímetro no trae (tanque, camión, calidad) y la leche que se quedó en el tambo.
+  // DelPro y la planilla: lo que el caudalímetro no trae (tanque, camión, calidad) y la leche que se quedó en el tambo.
   poner('cicla-tabla', 'Despachos', esDelpro && cargas.length ? entTabla(
     ['Fecha', 'Remito', 'Tanque', 'Camión', 'Usina', 'Litros', 'Temperatura', 'Grasa', 'Proteína', 'Células', 'Bacterias'],
     cargas.map(c => [entFecha(c.fecha), c.remito || '—', c.tanque || '—', c.camion || '—', c.destino_label || '—', entNum(c.lts_cicla),
@@ -132,10 +132,10 @@ async function cargarCicla() {
       `&tambo=${encodeURIComponent(tambo)}` + (origen ? `&origen=${origen}` : ''));
     if (!vigente()) return;
     pintarOrigenCicla(d);
-    const esDelpro = d.origen === 'delpro', rango = `del ${valorTarea(desde)} al ${valorTarea(hasta)}`;
-    info.textContent = (d.cargas.length ? (esDelpro ? `Despachos cargados en DelPro, ${rango}.` : `Medido por el caudalímetro, ${rango}.`)
+    const esDelpro = d.origen === 'delpro', planilla = d.origen === 'planilla', rango = `del ${valorTarea(desde)} al ${valorTarea(hasta)}`;
+    info.textContent = (d.cargas.length ? (planilla ? `Despachos que cargó el tambo, ${rango}.` : esDelpro ? `Despachos cargados en DelPro, ${rango}.` : `Medido por el caudalímetro, ${rango}.`)
       // Un rango sin despachos NO es un error: es la respuesta (¿cargan los despachos en DelPro?).
-      : esDelpro ? `DelPro no tiene despachos cargados ${rango} (menú Leche › Despachos de leche).` : `El caudalímetro no registró cargas ${rango}.`)
+      : planilla ? `No hay despachos cargados ${rango}. Se cargan arriba, en «Despachos de leche».` : esDelpro ? `DelPro no tiene despachos cargados ${rango} (menú Leche › Despachos de leche).` : `El caudalímetro no registró cargas ${rango}.`)
       + (d.incompleto ? ' Faltan cargas: son demasiadas para traerlas juntas. Probá con menos días.' : '');
     pintarCicla(d);
   } catch (e) {
@@ -153,10 +153,11 @@ function pintarOrigenCicla(d) {
   document.getElementById('cicla-origen-caja').style.display = opciones.length > 1 ? '' : 'none';
   sel.innerHTML = opciones.map(o =>
     `<option value="${escHtml(o.id)}"${o.id === d.origen ? ' selected' : ''}>${escHtml(o.label)}</option>`).join('');
-  const esDelpro = d.origen === 'delpro';
+  const esDelpro = d.origen === 'delpro', planilla = d.origen === 'planilla';
   document.getElementById('cicla-titulo').textContent = esDelpro ? 'Despachos de leche' : 'Cargas de leche';
+  document.getElementById('cicla-explica-planilla').style.display = planilla ? '' : 'none';
   document.getElementById('cicla-explica-delpro').style.display = esDelpro ? '' : 'none';
-  document.getElementById('cicla-explica-cicla').style.display = esDelpro ? 'none' : '';
+  document.getElementById('cicla-explica-cicla').style.display = esDelpro || planilla ? 'none' : '';
 }
 
 document.getElementById('cicla-origen').addEventListener('change', ev => {

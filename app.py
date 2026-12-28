@@ -49,6 +49,7 @@ import correo
 import db
 import cotizaciones_externas
 import despachos_delpro
+import despachos_planilla
 import diagnostico_baja
 import envio_red
 import clima
@@ -1390,6 +1391,8 @@ def _entregas_para_solidos(tambo: str) -> tuple:
 
     Cada tambo recibe SOLO las suyas (ver `laserenisima.conexion`). Que no conteste nunca rompe la conversión: se sigue
     con las otras fuentes y se dice por qué."""
+    if _planilla_de_la_usina(tambo):
+        return despachos_planilla.entregas(tambo), "La planilla de la usina no tiene grasa y proteína cargadas."
     cx, motivo = _conexion_laser(tambo)
     if cx is None:
         return [], motivo
@@ -1397,6 +1400,14 @@ def _entregas_para_solidos(tambo: str) -> tuple:
         return _entregas_laser(tambo, cx).get("entregas") or [], None
     except Exception as exc:  # noqa: BLE001
         return [], f"No se pudo consultar La Serenísima: {exc}"
+
+
+def _usina_guardada(tambo: str, data: dict) -> dict:
+    """La parte de la usina de un cálculo guardado. La planilla se vuelve a leer: es local, y así lo recién cargado se ve ya."""
+    if _planilla_de_la_usina(tambo):
+        entregas, sin_dato = _entregas_para_solidos(tambo)
+        return {"entregas": entregas, "sin_dato": sin_dato}
+    return data.get("usina") or {}
 
 
 def _composicion_del_tambo(tambo: str, data: dict) -> dict:
@@ -1408,7 +1419,7 @@ def _composicion_del_tambo(tambo: str, data: dict) -> dict:
         except ValueError:
             return None
 
-    usina = data.get("usina") or {}
+    usina = _usina_guardada(tambo, data)
     return composicion_leche.preparar(configuracion_tambo.config_de(tambo), usina.get("entregas"), fecha("desde"),
                                       fecha("hasta"), usina.get("sin_dato"))
 
@@ -1916,7 +1927,9 @@ def _valores_tablero(tambo: str, al_dia=()) -> dict:
             clave = _clave_laser(tambo, cx)
             data, _ = _cache_get(clave, allow_stale=True, ttl=LASER_CACHE_TTL_S)
             anotar(("ufc",), _de_cuando(clave, LASER_CACHE_TTL_S))
-        if cx is None:
+        if _planilla_de_la_usina(tambo):
+            data = {"entregas": despachos_planilla.entregas(tambo)}
+        if cx is None and data is None:
             poner("ufc", falta=motivo)
         elif data is None:
             poner("ufc", calculando=True,
@@ -2741,7 +2754,18 @@ def _tambo_con_milky(tambo: str) -> bool:
     """Milky y las credenciales `MILKY_*` son de UNA instalación: la del principal de fábrica, o la de un tambo que
     declaró el caudalímetro CICLA en su configuración. Sin esto, elegir otro tambo en el selector cruzaba SU DelPro
     con los litros de La Ponderosa y mostraba, en rojo, desvíos de decenas de % como si fueran pérdidas."""
-    return tambo == tambos.PRINCIPAL_DE_FABRICA or configuracion_tambo.config_de(tambo).get("caudalimetro") == "cicla"
+    elegido = configuracion_tambo.config_de(tambo).get("caudalimetro")
+    return elegido == "cicla" or (tambo == tambos.PRINCIPAL_DE_FABRICA and elegido != "planilla")
+
+
+def _planilla_del_tambo(tambo: str) -> bool:
+    """Si lo que midió el tambo se carga en LactIA por Excel o a mano (ver `despachos_planilla`)."""
+    return configuracion_tambo.config_de(tambo).get("caudalimetro") == "planilla"
+
+
+def _planilla_de_la_usina(tambo: str) -> bool:
+    """Lo mismo, para lo que informa la usina."""
+    return configuracion_tambo.config_de(tambo).get("usina_lactea") == "planilla"
 
 
 def _conexion_milky(tambo: str) -> tuple:
@@ -2757,7 +2781,7 @@ def _clave_cicla(tambo: str, desde, hasta) -> str:
     return _clave(tambo, f"cicla:{desde.isoformat()}:{hasta.isoformat()}")
 
 
-CAMION_FUENTES = {"la_serenisima": "La Serenísima", "delpro": "DelPro (despachos)"}
+CAMION_FUENTES = {"la_serenisima": "La Serenísima", "planilla": "la planilla de la usina", "delpro": "DelPro (despachos)"}
 
 
 def _camion_balance(tambo: str, desde: datetime.date, hasta: datetime.date):
@@ -2769,6 +2793,9 @@ def _camion_balance(tambo: str, desde: datetime.date, hasta: datetime.date):
     2. Si no, los despachos cargados en DelPro (menú Leche > Despachos de leche) con la leche de uso interno.
        Lanza `despachos_delpro.DespachosError` si no se pueden leer. Sin despachos en el rango: sin camión.
     """
+    if _planilla_de_la_usina(tambo):
+        entregas = despachos_planilla.entregas(tambo, desde, hasta)
+        return balance_leche.litros_comprador_por_dia(entregas) or None, "planilla", {}
     cx, _ = _conexion_laser(tambo)
     if cx:
         try:
@@ -2817,9 +2844,12 @@ def _balance_leche(tambo: str, desde: datetime.date, hasta: datetime.date) -> di
     Con caudalímetro de Milky hay tanque (sala -> tanque -> camión). Sin él, el camión se compara directo
     con la sala (sala -> camión) y hace falta una fuente de camión: La Serenísima o los despachos de DelPro.
     Sin camión, o si el comprador falla, el balance sale igual (`comprador_disponible` falso)."""
-    tiene_milky = _tambo_con_milky(tambo)
+    planilla = _planilla_del_tambo(tambo)
+    tiene_milky = _tambo_con_milky(tambo) or planilla           # algo mide el tanque: el caudalímetro o el tambo
     cargas = {"cargas": [], "incompleto": False}
-    if tiene_milky:
+    if planilla:
+        cargas["cargas"] = despachos_planilla.cargas(tambo, desde, hasta)
+    elif tiene_milky:
         cuenta, motivo = _conexion_milky(tambo)
         if cuenta is None:
             raise BalanceError(motivo, 400)
@@ -2857,6 +2887,7 @@ def _balance_leche(tambo: str, desde: datetime.date, hasta: datetime.date) -> di
                                        precio_litro=precio["valor"])
     resultado.update({"desde": desde.isoformat(), "hasta": hasta.isoformat(),
                       "precio_leche": precio,
+                      "tanque_fuente": "planilla" if planilla else "cicla" if tiene_milky else None,
                       "camion_fuente": fuente,
                       "camion_fuente_label": CAMION_FUENTES.get(fuente),
                       "avisos": avisos,
@@ -3331,6 +3362,26 @@ def _incidencias_para_el_aviso(tambo: str) -> tuple:
     return [(u["unidad"], u["puestos"], sum(u[c] for c in medidas)) for u in lista], por_unidad, problema
 
 
+def _lineas_alertas_planilla(tambo: str) -> list:
+    """Lo mismo que se avisa de CICLA y de La Serenísima, para lo cargado por planilla: temperatura desde el día anterior y
+    bacterias del mes en curso."""
+    lineas, hoy = [], datetime.date.today()
+    try:
+        if _planilla_del_tambo(tambo):
+            n = sum(1 for c in despachos_planilla.cargas(tambo, hoy - datetime.timedelta(days=1), hoy)
+                    if c["temperatura"] is not None and c["temperatura"] > ALERTA_TEMP_CICLA_C)
+            if n:
+                lineas.append(f"🌡️ Despachos de leche: {n} con temperatura sobre {ALERTA_TEMP_CICLA_C}°C.")
+        if _planilla_de_la_usina(tambo):
+            n = sum(1 for e in despachos_planilla.entregas(tambo, hoy.replace(day=1), hoy)
+                    if e["ufc"] is not None and e["ufc"] > ALERTA_UFC_LASER)
+            if n:
+                lineas.append(f"🧪 Usina: {n} entrega(s) del mes con U.F.C. sobre {round(ALERTA_UFC_LASER)}.")
+    except Exception as exc:  # noqa: BLE001
+        lineas.append(f"⚠️ Despachos de leche: no se pudo revisar ({exc}).")
+    return lineas
+
+
 def _lineas_alertas_puntuales(tambo: str, registrar: bool = False) -> list:
     """Una línea de texto por tipo de alerta puntual que tenga algo que
     contar HOY (temperatura CICLA, U.F.C. de La Serenísima, score de
@@ -3376,6 +3427,7 @@ def _lineas_alertas_puntuales(tambo: str, registrar: bool = False) -> list:
                               f"({_rango(altas, 1)}°C, umbral {ALERTA_TEMP_CICLA_C}°C).")
         except Exception as exc:  # noqa: BLE001
             lineas.append(f"⚠️ CICLA: no se pudo revisar ({exc}).")
+    lineas += _lineas_alertas_planilla(tambo)
 
     cx, _ = _conexion_laser(tambo)
     if cx:
@@ -3643,6 +3695,7 @@ import rutas.animal  # noqa: E402
 import rutas.avisos  # noqa: E402
 import rutas.comparar  # noqa: E402
 import rutas.dashboard  # noqa: E402
+import rutas.despachos  # noqa: E402
 import rutas.entregas  # noqa: E402
 import rutas.ia  # noqa: E402
 import rutas.informes  # noqa: E402

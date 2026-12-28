@@ -11,7 +11,7 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 CARPETA = os.path.join(RAIZ, "static", "js", "pagina")
 RUTA = "/static/js/pagina.js"
 PARTES = (
-    "base", "entregas", "rendimiento", "flujos", "produccion", "proyeccion", "reproduccion", "tabla_con_filtros",
+    "base", "entregas", "despachos", "rendimiento", "flujos", "produccion", "proyeccion", "reproduccion", "tabla_con_filtros",
     "repro_partos_y_bajas", "repro_prenez", "repro_gestacion_y_performance", "balance", "agente_ia", "por_que_cambio",
     "ordeno_en_vivo", "mantenimiento", "salud", "ficha", "tablero", "ficha_merito_y_rentabilidad", "iot", "salud_rcs",
     "sensehub", "checklist", "rutina", "camaras", "evolucion", "alimentacion", "mixer", "navegacion", "sala_en_vivo",

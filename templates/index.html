@@ -707,7 +707,7 @@
         <p><b>Por semana, la leche.</b> La leche es diaria y la comida se descarga varias veces por día: todo está medido.
           No se muestra por día porque en uno suelto puede haber dos descargas o ninguna, según cuándo cargaron.</p>
         <p><b>Por mes, los sólidos.</b> Al tambo le pagan por grasa y proteína, pero eso se mide una vez por mes en el control lechero. Sin control, o si en Configuración, Alimentación,
-          se eligió otra fuente, va un punto por mes con lo de La Serenísima o lo cargado a mano. No se arrastra el último control a las semanas siguientes:
+          se eligió otra fuente, va un punto por mes con lo de la usina o lo cargado a mano. No se arrastra el último control a las semanas siguientes:
           sería un número que se mueve sin significar nada.</p>
         <p><b>Sin lactosa medida</b>, la corrección por energía supone 4,61%.</p>
         <p><b>El grupo es el del día</b>, no el actual, y la comida se cruza con la leche del mismo lote y del mismo día.</p>
@@ -752,7 +752,7 @@
         <p><b>Conversión.</b> Los kg de sólidos (grasa y proteína) que produce el rodeo por cada kg de materia seca que come. No necesita precios.</p>
         <p><b>Es de grupo, no de vaca.</b> La comida se entrega al corral. Sirve para comparar grupos entre sí y al tambo contra sí mismo en el tiempo.</p>
         <p><b>Solo grupos de ordeñe.</b> En preparto el lote alimenta a vacas que no se ordeñan.</p>
-        <p><b>Grasa, proteína y lactosa.</b> Se elige de dónde salen en Configuración, Alimentación: el control lechero (medido en cada vaca), La Serenísima (la leche entregada)
+        <p><b>Grasa, proteína y lactosa.</b> Se elige de dónde salen en Configuración, Alimentación: el control lechero (medido en cada vaca), la usina (la leche entregada)
           o un valor cargado a mano. Con los dos últimos es el mismo para todas las vacas. Si a lo elegido le falta el dato se usa otro, y la pantalla dice cuál.</p>
         <p><b>Leche corregida por energía (LCE).</b> Lleva la leche a una de referencia de 3.140 kJ por kg con la ecuación de Sjaunja y col. (1990), la de las tablas de Luke (Finlandia):
           leche × (38,3 × grasa + 24,2 × proteína + 16,54 × lactosa + 20,7) ÷ 3.140, con los componentes en g por kg. Sin lactosa medida se usa la misma ecuación sin lactosa,
@@ -852,6 +852,52 @@
   <div class="page" id="page-entregas" hidden>
   <h1 class="titulo-pagina">Entrega de Leche</h1>
 
+  {# Lo que se carga en LactIA por Excel o a mano (28/12/2026). Se muestra solo si el tambo eligió planilla en Configuración. #}
+  <section id="despachos-card" style="margin-bottom:34px" hidden>
+    <div class="rutina-cab">
+      <h2 class="tb-tramo" style="margin:0">Despachos de leche</h2>
+      <div class="lac-segment" id="desp-parte" role="group" aria-label="De quién es la medición">
+        <button class="lac-segment__item" type="button" data-parte="tambo" aria-pressed="true">Lo que midió el tambo</button>
+        <button class="lac-segment__item" type="button" data-parte="usina" aria-pressed="false">Lo que informó la usina</button>
+      </div>
+      <label>Desde <input type="date" id="desp-desde"></label>
+      <label>Hasta <input type="date" id="desp-hasta"></label>
+      <button class="secundario" type="button" id="desp-actualizar">Actualizar</button>
+    </div>
+    <div class="rend-info" id="desp-info" role="status"></div>
+    <div class="desp-botones">
+      <button type="button" id="desp-subir">Subir un Excel</button>
+      <button type="button" class="secundario" id="desp-mano">Cargar a mano</button>
+      <a id="desp-modelo" download>Bajar el modelo de Excel</a>
+      <input type="file" id="desp-archivo" accept=".xls,.xlsx" hidden aria-label="Excel con los despachos">
+    </div>
+    <p class="rend-que" id="desp-aviso" role="status"></p>
+    <section class="rend-g" id="desp-vista" hidden>
+      <h3>Lo que trae el Excel</h3>
+      <div class="desp-botones">
+        <button type="button" id="desp-confirmar">Guardar</button>
+        <button type="button" class="secundario" data-desp-cerrar>Cancelar</button>
+      </div>
+      <div id="desp-vista-cuerpo"></div>
+    </section>
+    <form class="rend-g" id="desp-form" hidden>
+      <h3 id="desp-form-titulo"></h3>
+      <p class="rend-que">Hacen falta la fecha y los litros. Lo demás se puede dejar vacío.</p>
+      <div class="cfg-campos" id="desp-form-campos"></div>
+      <div class="desp-botones">
+        <button type="submit">Guardar</button>
+        <button type="button" class="secundario" data-desp-cerrar>Cancelar</button>
+      </div>
+    </form>
+    <div id="desp-tabla"></div>
+    <button type="button" class="secundario" id="desp-anuladas" style="margin-top:10px" hidden></button>
+    <details class="explica-det"><summary>Cómo funciona la carga</summary>
+      <p><b>El Excel.</b> Sirve el de despachos que exporta DelPro o el modelo de acá. El volumen va en litros. Antes de guardar se ve qué entra y qué tiene error.</p>
+      <p><b>Repetir un archivo no duplica.</b> Un despacho es el mismo si coinciden el día, el remito y el tanque; sin remito, la fecha, el camión, el tanque y los litros.</p>
+      <p><b>Se guarda en LactIA</b>, no en DelPro. Una fila anulada deja de contar y se puede restaurar.</p>
+    </details>
+  </section>
+
   <section id="cicla-card" style="margin-bottom:34px">
     <div class="rutina-cab">
       <h2 class="tb-tramo" style="margin:0" id="cicla-titulo">Cargas de leche</h2>
@@ -884,6 +930,9 @@
         se queda en el tambo está aparte, en «Leche para uso interno».</p>
       <p><b>Sin verificar todavía:</b> que esa columna esté en litros y no en kg, y qué significa cada tipo de uso interno (DelPro guarda un
         código y se muestra «Uso N»).</p>
+    </details>
+    <details class="explica-det" id="cicla-explica-planilla" style="display:none"><summary>De dónde salen estos números</summary>
+      <p>De lo que el tambo cargó arriba, en «Despachos de leche», por Excel o a mano. Todo despacho cuenta como venta a la usina.</p>
     </details>
     <details class="explica-det" id="cicla-explica-cicla"><summary>De dónde salen estos números</summary>
       <p>Del caudalímetro del tambo (CICLA): los litros que midió en cada carga y la temperatura con que salió, antes de que el comprador pese.</p>
@@ -919,13 +968,13 @@
       </div>
     </div>
     <details class="explica-det"><summary>De dónde salen estos números</summary>
-      <p>Son los que La Serenísima publica en su página, medidos por ellos. Acá no se recalculan. Los del mes en curso aparecen con unos días de demora.</p>
+      <p>Son los que midió la usina: los que La Serenísima publica en su página, con unos días de demora, o los que se cargaron en la planilla. Acá no se recalculan.</p>
     </details>
   </section>
 
   <section id="comparar-card" style="margin-bottom:34px">
     <div class="rutina-cab">
-      <h2 class="tb-tramo" style="margin:0">Caudalímetro contra comprador</h2>
+      <h2 class="tb-tramo" style="margin:0">El tambo contra el comprador</h2>
       <label>Desde <input type="date" id="comparar-desde"></label>
       <label>Hasta <input type="date" id="comparar-hasta"></label>
       <button class="secundario" id="comparar-recalcular">Actualizar</button>
@@ -964,7 +1013,7 @@
       </details>
     </div>
     <details class="explica-det"><summary>Cómo se calcula</summary>
-      <p><b>Qué compara.</b> La misma leche medida en la sala (DelPro), en el tanque (el caudalímetro) y en el camión (el comprador).</p>
+      <p><b>Qué compara.</b> La misma leche medida en la sala (DelPro), en el tanque (el caudalímetro, o los despachos que cargó el tambo) y en el camión (el comprador).</p>
       <p><b>De kg a litros.</b> DelPro mide en kg, contando también las lecturas que marca como incompletas. Se pasan a litros con un factor
         medido con datos de un tambo: es una calibración, no una conversión física.</p>
       <p><b>Los días.</b> Cada día se compara consigo mismo y solo cuentan los que DelPro ya cerró. Una carga de medianoche puede quedar en
@@ -2626,6 +2675,7 @@
       <button type="button" class="secundario" id="cfg-probar-caudalimetro">Probar caudalímetro</button>
       <div class="aviso" id="cfg-prueba-caudalimetro" role="status" style="margin-top:6px"></div>
     </div>
+    <div class="aviso" id="cfg-planilla-tambo" style="margin-top:6px" hidden>Lo que midió el tambo se carga en Entrega de Leche, «Despachos de leche», por Excel o a mano.</div>
 
     <h3>Usina láctea</h3>
     <div class="cfg-campos">
@@ -2652,6 +2702,8 @@
       <button type="button" class="secundario" id="cfg-probar-usina" style="margin-top:8px">Probar usina</button>
       <div class="aviso" id="cfg-prueba-usina" role="status" style="margin-top:6px"></div>
     </div>
+
+    <div class="aviso" id="cfg-planilla-usina" style="margin-top:6px" hidden>Lo que informa la usina se carga en Entrega de Leche, «Despachos de leche», por Excel o a mano.</div>
 
     <h3>Alimentación</h3>
     <div class="cfg-campos">

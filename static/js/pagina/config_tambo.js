@@ -90,6 +90,7 @@ function pintarMixerOne(cfg) {
 function mostrarMilky() {
   const origen = document.getElementById('cfg-caudalimetro').value;
   document.getElementById('cfg-milky').hidden = origen !== 'cicla';
+  document.getElementById('cfg-planilla-tambo').hidden = origen !== 'planilla';
   document.getElementById('cfg-probar-caudalimetro-cont').hidden = !['cicla', 'delpro'].includes(origen);
 }
 function pintarMilky(cfg) {
@@ -114,7 +115,9 @@ function pintarMilky(cfg) {
 
 // --- La Serenísima de este tambo: usuario, contraseña y su número allá ------------------------------------------------
 function mostrarLaser() {
-  document.getElementById('cfg-laser').hidden = document.getElementById('cfg-usina-lactea').value !== 'la_serenisima';
+  const usina = document.getElementById('cfg-usina-lactea').value;
+  document.getElementById('cfg-laser').hidden = usina !== 'la_serenisima';
+  document.getElementById('cfg-planilla-usina').hidden = usina !== 'planilla';
 }
 function pintarLaser(cfg) {
   document.getElementById('cfg-laser-usuario').value = cfg.laser_usuario || '';

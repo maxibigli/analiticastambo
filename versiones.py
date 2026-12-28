@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.22", "2026-12-28", (
+        "Entrega de Leche: «Despachos de leche», para cargar por Excel o a mano lo que midió el tambo y lo que informó la usina. Antes de guardar se ve qué entra y qué tiene error, y repetir un archivo no duplica.",
+        "Configuración: el caudalímetro puede ser «Planilla o carga manual» y la usina, «Planilla de control». Con eso el tambo tiene la comparación diaria, el balance de leche y la grasa y proteína en Alimentación.",
+        "La comparación con el comprador también sirve con los despachos cargados en DelPro, no solo con el caudalímetro.",
+    )),
     ("2.21", "2026-12-28", (
         "Ficha de la vaca: el mérito y la herencia cuentan todas las mastitis cargadas en DelPro, con cualquiera de sus nombres. Antes faltaban las tóxicas, las clínicas y las sépticas, y en La Martina todas. Las vacas que las tuvieron bajan de puntaje.",
         "La Martina: el mérito también cuenta sus metritis («MET») y sus rengueras («RENCA»).",

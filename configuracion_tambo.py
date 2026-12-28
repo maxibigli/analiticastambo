@@ -43,13 +43,15 @@ SISTEMAS_ACTIVIDAD_LABEL = {
 # despachos cargados en DelPro (menú Leche > Despachos de leche, ver despachos_delpro.py) en vez
 # del caudalímetro. Vive en este mismo campo porque es la misma pregunta -- ¿de dónde salen las
 # cargas de leche? -- y así no se agrega un segundo selector que pueda contradecir al primero.
-CAUDALIMETROS = ["sin_caudalimetro", "cicla", "haasten", "delpro"]
+# "planilla" tampoco: es lo que el tambo carga en LactIA por Excel o a mano (ver despachos_planilla.py).
+CAUDALIMETROS = ["sin_caudalimetro", "cicla", "haasten", "delpro", "planilla"]
 CAUDALIMETROS_LABEL = {
-    "sin_caudalimetro": "Sin caudalímetro", "cicla": "CICLA", "haasten": "Haasten",
-    "delpro": "DelPro (despachos cargados en DelPro)",
+    "sin_caudalimetro": "Sin caudalímetro", "cicla": "CICLA", "haasten": "Haasten (todavía sin conectar)",
+    "delpro": "DelPro (despachos cargados en DelPro)", "planilla": "Planilla o carga manual",
 }
-USINAS_LACTEAS = ["sin_datos", "la_serenisima"]
-USINAS_LACTEAS_LABEL = {"sin_datos": "Sin datos", "la_serenisima": "La Serenísima"}
+USINAS_LACTEAS = ["sin_datos", "la_serenisima", "planilla"]
+USINAS_LACTEAS_LABEL = {"sin_datos": "Sin datos", "la_serenisima": "La Serenísima",
+                        "planilla": "Planilla de control (Excel o a mano)"}
 
 # Mismos ids que espera `proveedores.de()` (ver proveedores/__init__.py).
 SISTEMAS_ALIMENTACION = ["haasten", "delpro", "mixerone"]
@@ -62,7 +64,7 @@ PRECIOS_MIXERONE = ["usd_tn", "no"]
 # De dónde salen primero la grasa, la proteína y la lactosa de la conversión (ver composicion_leche.py). Si a la elegida
 # le falta el dato, se usan las otras.
 SOLIDOS_FUENTES = ["control", "usina", "manual"]
-SOLIDOS_FUENTES_LABEL = {"control": "Control lechero (cada vaca)", "usina": "La Serenísima (leche entregada)",
+SOLIDOS_FUENTES_LABEL = {"control": "Control lechero (cada vaca)", "usina": "Usina (leche entregada)",
                          "manual": "Cargados a mano"}
 
 # Mismos ids que espera `tambos.tipo_sala()`. "robot" queda afuera: no hay

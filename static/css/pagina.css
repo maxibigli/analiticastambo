@@ -1197,3 +1197,13 @@
     .cfg-campos > .cfg-campo { flex: 1 1 130px; }
     .cfg-campos > .cfg-campo > :is(input, select) { width: 100% !important; }
   }
+
+  /* Entrega de Leche, «Despachos de leche»: la carga por Excel o a mano. */
+  .desp-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 10px 0; }
+  .desp-botones a { color: var(--accent); font-size: 14px; }
+  .desp-acciones { white-space: nowrap; }
+  .desp-acciones button { padding: 4px 9px; font-size: 12.5px; }
+  .desp-anulada td { color: var(--text-secondary); text-decoration: line-through; }
+  .desp-anulada .desp-acciones { text-decoration: none; }
+  #desp-vista, #desp-form { margin: 12px 0; }
+  #desp-form-campos input { padding: 7px 8px; max-width: 170px; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; font: inherit; }

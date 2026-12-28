@@ -8,6 +8,7 @@ import balance_leche
 import cicla
 import configuracion_tambo
 import despachos_delpro
+import despachos_planilla
 import laserenisima
 
 import app as nucleo
@@ -23,7 +24,8 @@ def _refresh_cicla_async(tambo, desde, hasta, cuenta):
     nucleo._de_fondo(key, calcular)
 
 
-ORIGENES_CARGAS = {"cicla": "Caudalímetro (CICLA / Milky)", "delpro": "DelPro (despachos)"}
+ORIGENES_CARGAS = {"cicla": "Caudalímetro (CICLA / Milky)", "delpro": "DelPro (despachos)",
+                   "planilla": "Planilla o carga manual"}
 
 
 def _origen_cargas(tambo: str, pedido: str | None = None) -> str:
@@ -33,13 +35,15 @@ def _origen_cargas(tambo: str, pedido: str | None = None) -> str:
     configurar es el caudalímetro, que es lo que hacía siempre."""
     if pedido in ORIGENES_CARGAS:
         return pedido
-    return "delpro" if configuracion_tambo.config_de(tambo).get("caudalimetro") == "delpro" else "cicla"
+    elegido = configuracion_tambo.config_de(tambo).get("caudalimetro")
+    return elegido if elegido in ("delpro", "planilla") else "cicla"
 
 
 def _origenes_disponibles(tambo: str) -> list[dict]:
     """Las fuentes que tiene sentido ofrecer en el selector de la pantalla: el caudalímetro solo si
     el tambo tiene el de Milky (ver `_tambo_con_milky`); DelPro siempre, que es su propia base."""
-    ids = (["cicla"] if nucleo._tambo_con_milky(tambo) else []) + ["delpro"]
+    ids = ((["cicla"] if nucleo._tambo_con_milky(tambo) else []) + (["planilla"] if nucleo._planilla_del_tambo(tambo) else [])
+           + ["delpro"])
     return [{"id": i, "label": ORIGENES_CARGAS[i]} for i in ids]
 
 
@@ -83,8 +87,15 @@ def api_cicla_cargas():
         desde, hasta = hasta, desde
 
     tambo = nucleo._tambo_del_request()
-    if _origen_cargas(tambo, request.args.get("origen")) == "delpro":
+    origen = _origen_cargas(tambo, request.args.get("origen"))
+    if origen == "delpro":
         return _respuesta_despachos_delpro(tambo, desde, hasta)
+    if origen == "planilla":
+        cargas = despachos_planilla.cargas(tambo, desde, hasta)
+        return jsonify({"origen": origen, "origen_label": ORIGENES_CARGAS[origen], "origenes": _origenes_disponibles(tambo),
+                        "desde": desde.isoformat(), "hasta": hasta.isoformat(), "cargas": cargas,
+                        "resumen": cicla.resumen(cargas), "incompleto": False, "uso_interno": [],
+                        "calidad": despachos_delpro.calidad_resumen(cargas)})
 
     cuenta, motivo = nucleo._conexion_milky(tambo)
     if cuenta is None:
@@ -142,6 +153,13 @@ def api_laser_entregas():
     todavía no tiene entregas (el mes recién arranca y La Serenísima publica con días de
     demora) devuelve el anterior con un `aviso`, en vez de una pantalla en cero."""
     tambo = nucleo._tambo_del_request()
+    if nucleo._planilla_de_la_usina(tambo):
+        inicio = datetime.date.today().replace(day=1)
+        fin_anterior = inicio - datetime.timedelta(days=1)
+        return _respuesta_entregas({"actual": despachos_planilla.entregas(tambo, inicio),
+                                    "anterior": despachos_planilla.entregas(tambo, fin_anterior.replace(day=1), fin_anterior)},
+                                   "Este mes todavía no tiene entregas de la usina cargadas: se muestra el mes anterior.",
+                                   {"fuente": "planilla", "fuente_label": "La planilla de la usina"})
     cx, motivo = nucleo._conexion_laser(tambo)
     if cx is None:
         return jsonify({"error": motivo}), 400
@@ -158,7 +176,14 @@ def api_laser_entregas():
         nucleo._cache_set(key, data)
     elif not fresh:
         _refresh_laser_async(tambo, cx)
+    return _respuesta_entregas(data, "El período actual todavía no tiene entregas publicadas (La Serenísima las carga "
+                                     "con unos días de demora): se muestra el período anterior.",
+                               {"fuente": "la_serenisima", "fuente_label": f"La Serenísima, tambo {cx['tambo']}",
+                                "tambo_serenisima": cx["tambo"]})
 
+
+def _respuesta_entregas(data: dict, aviso_anterior: str, fuente: dict):
+    """El mes pedido (`?periodo=`) o, sin pedirlo, el actual, y el anterior si el actual no tiene nada."""
     actual, anterior = data.get("actual") or [], data.get("anterior") or []
     pedido = request.args.get("periodo")
     if pedido not in ("actual", "anterior"):
@@ -167,13 +192,13 @@ def api_laser_entregas():
     entregas = actual if mostrado == "actual" else anterior
     aviso = None
     if pedido is None and mostrado == "anterior":
-        aviso = ("El período actual todavía no tiene entregas publicadas (La Serenísima las carga "
-                 "con unos días de demora): se muestra el período anterior.")
+        aviso = aviso_anterior
     elif not entregas:
-        aviso = "Este período no tiene entregas publicadas."
+        aviso = ("Ese mes no tiene entregas de la usina cargadas." if fuente["fuente"] == "planilla"
+                 else "Este período no tiene entregas publicadas.")
     litros = [e["litros"] for e in entregas if e["litros"] is not None]
     return jsonify({
-        "periodo": mostrado, "aviso": aviso, "tambo_serenisima": cx["tambo"],
+        "periodo": mostrado, "aviso": aviso, **fuente,
         "desde": entregas[0]["fecha"] if entregas else None,
         "hasta": entregas[-1]["fecha"] if entregas else None,
         "entregas": entregas,
@@ -191,8 +216,8 @@ def api_laser_entregas():
 @nucleo.app.get("/api/entregas/comparar")
 @auth.requiere_rol("admin")
 def api_entregas_comparar():
-    """Compara, por día, los litros medidos por el caudalímetro (CICLA) contra
-    los litros OFICIALES recibidos por el comprador (La Serenísima)."""
+    """Compara, por día, los litros que midió el tambo (caudalímetro, planilla o despachos de DelPro) contra los que informó
+    la usina (La Serenísima o su planilla)."""
     hoy = datetime.date.today()
     try:
         hasta = (datetime.datetime.strptime(request.args["hasta"], "%Y-%m-%d").date()
@@ -205,19 +230,30 @@ def api_entregas_comparar():
         desde, hasta = hasta, desde
 
     tambo = nucleo._tambo_del_request()
-    cuenta, motivo = nucleo._conexion_milky(tambo)
-    if cuenta is None:
-        return jsonify({"error": motivo}), 400
-    cx, motivo = nucleo._conexion_laser(tambo)
-    if cx is None:
-        return jsonify({"error": motivo}), 400
+    origen, usina_a_mano = _origen_cargas(tambo), nucleo._planilla_de_la_usina(tambo)
+    cuenta = cx = None
+    if origen == "cicla":
+        cuenta, motivo = nucleo._conexion_milky(tambo)
+        if cuenta is None:
+            return jsonify({"error": motivo}), 400
+    if not usina_a_mano:
+        cx, motivo = nucleo._conexion_laser(tambo)
+        if cx is None:
+            return jsonify({"error": motivo}), 400
 
     try:
-        data_c = nucleo._cargas_cicla(tambo, desde, hasta, *cuenta)
+        if origen == "planilla":
+            data_c = {"cargas": despachos_planilla.cargas(tambo, desde, hasta)}
+        elif origen == "delpro":
+            cargas, incompleto = despachos_delpro.obtener_cargas(tambo, desde, hasta)
+            data_c = {"cargas": cargas, "incompleto": incompleto}
+        else:
+            data_c = nucleo._cargas_cicla(tambo, desde, hasta, *cuenta)
     except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": f"CICLA: {exc}"}), 502
+        return jsonify({"error": f"{'DelPro' if origen == 'delpro' else 'CICLA'}: {exc}"}), 502
     try:
-        data_l = nucleo._entregas_laser(tambo, cx)
+        data_l = ({"entregas": despachos_planilla.entregas(tambo, desde, hasta)} if usina_a_mano
+                  else nucleo._entregas_laser(tambo, cx))
     except Exception as exc:  # noqa: BLE001
         return jsonify({"error": f"La Serenísima: {exc}"}), 502
 
@@ -254,7 +290,7 @@ def api_entregas_comparar():
         })
 
     resumen_c = cicla.resumen(data_c["cargas"])
-    return jsonify({"desde": desde_s, "hasta": hasta_s, "dias": puntos,
+    return jsonify({"desde": desde_s, "hasta": hasta_s, "dias": puntos, "origen": origen,
                     "cicla_incompleto": data_c.get("incompleto", False),
                     "cargas_venta": len(cargas_venta),
                     "cargas_totales": len(data_c["cargas"]),

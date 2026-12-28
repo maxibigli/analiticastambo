@@ -199,10 +199,12 @@ function cargarDatosDePagina(id) {
     limpiarComparar();
     limpiarCicla();
     limpiarBalance();
+    limpiarDespachos();
     activarAPedido('cicla-info', cargarCicla, 'las cargas de leche', DEMORA);
     activarAPedido('comparar-info', cargarComparar, 'la comparación con el comprador', DEMORA);
     activarAPedido('balance-info', cargarBalance, 'el balance de leche', DEMORA);
     cargarLaser();
+    cargarDespachos();
   }
   else if (id === 'salud') cargarSalud();
   else if (id === 'tareas') cargarTareas();

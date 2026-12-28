@@ -207,3 +207,7 @@ costos_recria.json.tmp
 # VPN: locales, equipos y claves publicas de cada instalacion (ver vpn.py). La clave privada no esta aca.
 vpn_config.json
 vpn_config.json.tmp
+
+# Despachos de leche cargados por planilla o a mano, propio de cada instalación.
+entregas_leche.db
+entregas_leche.db-journal

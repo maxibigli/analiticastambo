@@ -325,7 +325,7 @@ class TestJavaScript(unittest.TestCase):
         const escHtml = s => String(s), fmt = v => String(v), hoyISO = () => '2026-12-07', menosDias = () => '2026-12-01';
         const graficaUmbral = id => { dibujados.push(id); return { destroy: () => borrados.push(id) }; };
         const SERIES = [], pedirJSON = url => { pedidos.push(url); return new Promise((si, no) => colgados.push({ si, no })); };
-        const de = numero => ({ periodo: 'actual', tambo_serenisima: numero, desde: '1/12/2026', hasta: '2/12/2026',
+        const de = numero => ({ periodo: 'actual', tambo_serenisima: numero, fuente_label: 'La Serenísima, tambo ' + numero, desde: '1/12/2026', hasta: '2/12/2026',
           aviso: null, resumen: { total_entregas: 1, litros_total: Number(numero) },
           entregas: [{ fecha_entrega: '1/12/2026 10:00', litros: 1, ufc: 1, temperatura: 3 }] });
     """

@@ -386,7 +386,8 @@ def _config_para_el_navegador(tambo: str, cfg: dict) -> dict:
                            "entorno" if laserenisima.cuenta_del_entorno()[0] else None)
     cfg["milky_cuenta"] = ("tambo" if cfg.get("milky_usuario") or cfg["milky_contrasena_configurada"] else
                            "entorno" if all(cicla.credenciales()) else None)
-    cfg["usina_lactea"] = "la_serenisima" if laserenisima.elegida(tambo, cfg) else "sin_datos"
+    cfg["usina_lactea"] = ("la_serenisima" if laserenisima.elegida(tambo, cfg) else
+                           "planilla" if cfg.get("usina_lactea") == "planilla" else "sin_datos")
     return cfg
 
 
@@ -535,7 +536,7 @@ def api_guardar_configuracion():
     # cachean 6 horas el costo con eso adentro) y de qué mixer son los datos de alimentación.
     sensibles = ("precio_leche", "tipo_cambio", "sistema_alimentacion",
                  "mixerone_usuario", "mixerone_contrasena", "mixerone_cliente", "precios_mixerone",
-                 "hora_cambio_dia", "caudalimetro", "milky_usuario", "milky_contrasena")
+                 "hora_cambio_dia", "caudalimetro", "usina_lactea", "milky_usuario", "milky_contrasena")
     antes = [cfg_anterior.get(c) for c in sensibles]
     usina_antes = nucleo._conexion_laser(tambo)             # con qué se consultaba La Serenísima (o por qué no se podía)
     if not auth.es_superadmin() and not _sacar_campos_de_origen(tambo, datos, cfg_anterior):

@@ -43,10 +43,10 @@ function pintarBalanceTarjetas(d) {
       [`Camión, según ${fuente}`, l(t.lts_camion), `${contra(t.desvio_sala_camion_pct, 'la sala')} Son ${entNum(t.lts_despachado)} entregados y ${entNum(t.lts_uso_interno)} de uso interno.`]);
   } else {
     cifras.push(['Sala, según DelPro', l(t.lts_delpro), 'Solo los días cerrados.'],
-      ['Tanque, según el caudalímetro', l(t.lts_milky), contra(t.desvio_sala_tanque_pct, 'la sala')]);
+      [`Tanque, según ${d.tanque_fuente === 'planilla' ? 'la planilla del tambo' : 'el caudalímetro'}`, l(t.lts_milky), contra(t.desvio_sala_tanque_pct, 'la sala')]);
     if (d.comprador_disponible) cifras.push([`Camión, según ${fuente}`, l(t.lts_comprador),
       t.desvio_tanque_camion_pct == null ? 'Sin días para comparar.' : `El tanque vendió ${entNum(t.lts_venta)}: ${contra(t.desvio_tanque_camion_pct, 'lo reconocido')}`]);
-    if (t.lts_otros_destinos != null) cifras.push(['A otros destinos', `${entNum(t.lts_otros_destinos)} litros`,
+    if (t.lts_otros_destinos != null && d.tanque_fuente !== 'planilla') cifras.push(['A otros destinos', `${entNum(t.lts_otros_destinos)} litros`,
       t.pct_otros_destinos == null ? '' : `${entNum(t.pct_otros_destinos, 1)}% de lo que salió del tanque: guachera y cargas sin clasificar.`]);
     if (d.comprador_disponible && t.valor_dif_camion != null) cifras.push(['Diferencia en plata, estimada', balPesos(t.valor_dif_camion),
       `${balLitros(t.lts_dif_camion)} entre tanque y camión, a $${entNum(p.valor, 2)} por litro${p.estimado ? ', un precio estimado' : ''}.`]);
@@ -56,7 +56,7 @@ function pintarBalanceTarjetas(d) {
   if (v != null && d.tramo_mayor) notas.push(Math.abs(v) > d.umbral
     ? `La diferencia más grande del período está ${BAL_TRAMOS[d.tramo_mayor].toLowerCase()}: ${balPct(v)}.`
     : `En todo el período ningún tramo se pasa del ${entNum(d.umbral)}%.`);
-  if (t.valor_dif_camion != null) notas.push('La plata no es una pérdida confirmada: puede ser la calibración del caudalímetro, una carga que cambió de día o merma.');
+  if (t.valor_dif_camion != null) notas.push('La plata no es una pérdida confirmada: puede ser la calibración de los equipos, una carga que cambió de día o merma.');
   else if (d.tanque_disponible && d.comprador_disponible && t.lts_dif_camion != null && !p.valor)
     notas.push('Falta el precio de la leche para pasar la diferencia a plata: se carga en Configuración.');
   document.getElementById('balance-cascada').innerHTML = (notas.length ? `<p class="rend-que">${escHtml(notas.join(' '))}</p>` : '')
@@ -74,7 +74,7 @@ function pintarBalanceTabla(d, tramos) {
     ...tramos.map(t => [BAL_TRAMOS[t], x => balChip(x, t)]),
     tq && con && ['Diferencia tanque y camión', x => precio && x.valor_dif_camion != null
       ? escHtml(balPesos(x.valor_dif_camion)) + balChico(balLitros(x.lts_dif_camion)) : escHtml(balLitros(x.lts_dif_camion))],
-    tq && ['A otros destinos (litros)', x => entNum(x.lts_otros_destinos)],
+    tq && d.tanque_fuente !== 'planilla' && ['A otros destinos (litros)', x => entNum(x.lts_otros_destinos)],
   ].filter(Boolean);
   document.getElementById('balance-tabla').innerHTML = `<table class="lac-table rcs-tabla"><thead><tr>${col.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${
     d.dias.slice().reverse().map(x => `<tr class="${x.cerrado || x.kg == null ? '' : 'bal-sin-cerrar'}">${col.map(c => `<td>${c[1](x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -111,6 +111,7 @@ async function cargarBalance() {
       d.dias.length ? `Del ${valorTarea(d.desde)} al ${valorTarea(d.hasta)}: ${cerrados} ${cerrados === 1 ? 'día cerrado' : 'días cerrados'} en DelPro, ${pasan} con más de ${entNum(d.umbral)}% de diferencia`
         + `${corridas ? ` y ${corridas} con la fecha corrida` : ''}.` : `No hay datos del ${valorTarea(d.desde)} al ${valorTarea(d.hasta)}.`,
       d.tanque_disponible && !d.comprador_disponible ? 'Sin datos del camión.' : '',
+      d.tanque_fuente === 'planilla' ? 'La leche que no se despachó (guachera) no está en la planilla y aparece como diferencia de la sala al tanque.' : '',
       d.camion_fuente === 'delpro' ? 'Los litros del camión son los cargados en DelPro, no una medición.' : '',
       d.cicla_incompleto ? 'Pueden faltar cargas del caudalímetro: probá con menos días.' : '', ...(d.avisos || [])].filter(Boolean).join(' ');
     $('balance-cuerpo').hidden = !d.dias.length;
@@ -160,7 +161,7 @@ async function cargarLaser(periodo) {
   limpiarLaser();
   const pedido = laserPedido, tambo = tamboActual, vigente = () => pedido === laserPedido && tambo === tamboActual;
   const txt = document.getElementById('laser-periodo-txt');
-  txt.textContent = 'Leyendo la página de La Serenísima…';
+  txt.textContent = 'Leyendo lo que informó la usina…';
   try {
     // Sin `periodo` el servidor elige: el actual, o el anterior si el actual todavía no tiene
     // entregas (arranca vacío cada mes). Con `periodo` (botones de la tarjeta) respeta lo pedido.
@@ -170,7 +171,7 @@ async function cargarLaser(periodo) {
     const r = d.resumen, ent = d.entregas;
     document.querySelectorAll('#laser-periodo [data-periodo]').forEach(b =>
       b.setAttribute('aria-pressed', String(b.dataset.periodo === d.periodo)));
-    txt.textContent = `La Serenísima, tambo ${d.tambo_serenisima}${d.desde ? `, del ${entFecha(d.desde)} al ${entFecha(d.hasta)}` : ''}.`;
+    txt.textContent = `${d.fuente_label}${d.desde ? `, del ${entFecha(d.desde)} al ${entFecha(d.hasta)}` : ''}.`;
     const av = document.getElementById('laser-aviso');
     av.hidden = !d.aviso;
     av.textContent = d.aviso || '';

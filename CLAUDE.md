@@ -6127,3 +6127,18 @@ Pedido del tambo: los 18 valores del «Gráfico de rendimiento del ordeño» de 
     `BlockOverride`; que los eventos se sumen; y en qué tabla está `ManualID` (se busca antes de nombrarla; si no está, «sin dato»). Se cotejan con la solapa
     «Detalle» del mismo ordeño. La pantalla lo dice en «Cómo se calcula cada valor»: al comprobarlo, sacar ese aviso.
   * Pruebas: `tests/test_detallado.py`. Visto en el navegador con datos inventados.
+
+## Despachos de leche por Excel o a mano (28/12/2026)
+
+Pedido del tambo, para San José: sin caudalímetro ni portal de la usina conectados, cargar lo que mide el tambo y lo que informa la usina. Diseño:
+`docs/superpowers/specs/2026-12-28-despachos-por-planilla-design.md`. `despachos_planilla.py`, `rutas/despachos.py`, `static/js/pagina/despachos.js`.
+
+  * Se elige en ⚙ Configuración: caudalímetro = `planilla` y/o usina = `planilla`. Se carga en Entrega de Leche › «Despachos de leche» (solo se ve con alguna de las dos).
+  * `entregas_leche.db` (fuera de git). Una fila no se borra: se anula. Cuándo dos filas son la misma: encabezado del módulo.
+  * **De dónde salen las mediciones**: `app._planilla_del_tambo` y `_planilla_de_la_usina`. Un uso nuevo de las cargas o de la usina mira eso antes de
+    `_conexion_milky` y `_conexion_laser`.
+  * Los títulos del Excel que se reconocen están en `MODELOS` y `_OTROS_TITULOS`. Las células y las bacterias van en miles por ml; **sin verificar** que el
+    Excel de DelPro las traiga así.
+  * La leche que no se despacha (guachera) no está en la planilla: aparece como diferencia de la sala al tanque.
+  * **Falta**: «Excel propio de la usina» (hace falta un archivo real con filas), el caudalímetro Haasten (nunca se conectó) y probarlo con datos reales. Leer
+    `.xls` necesita `xlrd` (lo instala `actualizar.bat`).

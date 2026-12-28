@@ -147,8 +147,8 @@ const pesos = v => v == null ? '—'
 const litros = v => v == null ? '—' : fmtDec(v, 1) + ' l';
 
 // De dónde salieron la grasa, la proteína y la lactosa (ver composicion_leche.py).
-const CV_ORIGEN = { control: 'control', usina: 'La Serenísima', manual: 'a mano' };
-const CV_ORIGEN_LARGO = { control: 'el control lechero', usina: 'La Serenísima', manual: 'lo cargado a mano' };
+const CV_ORIGEN = { control: 'control', usina: 'usina', manual: 'a mano' };
+const CV_ORIGEN_LARGO = { control: 'el control lechero', usina: 'la usina', manual: 'lo cargado a mano' };
 const cvValores = v => `grasa ${fmtDec(v.grasa, 2)}%, proteína ${fmtDec(v.proteina, 2)}%` +
   (v.lactosa ? `, lactosa ${fmtDec(v.lactosa, 2)}%` : '');
 const cvAviso = (texto, nivel = 'atencion') => `<span class="rp-e" data-nivel="${nivel}">${texto}</span>`;
@@ -158,7 +158,7 @@ function cvTextoComposicion(d) {
   const usadas = ['control', 'usina', 'manual'].filter(f => (r.fuentes_usadas || []).includes(f) || porVaca[f]);
   if (!usadas.length) {
     if (!r.grupos_confiables) return '';
-    return `${cvAviso('Sin grasa ni proteína.')} No hay control lechero, ni dato de La Serenísima, ni valores cargados a mano
+    return `${cvAviso('Sin grasa ni proteína.')} No hay control lechero, ni dato de la usina, ni valores cargados a mano
       para el período. Para ver los sólidos, cargalos en Configuración, Alimentación, o cargá el control lechero en DelPro.` +
       (comp.sin_usina ? ` ${escHtml(comp.sin_usina)}` : '');
   }
@@ -168,7 +168,7 @@ function cvTextoComposicion(d) {
   const paraQuienes = `el mismo para ${usadas.includes('control') ? 'las vacas sin control' : 'todas las vacas'}`;
   if (usadas.includes('usina') && comp.usina) {
     const u = comp.usina;
-    partes.push(`La Serenísima: ${cvValores(u)}, ${paraQuienes} (promedio de ${fmt(u.entregas)} ` +
+    partes.push(`usina: ${cvValores(u)}, ${paraQuienes} (promedio de ${fmt(u.entregas)} ` +
       `entregas del ${valorTarea(u.desde)} al ${valorTarea(u.hasta)}` +
       (u.fuera_del_periodo ? '; no hay entregas con análisis dentro del período' : '') + ')');
   }
@@ -615,7 +615,7 @@ function pintarConversionHistorica() {
   const comp = sem.filter(s => !s.parcial), t = d.tendencia || {}, ult = comp[comp.length - 1];
   const mesesSol = meses.filter(m => m.conversion_solidos != null), solUlt = mesesSol[mesesSol.length - 1];
   const origenMes = m => m.fuente === 'control' ? `Control del ${valorTarea(m.control)}`
-    : m.fuente === 'usina' ? 'La Serenísima' : m.fuente === 'manual' ? 'Cargado a mano' : 'Sin grasa ni proteína';
+    : m.fuente === 'usina' ? 'Lo que informó la usina' : m.fuente === 'manual' ? 'Cargado a mano' : 'Sin grasa ni proteína';
   const sinComposicion = meses.length - mesesSol.length, compo = d.composicion || {};
   document.getElementById('ch-kpis').innerHTML = entCifras([
     ['Última semana completa', ult ? `${fmtDec(ult.conversion, 2)} l` : '—', ult ? `Por kg de materia seca. Semana del ${valorTarea(ult.desde)}.` : 'Sin semanas completas.'],
@@ -625,7 +625,7 @@ function pintarConversionHistorica() {
     ['Corregida por energía', solUlt && solUlt.conversion_lce != null ? `${fmtDec(solUlt.conversion_lce, 2)} kg` : '—',
       !solUlt ? 'Sin grasa ni proteína.' : solUlt.lactosa == null ? 'Sin lactosa medida.' : `Con lactosa de ${fmtDec(solUlt.lactosa, 2)}%.`]]);
   document.getElementById('ch-composicion').innerHTML = !sinComposicion ? ''
-    : `${cvAviso(`${sinComposicion === 1 ? 'Un mes' : `${fmt(sinComposicion)} meses`} sin grasa ni proteína.`)} No hay control lechero, ni dato de La Serenísima, ni valores cargados a mano
+    : `${cvAviso(`${sinComposicion === 1 ? 'Un mes' : `${fmt(sinComposicion)} meses`} sin grasa ni proteína.`)} No hay control lechero, ni dato de la usina, ni valores cargados a mano
       en Configuración, Alimentación. La tabla muestra solo la leche.` + (compo.sin_usina ? ` ${escHtml(compo.sin_usina)}` : '');
 
   // --- Semana a semana ---

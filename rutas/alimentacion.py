@@ -399,7 +399,7 @@ def api_alimentacion_conversion_historica():
             out[(lote, datetime.date.fromisoformat(fecha))] = v
         return out
 
-    usina = data.get("usina") or {}
+    usina = nucleo._usina_guardada(tambo, data)
     composicion = composicion_leche.preparar_historia(configuracion_tambo.config_de(tambo), usina.get("entregas"),
                                                       usina.get("sin_dato"))
     salida = conversion_historica.armar(

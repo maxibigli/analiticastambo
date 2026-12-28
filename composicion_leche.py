@@ -3,7 +3,7 @@
 
 Tres fuentes:
   * `control`  el control lechero de DelPro, medido vaca por vaca (es lo de siempre).
-  * `usina`    lo que informa La Serenísima de cada entrega: el mismo análisis para todas las vacas.
+  * `usina`    lo que informa la usina (La Serenísima, o la planilla cargada) de cada entrega: el mismo análisis para todas las vacas.
   * `manual`   lo cargado a mano en ⚙ Configuración › Alimentación: también igual para todas.
 
 El tambo elige cuál va primero y, si a esa le falta el dato, se prueba con las otras. Que no haya ninguna NUNCA deja el
@@ -18,7 +18,7 @@ _ORDEN = {"control": ("control", "usina", "manual"),
           "usina": ("usina", "control", "manual"),
           "manual": ("manual", "control", "usina")}
 # Cómo se dice el origen detrás de «grasa y proteína …».
-FRASES = {"control": "del control lechero", "usina": "de La Serenísima", "manual": "cargadas a mano"}
+FRASES = {"control": "del control lechero", "usina": "de la usina", "manual": "cargadas a mano"}
 
 
 def _numero(valor):
@@ -73,6 +73,9 @@ def de_la_usina(entregas, desde: datetime.date = None, hasta: datetime.date = No
     if not filas:
         return None
     dentro = [f for f in filas if (desde is None or f[0] >= desde) and (hasta is None or f[0] <= hasta)]
+    if not dentro:                       # las más recientes: una planilla puede tener años
+        limite = max(f[0] for f in filas) - datetime.timedelta(days=62)
+        filas = [f for f in filas if f[0] > limite]
     return {**_promediar(dentro or filas), "fuera_del_periodo": not dentro}
 
 

@@ -568,7 +568,7 @@ class ElTableroDiceDeDondeSalio(vencidos.TableroBase):
     def test_con_la_usina_lo_dice(self):
         lce = self.detalles({"conversion_lce_tambo": 1.7, "grupos_confiables": 3, "grupos_con_solidos": 3,
                              "fuentes_usadas": ["usina"], "pct_lactosa_medida": 100})
-        self.assertIn("grasa y proteína de La Serenísima", lce["detalle"])
+        self.assertIn("grasa y proteína de la usina", lce["detalle"])
 
     def test_sin_dato_de_ningun_lado_dice_que_hacer_y_da_la_de_leche(self):
         lce = self.detalles({"conversion_lce_tambo": None, "grupos_confiables": 3, "grupos_con_solidos": 0,

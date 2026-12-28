@@ -73,7 +73,7 @@ class TestComparar(Base):
         """Red para el refactor: la respuesta de /api/entregas/comparar no cambia."""
         r = self.client.get("/api/entregas/comparar" + URL)
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.get_json(), GOLDEN_COMPARAR)
+        self.assertEqual(r.get_json(), {**GOLDEN_COMPARAR, "origen": "cicla"})
 
 
 class TestBalance(Base):
