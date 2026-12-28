@@ -55,6 +55,14 @@ class LaConsultaDeCadaTambo(unittest.TestCase):
         self.assertIn("+ 21 - 1) / 21 * 21, f.celo)", sql)
         self.assertIn("ISNULL(b.ToBeCulled, 0) = 0", sql)
 
+    def test_chequeos_usa_el_filtro_de_delpro(self):
+        with mock.patch.object(parametros, "valor", lambda clave, tambo, defecto=None: {"aviso_control_gestacion": 2}[clave]):
+            sql = app._sql_de("tarea:chequeo_prenez", "ponderosa_local")
+        self.assertIn("<= DATEADD(day, 2, CAST(GETDATE() AS date))", sql)
+        self.assertIn("DATEDIFF(day, i.DateAndTime, GETDATE()) <= 310", sql)
+        self.assertNotIn("-120", sql)
+        self.assertNotIn("ISNULL(b.ToBeCulled, 0) = 0", sql)       # DelPro no saca a las de descarte de esta lista
+
     def test_para_secar_lista_las_que_faltan_secar_y_no_las_secas(self):
         dias = {"dias_gestacion": 280, "dias_secado": 45}
         with mock.patch.object(parametros, "valor", lambda clave, tambo, defecto=None: dias[clave]):

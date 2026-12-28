@@ -14,6 +14,9 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.10", "2026-12-28", (
+        "Tareas pendientes: «Chequeos de preñez pendientes» es la misma lista que «Diagnóstico de gestación por hacer» de DelPro. Llega hasta 310 días desde la última inseminación (antes, 120 días de atraso) y dice cuáles están marcadas para descarte.",
+    )),
     ("2.9", "2026-12-28", (
         "Tareas pendientes: «Vacas y novillas para inseminar» es la misma lista que «Inseminación esperada» de DelPro. Suma las novillas con edad de servicio, saca las marcadas para descarte y espera al próximo celo de la que tiene uno cargado.",
         "Rendimiento Sala, en la rotativa: las sesiones se separan por los horarios cargados en DelPro. Si una suma ordeños de otra tanda, la pantalla lo avisa y muestra cuánto rindió la tanda principal.",

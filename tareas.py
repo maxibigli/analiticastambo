@@ -30,9 +30,13 @@ EDAD_NOVILLA = "/*edad de servicio*/"
 CICLO = "/*ciclo de celo*/"
 CELO_ANTES = "/*atencion antes del celo*/"
 CELO_DESPUES = "/*atencion despues del celo*/"
+AVISO_CHEQUEO = "/*aviso antes del chequeo*/"
 
 # Cuántos días hacia adelante entra una vaca en «Vacas para secar»: los mismos de la lista «Secado esperado» de DelPro.
 SECADO_DIAS = 15
+
+# «Chequeos de preñez pendientes»: el tope desde la última inseminación, fijo en el filtro `PregCheckDue` de DelPro (no es un parámetro del tambo).
+CHEQUEO_MAX_DIAS = 310
 
 # Celo sin inseminar: cuánto hacia atrás se mira. Pasado ese tiempo el momento de inseminar ya se fue (la vaca vuelve al celo a los ~21
 # días); un celo más viejo es un dato del historial, no una tarea.
@@ -64,18 +68,24 @@ TAREAS = {
     },
     "chequeo_prenez": {
         "titulo": "Chequeos de preñez pendientes",
-        "descripcion": "Vacas inseminadas sin confirmar preñez, con fecha de "
-                       "chequeo ya alcanzada (inseminación de los últimos 120 días).",
+        "descripcion": "La lista «Diagnóstico de gestación por hacer» de DelPro: vacas y novillas inseminadas, sin confirmar preñez y con la fecha de "
+                       f"chequeo ya alcanzada. No están las que llevan más de {CHEQUEO_MAX_DIAS} días desde la última inseminación.",
+        # La fórmula `PregCheckDue` y el filtro del mismo nombre. No saca a las marcadas para descarte. Dom 27/12/2026, La Ponderosa: 687, igual que DelPro.
         "sql": f"""
             SELECT b.Number AS vaca, r.LactationNumber AS lactancia,
                    CAST(r.ExpectedPregnancyCheckDate AS date) AS fecha_chequeo,
                    DATEDIFF(day, r.ExpectedPregnancyCheckDate, GETDATE()) AS dias_atraso,
-                   DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche
+                   DATEDIFF(day, i.DateAndTime, GETDATE()) AS dias_inseminada,
+                   DATEDIFF(day, r.LastLactationChangeDate, GETDATE()) AS dias_en_leche,
+                   CASE WHEN b.ToBeCulled = 1 THEN 'Sí' ELSE '' END AS para_descarte
             FROM AnimalReproductionInfo r
             JOIN BasicAnimal b ON b.OID = r.Animal
+            JOIN AnimalLatestHistoryIndex ix ON ix.Animal = r.Animal AND ix.GCRecord IS NULL
+            JOIN AbstractAnimalEvent i ON i.OID = ix.Insemination AND i.GCRecord IS NULL
             WHERE r.GCRecord IS NULL AND b.GCRecord IS NULL AND b.ExitDate IS NULL AND {DEL_TAMBO}
               AND b.Number > 0 AND r.IsInseminated = 1 AND r.IsPregnant = 0
-              AND r.ExpectedPregnancyCheckDate BETWEEN DATEADD(day, -120, GETDATE()) AND GETDATE()
+              AND CAST(r.ExpectedPregnancyCheckDate AS date) <= DATEADD(day, {AVISO_CHEQUEO}, CAST(GETDATE() AS date))
+              AND DATEDIFF(day, i.DateAndTime, GETDATE()) <= {CHEQUEO_MAX_DIAS}
             ORDER BY r.ExpectedPregnancyCheckDate
         """,
     },
@@ -224,7 +234,7 @@ def consulta(plantilla: str, tambo: str) -> str:
                    .replace(DEL_TAMBO_O_SIN_RODEO, rebano.filtro_del_animal("b.OID", herd))
     for marca, clave in ((ESPERA, "espera_voluntaria"), (GESTACION, "dias_gestacion"), (PERIODO_SECO, "dias_secado"),
                          (EDAD_NOVILLA, "novillas_primera_ia"), (CICLO, "ciclo_celo"), (CELO_ANTES, "aten_antes_celo"),
-                         (CELO_DESPUES, "aten_despues_celo")):
+                         (CELO_DESPUES, "aten_despues_celo"), (AVISO_CHEQUEO, "aviso_control_gestacion")):
         if marca in sql:
             sql = sql.replace(marca, str(int(parametros.valor(clave, tambo))))
     return sql

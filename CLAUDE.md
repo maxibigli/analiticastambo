@@ -334,6 +334,9 @@ así que una tarea se cierra cuando DelPro muestra la acción, no con un botón 
     base). **Todo lo que corra algo de `_SQL` pasa por `app._sql_de`.** Tratamientos, retiro de leche y patas conservan a la vaca que quedó
     sin rodeo (`filtro_del_animal`). Copia de La Ponderosa al 20/11/2026, antes → después: para inseminar 706 → 168, para secar 121 → 40,
     chequeos 576 → 542; celos, tratamientos y retiro, igual. Prueba: `tests/test_tareas_por_tambo.py`.
+  * **«Chequeos de preñez pendientes» = la lista «Diagnóstico de gestación por hacer» de DelPro (28/12/2026).** Fecha de chequeo alcanzada
+    (con el aviso previo del tambo) y hasta 310 días desde la última inseminación, el tope fijo del filtro `PregCheckDue`. DelPro **no** saca
+    a las marcadas para descarte de esta lista (sí de «para inseminar»): salen con «Sí» en su columna.
   * Pruebas: `tests/test_tareas_renguera.py`. Visto en el navegador con datos inventados. **Falta** `actualizar.bat` en SERVER-DELPRO y verlo con la
     base real (las dos consultas nuevas solo pasaron el validador de solo lectura).
   * **«Vacas para secar» = las que faltan secar (27/12/2026).** Antes listaba `IsDryingOff = 1`, que son las que YA están secas. Ahora:

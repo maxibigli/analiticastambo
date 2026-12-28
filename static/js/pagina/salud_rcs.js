@@ -753,7 +753,7 @@ function abrirTarea(id) {
 }
 
 const TITULO_COLUMNA = { vaca: 'Vaca', lactancia: 'Lactancia', dias_en_leche: 'Días en leche', celo: 'Celo', horas_desde_el_celo: 'Horas desde el celo',
-  fecha_chequeo: 'Chequeo previsto', dias_atraso: 'Días de atraso', ultimo_parto: 'Último parto', edad_dias: 'Edad en días', ultimo_celo: 'Último celo', diagnostico: 'Diagnóstico',
+  fecha_chequeo: 'Chequeo previsto', dias_atraso: 'Días de atraso', dias_inseminada: 'Días desde la inseminación', para_descarte: 'Para descarte', ultimo_parto: 'Último parto', edad_dias: 'Edad en días', ultimo_celo: 'Último celo', diagnostico: 'Diagnóstico',
   fin_tratamiento: 'Fin del tratamiento', fin_retiro: 'Fin del retiro', dias_restantes: 'Días que faltan',
   secado_esperado: 'Secado esperado', dias_al_secado: 'Días hasta el secado', parto_esperado: 'Parto esperado' };
 const tituloColumna = c => TITULO_COLUMNA[c] || String(c).replace(/_/g, ' ').replace(/^./, l => l.toUpperCase());
