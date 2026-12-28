@@ -108,3 +108,19 @@ def guardar_foto(carpeta: str, nombre_con_ext: str, datos: bytes) -> str:
     with open(os.path.join(carpeta, ruta_rel), "wb") as f:
         f.write(datos)
     return ruta_rel
+
+
+# --- Cómo se llama cada enfermedad en DelPro -----------------------------------------------------------------------------------------
+# El nombre del diagnóstico lo escribe cada tambo, o lo trae el DelPro nuevo: «Mastitis 1/4 P.D.», «Mastitis Tóx. Aguda», «Clinical
+# mastitis», «Septic mastitis», «MAST» (La Martina). Mérito, Herencia y Tareas usan ESTA lista: con una cada uno, a cada cual le faltaban
+# otros. «Alta Mastitis» es el fin del tratamiento, no un caso.
+MASTITIS_LIKE = ["%mastitis%", "mast"]
+MASTITIS_NO_LIKE = ["alta%"]
+# «MET» es la metritis de La Martina (confirmado por el tambo el 28/12/2026). Exacto, sin comodín: otros nombres empiezan igual.
+METRITIS_LIKE = ["metritis%", "met"]
+
+
+def sql_diagnostico(patrones: list) -> str:
+    """Condición de SQL: el nombre del diagnóstico (alias `tn` y `dg`) coincide con alguno, sin mirar mayúsculas ni acentos."""
+    diag = "COALESCE(tn.ItemValue, dg.Description, '') COLLATE Latin1_General_CI_AI"
+    return "(" + " OR ".join(f"{diag} LIKE '{p}'" for p in patrones) + ")"

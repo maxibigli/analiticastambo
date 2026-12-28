@@ -14,6 +14,7 @@ Todas usan tablas livianas (AnimalReproductionInfo, BasicAnimal,
 DiagnosisTreatmentEvent) para no saturar el SQL Express.
 """
 
+import comunes
 import merito
 import parametros
 import rebano
@@ -44,8 +45,8 @@ CHEQUEO_MAX_DIAS = 310
 CELO_DIAS = 3
 
 # El nombre del diagnóstico de un tratamiento (`tn`/`dg`), sin mirar mayúsculas ni acentos.
-_ES_MASTITIS = "COALESCE(tn.ItemValue, dg.Description, '') COLLATE Latin1_General_CI_AI LIKE '%mastitis%'"
-_ES_ALTA = "COALESCE(tn.ItemValue, dg.Description, '') COLLATE Latin1_General_CI_AI LIKE 'alta%'"      # «Alta Mastitis»: el fin de un caso
+_ES_MASTITIS = comunes.sql_diagnostico(comunes.MASTITIS_LIKE)
+_ES_ALTA = comunes.sql_diagnostico(comunes.MASTITIS_NO_LIKE)      # «Alta Mastitis»: el fin de un caso
 
 TAREAS = {
     "celo_sin_inseminar": {

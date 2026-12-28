@@ -76,21 +76,21 @@ PESOS = {"produccion": 40, "sanidad": 25, "fertilidad": 25, "longevidad": 10}
 #
 # Los patrones se comparan en minúsculas y sin acentos (COLLATE en SQL).
 ENFERMEDADES = {
-    # Mastitis por cuarto: 'Mastitis 1/4 P.D.', 'A.I.', 'P.I.', 'A.D.' y la
-    # genérica 'Mastitis'. NO entra 'Alta Mastitis', que es el alta del
-    # tratamiento y duplicaría el caso.
+    # Todos los nombres con que se carga (ver `comunes.MASTITIS_LIKE`). NO entra
+    # 'Alta Mastitis', que es el alta del tratamiento y duplicaría el caso.
     "mastitis": {"peso": 0.40, "label": "Mastitis",
-                 "like": ["mastitis 1/4%", "mastitis"],
-                 "excluir": ["alta mastitis%"]},
+                 "like": comunes.MASTITIS_LIKE,
+                 "excluir": comunes.MASTITIS_NO_LIKE},
     # Patología podal: es la segunda causa de descarte después de la ubre y
     # afecta producción por menor consumo. 'Desvasada' sola parece ser rutina
     # preventiva (1.031 casos), así que solo entra la correctiva y las lesiones.
+    # «RENCA» es la renguera de La Martina (confirmado por el tambo el 28/12/2026).
     "podal": {"peso": 0.25, "label": "Patología podal",
-              "like": ["dermatitis digital%", "renga%", "demat digit%",
+              "like": ["dermatitis digital%", "renga%", "renca", "demat digit%",
                        "desvasado correctivo%"],
               "excluir": []},
     "metritis": {"peso": 0.15, "label": "Metritis",
-                 "like": ["metritis%"], "excluir": []},
+                 "like": comunes.METRITIS_LIKE, "excluir": []},
     # Defecto ESTRUCTURAL, no un episodio: una ubre incompleta no se cura y
     # limita a la vaca toda la vida. Por eso pesa aunque aparezca una sola vez.
     "ubre": {"peso": 0.12, "label": "Ubre incompleta",

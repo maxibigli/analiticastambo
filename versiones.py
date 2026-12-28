@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.21", "2026-12-28", (
+        "Ficha de la vaca: el mérito y la herencia cuentan todas las mastitis cargadas en DelPro, con cualquiera de sus nombres. Antes faltaban las tóxicas, las clínicas y las sépticas, y en La Martina todas. Las vacas que las tuvieron bajan de puntaje.",
+        "La Martina: el mérito también cuenta sus metritis («MET») y sus rengueras («RENCA»).",
+        "Tareas pendientes: en La Martina, «Mastitis para revisar» y «Vacas para secar» ya reconocen las mastitis cargadas.",
+    )),
     ("2.20", "2026-12-28", (
         "Configuración: «Caudalímetro» y «Usina láctea» son dos sectores aparte. El caudalímetro ahora tiene su usuario y su contraseña para cada tambo; vacíos, sigue la cuenta del servidor.",
         "Cada sector tiene un botón para probar la cuenta antes de guardar: dice si conectó y cuántas cargas o entregas ve, o por qué no.",

@@ -60,7 +60,7 @@ class ParaSecar(unittest.TestCase):
         db.validate_sql(sql)
         for c in ("leche_por_dia", "ultimo_ordeno", "AS rcs", "control_lechero", "mastitis_lactancia"):
             self.assertIn(c, sql)
-        self.assertIn("NOT COALESCE(tn.ItemValue, dg.Description, '') COLLATE Latin1_General_CI_AI LIKE 'alta%'", sql)
+        self.assertIn("NOT (COALESCE(tn.ItemValue, dg.Description, '') COLLATE Latin1_General_CI_AI LIKE 'alta%')", sql)
 
 
 class LaTarjeta(Base):

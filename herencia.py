@@ -54,9 +54,9 @@ ANIOS_MIN = 0.5
 EDAD_INICIO_ANIOS = 2
 
 
-# QUÉ SE CUENTA COMO ENFERMEDAD: solo "Mastitis 1/4…" y "Metritis…", con el
-# MISMO criterio de prefijo que `_bt_01_casos.py` (el script que armó los 568
-# casos de mastitis y 79 de metritis del backtest del índice). Los demás
+# QUÉ SE CUENTA COMO ENFERMEDAD: las mastitis, con todos los nombres con que se
+# cargan (`comunes.MASTITIS_LIKE`, los mismos que el mérito), y las metritis (`comunes.METRITIS_LIKE`). El
+# backtest del índice (568 mastitis y 79 metritis) usó solo "Mastitis 1/4…". Los demás
 # diagnósticos de DelPro incluyen cosas que no son inicio de enfermedad (Alta,
 # Vacía, Desvasado Correctivo) y separarlas bien exige la misma lista de
 # exclusión del backtest — se deja para cuando haga falta. La clasificación
@@ -85,10 +85,8 @@ def consultas_historia() -> dict:
     NO filtra `ExitDate IS NULL` en las madres: la madre de una vaca activa puede haberse ido del rodeo hace años, y su
     historia sigue valiendo.
     """
-    col = "COLLATE Latin1_General_CI_AI"
-    diag = "COALESCE(tn.ItemValue, dg.Description, '')"
-    mastitis = f"{diag} {col} LIKE 'mastitis 1/4%'"
-    metritis = f"{diag} {col} LIKE 'metritis%'"
+    mastitis = f"{comunes.sql_diagnostico(comunes.MASTITIS_LIKE)} AND NOT {comunes.sql_diagnostico(comunes.MASTITIS_NO_LIKE)}"
+    metritis = comunes.sql_diagnostico(comunes.METRITIS_LIKE)
     return {
         # El número de la madre de cada vaca activa (se repite si tiene varias hijas).
         "hijas": """
