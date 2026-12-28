@@ -10,7 +10,8 @@ import subprocess
 import unittest
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-INCLUIDAS = ("_vigilat.html", "_pantalla.html", "_devolucion_config.html", "_ia_config.html", "_ia_equipo.html")
+INCLUIDAS = ("_vigilat.html", "_pantalla.html", "_devolucion_config.html", "_ia_config.html", "_ia_equipo.html",
+             "_vpn.html")
 EMOJIS = "[\U0001F300-\U0001FAFF☀-➿⏩-⏺]"
 
 
@@ -46,8 +47,8 @@ class TestDiseno(unittest.TestCase):
 
     def test_cada_pestana_tiene_nombre_y_no_se_repite(self):
         nombres = re.findall(r'data-tab="\w+"[^>]*>([^<]+)</button>', self.html[:self.html.index("cfg-sec")])
-        self.assertEqual(len(nombres), 18)
-        self.assertEqual(len(set(nombres)), 18)
+        self.assertEqual(len(nombres), 19)
+        self.assertEqual(len(set(nombres)), 19)
         self.assertEqual("General" in nombres, True)
 
     def test_no_se_perdio_ningun_campo(self):

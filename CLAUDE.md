@@ -191,6 +191,23 @@ MixerOne y solo mira `tambos.DEFAULT_TAMBO`.
     SERVER-DELPRO (en la PC de desarrollo la consulta por vaca se corta por memoria). Medido en la copia local: fallas
     0,9 s y baja producción 0,7 s; con 15 % de caída salieron 69 vacas el 18/11/2026 (sobre todo enfermería y baja).
 
+## Configuración › VPN: llegar a equipos de otra red (28/12/2026)
+
+`vpn.py` + `templates/_vpn.html` + `rutas/vpn.py` (`/api/vpn*`, administradores que ven toda la instalación). WireGuard en Windows: este servidor escucha en UDP 13232 y el
+MikroTik de cada local lo llama. Es del SERVIDOR, no de un tambo.
+
+  * **Por qué cada local tiene IP propia (10.201.0.10+N)**: las dos redes pueden usar las mismas direcciones (el servidor y la
+    grabadora de un local tienen la misma IP, cada uno en su red). El MikroTik traduce (dst-nat) la dirección de la VPN al equipo real; en Cámaras va la de la VPN.
+  * **Secretos**: la clave privada vive solo en `C:\ProgramData\LactiaVPN\wg-lactia.conf` (SYSTEM y Administradores). La API no la
+    devuelve y no se usa `wg show dump`, que la imprime. `vpn_config.json` (fuera de git) tiene solo claves públicas.
+  * **Exige** WireGuard para Windows instalado y LactIA corriendo como Administrador para prender, apagar o cambiar claves. El túnel es
+    un servicio de Windows: sigue andando aunque LactIA se reinicie.
+  * El archivo del MikroTik (RouterOS 7) se puede volver a importar cuando cambian los equipos: conserva la clave y no toca otras VPN
+    que ya tenga. Solo TCP, y los locales no pueden iniciar conexiones hacia el servidor.
+  * **Límite**: el local tiene que poder llegar a la dirección del servidor. Si ninguno de los dos tiene IP pública hace falta un punto
+    de encuentro (un VPS), que esta pantalla no maneja.
+  * **Sin probar todavía**: el túnel real en SERVER-DELPRO y el archivo en el MikroTik. Las pruebas usan un Windows de mentira.
+
 ## Panel de despliegue: actualizar la base de datos desde una carpeta (15/11/2026)
 
 Diseño: `docs/superpowers/specs/2026-11-15-panel-base-de-datos-design.md`. Plan: `docs/superpowers/plans/2026-11-15-panel-base-de-datos.md`.

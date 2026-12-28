@@ -1,0 +1,273 @@
+{# Configuración › VPN (ver vpn.py). Va incluida en index.html; el script va dentro de una función para no pisar
+   nombres del principal. #}
+{% raw %}
+<section class="cfg-sec" id="config-vpn-card" hidden>
+  <style>
+    #config-vpn-card h3 { margin: 22px 0 8px; font-size: 14px; color: var(--accent); }
+    #config-vpn-card .vp-fila { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: flex-end; }
+    #config-vpn-card .vp-campo { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--text-secondary); min-width: 0; }
+    #config-vpn-card input { background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--baseline);
+      border-radius: 6px; padding: 7px 8px; font: inherit; max-width: 100%; box-sizing: border-box; }
+    #config-vpn-card .vp-sitio { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+    #config-vpn-card .vp-equipo { margin-top: 10px; }
+    #config-vpn-card .vp-clave { font-family: monospace; overflow-wrap: anywhere; }
+    #config-vpn-card .vp-sub { margin: 14px 0 0; font-size: 13px; font-weight: 600; }
+    #config-vpn-card ol { margin: 8px 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
+    #config-vpn-card .vp-bien { color: var(--good); font-weight: 600; }
+    #config-vpn-card .vp-mal { color: var(--critical); font-weight: 600; }
+  </style>
+
+  <h2>VPN</h2>
+  <span class="aviso">Para llegar a equipos que están en otra red, como la grabadora de cámaras de un local. Vale para todo
+    el servidor, no solo para el tambo elegido arriba.</span>
+
+  <h3>Este servidor</h3>
+  <div id="vp-situacion" role="status"></div>
+  <div class="vp-fila" style="margin-top:10px">
+    <button type="button" id="vp-activar" hidden>Activar VPN</button>
+    <button type="button" class="secundario" id="vp-apagar" hidden>Apagar VPN</button>
+    <button type="button" class="secundario" id="vp-actualizar">Actualizar estado</button>
+  </div>
+  <div id="vp-publica" class="aviso" style="margin-top:10px" hidden>Clave pública de este servidor:
+    <span class="vp-clave" id="vp-publica-valor"></span></div>
+  <label class="vp-campo" style="margin-top:12px">Dirección a la que llaman los locales
+    <input type="text" id="vp-direccion" placeholder="IP o nombre de internet" style="width:260px"></label>
+  <div class="aviso" style="margin-top:4px">La IP o el nombre con el que se llega desde afuera al router de este servidor. Ese
+    router tiene que pasar el puerto <b>UDP 13232</b> a este servidor.</div>
+
+  <h3>Locales</h3>
+  <div id="vp-sitios"></div>
+  <button type="button" class="secundario" id="vp-agregar">+ Agregar local</button>
+
+  <div class="vp-fila" style="margin-top:16px;align-items:center">
+    <button type="button" id="vp-guardar" disabled>Guardar</button>
+    <span class="aviso" id="vp-estado" role="status"></span>
+  </div>
+
+  <details style="margin-top:18px">
+    <summary>Cómo conectar un local nuevo</summary>
+    <ol>
+      <li>Activá la VPN y guardá la dirección a la que llaman los locales.</li>
+      <li>Agregá el local con sus equipos (IP y puerto que tienen <b>allá</b>) y guardá.</li>
+      <li>Descargá el archivo del MikroTik, subilo por Winbox (Files) y en la Terminal corré
+        <code>/import</code> con el nombre del archivo.</li>
+      <li>El MikroTik muestra su clave pública: pegala en el local y guardá.</li>
+      <li>Tocá «Probar equipos». Si cambiás los equipos, descargá e importá el archivo de nuevo.</li>
+    </ol>
+  </details>
+</section>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let datos = null, sitios = [], original = '', ocupado = false;
+
+  const post = (url, cuerpo) => pedirJSON(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo || {}),
+  });
+  // Lo que se guarda, sin los datos de estado que manda el servidor.
+  const cuerpo = () => ({
+    direccion: $('vp-direccion').value.trim(),
+    sitios: sitios.map(s => ({ id: s.id, nombre: s.nombre, clave: s.clave, equipos: s.equipos })),
+  });
+  const cambiado = () => datos !== null && JSON.stringify(cuerpo()) !== original;
+
+  function decir(texto, mal) {
+    $('vp-estado').textContent = texto || '';
+    $('vp-estado').classList.toggle('vp-mal', !!mal);
+  }
+
+  function hace(s) {
+    return s < 90 ? `hace ${s} s` : s < 5400 ? `hace ${Math.round(s / 60)} min` : `hace ${Math.round(s / 3600)} h`;
+  }
+
+  function conexion(s) {
+    if (!s.ip_vpn) return 'Sin guardar todavía.';
+    const dir = `Dirección en la VPN: <b>${esc(s.ip_vpn)}</b>. `;
+    if (!s.claveGuardada) return dir + 'Falta la clave pública del MikroTik.';
+    if (datos.servicio !== 'andando') return dir + 'VPN apagada.';
+    if (s.conectado === null) return dir + 'Sin permiso para ver la conexión (LactIA no corre como Administrador).';
+    if (s.conectado) return dir + `<span class="vp-bien">Conectado</span> (${hace(s.saludo_hace_s)})`;
+    return dir + `<span class="vp-mal">Sin conexión</span>` + (s.saludo_hace_s === null
+      ? ' (todavía no se conectó nunca desde que se prendió la VPN)' : ` (última vez ${hace(s.saludo_hace_s)})`);
+  }
+
+  function pintarSitios() {
+    $('vp-sitios').innerHTML = sitios.length ? sitios.map((s, i) => `
+      <div class="vp-sitio" data-i="${i}">
+        <div class="vp-fila">
+          <label class="vp-campo">Nombre del local
+            <input type="text" data-s="nombre" value="${esc(s.nombre)}" maxlength="40" style="width:200px"></label>
+          <label class="vp-campo" style="flex:1 1 300px">Clave pública del MikroTik
+            <input type="text" data-s="clave" value="${esc(s.clave)}" autocomplete="off" spellcheck="false"
+                   placeholder="La muestra el MikroTik al importar el archivo" style="width:100%;font-family:monospace"></label>
+          <button type="button" class="secundario" data-accion="quitar-sitio">Quitar local</button>
+        </div>
+        <div class="aviso" style="margin-top:8px">${conexion(s)}</div>
+        <div class="vp-sub">Equipos</div>
+        ${s.equipos.map((e, j) => `
+          <div class="vp-fila vp-equipo" data-j="${j}">
+            <label class="vp-campo">Nombre
+              <input type="text" data-e="nombre" value="${esc(e.nombre)}" maxlength="40" placeholder="Grabadora" style="width:160px"></label>
+            <label class="vp-campo">IP en el local
+              <input type="text" data-e="ip" value="${esc(e.ip)}" placeholder="192.168.1.200" style="width:140px"></label>
+            <label class="vp-campo">Puerto
+              <input type="number" data-e="puerto" value="${esc(e.puerto)}" min="1" max="65535" style="width:90px"></label>
+            <button type="button" class="secundario" data-accion="quitar-equipo" >Quitar equipo</button>
+            ${s.ip_vpn && e.puerto_vpn ? `<span class="aviso">LactIA lo ve en <b>${esc(s.ip_vpn)}:${esc(e.puerto_vpn)}</b>
+              ${Number(e.puerto) === 554 ? '<button type="button" class="secundario" data-accion="camaras">Usar en Cámaras</button>' : ''}</span>` : ''}
+          </div>`).join('')}
+        <div class="vp-fila" style="margin-top:12px">
+          <button type="button" class="secundario" data-accion="agregar-equipo">+ Equipo</button>
+          <button type="button" class="secundario" data-accion="archivo">Descargar archivo del MikroTik</button>
+          <button type="button" class="secundario" data-accion="probar">Probar equipos</button>
+        </div>
+        <div class="aviso" data-prueba role="status" style="margin-top:8px"></div>
+      </div>`).join('') : '<p class="aviso">Todavía no hay locales cargados.</p>';
+  }
+
+  function pintarServidor() {
+    const d = datos, partes = [];
+    partes.push(d.servicio === 'andando' ? '<span class="vp-bien">● VPN activa</span>'
+      : d.servicio === 'parado' ? '<span class="vp-mal">● VPN instalada pero detenida</span>' : '● VPN apagada');
+    if (!d.instalado) partes.push(`<br>Falta instalar WireGuard en este servidor:
+      <a href="https://www.wireguard.com/install/" target="_blank" rel="noopener">wireguard.com/install</a>.`);
+    if (!d.admin) partes.push(`<br>LactIA no está corriendo como Administrador. Windows lo exige para prender, apagar o cambiar
+      la VPN: cerrala en el servidor y volvé a abrirla con «Ejecutar como administrador».`);
+    $('vp-situacion').innerHTML = partes.join('');
+    $('vp-activar').hidden = d.servicio === 'andando';
+    $('vp-apagar').hidden = d.servicio === 'no';
+    $('vp-publica').hidden = !d.config.clave_publica;
+    $('vp-publica-valor').textContent = d.config.clave_publica;
+  }
+
+  function botones() {
+    const puede = datos && datos.instalado && datos.admin && !ocupado;
+    $('vp-activar').disabled = $('vp-apagar').disabled = !puede;
+    $('vp-guardar').disabled = ocupado || !cambiado();
+  }
+
+  function aplicar(d) {
+    datos = d;
+    sitios = d.config.sitios.map(s => ({ ...s, claveGuardada: !!s.clave }));
+    $('vp-direccion').value = d.config.direccion;
+    original = JSON.stringify(cuerpo());
+    pintarServidor();
+    pintarSitios();
+    botones();
+  }
+
+  async function correr(mensaje, tarea, listo) {
+    if (ocupado) return;
+    ocupado = true;
+    decir(mensaje);
+    botones();
+    try {
+      const d = await tarea();
+      aplicar(d);
+      decir(d.aviso ? `${listo} ${d.aviso}` : listo);
+    } catch (e) {
+      decir(e.message, true);
+    } finally {
+      ocupado = false;
+      botones();
+    }
+  }
+
+  window.cargarVpn = async function () {
+    if (ocupado) return;
+    if (cambiado()) return decir('Hay cambios sin guardar.');
+    await correr('Cargando…', () => pedirJSON('/api/vpn'), '');
+  };
+
+  $('vp-actualizar').addEventListener('click', () => window.cargarVpn());
+  $('vp-guardar').addEventListener('click', () => correr('Guardando…', () => post('/api/vpn', cuerpo()), 'Guardado.'));
+  $('vp-activar').addEventListener('click', () => {
+    if (cambiado()) return decir('Primero guardá los cambios.', true);
+    correr('Activando… puede tardar unos segundos.', () => post('/api/vpn/activar'), 'VPN activa.');
+  });
+  $('vp-apagar').addEventListener('click', () => {
+    if (cambiado()) return decir('Primero guardá los cambios.', true);
+    if (!confirm('¿Apagar la VPN? LactIA deja de ver las cámaras y los equipos de todos los locales hasta que la vuelvas a activar.')) return;
+    correr('Apagando…', () => post('/api/vpn/apagar'), 'VPN apagada. Los locales y la clave quedan guardados.');
+  });
+  $('vp-direccion').addEventListener('input', botones);
+
+  $('vp-agregar').addEventListener('click', () => {
+    if (!datos) return;
+    let id = 1;
+    while (sitios.some(s => s.id === id)) id++;
+    sitios.push({ id, nombre: '', clave: '', equipos: [{ nombre: 'Grabadora', ip: '', puerto: 554 }] });
+    pintarSitios();
+    botones();
+  });
+
+  $('vp-sitios').addEventListener('input', ev => {
+    const s = sitios[Number(ev.target.closest('.vp-sitio').dataset.i)];
+    if (ev.target.dataset.s) {
+      s[ev.target.dataset.s] = ev.target.value.trim();
+    } else if (ev.target.dataset.e) {
+      const e = s.equipos[Number(ev.target.closest('.vp-equipo').dataset.j)];
+      e[ev.target.dataset.e] = ev.target.dataset.e === 'puerto' ? Number(ev.target.value) || '' : ev.target.value.trim();
+      if (ev.target.dataset.e === 'puerto') delete e.puerto_vpn;   // el servidor le asigna uno nuevo
+    }
+    botones();
+  });
+
+  $('vp-sitios').addEventListener('click', async ev => {
+    const boton = ev.target.closest('[data-accion]');
+    if (!boton) return;
+    const caja = boton.closest('.vp-sitio'), i = Number(caja.dataset.i), s = sitios[i];
+    const fila = boton.closest('.vp-equipo'), j = fila ? Number(fila.dataset.j) : -1;
+    const prueba = caja.querySelector('[data-prueba]');
+    switch (boton.dataset.accion) {
+      case 'quitar-sitio':
+        if (s.ip_vpn && !confirm(`¿Quitar «${s.nombre}»? Al guardar, LactIA deja de ver sus equipos.`)) return;
+        sitios.splice(i, 1); pintarSitios(); botones(); break;
+      case 'agregar-equipo':
+        s.equipos.push({ nombre: '', ip: '', puerto: '' }); pintarSitios(); botones(); break;
+      case 'quitar-equipo':
+        s.equipos.splice(j, 1); pintarSitios(); botones(); break;
+      case 'camaras':
+        $('cam-nvr-ip').value = s.ip_vpn;
+        $('cam-nvr-puerto').value = s.equipos[j].puerto_vpn;
+        document.querySelector('#config-tabs [data-tab="camaras"]').click();
+        marcarCamarasCambiadas();
+        $('cam-estado').textContent = 'Dirección de la VPN cargada. Falta guardar.';
+        break;
+      case 'archivo':
+      case 'probar': {
+        if (cambiado()) { prueba.textContent = 'Primero guardá los cambios.'; return; }
+        boton.disabled = true;
+        prueba.textContent = boton.dataset.accion === 'probar' ? 'Probando…' : 'Armando el archivo…';
+        try {
+          if (boton.dataset.accion === 'probar') {
+            const r = await post(`/api/vpn/probar/${s.id}`);
+            prueba.innerHTML = r.equipos.length ? r.equipos.map(e => `${esc(e.nombre)} (${esc(e.direccion)}): ${e.responde
+              ? '<span class="vp-bien">responde</span>' : '<span class="vp-mal">no responde</span>'}`).join('<br>')
+              : 'Ese local no tiene equipos cargados.';
+          } else {
+            const r = await pedirJSON(`/api/vpn/mikrotik/${s.id}`);
+            const url = URL.createObjectURL(new Blob([r.texto], { type: 'text/plain' }));
+            const a = document.createElement('a');
+            a.href = url; a.download = r.nombre; a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            prueba.textContent = `Descargado. En el MikroTik: /import ${r.nombre}`;
+          }
+        } catch (e) {
+          prueba.textContent = e.message;
+        } finally {
+          boton.disabled = false;
+        }
+      }
+    }
+  });
+
+  // El estado de la conexión envejece: al entrar a la solapa se vuelve a pedir.
+  document.getElementById('config-tabs').addEventListener('click', ev => {
+    if (ev.target.closest('[data-tab="vpn"]') && datos && !cambiado()) window.cargarVpn();
+  });
+})();
+</script>
+{% endraw %}

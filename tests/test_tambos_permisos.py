@@ -150,7 +150,7 @@ class TestRutasConUnTamboAjeno(Base):
 
     def test_lo_de_la_instalacion_pide_el_tambo_principal(self):
         cliente = self.entrar("encargado")
-        for ruta in ("/api/iot/estado", "/api/alertas/canales", "/api/vigilat/config", "/api/tv/config"):
+        for ruta in ("/api/iot/estado", "/api/alertas/canales", "/api/vigilat/config", "/api/vpn", "/api/tv/config"):
             with self.subTest(ruta=ruta):
                 self.assertEqual(cliente.get(ruta).status_code, 403)
         auth.crear("jefe_local", CLAVE, "admin", [PRINCIPAL])

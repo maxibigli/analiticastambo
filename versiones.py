@@ -18,6 +18,9 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.18", "2026-12-28", (
+        "Configuración, pestaña «VPN»: permite llegar a equipos que están en otra red, como la grabadora de cámaras de un local. Arma el archivo para el MikroTik y prueba si los equipos responden.",
+    )),
     ("2.17", "2026-12-28", (
         "Tareas pendientes, lista nueva «Mastitis para revisar»: vacas con conductividad alta y menos leche que la esperada en los últimos tres días completos. Se sale sola cuando DelPro tiene la mastitis cargada o cuando la vaca se normaliza. Es para mirarles la ubre: no es un diagnóstico ni reemplaza el despunte.",
         "Vacas para secar: ahora muestra la leche por día, el último ordeño, las células del último control y las mastitis cargadas en la lactancia, para decidir cuándo y cómo secar cada una.",

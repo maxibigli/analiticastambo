@@ -225,9 +225,9 @@ def _requerir_login():
     return None
 
 
-# Rutas que no son de un tambo sino de la instalación (el gateway IoT, la UPS, las alertas, Vigilat, la pantalla táctil):
+# Rutas que no son de un tambo sino de la instalación (el gateway IoT, la UPS, las alertas, Vigilat, la pantalla táctil, la VPN):
 # piden poder ver el tambo por defecto. Una ruta nueva de este tipo tiene que caer en alguno de estos prefijos.
-_DE_LA_INSTALACION = ("/api/iot/", "/api/ups/", "/api/lavado_automatico/", "/api/pantalla/", "/api/vigilat/",
+_DE_LA_INSTALACION = ("/api/iot/", "/api/ups/", "/api/lavado_automatico/", "/api/pantalla/", "/api/vigilat/", "/api/vpn",
                       "/api/alertas/", "/api/checklist/config/resumen", "/api/checklist/config/probar_resumen",
                       "/api/tablero/config/probar_resumen", "/api/reporte-repro/config", "/api/reporte-repro/enviar")
 _SE_LIMITAN_SOLAS = frozenset({"/api/vigilat/avisos/recientes"})    # a otro tambo le contesta vacío (la usa la Bitácora)
@@ -3643,6 +3643,7 @@ import rutas.sala_en_vivo  # noqa: E402
 import rutas.salud  # noqa: E402
 import rutas.sensehub  # noqa: E402
 import rutas.televisor  # noqa: E402
+import rutas.vpn  # noqa: E402
 
 
 if __name__ == "__main__":

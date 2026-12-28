@@ -2491,6 +2491,7 @@
     <button class="lac-segment__item" data-tab="lavado_auto" data-instalacion aria-pressed="false">Lavado automático</button>
     <button class="lac-segment__item" data-tab="tv" data-superadmin aria-pressed="false">Modo televisor</button>
     <button class="lac-segment__item" data-tab="camaras" aria-pressed="false">Cámaras</button>
+    <button class="lac-segment__item" data-tab="vpn" data-instalacion aria-pressed="false">VPN</button>
     {% if 'configuracion' in paginas_visibles %}<button class="lac-segment__item" data-tab="ia_analiticas" aria-pressed="false">IA</button>{% endif %}
   </div>
 
@@ -3096,6 +3097,8 @@
   {% include '_vigilat.html' %}
 
   {% include '_pantalla.html' %}
+
+  {% include '_vpn.html' %}
 
   {% if 'devolucion' in paginas_visibles %}{% include '_devolucion_config.html' %}{% endif %}
 

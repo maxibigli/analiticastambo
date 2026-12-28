@@ -203,3 +203,7 @@ costos_tambos.json
 costos_tambos.json.tmp
 costos_recria.json
 costos_recria.json.tmp
+
+# VPN: locales, equipos y claves publicas de cada instalacion (ver vpn.py). La clave privada no esta aca.
+vpn_config.json
+vpn_config.json.tmp

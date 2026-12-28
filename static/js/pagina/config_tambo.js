@@ -210,6 +210,7 @@ async function cargarConfiguracion() {
       cargarHorarioAlertas();
       cargarVigilat();
       cargarPantallaTactil();
+      cargarVpn();
       cargarConexionIot();
       cargarCanalesGateway();
       cargarMapaModbus();

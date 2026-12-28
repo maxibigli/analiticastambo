@@ -297,6 +297,7 @@ document.getElementById('config-tabs').addEventListener('click', ev => {
   document.getElementById('config-lavado-auto-card').hidden = tab !== 'lavado_auto';
   document.getElementById('config-tv-card').hidden = tab !== 'tv';
   document.getElementById('config-camaras-card').hidden = tab !== 'camaras';
+  document.getElementById('config-vpn-card').hidden = tab !== 'vpn';
   const calificacion = document.getElementById('config-calificacion-card');   // solo existe para administradores
   if (calificacion) calificacion.hidden = tab !== 'calificacion';
   const ordenoVivo = document.getElementById('config-ordeno-vivo-card');   // solo existe para administradores
