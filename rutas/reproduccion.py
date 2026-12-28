@@ -624,7 +624,7 @@ def api_tasa_prenez():
     pev = parametros.valor("espera_voluntaria", tambo)
     ciclo = parametros.valor("ciclo_celo", tambo)
     edad = parametros.valor("novillas_primera_ia", tambo, 447)
-    diag = parametros.valor("diag_gestacion_1", tambo, 35)
+    propio = rebano.es_del_tambo(tambo, herd)
 
     key = f"{tambo}:tasa_prenez:{desde}:{hasta}:{tipo}:{herd}"
     data, fresh = nucleo._cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
@@ -644,7 +644,7 @@ def api_tasa_prenez():
                     salida[dim] = {
                         "ventanas": vs,
                         "datos": db.run_query(
-                            tasa_prenez.sql_embudo(vs, tipo, pev, edad, herd, diag),
+                            tasa_prenez.sql_embudo(vs, tipo, pev, edad, herd, propio),
                             tambo=tambo, max_rows=100),
                     }
                 nucleo._cache_set(k, salida)
@@ -861,7 +861,7 @@ def api_reproduccion_inseminacion():
     """Eficacia de la inseminación por inseminador, toro y empresa de semen, ajustada por tipo de vaca (ver `inseminacion.py`).
 
     La lectura de la base (una fila por servicio) se guarda entera y tarda: se calcula en segundo plano y la pantalla
-    reintenta (202). La consulta NO se verificó contra SQL Server real."""
+    reintenta (202)."""
     tambo = nucleo._tambo_del_request()
     fechas = _ins_fechas()
     herd = _ins_rebano(tambo)
@@ -884,7 +884,8 @@ def api_reproduccion_inseminacion():
                 except Exception as exc:  # noqa: BLE001  (sin poder mirar la tabla de semen se sigue sin empresa)
                     nucleo._registrar("inseminacion (columnas de semen)", exc)
                     opcionales = {"empresa": None, "sexado": None}
-                lectura = db.run_query(inseminacion.sql_servicios(desde.isoformat(), hasta.isoformat(), herd, opcionales),
+                lectura = db.run_query(inseminacion.sql_servicios(desde.isoformat(), hasta.isoformat(), herd, opcionales,
+                                                                  rebano.es_del_tambo(tambo, herd)),
                                        tambo=tambo, max_rows=inseminacion.MAX_FILAS)
                 nucleo._cache_set(k, {"columns": lectura["columns"], "rows": lectura["rows"], "opcionales": opcionales,
                                "truncado": bool(lectura.get("truncated")), "desde": desde.isoformat(),

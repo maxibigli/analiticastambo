@@ -19,32 +19,28 @@ celo 563, inseminadas 545, preñadas 229, abortos 33):
     % Concepción   = preñadas / inseminadas      229/545  = 42%  ✓
     % Aborto       = abortos / preñadas          33/229   = 14%  ✓
 
-APTAS es la parte que hubo que reconstruir, porque DDM no guarda una lista de
-elegibles por fecha. Reglas de las VACAS, deducidas el 27/12/2026 comparando
-cuatro períodos de 22 días de La Ponderosa contra el informe de DelPro (no
-están escritas en ningún documento de DelPro). Una vaca es apta si:
+VACAS: salen del HISTORIAL de DelPro (`HistoryAnimalReproductionInfo` y
+`HistoryAnimalLactationInfo`), que es de donde las cuenta su propio informe. Con
+los eventos no se llega: los cargados tarde o borrados después solo quedan
+consistentes ahí. Todo es de la lactancia que la vaca tenía al terminar el
+período (un aborto avanzado abre una lactancia). Una vaca es apta si:
 
-  * no estaba preñada al empezar. Un ABORTO termina la preñez igual que un
-    parto: la que abortó vuelve a ser apta;
-  * seguía en el rodeo y sin decisión de descarte (de esta lactancia) el
-    último día del período;
-  * estuvo disponible más de la mitad del período: pasada la espera
-    voluntaria y sin una inseminación vieja que espera chequeo. Cuando pasan
-    más días que «Diagnóstico de gestación 1» desde su último servicio, sin
-    celo, chequeo ni aborto posteriores, deja de contar como disponible.
+  * tiene al menos UN servicio en esa lactancia, aunque sea posterior al
+    período. DelPro NO cuenta a la que nunca se inseminó. Como eso mejora el
+    porcentaje, LactIA muestra al lado cuántas son (`sin_servicio`);
+  * seguía en el rodeo el último día y no estaba marcada para descarte antes;
+  * no estaba preñada al empezar. Un ABORTO termina la preñez igual que un parto;
+  * pasó la espera voluntaria antes de la mitad del período (12 días o más de 22).
 
-    período de 2026    DelPro (aptas/insem./preñ./abortos)   con estas reglas
-    09/01 al 30/01     358 / 184 /  65 /  6                  359 / 182 /  64 /  6
-    04/07 al 25/07     399 / 238 / 103 / 16                  400 / 237 / 106 / 17
-    08/09 al 29/09     519 / 312 / 167 /  1                  516 / 306 / 165 /  1
-    05/12 al 26/12     483 / 222 /   0 /  0                  486 / 222 /   0 /  0
-
-Hasta ese día alcanzaba con cruzar la espera voluntaria el último día y daba
-322, 482, 609 y 567 aptas. El rebaño sale de `rebano.filtro_del_animal`.
+Reglas deducidas el 28/12/2026 contra la lista de animales del informe de DelPro
+de La Ponderosa (no están escritas en ningún documento suyo): 16 períodos
+seguidos de 22 días, 6.180 vacas aptas, 3.233 inseminadas, 1.242 preñadas y 105
+abortos, sin ninguna diferencia. Las reglas anteriores (27/12/2026), sobre los
+eventos, quedaban a 3 aptas y 6 inseminadas o menos por período.
 
 NOVILLAS: es apta la que al terminar el ciclo ya tenía la edad de primera
 inseminación y todavía no había empezado su primera lactancia, aunque haya
-parido después (con las mismas condiciones de rodeo y preñez que las vacas). La
+parido después (que siguiera en el rodeo y no estuviera preñada al empezar). La
 fecha de la primera lactancia sale del historial de DelPro
 (`HistoryAnimalLactationInfo`, unido por `HistoryAnimal.ReferenceId`), y un
 parto cargado antes del final del ciclo la descarta. A la que HOY figura en
@@ -53,32 +49,17 @@ que nunca dieron leche). Quedan afuera las que ya parieron y no tienen esa
 fecha (llegaron paridas). Hasta el 27/11/2026 se pedía lactancia 0 HOY, y las
 que después parieron —las que se preñaron— desaparecían de los ciclos viejos.
 
-DelPro TAMBIÉN cuenta a las vacas que se fueron DESPUÉS del período. El informe de
-referencia es el de TODOS los rebaños del ciclo del 10/06/2025 al
-30/06/2025 (medido con la regla anterior; se identificó el 26/11/2026 porque da exactamente las 522 con
-celo y 494 inseminadas que daba la app): contándolas, ese ciclo da 1.119
-aptas (el informe, 1.112; copia del 20/11/2026) y con solo las que siguen en
-un rodeo daría 742.
+DelPro TAMBIÉN cuenta a las vacas que se fueron DESPUÉS del período.
 
 El período de espera NO está hardcodeado: sale de `ReproductionSetting` vía
 `parametros.py` (este tambo lo tiene en 53 días, no en los 50 por defecto).
 Lo mismo la duración del ciclo de celo (21 días).
 
-ABORTOS: son los de las preñeces logradas en el ciclo POR LAS APTAS (igual que
-las preñadas), y dentro de la gestación de esa preñez (con eso los ciclos
-recientes dan cero, como en DelPro). Hasta el 26/11/2026 no se miraban las
-aptas ni el rebaño y se contaban abortos de cualquier animal de la base,
-incluidos los de otros tambos: en el ciclo de referencia daba 77 (38 %) contra
-los 33 (14 %) del informe. Con las aptas da 31 (15,4 %; copia del
-20/11/2026).
+ABORTOS: son los de las preñeces logradas en el ciclo POR LAS APTAS, igual que
+las preñadas (con eso los ciclos recientes dan cero, como en DelPro).
 
-LO QUE NO CIERRA:
-
-  * Las NOVILLAS no se compararon con DelPro: de lo de arriba solo toman que
-    el aborto termina la preñez.
-  * El informe de 2025 mezcla todos los rebaños de la base y se sacó con otra
-    espera voluntaria: sirve para preñadas y abortos (229 y 33, ahora
-    exactos), no para calibrar las aptas.
+LO QUE NO CIERRA: las NOVILLAS no se compararon con DelPro y siguen saliendo de
+los eventos. «Con celo» tampoco se comparó.
 """
 import datetime
 
@@ -97,7 +78,7 @@ DIM_MES = "mes"
 
 RANGO_MAX_DIAS = 800
 
-# Tope de días después de la concepción dentro del cual un aborto pertenece a
+# Novillas: tope de días después de la concepción dentro del cual un aborto pertenece a
 # esa preñez. Pasado eso, la gestación llegó a término.
 GESTACION_MAX = 290
 
@@ -129,92 +110,111 @@ def ventanas(desde: str, hasta: str, dimension: str, ciclo_dias: int) -> list:
 
 
 def sql_embudo(ventanas_lista: list, tipo: str, pev: int,
-               edad_novilla: int = 447, herd=None, diag: int = 35) -> str:
+               edad_novilla: int = 447, herd=None, borrados: bool = True) -> str:
     """El embudo de TODAS las ventanas, en una sola consulta.
 
     `pev`: período de espera voluntario en días (parámetro del tambo).
     `edad_novilla`: edad a la que una novilla entra a servicio (parámetro
     "Novillas de primera inseminación").
-    `diag`: días al primer diagnóstico de gestación (parámetro del tambo).
+    `borrados`: contar las vacas del historial que ya no están en `BasicAnimal`
+    (ver `rebano.filtro_del_historial`).
 
-    POR QUÉ TODAS JUNTAS. La primera versión hacía una consulta por ventana y
-    tardaba 5,4 segundos cada una: con 18 ciclos más 13 meses eran 31
-    consultas y unos 166 segundos de espera. El costo no estaba en contar los
-    eventos de la ventana sino en armar el CTE `prenez`, que recorre los 25.789
-    chequeos de preñez buscando para cada uno el parto que cierra esa preñez —
-    y eso se recalculaba entero 31 veces para devolver siempre lo mismo.
-
-    Acá los CTE caros (`prenez`, `partos`) se arman UNA vez y las ventanas
-    entran como una tabla contra la que se cruzan.
+    POR QUÉ TODAS JUNTAS: con una consulta por ventana, 18 ciclos más 13 meses
+    eran 31 consultas y unos 166 segundos, casi todo en rearmar los mismos CTE.
     """
     filas = ", ".join(
         "(%d, '%s', '%s')" % (v["n"], v["desde"], v["hasta"]) for v in ventanas_lista)
     if not filas:
         filas = "(0, '1900-01-01', '1900-01-01')"
 
-    # Elegibilidad al FIN de la ventana (ver encabezado del módulo).
-    ref = "DATEADD(day, 1, v.hasta)"
-    # No estaba preñada al empezar: si ya lo estaba, no era candidata.
-    libre = ("NOT EXISTS (SELECT 1 FROM prenez pz WHERE pz.animal = {col}"
-             " AND pz.concep < v.desde AND (pz.parto IS NULL OR pz.parto > v.desde))")
-
-    # Día del período en que se cumple «más de la mitad» (12.º de 22, 11.º de 21).
-    mitad = "((DATEDIFF(day, v.desde, v.hasta) + 1) / 2)"
-
-    # Vaca: ver «APTAS» en el encabezado del módulo.
-    aptas_vaca = f"""
-        SELECT v.n, b.OID AS animal
-        FROM ventanas v
-        JOIN BasicAnimal b ON b.GCRecord IS NULL AND b.Number > 0
-                          AND (b.ExitDate IS NULL OR b.ExitDate >= v.hasta)
-        CROSS APPLY (SELECT MAX(pa.fecha) AS f FROM partos pa
-                     WHERE pa.animal = b.OID AND pa.fecha < {ref}) up
-        WHERE up.f IS NOT NULL
-          AND DATEDIFF(day, up.f, v.hasta) >= {pev} + {mitad} + 1
-          AND NOT EXISTS (SELECT 1 FROM descartes de
-                          WHERE de.animal = b.OID AND de.fecha >= up.f AND de.fecha < v.hasta)
-          AND NOT EXISTS (SELECT 1 FROM en_espera es
-                          WHERE es.n = v.n AND es.animal = b.OID AND es.fecha >= up.f)
-          AND {libre.format(col='b.OID')}
-          AND {rebano.filtro_del_animal('b.OID', herd)}
-    """
-    # Novilla: al terminar la ventana todavía no había empezado su primera
-    # lactancia (aunque haya parido después), así que es apta por EDAD. Ver
-    # «NOVILLAS» en el encabezado del módulo.
-    aptas_novilla = f"""
-        SELECT v.n, b.OID AS animal
-        FROM ventanas v
-        JOIN BasicAnimal b ON b.GCRecord IS NULL AND b.Number > 0
-                          AND (b.ExitDate IS NULL OR b.ExitDate >= v.desde)
-        JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
-        WHERE b.BirthDate IS NOT NULL
-          AND DATEDIFF(day, b.BirthDate, {ref}) >= {edad_novilla}
-          AND (r.LactationNumber = 0
-               OR EXISTS (SELECT 1 FROM primera_lactancia pl
-                          WHERE pl.animal = b.OID AND pl.inicio >= {ref}))
-          AND NOT EXISTS (SELECT 1 FROM partos pa
-                          WHERE pa.animal = b.OID AND pa.fecha < {ref})
-          AND {libre.format(col='b.OID')}
-          AND {rebano.filtro_del_animal('b.OID', herd)}
-    """
-    if tipo == TIPO_VACA:
-        aptas = aptas_vaca
-    elif tipo == TIPO_NOVILLA:
-        aptas = aptas_novilla
-    else:
-        aptas = aptas_vaca + "\n            UNION\n" + aptas_novilla
-
-    # NO acotar por fecha los CTE `partos` y `prenez`. Se probó recortarlos al
-    # período analizado para que no recorran toda la historia: no mejoró el
-    # tiempo y CAMBIÓ los números (aptas 365 contra 361 en el primer ciclo).
-    # La razón es que esta base tiene preñeces viejas que siguen figurando
-    # abiertas; al recortarlas, esas vacas dejan de detectarse como preñadas y
-    # pasan a contarse como aptas.
+    partes, ctes = [], []
+    if tipo != TIPO_NOVILLA:
+        ctes.append(_ctes_vacas(pev, herd, borrados))
+        partes.append("SELECT n, animal, servida, inseminada, prenada, abortada FROM vacas")
+    if tipo != TIPO_VACA:
+        ctes.append(_ctes_novillas(edad_novilla, herd))
+        partes.append("SELECT n, animal, 1 AS servida, inseminada, prenada, abortada FROM novillas")
+    # Una misma no puede contar dos veces en un período aunque figure en las dos listas.
+    juntas = "\n            UNION ALL\n            ".join(partes)
     return f"""
         WITH ventanas(n, desde, hasta) AS (
             SELECT n, CAST(d AS date), CAST(h AS date)
             FROM (VALUES {filas}) AS t(n, d, h)
-        ), partos AS (
+        ), {", ".join(ctes)}, candidatas AS (
+            SELECT u.n, u.animal, MAX(u.servida) AS servida, MAX(u.inseminada) AS inseminada,
+                   MAX(u.prenada) AS prenada, MAX(u.abortada) AS abortada
+            FROM ({juntas}) u
+            GROUP BY u.n, u.animal
+        )
+        -- `candidatas` se nombra UNA sola vez: SQL Server la vuelve a calcular en cada mención.
+        SELECT v.n, COALESCE(SUM(c.servida), 0) AS aptas,
+               COALESCE(SUM(CASE WHEN c.servida = 1 AND ce.animal IS NOT NULL THEN 1 ELSE 0 END), 0) AS con_celo,
+               COALESCE(SUM(c.inseminada), 0) AS inseminadas, COALESCE(SUM(c.prenada), 0) AS prenadas,
+               COALESCE(SUM(c.abortada), 0) AS abortos,
+               COALESCE(SUM(1 - c.servida), 0) AS sin_servicio
+        FROM ventanas v
+        LEFT JOIN candidatas c ON c.n = v.n
+        LEFT JOIN (SELECT DISTINCT w.n, ae.BasicAnimal AS animal
+                   FROM EventHeat h
+                   JOIN AbstractAnimalEvent ae ON ae.OID = h.OID AND ae.GCRecord IS NULL
+                   JOIN ventanas w ON ae.DateAndTime >= w.desde AND ae.DateAndTime < DATEADD(day, 1, w.hasta)
+                  ) ce ON ce.n = c.n AND ce.animal = c.animal
+        GROUP BY v.n
+        ORDER BY v.n
+        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 30)
+    """
+
+
+def _ctes_vacas(pev: int, herd, borrados: bool) -> str:
+    """`vacas`: las que estaban en condiciones en cada ventana y lo que les pasó. Ver «VACAS» en el encabezado del módulo."""
+    return f"""lactancias AS (
+            -- Cada lactancia rige hasta que empieza la siguiente. `Animal` es el OID del historial, no el del animal.
+            SELECT h.OID AS lac, ha.ReferenceId AS animal, CAST(h.StartDate AS date) AS inicio, h.EndDay AS fin,
+                   ha.ExitDate AS salida, ha.CullDecisionDate AS descarte,
+                   LEAD(CAST(h.StartDate AS date)) OVER (PARTITION BY h.Animal
+                                                          ORDER BY h.StartDate, h.LactationNumber) AS siguiente
+            FROM HistoryAnimalLactationInfo h
+            JOIN HistoryAnimal ha ON ha.OID = h.Animal
+            WHERE h.LactationNumber > 0 AND h.StartDate IS NOT NULL
+              AND {rebano.filtro_del_historial('ha.ReferenceId', herd, borrados)}
+        ), disponibles AS (
+            SELECT v.n, v.desde, v.hasta, la.animal, la.lac, la.inicio, la.fin
+            FROM ventanas v
+            JOIN lactancias la ON la.inicio <= v.hasta AND (la.siguiente IS NULL OR la.siguiente > v.hasta)
+            WHERE (la.salida IS NULL OR la.salida >= v.hasta)
+              AND (la.descarte IS NULL OR la.descarte >= v.hasta)
+              -- Más de la mitad del período pasada la espera voluntaria (12 días de 22, 11 de 21).
+              AND DATEDIFF(day, la.inicio, v.hasta) >= {pev} + ((DATEDIFF(day, v.desde, v.hasta) + 1) / 2)
+        ), servicios AS (
+            -- Las fechas del historial son días desde el comienzo de la lactancia. Chequeo positivo: día mayor que cero.
+            SELECT d.n, d.animal, d.desde, d.hasta, r.InsemDay AS dia,
+                   DATEADD(day, r.InsemDay, d.inicio) AS fecha,
+                   CASE WHEN r.PregCheckDay > 0 THEN 1 ELSE 0 END AS positivo, r.AbortDay AS aborto,
+                   DATEADD(day, COALESCE(r.AbortDay, d.fin), d.inicio) AS cierre
+            FROM disponibles d
+            LEFT JOIN HistoryAnimalReproductionInfo r ON r.AnimalLactationInfo = d.lac AND r.InsemDay IS NOT NULL
+        ), vacas AS (
+            SELECT s.n, s.animal, MAX(CASE WHEN s.dia IS NULL THEN 0 ELSE 1 END) AS servida,
+                   MAX(CASE WHEN s.fecha >= s.desde AND s.fecha <= s.hasta THEN 1 ELSE 0 END) AS inseminada,
+                   MAX(CASE WHEN s.fecha >= s.desde AND s.fecha <= s.hasta THEN s.positivo ELSE 0 END) AS prenada,
+                   MAX(CASE WHEN s.fecha >= s.desde AND s.fecha <= s.hasta AND s.aborto IS NOT NULL
+                            THEN s.positivo ELSE 0 END) AS abortada
+            FROM servicios s
+            GROUP BY s.n, s.animal
+            -- No estaba preñada al empezar.
+            HAVING MAX(CASE WHEN s.positivo = 1 AND s.fecha < s.desde AND (s.cierre IS NULL OR s.cierre > s.desde)
+                            THEN 1 ELSE 0 END) = 0
+               -- De una borrada sin servicios no se sabe si seguía en el tambo: no va a «sin ningún servicio».
+               AND (COUNT(s.dia) > 0 OR s.animal IN (SELECT b_v.OID FROM BasicAnimal b_v))
+        )"""
+
+
+def _ctes_novillas(edad_novilla: int, herd) -> str:
+    """`novillas`: las aptas por edad en cada ventana y lo que les pasó, según los eventos. Ver «NOVILLAS» en el encabezado."""
+    ref = "DATEADD(day, 1, v.hasta)"
+    # NO acotar por fecha los CTE `partos` y `prenez`: hay preñeces viejas que siguen figurando
+    # abiertas y, al recortarlas, esas pasan a contarse como aptas (y no mejora el tiempo).
+    return f"""partos AS (
             SELECT ae.BasicAnimal AS animal, ae.DateAndTime AS fecha
             FROM EventCalving c
             JOIN AbstractAnimalEvent ae ON ae.OID = c.OID AND ae.GCRecord IS NULL
@@ -224,36 +224,6 @@ def sql_embudo(ventanas_lista: list, tipo: str, pev: int,
             JOIN AbstractAnimalEvent ae ON ae.OID = ab.OID AND ae.GCRecord IS NULL
         ), finales AS (
             SELECT animal, fecha FROM partos UNION ALL SELECT animal, fecha FROM abortadas
-        ), descartes AS (
-            SELECT ae.BasicAnimal AS animal, ae.DateAndTime AS fecha
-            FROM EventCullDecision cd
-            JOIN AbstractAnimalEvent ae ON ae.OID = cd.OID AND ae.GCRecord IS NULL
-        ), marcas AS (
-            -- Todo lo que dice algo de un servicio, en una sola pasada (buscarlo vaca por vaca no
-            -- terminaba). A la misma hora el servicio va después del celo que lo motivó.
-            SELECT x.animal, x.fecha, x.tipo,
-                   LEAD(x.fecha) OVER (PARTITION BY x.animal ORDER BY x.fecha, x.tipo) AS siguiente,
-                   MAX(CASE WHEN x.tipo = 1 THEN x.fecha END) OVER (PARTITION BY x.animal) AS resuelta
-            FROM (SELECT ae.BasicAnimal AS animal, ae.DateAndTime AS fecha, 2 AS tipo
-                  FROM EventInsemination i
-                  JOIN AbstractAnimalEvent ae ON ae.OID = i.OID AND ae.GCRecord IS NULL
-                  UNION ALL
-                  SELECT ae.BasicAnimal, ae.DateAndTime, 0
-                  FROM EventHeat h
-                  JOIN AbstractAnimalEvent ae ON ae.OID = h.OID AND ae.GCRecord IS NULL
-                  UNION ALL
-                  SELECT ae.BasicAnimal, ae.DateAndTime, 1
-                  FROM EventPregCheck c
-                  JOIN AbstractAnimalEvent ae ON ae.OID = c.OID AND ae.GCRecord IS NULL
-                  UNION ALL
-                  SELECT animal, fecha, 1 FROM abortadas) x
-        ), en_espera AS (
-            -- Servicio sin chequeo ni aborto posterior, y sin celo ni otro servicio hasta el final del período.
-            SELECT v.n, m.animal, m.fecha
-            FROM marcas m
-            JOIN ventanas v ON m.fecha < v.desde AND (m.siguiente IS NULL OR m.siguiente >= {ref})
-                           AND DATEDIFF(day, m.fecha, v.desde) + {mitad} > {diag} + 1
-            WHERE m.tipo = 2 AND (m.resuelta IS NULL OR m.resuelta <= m.fecha)
         ), prenez AS (
             -- Cada preñez, desde la concepción hasta el parto o el aborto que la cierra (el primero
             -- posterior). En una sola pasada: con una búsqueda por preñez era lo más caro de todo.
@@ -273,45 +243,50 @@ def sql_embudo(ventanas_lista: list, tipo: str, pev: int,
             WHERE y.tipo = 1
         ), primera_lactancia AS (
             -- Cuándo empezó la lactancia 1 según el historial de DelPro. Se une
-            -- por HistoryAnimal.ReferenceId: el OID del historial NO es el del
-            -- animal. Solo la usan las novillas.
+            -- por HistoryAnimal.ReferenceId: el OID del historial NO es el del animal.
             SELECT ha.ReferenceId AS animal, h.StartDate AS inicio
             FROM HistoryAnimalLactationInfo h
             JOIN HistoryAnimal ha ON ha.OID = h.Animal
             WHERE h.LactationNumber = 1
-        ), aptas AS ({aptas})
-        -- `aptas` se nombra UNA sola vez: SQL Server la vuelve a calcular en cada mención.
-        SELECT v.n, COUNT(a.animal) AS aptas, COUNT(ce.animal) AS con_celo,
-               COUNT(ia.animal) AS inseminadas, COUNT(pr.animal) AS prenadas, COUNT(ab.animal) AS abortos
-        FROM ventanas v
-        LEFT JOIN aptas a ON a.n = v.n
-        LEFT JOIN (SELECT DISTINCT w.n, ae.BasicAnimal AS animal
-                   FROM EventHeat h
-                   JOIN AbstractAnimalEvent ae ON ae.OID = h.OID AND ae.GCRecord IS NULL
-                   JOIN ventanas w ON ae.DateAndTime >= w.desde AND ae.DateAndTime < DATEADD(day, 1, w.hasta)
-                  ) ce ON ce.n = a.n AND ce.animal = a.animal
-        LEFT JOIN (SELECT DISTINCT w.n, ae.BasicAnimal AS animal
-                   FROM EventInsemination i
-                   JOIN AbstractAnimalEvent ae ON ae.OID = i.OID AND ae.GCRecord IS NULL
-                   JOIN ventanas w ON ae.DateAndTime >= w.desde AND ae.DateAndTime < DATEADD(day, 1, w.hasta)
-                  ) ia ON ia.n = a.n AND ia.animal = a.animal
-        LEFT JOIN (SELECT DISTINCT w.n, pz.animal
-                   FROM prenez pz
-                   JOIN ventanas w ON pz.concep >= w.desde AND pz.concep < DATEADD(day, 1, w.hasta)
-                  ) pr ON pr.n = a.n AND pr.animal = a.animal
-        -- Abortos DE las preñeces logradas en la ventana por las APTAS, como las preñadas: sin las
-        -- aptas se contaban los de cualquier animal de la base, incluidos otros tambos. Tiene que caer
-        -- después de esa concepción y antes de que la gestación llegara a término.
-        LEFT JOIN (SELECT DISTINCT w.n, pz.animal
-                   FROM prenez pz
-                   JOIN ventanas w ON pz.concep >= w.desde AND pz.concep < DATEADD(day, 1, w.hasta)
-                   JOIN abortadas ae ON ae.animal = pz.animal AND ae.fecha > pz.concep
-                                         AND ae.fecha <= DATEADD(day, {GESTACION_MAX}, pz.concep)
-                  ) ab ON ab.n = a.n AND ab.animal = a.animal
-        GROUP BY v.n
-        ORDER BY v.n
-        OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 30)
-    """
+        ), aptas AS (
+            SELECT v.n, b.OID AS animal
+            FROM ventanas v
+            JOIN BasicAnimal b ON b.GCRecord IS NULL AND b.Number > 0
+                              AND (b.ExitDate IS NULL OR b.ExitDate >= v.desde)
+            JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL
+            WHERE b.BirthDate IS NOT NULL
+              AND DATEDIFF(day, b.BirthDate, {ref}) >= {edad_novilla}
+              AND (r.LactationNumber = 0
+                   OR EXISTS (SELECT 1 FROM primera_lactancia pl
+                              WHERE pl.animal = b.OID AND pl.inicio >= {ref}))
+              AND NOT EXISTS (SELECT 1 FROM partos pa
+                              WHERE pa.animal = b.OID AND pa.fecha < {ref})
+              AND NOT EXISTS (SELECT 1 FROM prenez pz WHERE pz.animal = b.OID
+                              AND pz.concep < v.desde AND (pz.parto IS NULL OR pz.parto > v.desde))
+              AND {rebano.filtro_del_animal('b.OID', herd)}
+        ), novillas AS (
+            SELECT a.n, a.animal, CASE WHEN ia.animal IS NULL THEN 0 ELSE 1 END AS inseminada,
+                   CASE WHEN pr.animal IS NULL THEN 0 ELSE 1 END AS prenada,
+                   CASE WHEN ab.animal IS NULL THEN 0 ELSE 1 END AS abortada
+            FROM aptas a
+            LEFT JOIN (SELECT DISTINCT w.n, ae.BasicAnimal AS animal
+                       FROM EventInsemination i
+                       JOIN AbstractAnimalEvent ae ON ae.OID = i.OID AND ae.GCRecord IS NULL
+                       JOIN ventanas w ON ae.DateAndTime >= w.desde AND ae.DateAndTime < DATEADD(day, 1, w.hasta)
+                      ) ia ON ia.n = a.n AND ia.animal = a.animal
+            LEFT JOIN (SELECT DISTINCT w.n, pz.animal
+                       FROM prenez pz
+                       JOIN ventanas w ON pz.concep >= w.desde AND pz.concep < DATEADD(day, 1, w.hasta)
+                      ) pr ON pr.n = a.n AND pr.animal = a.animal
+            -- Abortos DE las preñeces logradas en la ventana por las APTAS, como las preñadas: después de
+            -- esa concepción y antes de que la gestación llegara a término.
+            LEFT JOIN (SELECT DISTINCT w.n, pz.animal
+                       FROM prenez pz
+                       JOIN ventanas w ON pz.concep >= w.desde AND pz.concep < DATEADD(day, 1, w.hasta)
+                       JOIN abortadas ae ON ae.animal = pz.animal AND ae.fecha > pz.concep
+                                             AND ae.fecha <= DATEADD(day, {GESTACION_MAX}, pz.concep)
+                      ) ab ON ab.n = a.n AND ab.animal = a.animal
+        )"""
 
 
 def analizar(data, ventanas_lista: list, tipo: str, ciclo_dias: int, pev: int) -> dict:
@@ -341,10 +316,12 @@ def analizar(data, ventanas_lista: list, tipo: str, ciclo_dias: int, pev: int) -
             "prenadas": pren, "pct_prenadas": pct(pren, aptas),
             "abortos": ab, "pct_concepcion": pct(pren, insem),
             "pct_aborto": pct(ab, pren),
+            # Vacas en condiciones que nunca se inseminaron en esta lactancia: DelPro no las cuenta entre las aptas.
+            "sin_servicio": int(f.get("sin_servicio") or 0),
         })
 
     tot = {k: sum(f[k] for f in filas)
-           for k in ("aptas", "con_celo", "inseminadas", "prenadas", "abortos")}
+           for k in ("aptas", "con_celo", "inseminadas", "prenadas", "abortos", "sin_servicio")}
     pct = lambda a, b: round(100.0 * a / b, 1) if b else None
     return {
         "filas": filas,

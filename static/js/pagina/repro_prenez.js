@@ -33,6 +33,13 @@ function pintarTasaPrenez() {
   const dias = f => Math.round((Date.parse(f.hasta) - Date.parse(f.desde)) / 864e5) + 1;
   if (porCiclo && ultima && dias(ultima) < v.ciclo_dias)
     avisos.push(`El último ciclo tiene ${dias(ultima)} ${dias(ultima) === 1 ? 'día' : 'días'} de ${v.ciclo_dias}: sus celos e inseminaciones están incompletos.`);
+  // DelPro deja afuera a la que nunca se inseminó en esta lactancia, y así el porcentaje da mejor de lo que es.
+  const conSinServicio = v.tipo !== 'novilla' && filas.some(f => f.sin_servicio);
+  if (conSinServicio && ultima.sin_servicio) {
+    const k = ultima.sin_servicio;
+    avisos.push(`En el último ${unidad(1)}, ${k === 1 ? 'una vaca' : `${fmt(k)} vacas`} en condiciones ${k === 1 ? 'no tiene' : 'no tienen'} ningún servicio en esta lactancia y DelPro no ${k === 1 ? 'la' : 'las'} cuenta entre las aptas. ` +
+      `${k === 1 ? 'Contándola' : 'Contándolas'}, se inseminó el ${pctTxt(razon(ultima.inseminadas, ultima.aptas + k))} y no el ${pctTxt(ultima.pct_insem)}.`);
+  }
   document.getElementById('tp-aviso').textContent = avisos.join(' ');
 
   const o = baseOpts(true);
@@ -54,6 +61,7 @@ function pintarTasaPrenez() {
   tablaInteractiva('tp-tabla', [
     fecha('desde', 'Desde'), fecha('hasta', 'Hasta'),
     { clave: 'aptas', titulo: 'Aptas', tipo: 'num' },
+    ...(conSinServicio ? [{ clave: 'sin_servicio', titulo: 'Sin ningún servicio', tipo: 'num' }] : []),
     paso('pct_celo', 'Con celo', 'con_celo'), paso('pct_insem', 'Inseminadas', 'inseminadas'),
     paso('pct_prenadas', 'Preñadas', 'prenadas', true),
     { clave: 'pct_concepcion', titulo: 'Concepción', tipo: 'num', fmt: x => escHtml(pctTxt(x)) },

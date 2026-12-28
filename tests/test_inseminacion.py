@@ -28,11 +28,13 @@ class TestResultado(unittest.TestCase):
     def test_negativo_o_retorno_es_no(self):
         self.assertEqual(ins.resultado(0, 1, None, 200), "no")
         self.assertEqual(ins.resultado(0, 0, 21, 200), "no")
-        self.assertEqual(ins.resultado(0, 0, ins.RETORNO_MAX, 200), "no")
 
-    def test_un_segundo_servicio_del_mismo_celo_no_es_retorno(self):
-        self.assertEqual(ins.resultado(0, 0, 1, 200), "sin")
-        self.assertEqual(ins.resultado(0, 0, ins.RETORNO_MAX + 1, 200), "sin")
+    def test_cualquier_servicio_posterior_de_la_lactancia_cierra_al_que_no_tiene_chequeo(self):
+        """Como la clase «Abierta» de DelPro: no importa cuántos días después."""
+        self.assertEqual(ins.resultado(0, 0, 1, 200), "no")
+        self.assertEqual(ins.resultado(0, 0, 150, 200), "no")
+        self.assertEqual(ins.resultado(0, 0, 21, 200, sin_retorno=1), "sin")
+        self.assertEqual(ins.resultado(0, 1, 21, 200, sin_retorno=1), "no")
 
     def test_reciente_sin_resultado_esta_pendiente_y_viejo_sin_diagnostico(self):
         self.assertEqual(ins.resultado(0, 0, None, 20), "pendiente")
@@ -173,10 +175,12 @@ class TestConsulta(unittest.TestCase):
             db.validate_sql(sql)
         db.validate_sql(ins.SQL_COLUMNAS_SEMEN)
 
-    def test_excluye_la_monta_natural_y_usa_la_inseminacion_efectiva(self):
+    def test_sale_del_historial_sin_la_monta_natural(self):
         sql = ins.sql_servicios("2025-01-01", HASTA, 1)
-        self.assertIn("IsAddedByBullGroupChangeEvent = 0", sql)
-        self.assertIn("EffectiveInsemination", sql)
+        self.assertIn("FROM HistoryAnimalReproductionInfo", sql)
+        self.assertIn("COALESCE(ev.monta, 0) = 0", sql)
+        self.assertIn("NOT IN (SELECT b_ex.OID FROM BasicAnimal b_ex)", sql)
+        self.assertNotIn("NOT IN (SELECT", ins.sql_servicios("2025-01-01", HASTA, 6, borrados=False))
 
     def test_el_nombre_de_columna_viene_limpio(self):
         with self.assertRaises(ValueError):

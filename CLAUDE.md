@@ -280,14 +280,11 @@ vaca y días en leche. `inseminacion.py` (consulta y cuentas, sin tocar la base 
   * **Solo se marca «mejor» o «peor» con z ≥ 1,96 y 30 servicios con resultado** (`MIN_RESUELTOS`); si no, «pocos servicios» o
     «dentro de lo esperado». Gráfico de embudo (funnel plot) para inseminador, toro, empresa y tipo de semen; clic en una fila =
     cómo le va según tipo de vaca, días en leche, servicio y estación contra el tambo (`detalle`).
-  * **Resultado de un servicio**: preñó = un diagnóstico positivo lo señala como inseminación efectiva (`EffectiveInsemination`);
-    no preñó = diagnóstico negativo o repetición a 3-60 días; pendiente = menos de 60 días sin resultado; el viejo sin resultado
-    es «sin diagnóstico» y NO entra a la tasa (se muestra aparte). La monta natural (`IsAddedByBullGroupChangeEvent = 1`) queda afuera.
-  * **Sin verificar contra SQL Server real** (la instancia local estaba apagada y no se arrancó): la consulta solo pasó el validador de
-    solo lectura y la prueba de estructura. **Empresa y semen sexado (visto el 17/12/2026 en La Ponderosa, solo lectura)**: la empresa es `Semen.BrandName` (entero que va a `TextLookupItem.ItemValue`: «La Ponderosa» 186 pajuelas, «Select Sires» 5, «CIALE» 3; ojo, casi todo el semen figura a nombre del propio tambo, así que la comparación por empresa casi no discrimina) y `Sexed` (bit, 10 de 195). El inseminador está cargado en el 100 % de las 42.686 inseminaciones (51 usuarios distintos). Siguen buscándose
+  * **Resultado de un servicio** (28/12/2026, las clases de DelPro, del historial): preñó = chequeo positivo; no preñó = chequeo negativo, o sin chequeo y con otro servicio posterior en la misma lactancia; pendiente = menos de 60 días sin
+    resultado; el viejo sin resultado es «sin diagnóstico» y NO entra a la tasa (se muestra aparte). La monta natural (`IsAddedByBullGroupChangeEvent = 1`) queda afuera.
+  * **Comparada con DelPro el 28/12/2026** (La Ponderosa, 1,4 s un año). **Empresa y semen sexado (visto el 17/12/2026 en La Ponderosa, solo lectura)**: la empresa es `Semen.BrandName` (entero que va a `TextLookupItem.ItemValue`: «La Ponderosa» 186 pajuelas, «Select Sires» 5, «CIALE» 3; ojo, casi todo el semen figura a nombre del propio tambo, así que la comparación por empresa casi no discrimina) y `Sexed` (bit, 10 de 195). El inseminador está cargado en el 100 % de las 42.686 inseminaciones (51 usuarios distintos). Siguen buscándose
     por nombre en `INFORMATION_SCHEMA.COLUMNS` (`columnas_opcionales`); si no hay, esa pestaña no aparece y se avisa. El inseminador
-    es `EventInsemination.Breeder → User → PermissionPolicyUser.UserName` (como el informe «Inseminado por»). Si la base no los trae,
-    hay que mirar qué columna existe. Medido solo con datos inventados (los que rinden peor/mejor salen bien marcados).
+    es `HistoryAnimalReproductionInfo.Breeder`, el nombre en texto. Medido solo con datos inventados (los que rinden peor/mejor salen bien marcados).
   * Pruebas: `tests/test_inseminacion.py` (24). Vista con datos inventados. **Falta** `actualizar.bat` en SERVER-DELPRO y probarla con
     la base real (primero ver cuánto tarda la consulta y si el inseminador y la empresa vienen cargados).
 
@@ -2300,9 +2297,10 @@ NULL: si no, la leyenda anuncia una medida que la sala no registra.
   Resultados, vacas del año 2025: 687 → 1.230 (en ordeño 640 → 1.133); Proyección, diciembre de 2025: lactantes medidas 756 → 1.045 y kg/vaca/día 35,2 → 34,1.
 - **% de aborto de la Tasa de preñez, corregido el 26/11/2026**: contaba abortos de cualquier animal de la base (otros tambos incluidos); ahora solo los de las preñeces logradas por las aptas, como las preñadas. Ciclo de referencia (10/06/2025,
   todos los rebaños): 77 abortos → 31 (el informe de DelPro, 33). La Ponderosa, 18 ciclos desde el 26/11/2025: vacas 10,1 → 6,6 %, novillas 21,2 → 4,6 %. Se quitó el aviso «no cierra» de la pantalla. Prueba: `tests/test_tasa_prenez_abortos.py`.
-- **Tasa de preñez de VACAS: aptas como DelPro (27/12/2026)**. Reglas, medidas y límites en el encabezado de `tasa_prenez.py`: el aborto termina la preñez (también en novillas), no cuentan la que se fue ni la marcada para descarte antes del
-  final, y hay que estar disponible más de medio período. **Son deducidas de cuatro períodos de La Ponderosa, no documentadas por DelPro**: quedan a 3 aptas o menos y a 6 inseminadas o menos. Los números anteriores a esta fecha de estas notas usan la
-  regla vieja. En la consulta, `aptas` se nombra UNA vez y `prenez` y `marcas` van en una pasada con ventanas: con búsquedas por vaca no terminaba. Prueba: `tests/test_tasa_prenez_vacas.py`.
+- **Tasa de preñez de VACAS e inseminadores: idénticos a DelPro (28/12/2026)**. Salen del HISTORIAL de DelPro (`HistoryAnimalReproductionInfo`), no de los eventos: los cargados tarde o borrados solo quedan consistentes ahí. Reglas en
+  los encabezados de `tasa_prenez.py` e `inseminacion.py`, deducidas contra las listas de animales de La Ponderosa: 16 períodos de 22 días y 6.566 servicios de un año, sin diferencias. DelPro no cuenta entre las aptas a la vaca que nunca se
+  inseminó en la lactancia, y eso mejora el porcentaje: LactIA la muestra al lado (`sin_servicio`). Los animales borrados de `BasicAnimal` cuentan en el rebaño del tambo (`rebano.filtro_del_historial`). Las novillas de la tasa siguen saliendo
+  de los eventos, sin comparar. Los números anteriores a esta fecha de estas notas usan reglas viejas. Pruebas: `tests/test_tasa_prenez_vacas.py`, `tests/test_inseminacion.py`.
 - **Tasa de preñez de NOVILLAS, corregida el 27/11/2026**: pedía lactancia 0 HOY, así que toda novilla que después parió (las que se preñaron) desaparecía de los ciclos viejos. Ahora es novilla en un ciclo la que al terminarlo no
   tenía ningún parto cargado ni había empezado su lactancia 1 (`HistoryAnimalLactationInfo`, unida por `HistoryAnimal.ReferenceId`). A la que hoy figura en lactancia 0 se le cree: 4 animales de La Ponderosa tienen una lactancia 1 vieja en el
   historial y nunca dieron leche. Quedan afuera las paridas sin esa fecha (llegaron paridas). La Ponderosa, 18 ciclos desde el 26/11/2025: aptas 12.468 → 13.034, preñadas 543 → 763, % preñadas 4,4 → 5,9, % concepción 37,9 → 46,1

@@ -69,8 +69,9 @@ def base_de_prueba() -> sqlite3.Connection:
         CREATE TABLE BasicAnimal (OID INTEGER PRIMARY KEY, Number INTEGER, [Group] INTEGER, BirthDate TEXT, ExitDate TEXT, GCRecord INTEGER);
         CREATE TABLE AnimalDaily (OID INTEGER PRIMARY KEY, BasicAnimal INTEGER, [Date] TEXT, AnimalGroup INTEGER, GCRecord INTEGER);
         CREATE TABLE AnimalReproductionInfo (Animal INTEGER, LactationNumber INTEGER, GCRecord INTEGER);
-        CREATE TABLE HistoryAnimal (OID INTEGER PRIMARY KEY, ReferenceId INTEGER);
-        CREATE TABLE HistoryAnimalLactationInfo (OID INTEGER PRIMARY KEY, Animal INTEGER, LactationNumber INTEGER, StartDate TEXT);
+        CREATE TABLE HistoryAnimal (OID INTEGER PRIMARY KEY, ReferenceId INTEGER, ExitDate TEXT, CullDecisionDate TEXT);
+        CREATE TABLE HistoryAnimalLactationInfo (OID INTEGER PRIMARY KEY, Animal INTEGER, LactationNumber INTEGER, StartDate TEXT, EndDay INTEGER);
+        CREATE TABLE HistoryAnimalReproductionInfo (OID INTEGER PRIMARY KEY, AnimalLactationInfo INTEGER, InsemDay INTEGER, PregCheckDay INTEGER, AbortDay INTEGER);
         CREATE TABLE AbstractAnimalEvent (OID INTEGER PRIMARY KEY, BasicAnimal INTEGER, DateAndTime TEXT, GCRecord INTEGER);
         CREATE TABLE EventCalving (OID INTEGER PRIMARY KEY);
         CREATE TABLE EventHeat (OID INTEGER PRIMARY KEY);
@@ -84,9 +85,9 @@ def base_de_prueba() -> sqlite3.Connection:
     con.executemany("INSERT INTO BasicAnimal VALUES (?, ?, ?, ?, ?, NULL)", [(o, o, g, nac, salida) for o, g, nac, salida in ANIMALES])
     con.execute("INSERT INTO AnimalDaily VALUES (1, 111, '2025-06-24', 10, NULL)")
     con.executemany("INSERT INTO AnimalReproductionInfo VALUES (?, ?, NULL)", sorted(LACTANCIA_HOY.items()))
-    con.executemany("INSERT INTO HistoryAnimal VALUES (?, ?)", [(1000 + o, o) for o, *_ in ANIMALES])
+    con.executemany("INSERT INTO HistoryAnimal (OID, ReferenceId) VALUES (?, ?)", [(1000 + o, o) for o, *_ in ANIMALES])
     # trampa: un historial cuyo OID coincide con el del animal 113 pero es de OTRO animal, con una lactancia 1 vieja
-    con.execute("INSERT INTO HistoryAnimal VALUES (113, 999)")
+    con.execute("INSERT INTO HistoryAnimal (OID, ReferenceId) VALUES (113, 999)")
     con.executemany("INSERT INTO HistoryAnimalLactationInfo (Animal, LactationNumber, StartDate) VALUES (?, ?, ?)",
                     [(1000 + a, n, f) for a, n, f in LACTANCIAS] + [(113, 1, "2025-01-01 00:00:00")])
     eventos = iter(range(1, 10_000))
@@ -124,9 +125,9 @@ class TestLasNovillasDeCadaCiclo(unittest.TestCase):
 
     def aptas(self, herd=TAMBO) -> dict:
         sql = a_sqlite(self.sql(herd))
-        principal = sql.index("SELECT v.n, COUNT(a.animal)")
+        principal = sql.index(", novillas AS (")
         out = {v["n"]: set() for v in VENTANAS}
-        for n, animal in self.con.execute(sql[:principal] + "SELECT n, animal FROM aptas").fetchall():
+        for n, animal in self.con.execute(sql[:principal] + " SELECT n, animal FROM aptas").fetchall():
             out[n].add(animal)
         return out
 

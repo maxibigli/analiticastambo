@@ -442,6 +442,17 @@ class TasaDePrenez(Pagina):
         self.assertIn("faltan chequeos", r["tabla"])
         self.assertFalse(r["oculto"])
 
+    def test_las_que_no_tienen_ningun_servicio_se_dicen_al_lado(self):
+        d = tasa()
+        self.assertNotIn("ningún servicio", self.ver(d)["aviso"] + self.ver(d)["tabla"])
+        d["ciclo"]["filas"][-1]["sin_servicio"] = 25
+        r = self.ver(d)
+        self.assertIn("25 vacas en condiciones no tienen ningún servicio", r["aviso"])
+        self.assertIn("se inseminó el 40% y no el 50%", r["aviso"])                # 50 de 125, no 50 de 100
+        self.assertIn("Sin ningún servicio", r["tabla"])
+        d["ciclo"]["tipo"] = "novilla"
+        self.assertNotIn("ningún servicio", self.ver(d)["aviso"])
+
     def test_por_mes_y_sin_nada_chequeado(self):
         r = self.ver(tasa(), "mes")
         self.assertEqual(r["cfgs"]["chart-tasa-prenez"]["labels"][0], "ago-26")

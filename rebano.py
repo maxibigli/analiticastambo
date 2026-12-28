@@ -130,6 +130,29 @@ def filtro_del_animal(columna_oid: str, herd=None) -> str:
     return f"{columna_oid} IN ({_animales_del_rebano(cond)})"
 
 
+def filtro_del_historial(columna_oid: str, herd=None, borrados: bool = True) -> str:
+    """Como `filtro_del_animal`, para las tablas `History…` de DelPro (`columna_oid` = `HistoryAnimal.ReferenceId`).
+
+    El historial conserva animales que ya fueron BORRADOS de `BasicAnimal`: de esos no se sabe el rebaño y los informes de
+    DelPro los cuentan. Van con el rebaño del tambo (`borrados=True`); al mirar un rebaño ajeno se dejan afuera (`es_del_tambo`).
+    """
+    dentro = filtro_del_animal(columna_oid, herd)
+    if dentro == "1 = 1" or not borrados:
+        return dentro
+    return f"({dentro} OR {columna_oid} NOT IN (SELECT b_ex.OID FROM BasicAnimal b_ex))"
+
+
+def es_del_tambo(tambo_id: str, herd) -> bool:
+    """¿`herd` (lo elegido en la pantalla) es el rebaño del propio tambo?"""
+    propio = por_defecto(tambo_id)
+    if herd is None or herd == propio:
+        return True
+    if herd == TODOS or propio is None:
+        return herd == TODOS
+    como_lista = lambda h: sorted(h) if isinstance(h, (list, tuple, set)) else [h]
+    return como_lista(herd) == como_lista(propio)
+
+
 def filtro_del_evento(alias_evento: str = "ae", herd=None) -> str:
     """El evento es del rebaño donde estaba el animal ESE DÍA, no del de hoy (como la lista de eventos de DelPro).
 

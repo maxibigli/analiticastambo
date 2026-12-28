@@ -1,10 +1,10 @@
-"""Tasa de preñez: los abortos son de las preñeces logradas en el ciclo por las vacas APTAS, igual que las preñadas (26/11/2026).
+"""Tasa de preñez de novillas: los abortos son de las preñeces logradas en el ciclo por las APTAS, igual que las preñadas (26/11/2026).
 
 Antes la cuenta de abortos no miraba las aptas ni el rebaño: contaba abortos de cualquier animal de la base, incluidos los de otros tambos. En el ciclo del 10/06/2025 daba 77 contra los 33
 del informe de DelPro; contando solo las aptas, 31.
 
-Se corre la cuenta final del SQL REAL contra una base SQLite en memoria en la que `aptas`, `prenez` y `abortadas` (que en la consulta son CTE) son tablas puestas a mano. La consulta entera se prueba en
-`test_tasa_prenez_vacas.py`.
+Se corre la cuenta del SQL REAL contra una base SQLite en memoria en la que `aptas`, `prenez` y `abortadas` (que en la consulta son CTE) son tablas puestas a mano. La consulta entera se prueba en
+`test_tasa_prenez_novillas.py`, y la de vacas, que sale del historial, en `test_tasa_prenez_vacas.py`.
 
     C:\\Python314\\python.exe -X utf8 -m unittest tests.test_tasa_prenez_abortos -v
 """
@@ -59,8 +59,9 @@ def a_sqlite(sql: str) -> str:
 
 
 def cuenta_final(sql: str) -> str:
-    """La cuenta de la consulta real, sin los CTE."""
-    return sql[sql.index("SELECT v.n, COUNT(a.animal)"):sql.index("OPTION")]
+    """El CTE `novillas` de la consulta real, sumado por ciclo."""
+    cuerpo = sql[sql.index("novillas AS (") + len("novillas AS ("):sql.index("), candidatas AS")]
+    return f"SELECT n, SUM(prenada) AS prenadas, SUM(abortada) AS abortos FROM ({cuerpo}) GROUP BY n"
 
 
 class TestLosAbortosSonDeLasAptas(unittest.TestCase):
@@ -75,19 +76,18 @@ class TestLosAbortosSonDeLasAptas(unittest.TestCase):
         i = [d[0] for d in cur.description].index(nombre)
         return {f[0]: f[i] for f in cur.fetchall()}
 
-    def abortos(self, tipo=tasa_prenez.TIPO_VACA) -> dict:
+    def abortos(self, tipo=tasa_prenez.TIPO_NOVILLA) -> dict:
         return self.contar(tipo, "abortos")
 
     def test_solo_cuentan_los_abortos_de_las_aptas_que_concibieron_en_el_ciclo(self):
         # Ciclo 1: la 100 y la 600 (una sola vez). Ni la 200 (no apta), ni la 300 (apta en otro ciclo), ni la 400 (fuera de la gestación), ni la 500 (no concibió).
         self.assertEqual(self.abortos(), {1: 2, 2: 1})
 
-    def test_en_los_tres_tipos_de_animal(self):
-        for tipo in tasa_prenez.TIPOS:
-            self.assertEqual(self.abortos(tipo), {1: 2, 2: 1}, tipo)
+    def test_tambien_junto_con_las_vacas(self):
+        self.assertEqual(self.abortos(tasa_prenez.TIPO_AMBAS), {1: 2, 2: 1})
 
     def test_nunca_hay_mas_abortos_que_preneces(self):
-        prenadas = self.contar(tasa_prenez.TIPO_VACA, "prenadas")
+        prenadas = self.contar(tasa_prenez.TIPO_NOVILLA, "prenadas")
         self.assertEqual(prenadas, {1: 3, 2: 1})                       # 100, 400 y 600 en el 1; la 700 en el 2
         for n, abortos in self.abortos().items():
             self.assertLessEqual(abortos, prenadas[n], n)

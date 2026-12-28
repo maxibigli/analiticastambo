@@ -14,6 +14,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.11", "2026-12-28", (
+        "Tasa de preñez de vacas: aptas, inseminadas, preñadas y abortos dan lo mismo que el informe de DelPro. Además muestra cuántas vacas en condiciones no tienen ningún servicio, que DelPro no cuenta.",
+        "Eficacia de Inseminación: los servicios de cada inseminador y su resultado son los mismos que en DelPro.",
+    )),
     ("2.10", "2026-12-28", (
         "Tareas pendientes: «Chequeos de preñez pendientes» es la misma lista que «Diagnóstico de gestación por hacer» de DelPro. Llega hasta 310 días desde la última inseminación (antes, 120 días de atraso) y dice cuáles están marcadas para descarte.",
     )),

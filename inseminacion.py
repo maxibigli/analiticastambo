@@ -14,22 +14,23 @@ por tipo de vaca y días en leche. Lo que hace «distinto» a este análisis es 
     lleva su desvío en unidades de error (`z`) y solo se marca «mejor» o «peor» si pasa 1,96 con al menos
     `MIN_RESUELTOS` servicios. Es la lógica del gráfico de embudo (funnel plot) de los tableros de calidad.
 
-CÓMO SE DECIDE EL RESULTADO DE UN SERVICIO (`resultado`):
-  * **preñó**: un diagnóstico positivo lo señala como la inseminación efectiva (`EventPregCheck.EffectiveInsemination`,
-    la misma regla que Tasa de Preñez y Preñeces).
-  * **no preñó**: hay un diagnóstico negativo de esa vaca después del servicio, o volvió a ser inseminada entre
-    `RETORNO_MIN` y `RETORNO_MAX` días después (una repetición, regular o no).
-  * **pendiente**: sin resultado y con menos de `VENTANA_PENDIENTE` días: todavía no se sabe. No cuenta.
-  * **sin diagnóstico**: sin resultado y viejo (se fue, no se chequeó, o quedó sin cargar). No cuenta y se muestra
-    aparte: un inseminador con muchos «sin diagnóstico» tiene una tasa construida sobre pocos casos.
+DE DÓNDE SALE: del HISTORIAL de DelPro (`HistoryAnimalReproductionInfo`), que es lo que cuenta su informe «Resumen de
+reproducción por inseminador». Comparado el 28/12/2026 con la lista de animales de ese informe en La Ponderosa, un año:
+los 6.566 servicios (3.769 en vacas y 2.797 en novillas), uno por uno, y el mismo resultado en los 6.563 que lo tienen. El toro, la empresa y el
+semen salen del evento de ese animal y ese día.
+
+CÓMO SE DECIDE EL RESULTADO DE UN SERVICIO (`resultado`), con las clases de DelPro:
+  * **preñó** («Preñada»): su chequeo dio positivo. Si después abortó, cuenta igual.
+  * **no preñó** («Abierta»): su chequeo dio negativo, o no tiene chequeo y la volvieron a inseminar en la misma lactancia
+    (sin importar cuántos días después).
+  * **pendiente** y **sin diagnóstico** (juntos, «Otros» de DelPro): sin resultado, con menos de `VENTANA_PENDIENTE` días o
+    con más. No cuentan. Un inseminador con muchos «sin diagnóstico» tiene una tasa construida sobre pocos casos.
   Concepción (%) = preñó / (preñó + no preñó). Servicios por concepción = resueltos / preñó.
 
 LO QUE NO SABEMOS (y por eso no se inventa):
   * Las inseminaciones de TOROS (monta natural, `IsAddedByBullGroupChangeEvent = 1`) se dejan afuera.
   * La empresa y el semen sexado son columnas de la tabla `Semen` que pueden no existir en la base de un tambo: se
     buscan por su nombre (`columnas_opcionales`) y, si no están, esa pestaña lo dice en vez de inventar nada.
-  * La consulta NO se verificó contra SQL Server real cuando se escribió (la instancia local estaba apagada):
-    por eso no se calcula sola, hay un botón.
 """
 import datetime
 import math
@@ -40,8 +41,6 @@ MAX_FILAS = 80000          # tope de servicios que se leen de una vez
 MIN_RESUELTOS = 30          # con menos servicios resueltos no se afirma «mejor» ni «peor»
 Z = 1.96                    # 95 %
 VENTANA_PENDIENTE = 60      # días: un servicio más nuevo sin resultado todavía está esperando
-RETORNO_MIN = 3             # una repetición antes de esto es un segundo servicio del mismo celo
-RETORNO_MAX = 60            # y después de esto ya no se la cuenta como el retorno de ese servicio
 RETORNO_REGULAR = (18, 24)  # ventana del retorno a celo normal (ciclo de 21 días)
 MIN_ESTRATO = 25            # servicios resueltos para fiarse de la tasa de un estrato
 _K_ENCOGER = 10             # «servicios esperados» de relleno al calcular el factor de cada inseminador/toro
@@ -100,11 +99,11 @@ def _ident(nombre: str) -> str:
     return nombre
 
 
-def sql_servicios(desde: str, hasta: str, herd=None, opcionales: dict | None = None) -> str:
+def sql_servicios(desde: str, hasta: str, herd=None, opcionales: dict | None = None, borrados: bool = True) -> str:
     """UNA fila por inseminación artificial entre `desde` y `hasta` (inclusive), con lo necesario para juzgarla.
 
-    `hasta` + `RETORNO_MAX` días se miran hacia adelante solo para saber si hubo un retorno. Las columnas opcionales
-    de `Semen` (empresa, sexado) vienen de `columnas_opcionales`; sin ellas salen NULL.
+    Las columnas opcionales de `Semen` (empresa, sexado) vienen de `columnas_opcionales`; sin ellas salen NULL.
+    `borrados`: ver `rebano.filtro_del_historial`.
     """
     opcionales = opcionales or {}
     emp, sex = opcionales.get("empresa"), opcionales.get("sexado")
@@ -123,47 +122,45 @@ def sql_servicios(desde: str, hasta: str, herd=None, opcionales: dict | None = N
     else:
         expr_sex = f"smn.[{_ident(sex[0])}]"
     return f"""
-        WITH todas AS (
-            SELECT ae.OID AS oid, ae.BasicAnimal AS animal, ae.DateAndTime AS fecha, ae.LactationNumber AS lact,
-                   e.InseminationNo AS nro, e.Semen AS semen, e.Breeder AS breeder, e.Bull AS toro_animal,
-                   LEAD(ae.DateAndTime) OVER (PARTITION BY ae.BasicAnimal ORDER BY ae.DateAndTime) AS siguiente
+        WITH historial AS (
+            -- Las fechas del historial son días desde el comienzo de la lactancia (en las novillas, la 0).
+            SELECT ha.ReferenceId AS animal, ha.Number AS rp, h.LactationNumber AS lact, h.EndDay AS fin,
+                   r.InseminationNumber AS nro, r.InsemDay AS dia, r.PregCheckDay AS chequeo,
+                   r.IsEffectiveInsem AS efectiva, r.Breeder AS inseminador,
+                   CAST(DATEADD(day, r.InsemDay, h.StartDate) AS date) AS fecha,
+                   LEAD(r.InsemDay) OVER (PARTITION BY r.AnimalLactationInfo
+                                          ORDER BY r.InseminationNumber, r.InsemDay) AS dia_siguiente
+            FROM HistoryAnimalReproductionInfo r
+            JOIN HistoryAnimalLactationInfo h ON h.OID = r.AnimalLactationInfo
+            JOIN HistoryAnimal ha ON ha.OID = h.Animal
+            WHERE r.InsemDay IS NOT NULL AND h.StartDate IS NOT NULL
+              AND {rebano.filtro_del_historial('ha.ReferenceId', herd, borrados)}
+        ), eventos AS (
+            SELECT ae.BasicAnimal AS animal, CAST(ae.DateAndTime AS date) AS fecha, e.Semen AS semen, e.Bull AS toro_animal,
+                   e.IsAddedByBullGroupChangeEvent AS monta,
+                   ROW_NUMBER() OVER (PARTITION BY ae.BasicAnimal, CAST(ae.DateAndTime AS date) ORDER BY ae.DateAndTime DESC, ae.OID DESC) AS orden
             FROM EventInsemination e
             JOIN AbstractAnimalEvent ae ON ae.OID = e.OID AND ae.GCRecord IS NULL
-            WHERE ae.DateAndTime >= '{desde}'
-              AND ae.DateAndTime < DATEADD(day, {RETORNO_MAX + 1}, '{hasta}')
-              AND e.IsAddedByBullGroupChangeEvent = 0
-              AND {rebano.filtro_del_animal('ae.BasicAnimal', herd)}
-        ), pos AS (
-            SELECT DISTINCT p.EffectiveInsemination AS oid
-            FROM EventPregCheck p
-            JOIN AbstractAnimalEvent pc ON pc.OID = p.OID AND pc.GCRecord IS NULL
-            WHERE p.Result = 1 AND p.EffectiveInsemination IS NOT NULL
+            WHERE ae.DateAndTime >= '{desde}' AND ae.DateAndTime < DATEADD(day, 1, '{hasta}')
         )
-        SELECT b.Number AS rp, CONVERT(varchar(10), t.fecha, 120) AS fecha, t.lact, t.nro,
-               DATEDIFF(day, (SELECT MAX(c2.DateAndTime) FROM EventCalving cc
-                              JOIN AbstractAnimalEvent c2 ON c2.OID = cc.OID AND c2.GCRecord IS NULL
-                              WHERE c2.BasicAnimal = t.animal AND c2.DateAndTime <= t.fecha), t.fecha) AS deo,
-               DATEDIFF(day, t.fecha, t.siguiente) AS dias_a_siguiente,
-               CASE WHEN pos.oid IS NOT NULL THEN 1 ELSE 0 END AS prenez,
-               CASE WHEN EXISTS (SELECT 1 FROM EventPregCheck q
-                                 JOIN AbstractAnimalEvent qa ON qa.OID = q.OID AND qa.GCRecord IS NULL
-                                 WHERE q.Result = 0 AND qa.BasicAnimal = t.animal AND qa.DateAndTime > t.fecha
-                                   AND qa.DateAndTime < COALESCE(t.siguiente, DATEADD(day, {RETORNO_MAX}, t.fecha)))
-                    THEN 1 ELSE 0 END AS negativo,
-               pup.UserName AS inseminador,
+        SELECT t.rp, CONVERT(varchar(10), t.fecha, 120) AS fecha, t.lact, t.nro,
+               CASE WHEN t.lact > 0 THEN t.dia END AS deo,
+               t.dia_siguiente - t.dia AS dias_a_siguiente,
+               CASE WHEN t.chequeo > 0 THEN 1 ELSE 0 END AS prenez,
+               CASE WHEN t.chequeo < 0 THEN 1 ELSE 0 END AS negativo,
+               -- La señalada como efectiva y la anotada después de terminada la lactancia no pasan a «no preñó» por un servicio posterior.
+               CASE WHEN t.efectiva = 1 OR (t.lact > 0 AND t.dia > t.fin) THEN 1 ELSE 0 END AS sin_retorno,
+               t.inseminador,
                COALESCE(NULLIF(smn.SemenName, ''), NULLIF(smn.BullID, ''), NULLIF(tb.BullID, '')) AS toro,
                COALESCE(NULLIF(smn.BullID, ''), NULLIF(tb.BullID, '')) AS toro_id,
                {expr_emp} AS empresa, {expr_sex} AS sexado
-        FROM todas t
-        JOIN BasicAnimal b ON b.OID = t.animal
-        LEFT JOIN pos ON pos.oid = t.oid
-        LEFT JOIN Semen smn ON smn.OID = t.semen
+        FROM historial t
+        LEFT JOIN eventos ev ON ev.animal = t.animal AND ev.fecha = t.fecha AND ev.orden = 1
+        LEFT JOIN Semen smn ON smn.OID = ev.semen
         {join_emp}
-        LEFT JOIN BasicAnimal tb ON tb.OID = t.toro_animal
-        LEFT JOIN [User] usr ON usr.Oid = t.breeder
-        LEFT JOIN PermissionPolicyUser pup ON pup.Oid = usr.PermissionPolicyUser
-        WHERE t.fecha < DATEADD(day, 1, '{hasta}')
-        ORDER BY t.fecha
+        LEFT JOIN BasicAnimal tb ON tb.OID = ev.toro_animal
+        WHERE t.fecha >= '{desde}' AND t.fecha <= '{hasta}' AND COALESCE(ev.monta, 0) = 0
+        ORDER BY t.fecha, t.rp
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 25)
     """
 
@@ -195,11 +192,11 @@ def _servicio(nro) -> str:
     return SERVICIOS[0] if not nro or nro <= 1 else SERVICIOS[1] if nro == 2 else SERVICIOS[2]
 
 
-def resultado(prenez, negativo, dias_a_siguiente, antiguedad_dias) -> str:
+def resultado(prenez, negativo, dias_a_siguiente, antiguedad_dias, sin_retorno=0) -> str:
     """'si' (preñó), 'no', 'pendiente' o 'sin' (sin diagnóstico). Ver el encabezado del módulo."""
     if prenez:
         return "si"
-    if negativo or (dias_a_siguiente is not None and RETORNO_MIN <= dias_a_siguiente <= RETORNO_MAX):
+    if negativo or (dias_a_siguiente is not None and not sin_retorno):
         return "no"
     return "pendiente" if antiguedad_dias < VENTANA_PENDIENTE else "sin"
 
@@ -219,7 +216,8 @@ def preparar(columnas, filas, hasta: datetime.date) -> list:
         r["servicio"] = _servicio(r.get("nro"))
         r["estacion"] = _estacion(fecha.month)
         r["mes"] = fecha.strftime("%Y-%m")
-        r["res"] = resultado(r.get("prenez"), r.get("negativo"), r.get("dias_a_siguiente"), (hasta - fecha).days)
+        r["res"] = resultado(r.get("prenez"), r.get("negativo"), r.get("dias_a_siguiente"), (hasta - fecha).days,
+                             r.get("sin_retorno"))
         r["inseminador"] = (r.get("inseminador") or "").strip() or None
         r["toro_clave"] = (r.get("toro_id") or r.get("toro") or "").strip() or None
         r["empresa"] = (str(r.get("empresa") or "")).strip() or None
@@ -426,8 +424,7 @@ def analizar(columnas, filas, desde: str, hasta: str, opcionales: dict | None = 
     elif dims["empresa"] is None and opcionales is not None:
         avisos.append("Hay columna de empresa en el semen, pero está vacía en las inseminaciones del período.")
     return {"desde": desde, "hasta": hasta, "tambo": _tambo(datos, esperada), "dimensiones": dims, "avisos": avisos,
-            "reglas": {"min_resueltos": MIN_RESUELTOS, "z": Z, "ventana_pendiente": VENTANA_PENDIENTE,
-                       "retorno_min": RETORNO_MIN, "retorno_max": RETORNO_MAX},
+            "reglas": {"min_resueltos": MIN_RESUELTOS, "z": Z, "ventana_pendiente": VENTANA_PENDIENTE},
             "etiquetas": dict(DIMENSIONES)}
 
 

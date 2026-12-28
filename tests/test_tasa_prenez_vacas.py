@@ -1,115 +1,142 @@
-"""Tasa de preñez de VACAS: quién es apta, con las reglas que dan lo mismo que DelPro (27/12/2026).
+"""Tasa de preñez de VACAS: sale del historial de DelPro, con las reglas que dan lo mismo que su informe (28/12/2026).
 
-Corre el SQL REAL de `tasa_prenez.sql_embudo` contra una base SQLite en memoria. Un período de 22 días (01/06 al 22/06/2026) y espera voluntaria de 55 días: hay que haberla pasado antes del 12.º día
-contando desde el final, o sea 67 días de parida el 22/06 (parto hasta el 16/04).
+Corre el SQL REAL de `tasa_prenez.sql_embudo` contra una base SQLite en memoria. Un período de 22 días (01/06 al 22/06/2026) y espera voluntaria de 55 días.
 
     C:\\Python314\\python.exe -X utf8 -m unittest tests.test_tasa_prenez_vacas -v
 """
+import datetime
 import re
-import sqlite3
 import unittest
+from unittest import mock
 
 import db
+import rebano
 import tasa_prenez
 from tests import test_tasa_prenez_novillas as base
 
 VENTANA = [{"n": 1, "desde": "2026-06-01", "hasta": "2026-06-22"}]
-PEV, DIAG = 55, 35
-VIEJO = "2026-01-10 06:00:00"
+PEV = 55
+VIEJO = "2026-01-10"
+
+
+def _fecha(x):
+    return datetime.date.fromisoformat(str(x)[:10])
+
+
+def _sumar(_parte, dias, fecha):
+    return None if dias is None or fecha is None else (_fecha(fecha) + datetime.timedelta(days=dias)).isoformat()
+
+
+def _restar(_parte, desde, hasta):
+    return None if desde is None or hasta is None else (_fecha(hasta) - _fecha(desde)).days
 
 
 def a_sqlite(sql: str) -> str:
-    """Además de lo de las novillas, SQLite no tiene CROSS APPLY: el último parto de cada vaca sale de una tabla agrupada."""
-    sql, n = re.subn(r"CROSS APPLY \(SELECT MAX\(pa\.fecha\) AS f FROM partos pa\s+WHERE pa\.animal = b\.OID AND pa\.fecha < DATEADD\(day, 1, v\.hasta\)\) up",
-                     "JOIN (SELECT w.n, pa.animal, MAX(pa.fecha) AS f FROM partos pa JOIN ventanas w ON pa.fecha < DATEADD(day, 1, w.hasta)"
-                     " GROUP BY w.n, pa.animal) up ON up.n = v.n AND up.animal = b.OID", sql)
-    assert n == 1, "cambió la forma de buscar el último parto"
-    return base.a_sqlite(sql)
+    """Los ciclos salen de la tabla `ventanas`; `DATEADD` y `DATEDIFF` son funciones de Python."""
+    sql = re.sub(r"WITH ventanas\(n, desde, hasta\) AS \(.*?\), lactancias AS", "WITH lactancias AS", sql, flags=re.S)
+    sql = re.sub(r"OPTION\s*\([^)]*\)\s*$", "", sql.strip())
+    sql = re.sub(r"\(SELECT TOP 1 (.+?) (ORDER BY [^)]+)\)", r"(SELECT \1 \2 LIMIT 1)", sql, flags=re.S)
+    sql = re.sub(r"CAST\(([\w.]+) AS date\)", r"date(\1)", sql)
+    return re.sub(r"(DATEADD|DATEDIFF)\(day,", r"\1('day',", sql)
 
 
-class TestVacasAptas(unittest.TestCase):
+class TestVacas(unittest.TestCase):
     def setUp(self):
         self.con = base.base_de_prueba()
         self.addCleanup(self.con.close)
+        self.con.create_function("DATEADD", 3, _sumar)
+        self.con.create_function("DATEDIFF", 3, _restar)
         for t in ("BasicAnimal", "AnimalDaily", "AnimalReproductionInfo", "AbstractAnimalEvent", "EventCalving", "EventHeat", "EventInsemination",
-                  "EventPregCheck", "EventAbortion", "ventanas"):
+                  "EventPregCheck", "EventAbortion", "HistoryAnimal", "HistoryAnimalLactationInfo", "ventanas"):
             self.con.execute(f"DELETE FROM {t}")
         self.con.execute("INSERT INTO ventanas VALUES (1, '2026-06-01', '2026-06-22')")
-        self.oid = 0
 
-    def vaca(self, animal, parto=VIEJO, salida=None):
-        self.con.execute("INSERT INTO BasicAnimal VALUES (?, ?, 10, '2021-01-01', ?, NULL)", (animal, animal, salida))
-        self.evento("EventCalving", animal, parto)
+    def vaca(self, animal, inicio=VIEJO, servicios=("2026-05-20",), salida=None, descarte=None, grupo=10, borrada=False):
+        """El historial tiene su propio OID (1000 + animal). `servicios`: fecha, o (fecha, día de chequeo, fecha de aborto)."""
+        if not borrada:
+            self.con.execute("INSERT INTO BasicAnimal VALUES (?, ?, ?, '2021-01-01', ?, NULL)", (animal, animal, grupo, salida))
+        self.con.execute("INSERT INTO HistoryAnimal VALUES (?, ?, ?, ?)", (1000 + animal, animal, salida, descarte))
+        self.lactancia(animal, 2, inicio, servicios)
 
-    def evento(self, tabla, animal, fecha):
-        self.oid += 1
-        self.con.execute("INSERT INTO AbstractAnimalEvent VALUES (?, ?, ?, NULL)", (self.oid, animal, fecha))
-        if tabla != "EventPregCheck":
-            self.con.execute(f"INSERT INTO {tabla} VALUES (?)", (self.oid,))
-        return self.oid
+    def lactancia(self, animal, numero, inicio, servicios=(), fin=None):
+        lac = self.con.execute("INSERT INTO HistoryAnimalLactationInfo (Animal, LactationNumber, StartDate, EndDay) VALUES (?, ?, ?, ?)",
+                               (1000 + animal, numero, inicio + " 06:00:00", fin)).lastrowid
+        for s in servicios:
+            fecha, chequeo, aborto = s if isinstance(s, tuple) else (s, None, None)
+            self.con.execute("INSERT INTO HistoryAnimalReproductionInfo (AnimalLactationInfo, InsemDay, PregCheckDay, AbortDay) VALUES (?, ?, ?, ?)",
+                             (lac, _restar("", inicio, fecha), chequeo, _restar("", inicio, aborto)))
 
-    def chequeo(self, animal, fecha, resultado, servicio):
-        oid = self.evento("EventPregCheck", animal, fecha)
-        self.con.execute("INSERT INTO EventPregCheck VALUES (?, ?, ?)", (oid, resultado, servicio))
-
-    def embudo(self):
-        sql = tasa_prenez.sql_embudo(VENTANA, tasa_prenez.TIPO_VACA, PEV, 447, [base.TAMBO], DIAG)
+    def embudo(self, herd=base.TAMBO, borrados=True):
+        sql = tasa_prenez.sql_embudo(VENTANA, tasa_prenez.TIPO_VACA, PEV, 447, [herd], borrados)
         db.validate_sql(sql)
-        return a_sqlite(sql)
+        cur = self.con.execute(a_sqlite(sql))
+        fila = dict(zip([d[0] for d in cur.description], cur.fetchone()))
+        return tuple(fila[k] for k in ("aptas", "inseminadas", "prenadas", "abortos", "sin_servicio"))
 
     def aptas(self):
-        sql = self.embudo()
-        return {a for _, a in self.con.execute(sql[:sql.index("SELECT v.n, COUNT(a.animal)")] + "SELECT n, animal FROM aptas")}
+        sql = a_sqlite(tasa_prenez.sql_embudo(VENTANA, tasa_prenez.TIPO_VACA, PEV, 447, [base.TAMBO]))
+        return {a for a, in self.con.execute(sql[:sql.index(", candidatas AS")] + " SELECT animal FROM vacas WHERE servida = 1")}
 
-    def test_tiene_que_estar_disponible_mas_de_la_mitad_del_periodo(self):
-        self.vaca(1, "2026-04-16 23:00:00")     # 67 días al final
-        self.vaca(2, "2026-04-17 01:00:00")     # 66
+    def test_la_espera_voluntaria_se_cumple_antes_de_la_mitad_del_periodo(self):
+        self.vaca(1, "2026-04-17")     # cumple los 55 días el 11/06: 12 días disponible de 22
+        self.vaca(2, "2026-04-18")     # 11 días
         self.assertEqual(self.aptas(), {1})
 
-    def test_la_que_aborto_vuelve_a_ser_apta(self):
-        for animal in (1, 2, 3):
-            self.vaca(animal)
-            self.chequeo(animal, "2026-04-20 08:00:00", 1, self.evento("EventInsemination", animal, "2026-03-15 08:00:00"))
-        self.evento("EventAbortion", 1, "2026-05-20 08:00:00")     # antes del período
-        self.evento("EventAbortion", 3, "2026-06-10 08:00:00")     # durante: al empezar estaba preñada
-        self.assertEqual(self.aptas(), {1})
+    def test_la_que_nunca_se_insemino_va_aparte(self):
+        self.vaca(1)
+        self.vaca(2, servicios=())
+        self.vaca(3, servicios=("2026-07-15",))        # servida después del período: DelPro la cuenta
+        self.vaca(4, servicios=())
+        self.lactancia(4, 1, "2025-01-10", ("2025-04-01",), 300)     # servida solo en la lactancia anterior
+        self.assertEqual(self.aptas(), {1, 3})
+        self.assertEqual(self.embudo(), (2, 0, 0, 0, 2))
+
+    def test_prenada_al_empezar_no_es_apta_y_la_que_aborto_antes_si(self):
+        self.vaca(1, servicios=(("2026-03-15", 100, None),))
+        self.vaca(2, servicios=(("2026-03-15", 100, "2026-05-20"),))
+        self.vaca(3, servicios=(("2026-03-15", 100, "2026-06-10"),))   # abortó durante: al empezar estaba preñada
+        self.vaca(4, servicios=(("2026-03-15", -100, None),))          # chequeo negativo
+        self.assertEqual(self.aptas(), {2, 4})
+
+    def test_rige_la_lactancia_que_tenia_al_terminar_el_periodo(self):
+        self.vaca(1, "2025-06-01", (("2025-09-01", 130, None),))
+        self.lactancia(1, 3, "2026-06-08", ("2026-08-10",))            # parió en el período: recién parida
+        self.vaca(2)
+        self.lactancia(2, 3, "2026-06-23", ())                         # la siguiente empieza después
+        self.assertEqual(self.aptas(), {2})
 
     def test_descarte_y_baja(self):
-        self.vaca(1)
-        self.evento("EventCullDecision", 1, "2026-05-01 08:00:00")
-        self.vaca(2)
-        self.evento("EventCullDecision", 2, "2026-07-01 08:00:00")   # después del período
-        self.vaca(3)
-        self.evento("EventCullDecision", 3, "2025-12-01 08:00:00")   # de la lactancia anterior
-        self.vaca(4, salida="2026-06-15")
-        self.vaca(5, salida="2026-08-01")
-        self.con.executemany("INSERT INTO AnimalDaily VALUES (?, ?, '2026-05-30', 10, NULL)", [(1, 4), (2, 5)])
-        self.assertEqual(self.aptas(), {2, 3, 5})
-
-    def test_el_servicio_que_espera_chequeo(self):
-        for animal in range(1, 8):
-            self.vaca(animal)
-        servicio = "2026-05-01 08:00:00"                           # 31 días antes de empezar
-        for animal in range(1, 7):
-            self.evento("EventInsemination", animal, servicio)
-        self.evento("EventInsemination", 7, "2026-05-07 08:00:00")   # 25 días: todavía disponible más de la mitad
-        self.evento("EventHeat", 2, "2026-05-22 08:00:00")           # repitió celo
-        self.chequeo(3, "2026-05-30 08:00:00", 0, None)              # vacía
-        self.evento("EventInsemination", 4, "2026-06-05 08:00:00")   # se volvió a inseminar en el período
-        self.evento("EventAbortion", 5, "2026-05-25 08:00:00")
-        self.evento("EventHeat", 6, servicio)                        # el celo que motivó el servicio no cuenta como repetición
-        self.assertEqual(self.aptas(), {2, 3, 4, 5, 7})
+        self.vaca(1, descarte="2026-06-21")
+        self.vaca(2, descarte="2026-07-01")
+        self.vaca(3, salida="2026-06-15")
+        self.vaca(4, salida="2026-06-22")
+        self.assertEqual(self.aptas(), {2, 4})
 
     def test_el_embudo_completo(self):
-        self.vaca(1)
-        self.vaca(2)
-        self.vaca(3, "2026-05-30 06:00:00")                          # recién parida: ni ella ni lo suyo cuentan
-        for animal in (1, 3):
-            self.evento("EventHeat", animal, "2026-06-10 07:00:00")
-            self.chequeo(animal, "2026-07-20 08:00:00", 1, self.evento("EventInsemination", animal, "2026-06-10 08:00:00"))
-            self.chequeo(animal, "2026-08-20 08:00:00", 1, self.oid - 1)   # reconfirmada: una sola preñez
-            self.evento("EventAbortion", animal, "2026-09-01 08:00:00")
-        self.assertEqual([tuple(f) for f in self.con.execute(self.embudo())], [(1, 2, 1, 1, 1, 1)])
+        self.vaca(1, servicios=(("2026-06-01", 170, "2026-09-01"), "2026-06-22"))
+        self.vaca(2, servicios=(("2026-06-22", 200, None),))
+        self.vaca(3, servicios=(("2026-06-23", 200, None),))           # un día después de terminar
+        self.vaca(4, servicios=("2026-05-31",))
+        self.assertEqual(self.embudo(), (4, 2, 2, 1, 0))
+
+    def test_la_borrada_de_delpro_cuenta_solo_si_se_insemino_y_en_su_tambo(self):
+        self.vaca(1, borrada=True)
+        self.vaca(2, borrada=True, servicios=())
+        self.vaca(3, grupo=20)                                          # de otro rebaño
+        self.assertEqual(self.embudo(), (1, 0, 0, 0, 0))
+        self.assertEqual(self.embudo(base.OTRO, False), (1, 0, 0, 0, 0))
+
+    def test_con_celo_no_cuenta_a_la_que_no_tiene_servicios(self):
+        for animal, servicios in ((1, ("2026-05-20",)), (2, ())):
+            self.vaca(animal, servicios=servicios)
+            self.con.execute("INSERT INTO AbstractAnimalEvent VALUES (?, ?, '2026-06-10 07:00:00', NULL)", (animal, animal))
+            self.con.execute("INSERT INTO EventHeat VALUES (?)", (animal,))
+        sql = tasa_prenez.sql_embudo(VENTANA, tasa_prenez.TIPO_VACA, PEV, 447, [base.TAMBO])
+        self.assertEqual(self.con.execute(a_sqlite(sql)).fetchone()[:3], (1, 1, 1))
+
+    def test_que_rebano_es_el_del_tambo(self):
+        with mock.patch.object(rebano, "por_defecto", return_value=[1]):
+            self.assertEqual([rebano.es_del_tambo("x", h) for h in (None, [1], 1, 6, rebano.TODOS)], [True, True, True, False, True])
 
 
 if __name__ == "__main__":
