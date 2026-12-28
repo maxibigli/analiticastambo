@@ -58,7 +58,7 @@ class Base(unittest.TestCase):
         self.con.create_function("HOY", 0, HOY.isoformat)
         self.con.create_function("DIAS_DESPUES", 2, dias_despues)
         self.con.executescript("""
-            CREATE TABLE BasicAnimal (OID INT, Number INT, GCRecord INT, ExitDate TEXT, [Group] INT);
+            CREATE TABLE BasicAnimal (OID INT, Number INT, GCRecord INT, ExitDate TEXT, [Group] INT, Sex INT);
             CREATE TABLE AnimalDaily (OID INTEGER PRIMARY KEY, BasicAnimal INT, AnimalGroup INT, Date TEXT, TotalYield REAL, IsYieldValid INT,
                                       DIM INT, GCRecord INT);
             CREATE TABLE SessionMilkYield (BeginTime TEXT, AnimalDaily INT, TotalYield REAL);
@@ -67,7 +67,7 @@ class Base(unittest.TestCase):
             CREATE TABLE AnimalReproductionInfo (Animal INT, IsPregnant INT, GCRecord INT);
         """)
         # 200 vacas y el animal comodín de DelPro (número 0), que lleva la leche sin identificar y no es una vaca.
-        self.con.executemany("INSERT INTO BasicAnimal VALUES (?, ?, NULL, NULL, 10)",
+        self.con.executemany("INSERT INTO BasicAnimal VALUES (?, ?, NULL, NULL, 10, 2)",
                              [(n, n) for n in range(1, 201)] + [(999, 0)])
 
     def dia(self, fecha, con_leche, cerradas):
@@ -151,6 +151,16 @@ class ComoElTableroDeDelPro(Base):
                                "UPDATE BasicAnimal SET [Group] = 30 WHERE OID <= 80;")
         self.assertEqual(self.fila(resumen.SQL_ANIMALES, [1])["total"], 120)
         self.assertEqual(self.fila(resumen.SQL_ANIMALES)["total"], 200)
+
+    def test_los_machos_no_cuentan_como_novillas(self):
+        self.con.executescript("ALTER TABLE AnimalReproductionInfo ADD COLUMN LactationNumber INT;"
+                               "ALTER TABLE AnimalReproductionInfo ADD COLUMN IsDryingOff INT;"
+                               "UPDATE BasicAnimal SET Sex = 1 WHERE OID <= 30;"
+                               "UPDATE BasicAnimal SET Sex = NULL WHERE OID = 31;"
+                               "INSERT INTO AnimalReproductionInfo VALUES (40, 1, NULL, 0, 0), (41, 0, NULL, 2, 0);")
+        f = self.fila(resumen.SQL_ANIMALES, [1])
+        self.assertEqual((f["total"], f["machos"], f["novillas_total"], f["novillas_prenadas"], f["novillas_sin_prenar"], f["vacas_total"]),
+                         (200, 30, 169, 1, 168, 1))
 
     def test_una_marca_sin_reemplazar_no_pasa_por_todos(self):
         with self.assertRaises(sqlite3.OperationalError):

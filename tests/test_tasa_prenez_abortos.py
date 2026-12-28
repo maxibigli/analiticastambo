@@ -3,8 +3,8 @@
 Antes la cuenta de abortos no miraba las aptas ni el rebaño: contaba abortos de cualquier animal de la base, incluidos los de otros tambos. En el ciclo del 10/06/2025 daba 77 contra los 33
 del informe de DelPro; contando solo las aptas, 31.
 
-La consulta completa usa `CROSS APPLY` y `VALUES`, que SQLite no tiene: acá se sacan del SQL REAL las subconsultas de preñadas y de abortos y se corren contra una base SQLite en memoria en la
-que `aptas` y `prenez` (que en la consulta son CTE) son tablas puestas a mano.
+Se corre la cuenta final del SQL REAL contra una base SQLite en memoria en la que `aptas`, `prenez` y `abortadas` (que en la consulta son CTE) son tablas puestas a mano. La consulta entera se prueba en
+`test_tasa_prenez_vacas.py`.
 
     C:\\Python314\\python.exe -X utf8 -m unittest tests.test_tasa_prenez_abortos -v
 """
@@ -42,14 +42,14 @@ def base_de_prueba() -> sqlite3.Connection:
         CREATE TABLE aptas (n INTEGER, animal INTEGER);
         CREATE TABLE prenez (animal INTEGER, concep TEXT, parto TEXT);
         CREATE TABLE AbstractAnimalEvent (OID INTEGER PRIMARY KEY, BasicAnimal INTEGER, DateAndTime TEXT, GCRecord INTEGER);
-        CREATE TABLE EventAbortion (OID INTEGER PRIMARY KEY);
+        CREATE TABLE EventHeat (OID INTEGER PRIMARY KEY);
+        CREATE TABLE EventInsemination (OID INTEGER PRIMARY KEY);
+        CREATE TABLE abortadas (animal INTEGER, fecha TEXT);
     """)
     con.executemany("INSERT INTO ventanas VALUES (?, ?, ?)", [(v["n"], v["desde"], v["hasta"]) for v in VENTANAS])
     con.executemany("INSERT INTO aptas VALUES (?, ?)", APTAS)
     con.executemany("INSERT INTO prenez VALUES (?, ?, NULL)", PRENECES)
-    for oid, (animal, fecha) in enumerate(ABORTOS, 1):
-        con.execute("INSERT INTO AbstractAnimalEvent VALUES (?, ?, ?, NULL)", (oid, animal, fecha))
-        con.execute("INSERT INTO EventAbortion VALUES (?)", (oid,))
+    con.executemany("INSERT INTO abortadas VALUES (?, ?)", ABORTOS)
     return con
 
 
@@ -58,11 +58,9 @@ def a_sqlite(sql: str) -> str:
     return re.sub(r"DATEADD\(day,\s*(\d+),\s*([\w.]+)\)", r"datetime(\2, '+\1 day')", sql)
 
 
-def subconsulta(sql: str, desde: str, nombre: str) -> str:
-    """El texto de la subconsulta de la consulta real que arranca en `desde` y termina en `) AS nombre`."""
-    i = sql.index(desde)
-    j = sql.index(f") AS {nombre}", i)
-    return sql[i:j + 1]
+def cuenta_final(sql: str) -> str:
+    """La cuenta de la consulta real, sin los CTE."""
+    return sql[sql.index("SELECT v.n, COUNT(a.animal)"):sql.index("OPTION")]
 
 
 class TestLosAbortosSonDeLasAptas(unittest.TestCase):
@@ -70,14 +68,15 @@ class TestLosAbortosSonDeLasAptas(unittest.TestCase):
         self.con = base_de_prueba()
         self.addCleanup(self.con.close)
 
-    def contar(self, tipo: str, desde: str, nombre: str) -> dict:
+    def contar(self, tipo: str, nombre: str) -> dict:
         sql = tasa_prenez.sql_embudo(VENTANAS, tipo, 53, 447, [1])
         db.validate_sql(sql)
-        consulta = f"SELECT v.n, {subconsulta(sql, desde, nombre)} AS {nombre} FROM ventanas v ORDER BY v.n"
-        return dict(self.con.execute(a_sqlite(consulta)).fetchall())
+        cur = self.con.execute(a_sqlite(cuenta_final(sql)))
+        i = [d[0] for d in cur.description].index(nombre)
+        return {f[0]: f[i] for f in cur.fetchall()}
 
     def abortos(self, tipo=tasa_prenez.TIPO_VACA) -> dict:
-        return self.contar(tipo, "(SELECT COUNT(DISTINCT ae.BasicAnimal) FROM EventAbortion", "abortos")
+        return self.contar(tipo, "abortos")
 
     def test_solo_cuentan_los_abortos_de_las_aptas_que_concibieron_en_el_ciclo(self):
         # Ciclo 1: la 100 y la 600 (una sola vez). Ni la 200 (no apta), ni la 300 (apta en otro ciclo), ni la 400 (fuera de la gestación), ni la 500 (no concibió).
@@ -88,7 +87,7 @@ class TestLosAbortosSonDeLasAptas(unittest.TestCase):
             self.assertEqual(self.abortos(tipo), {1: 2, 2: 1}, tipo)
 
     def test_nunca_hay_mas_abortos_que_preneces(self):
-        prenadas = self.contar(tasa_prenez.TIPO_VACA, "(SELECT COUNT(DISTINCT pz.animal) FROM prenez", "prenadas")
+        prenadas = self.contar(tasa_prenez.TIPO_VACA, "prenadas")
         self.assertEqual(prenadas, {1: 3, 2: 1})                       # 100, 400 y 600 en el 1; la 700 en el 2
         for n, abortos in self.abortos().items():
             self.assertLessEqual(abortos, prenadas[n], n)

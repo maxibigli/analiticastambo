@@ -14,6 +14,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.7", "2026-12-27", (
+        "Tasa de preñez: las vacas aptas se cuentan casi igual que en DelPro. La que abortó vuelve a contar; la que se fue, se marcó para descarte o estuvo disponible menos de medio período, no.",
+        "Dashboard: los machos ya no cuentan como novillas y se ven aparte en la composición del rodeo.",
+    )),
     ("2.6", "2026-12-27", (
         "Dashboard: los kg del día, el promedio por vaca y las vacas ordeñadas se cuentan como en DelPro, con todos los ordeños.",
         "Dashboard: la composición del rodeo muestra solo los animales del tambo, aunque la base tenga rebaños de otros.",

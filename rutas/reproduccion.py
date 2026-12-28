@@ -624,6 +624,7 @@ def api_tasa_prenez():
     pev = parametros.valor("espera_voluntaria", tambo)
     ciclo = parametros.valor("ciclo_celo", tambo)
     edad = parametros.valor("novillas_primera_ia", tambo, 447)
+    diag = parametros.valor("diag_gestacion_1", tambo, 35)
 
     key = f"{tambo}:tasa_prenez:{desde}:{hasta}:{tipo}:{herd}"
     data, fresh = nucleo._cache_get(key, allow_stale=True, ttl=REPRO_CACHE_TTL_S)
@@ -643,7 +644,7 @@ def api_tasa_prenez():
                     salida[dim] = {
                         "ventanas": vs,
                         "datos": db.run_query(
-                            tasa_prenez.sql_embudo(vs, tipo, pev, edad, herd),
+                            tasa_prenez.sql_embudo(vs, tipo, pev, edad, herd, diag),
                             tambo=tambo, max_rows=100),
                     }
                 nucleo._cache_set(k, salida)

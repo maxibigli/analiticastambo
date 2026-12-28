@@ -77,6 +77,7 @@ def base_de_prueba() -> sqlite3.Connection:
         CREATE TABLE EventInsemination (OID INTEGER PRIMARY KEY);
         CREATE TABLE EventPregCheck (OID INTEGER PRIMARY KEY, Result INTEGER, EffectiveInsemination INTEGER);
         CREATE TABLE EventAbortion (OID INTEGER PRIMARY KEY);
+        CREATE TABLE EventCullDecision (OID INTEGER PRIMARY KEY);
     """)
     con.executemany("INSERT INTO ventanas VALUES (?, ?, ?)", [(v["n"], v["desde"], v["hasta"]) for v in VENTANAS])
     con.executemany("INSERT INTO AnimalGroup VALUES (?, ?)", GRUPOS)
@@ -103,12 +104,12 @@ def base_de_prueba() -> sqlite3.Connection:
 
 
 def a_sqlite(sql: str) -> str:
-    """Lo mínimo para correr la consulta de novillas en SQLite (los ciclos salen de la tabla `ventanas`)."""
+    """Lo mínimo para correr la consulta en SQLite (los ciclos salen de la tabla `ventanas`)."""
     sql = re.sub(r"WITH ventanas\(n, desde, hasta\) AS \(.*?\), partos AS", "WITH partos AS", sql, flags=re.S)
     sql = re.sub(r"OPTION\s*\([^)]*\)\s*$", "", sql.strip())
     sql = re.sub(r"\(SELECT TOP 1 (.+?) (ORDER BY [^)]+)\)", r"(SELECT \1 \2 LIMIT 1)", sql, flags=re.S)
     sql = re.sub(r"DATEADD\(day,\s*(\d+),\s*([\w.]+)\)", r"datetime(\2, '+\1 days')", sql)
-    return re.sub(r"DATEDIFF\(day,\s*([\w.]+),\s*(datetime\([^)]*\))\)", r"CAST(julianday(date(\2)) - julianday(date(\1)) AS INTEGER)", sql)
+    return re.sub(r"DATEDIFF\(day,\s*([\w.]+),\s*(datetime\([^)]*\)|[\w.]+)\)", r"CAST(julianday(date(\2)) - julianday(date(\1)) AS INTEGER)", sql)
 
 
 class TestLasNovillasDeCadaCiclo(unittest.TestCase):
@@ -123,7 +124,7 @@ class TestLasNovillasDeCadaCiclo(unittest.TestCase):
 
     def aptas(self, herd=TAMBO) -> dict:
         sql = a_sqlite(self.sql(herd))
-        principal = re.search(r"SELECT v\.n,\s*\(SELECT COUNT\(\*\) FROM aptas", sql).start()
+        principal = sql.index("SELECT v.n, COUNT(a.animal)")
         out = {v["n"]: set() for v in VENTANAS}
         for n, animal in self.con.execute(sql[:principal] + "SELECT n, animal FROM aptas").fetchall():
             out[n].add(animal)

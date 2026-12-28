@@ -60,6 +60,7 @@ USADO_EN = {
     "dias_secado": ["Proyección de Rebaños", "Partos y Secados", "Análisis Reproductivo", "Tareas: vacas para secar"],
     "espera_voluntaria": ["Análisis Reproductivo", "Tareas: vacas para inseminar", "Tasa de preñez por ciclo"],
     "ciclo_celo": ["Análisis Reproductivo", "Tasa de preñez por ciclo"],
+    "diag_gestacion_1": ["Tasa de preñez por ciclo"],
 }
 
 # Valores de respaldo, por si la consulta falla. Son los que tiene configurados

@@ -20,13 +20,27 @@ celo 563, inseminadas 545, preñadas 229, abortos 33):
     % Aborto       = abortos / preñadas          33/229   = 14%  ✓
 
 APTAS es la parte que hubo que reconstruir, porque DDM no guarda una lista de
-elegibles por fecha. Una vaca es apta en un ciclo si, al TERMINAR el ciclo:
-ya parió, pasó el período de espera voluntario, estaba en el rodeo al empezar
-el ciclo (aunque se haya ido después: el rebaño sale de
-`rebano.filtro_del_animal`, desde el 26/11/2026) y no estaba preñada al
-empezar el ciclo. Se probó también "apta al inicio" y da 940 contra
-las 1.112 del informe; al fin da 1.112 exacto, o sea que DelPro cuenta las
-vacas que cruzan la espera voluntaria durante el ciclo.
+elegibles por fecha. Reglas de las VACAS, deducidas el 27/12/2026 comparando
+cuatro períodos de 22 días de La Ponderosa contra el informe de DelPro (no
+están escritas en ningún documento de DelPro). Una vaca es apta si:
+
+  * no estaba preñada al empezar. Un ABORTO termina la preñez igual que un
+    parto: la que abortó vuelve a ser apta;
+  * seguía en el rodeo y sin decisión de descarte (de esta lactancia) el
+    último día del período;
+  * estuvo disponible más de la mitad del período: pasada la espera
+    voluntaria y sin una inseminación vieja que espera chequeo. Cuando pasan
+    más días que «Diagnóstico de gestación 1» desde su último servicio, sin
+    celo, chequeo ni aborto posteriores, deja de contar como disponible.
+
+    período de 2026    DelPro (aptas/insem./preñ./abortos)   con estas reglas
+    09/01 al 30/01     358 / 184 /  65 /  6                  359 / 182 /  64 /  6
+    04/07 al 25/07     399 / 238 / 103 / 16                  400 / 237 / 106 / 17
+    08/09 al 29/09     519 / 312 / 167 /  1                  516 / 306 / 165 /  1
+    05/12 al 26/12     483 / 222 /   0 /  0                  486 / 222 /   0 /  0
+
+Hasta ese día alcanzaba con cruzar la espera voluntaria el último día y daba
+322, 482, 609 y 567 aptas. El rebaño sale de `rebano.filtro_del_animal`.
 
 NOVILLAS: es apta la que al terminar el ciclo ya tenía la edad de primera
 inseminación y todavía no había empezado su primera lactancia, aunque haya
@@ -39,9 +53,9 @@ que nunca dieron leche). Quedan afuera las que ya parieron y no tienen esa
 fecha (llegaron paridas). Hasta el 27/11/2026 se pedía lactancia 0 HOY, y las
 que después parieron —las que se preñaron— desaparecían de los ciclos viejos.
 
-DelPro TAMBIÉN cuenta a las vacas que después se fueron. El informe de
+DelPro TAMBIÉN cuenta a las vacas que se fueron DESPUÉS del período. El informe de
 referencia es el de TODOS los rebaños del ciclo del 10/06/2025 al
-30/06/2025 (se identificó el 26/11/2026 porque da exactamente las 522 con
+30/06/2025 (medido con la regla anterior; se identificó el 26/11/2026 porque da exactamente las 522 con
 celo y 494 inseminadas que daba la app): contándolas, ese ciclo da 1.119
 aptas (el informe, 1.112; copia del 20/11/2026) y con solo las que siguen en
 un rodeo daría 742.
@@ -60,11 +74,11 @@ los 33 (14 %) del informe. Con las aptas da 31 (15,4 %; copia del
 
 LO QUE NO CIERRA:
 
-  * Con celo e inseminadas quedan ~4 puntos por debajo del informe (522 vs
-    563, 494 vs 545). Es el faltante de eventos que ya apareció en todo el
-    análisis reproductivo de esta base. El % de concepción, que es el
-    indicador que de verdad importa, queda a 1-3 puntos (40,7 vs 42; 41,9 vs
-    45), y las tendencias entre ciclos son fieles.
+  * Las NOVILLAS no se compararon con DelPro: de lo de arriba solo toman que
+    el aborto termina la preñez.
+  * El informe de 2025 mezcla todos los rebaños de la base y se sacó con otra
+    espera voluntaria: sirve para preñadas y abortos (229 y 33, ahora
+    exactos), no para calibrar las aptas.
 """
 import datetime
 
@@ -115,12 +129,13 @@ def ventanas(desde: str, hasta: str, dimension: str, ciclo_dias: int) -> list:
 
 
 def sql_embudo(ventanas_lista: list, tipo: str, pev: int,
-               edad_novilla: int = 447, herd=None) -> str:
+               edad_novilla: int = 447, herd=None, diag: int = 35) -> str:
     """El embudo de TODAS las ventanas, en una sola consulta.
 
     `pev`: período de espera voluntario en días (parámetro del tambo).
     `edad_novilla`: edad a la que una novilla entra a servicio (parámetro
     "Novillas de primera inseminación").
+    `diag`: días al primer diagnóstico de gestación (parámetro del tambo).
 
     POR QUÉ TODAS JUNTAS. La primera versión hacía una consulta por ventana y
     tardaba 5,4 segundos cada una: con 18 ciclos más 13 meses eran 31
@@ -143,16 +158,23 @@ def sql_embudo(ventanas_lista: list, tipo: str, pev: int,
     libre = ("NOT EXISTS (SELECT 1 FROM prenez pz WHERE pz.animal = {col}"
              " AND pz.concep < v.desde AND (pz.parto IS NULL OR pz.parto > v.desde))")
 
-    # Vaca: ya parió y pasó el período de espera desde el parto.
+    # Día del período en que se cumple «más de la mitad» (12.º de 22, 11.º de 21).
+    mitad = "((DATEDIFF(day, v.desde, v.hasta) + 1) / 2)"
+
+    # Vaca: ver «APTAS» en el encabezado del módulo.
     aptas_vaca = f"""
         SELECT v.n, b.OID AS animal
         FROM ventanas v
         JOIN BasicAnimal b ON b.GCRecord IS NULL AND b.Number > 0
-                          AND (b.ExitDate IS NULL OR b.ExitDate >= v.desde)
+                          AND (b.ExitDate IS NULL OR b.ExitDate >= v.hasta)
         CROSS APPLY (SELECT MAX(pa.fecha) AS f FROM partos pa
                      WHERE pa.animal = b.OID AND pa.fecha < {ref}) up
         WHERE up.f IS NOT NULL
-          AND DATEDIFF(day, up.f, {ref}) >= {pev}
+          AND DATEDIFF(day, up.f, v.hasta) >= {pev} + {mitad} + 1
+          AND NOT EXISTS (SELECT 1 FROM descartes de
+                          WHERE de.animal = b.OID AND de.fecha >= up.f AND de.fecha < v.hasta)
+          AND NOT EXISTS (SELECT 1 FROM en_espera es
+                          WHERE es.n = v.n AND es.animal = b.OID AND es.fecha >= up.f)
           AND {libre.format(col='b.OID')}
           AND {rebano.filtro_del_animal('b.OID', herd)}
     """
@@ -196,18 +218,59 @@ def sql_embudo(ventanas_lista: list, tipo: str, pev: int,
             SELECT ae.BasicAnimal AS animal, ae.DateAndTime AS fecha
             FROM EventCalving c
             JOIN AbstractAnimalEvent ae ON ae.OID = c.OID AND ae.GCRecord IS NULL
+        ), abortadas AS (
+            SELECT ae.BasicAnimal AS animal, ae.DateAndTime AS fecha
+            FROM EventAbortion ab
+            JOIN AbstractAnimalEvent ae ON ae.OID = ab.OID AND ae.GCRecord IS NULL
+        ), finales AS (
+            SELECT animal, fecha FROM partos UNION ALL SELECT animal, fecha FROM abortadas
+        ), descartes AS (
+            SELECT ae.BasicAnimal AS animal, ae.DateAndTime AS fecha
+            FROM EventCullDecision cd
+            JOIN AbstractAnimalEvent ae ON ae.OID = cd.OID AND ae.GCRecord IS NULL
+        ), marcas AS (
+            -- Todo lo que dice algo de un servicio, en una sola pasada (buscarlo vaca por vaca no
+            -- terminaba). A la misma hora el servicio va después del celo que lo motivó.
+            SELECT x.animal, x.fecha, x.tipo,
+                   LEAD(x.fecha) OVER (PARTITION BY x.animal ORDER BY x.fecha, x.tipo) AS siguiente,
+                   MAX(CASE WHEN x.tipo = 1 THEN x.fecha END) OVER (PARTITION BY x.animal) AS resuelta
+            FROM (SELECT ae.BasicAnimal AS animal, ae.DateAndTime AS fecha, 2 AS tipo
+                  FROM EventInsemination i
+                  JOIN AbstractAnimalEvent ae ON ae.OID = i.OID AND ae.GCRecord IS NULL
+                  UNION ALL
+                  SELECT ae.BasicAnimal, ae.DateAndTime, 0
+                  FROM EventHeat h
+                  JOIN AbstractAnimalEvent ae ON ae.OID = h.OID AND ae.GCRecord IS NULL
+                  UNION ALL
+                  SELECT ae.BasicAnimal, ae.DateAndTime, 1
+                  FROM EventPregCheck c
+                  JOIN AbstractAnimalEvent ae ON ae.OID = c.OID AND ae.GCRecord IS NULL
+                  UNION ALL
+                  SELECT animal, fecha, 1 FROM abortadas) x
+        ), en_espera AS (
+            -- Servicio sin chequeo ni aborto posterior, y sin celo ni otro servicio hasta el final del período.
+            SELECT v.n, m.animal, m.fecha
+            FROM marcas m
+            JOIN ventanas v ON m.fecha < v.desde AND (m.siguiente IS NULL OR m.siguiente >= {ref})
+                           AND DATEDIFF(day, m.fecha, v.desde) + {mitad} > {diag} + 1
+            WHERE m.tipo = 2 AND (m.resuelta IS NULL OR m.resuelta <= m.fecha)
         ), prenez AS (
-            -- Cada preñez, desde la concepción hasta el parto que la cierra.
-            -- Es el CTE caro: se arma una sola vez para todas las ventanas.
-            SELECT DISTINCT pc.BasicAnimal AS animal, ins.DateAndTime AS concep,
-                   (SELECT MIN(pa2.fecha) FROM partos pa2
-                    WHERE pa2.animal = pc.BasicAnimal
-                      AND pa2.fecha > ins.DateAndTime) AS parto
-            FROM EventPregCheck p
-            JOIN AbstractAnimalEvent pc ON pc.OID = p.OID AND pc.GCRecord IS NULL
-            JOIN AbstractAnimalEvent ins ON ins.OID = p.EffectiveInsemination
-                                        AND ins.GCRecord IS NULL
-            WHERE p.Result = 1
+            -- Cada preñez, desde la concepción hasta el parto o el aborto que la cierra (el primero
+            -- posterior). En una sola pasada: con una búsqueda por preñez era lo más caro de todo.
+            SELECT DISTINCT y.animal, y.fecha AS concep, y.parto
+            FROM (SELECT x.animal, x.fecha, x.tipo,
+                         MIN(CASE WHEN x.tipo = 0 THEN x.fecha END) OVER (
+                             PARTITION BY x.animal ORDER BY x.fecha, x.tipo
+                             ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS parto
+                  FROM (SELECT pc.BasicAnimal AS animal, ins.DateAndTime AS fecha, 1 AS tipo
+                        FROM EventPregCheck p
+                        JOIN AbstractAnimalEvent pc ON pc.OID = p.OID AND pc.GCRecord IS NULL
+                        JOIN AbstractAnimalEvent ins ON ins.OID = p.EffectiveInsemination
+                                                    AND ins.GCRecord IS NULL
+                        WHERE p.Result = 1
+                        UNION ALL
+                        SELECT animal, fecha, 0 FROM finales) x) y
+            WHERE y.tipo = 1
         ), primera_lactancia AS (
             -- Cuándo empezó la lactancia 1 según el historial de DelPro. Se une
             -- por HistoryAnimal.ReferenceId: el OID del historial NO es el del
@@ -217,40 +280,35 @@ def sql_embudo(ventanas_lista: list, tipo: str, pev: int,
             JOIN HistoryAnimal ha ON ha.OID = h.Animal
             WHERE h.LactationNumber = 1
         ), aptas AS ({aptas})
-        SELECT v.n,
-          (SELECT COUNT(*) FROM aptas a WHERE a.n = v.n) AS aptas,
-          (SELECT COUNT(DISTINCT ae.BasicAnimal) FROM EventHeat h
-            JOIN AbstractAnimalEvent ae ON ae.OID = h.OID AND ae.GCRecord IS NULL
-           WHERE ae.DateAndTime >= v.desde AND ae.DateAndTime < DATEADD(day, 1, v.hasta)
-             AND EXISTS (SELECT 1 FROM aptas a WHERE a.n = v.n
-                         AND a.animal = ae.BasicAnimal)) AS con_celo,
-          (SELECT COUNT(DISTINCT ae.BasicAnimal) FROM EventInsemination i
-            JOIN AbstractAnimalEvent ae ON ae.OID = i.OID AND ae.GCRecord IS NULL
-           WHERE ae.DateAndTime >= v.desde AND ae.DateAndTime < DATEADD(day, 1, v.hasta)
-             AND EXISTS (SELECT 1 FROM aptas a WHERE a.n = v.n
-                         AND a.animal = ae.BasicAnimal)) AS inseminadas,
-          (SELECT COUNT(DISTINCT pz.animal) FROM prenez pz
-           WHERE pz.concep >= v.desde AND pz.concep < DATEADD(day, 1, v.hasta)
-             AND EXISTS (SELECT 1 FROM aptas a WHERE a.n = v.n
-                         AND a.animal = pz.animal)) AS prenadas,
-          -- Abortos DE las preñeces logradas en la ventana por las APTAS, como
-          -- las preñadas: sin las aptas se contaban abortos de cualquier animal
-          -- de la base, incluidos los de otros tambos (el triple de lo que da
-          -- DelPro). El aborto tiene que caer después de esa concepción y antes
-          -- de que la gestación llegara a término: si no, se cuentan abortos de
-          -- otras preñeces del mismo animal.
-          (SELECT COUNT(DISTINCT ae.BasicAnimal) FROM EventAbortion ab
-            JOIN AbstractAnimalEvent ae ON ae.OID = ab.OID AND ae.GCRecord IS NULL
-           WHERE EXISTS (SELECT 1 FROM aptas a WHERE a.n = v.n
-                         AND a.animal = ae.BasicAnimal)
-             AND EXISTS (SELECT 1 FROM prenez pz
-                         WHERE pz.animal = ae.BasicAnimal
-                           AND pz.concep >= v.desde
-                           AND pz.concep < DATEADD(day, 1, v.hasta)
-                           AND ae.DateAndTime > pz.concep
-                           AND ae.DateAndTime <= DATEADD(day, {GESTACION_MAX}, pz.concep))
-          ) AS abortos
+        -- `aptas` se nombra UNA sola vez: SQL Server la vuelve a calcular en cada mención.
+        SELECT v.n, COUNT(a.animal) AS aptas, COUNT(ce.animal) AS con_celo,
+               COUNT(ia.animal) AS inseminadas, COUNT(pr.animal) AS prenadas, COUNT(ab.animal) AS abortos
         FROM ventanas v
+        LEFT JOIN aptas a ON a.n = v.n
+        LEFT JOIN (SELECT DISTINCT w.n, ae.BasicAnimal AS animal
+                   FROM EventHeat h
+                   JOIN AbstractAnimalEvent ae ON ae.OID = h.OID AND ae.GCRecord IS NULL
+                   JOIN ventanas w ON ae.DateAndTime >= w.desde AND ae.DateAndTime < DATEADD(day, 1, w.hasta)
+                  ) ce ON ce.n = a.n AND ce.animal = a.animal
+        LEFT JOIN (SELECT DISTINCT w.n, ae.BasicAnimal AS animal
+                   FROM EventInsemination i
+                   JOIN AbstractAnimalEvent ae ON ae.OID = i.OID AND ae.GCRecord IS NULL
+                   JOIN ventanas w ON ae.DateAndTime >= w.desde AND ae.DateAndTime < DATEADD(day, 1, w.hasta)
+                  ) ia ON ia.n = a.n AND ia.animal = a.animal
+        LEFT JOIN (SELECT DISTINCT w.n, pz.animal
+                   FROM prenez pz
+                   JOIN ventanas w ON pz.concep >= w.desde AND pz.concep < DATEADD(day, 1, w.hasta)
+                  ) pr ON pr.n = a.n AND pr.animal = a.animal
+        -- Abortos DE las preñeces logradas en la ventana por las APTAS, como las preñadas: sin las
+        -- aptas se contaban los de cualquier animal de la base, incluidos otros tambos. Tiene que caer
+        -- después de esa concepción y antes de que la gestación llegara a término.
+        LEFT JOIN (SELECT DISTINCT w.n, pz.animal
+                   FROM prenez pz
+                   JOIN ventanas w ON pz.concep >= w.desde AND pz.concep < DATEADD(day, 1, w.hasta)
+                   JOIN abortadas ae ON ae.animal = pz.animal AND ae.fecha > pz.concep
+                                         AND ae.fecha <= DATEADD(day, {GESTACION_MAX}, pz.concep)
+                  ) ab ON ab.n = a.n AND ab.animal = a.animal
+        GROUP BY v.n
         ORDER BY v.n
         OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 30)
     """

@@ -115,15 +115,19 @@ SQL_PRODUCCION_DIARIA = f"""
     OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 15)
 """
 
+# Los machos (Sex = 1) nunca tienen lactancia: sin esto contaban como novillas sin preñar. DelPro no los cuenta ahí.
+ES_NOVILLA = "ISNULL(r.LactationNumber,0) = 0 AND ISNULL(b.Sex,0) <> 1"
+
 SQL_ANIMALES = f"""
     SELECT
       SUM(CASE WHEN ISNULL(r.LactationNumber,0) > 0 AND ISNULL(r.IsDryingOff,0) = 0 THEN 1 ELSE 0 END) AS vacas_ordeno,
       SUM(CASE WHEN ISNULL(r.LactationNumber,0) > 0 AND r.IsDryingOff = 1 THEN 1 ELSE 0 END) AS vacas_secas,
-      SUM(CASE WHEN ISNULL(r.LactationNumber,0) = 0 AND ISNULL(r.IsPregnant,0) = 1 THEN 1 ELSE 0 END) AS novillas_prenadas,
-      SUM(CASE WHEN ISNULL(r.LactationNumber,0) = 0 AND ISNULL(r.IsPregnant,0) = 0 THEN 1 ELSE 0 END) AS novillas_sin_prenar,
+      SUM(CASE WHEN {ES_NOVILLA} AND ISNULL(r.IsPregnant,0) = 1 THEN 1 ELSE 0 END) AS novillas_prenadas,
+      SUM(CASE WHEN {ES_NOVILLA} AND ISNULL(r.IsPregnant,0) = 0 THEN 1 ELSE 0 END) AS novillas_sin_prenar,
       SUM(CASE WHEN ISNULL(r.LactationNumber,0) > 0 AND ISNULL(r.IsPregnant,0) = 1 THEN 1 ELSE 0 END) AS vacas_prenadas,
       SUM(CASE WHEN ISNULL(r.LactationNumber,0) > 0 THEN 1 ELSE 0 END) AS vacas_total,
-      SUM(CASE WHEN ISNULL(r.LactationNumber,0) = 0 THEN 1 ELSE 0 END) AS novillas_total,
+      SUM(CASE WHEN {ES_NOVILLA} THEN 1 ELSE 0 END) AS novillas_total,
+      SUM(CASE WHEN ISNULL(r.LactationNumber,0) = 0 AND b.Sex = 1 THEN 1 ELSE 0 END) AS machos,
       COUNT(*) AS total
     FROM BasicAnimal b
     LEFT JOIN AnimalReproductionInfo r ON r.Animal = b.OID AND r.GCRecord IS NULL

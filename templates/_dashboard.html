@@ -294,7 +294,7 @@ const GRAFICOS = {
   } },
   g_composicion: { fuente: 'animales', leer: a => {
     const partes = [['Vacas en ordeño', a.vacas_ordeno], ['Vacas secas', a.vacas_secas],
-                    ['Novillas preñadas', a.novillas_prenadas], ['Novillas sin preñar', a.novillas_sin_prenar]].filter(x => x[1]);
+                    ['Novillas preñadas', a.novillas_prenadas], ['Novillas sin preñar', a.novillas_sin_prenar], ['Machos', a.machos]].filter(x => x[1]);
     return modelo(partes.map(x => x[0]), [serie('Animales', partes.map(x => x[1]))], { sub: 'Animales activos' });
   } },
   g_repro_estado: { fuente: 'base', leer: b => {
