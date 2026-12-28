@@ -14,6 +14,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.13", "2026-12-28", (
+        "Tasa de preñez de novillas: ahora cuenta a las que se inseminaron antes de la edad de primera inseminación, que faltaban. Los servicios, las preñeces y los abortos salen del mismo historial que usa DelPro.",
+        "Van a verse más novillas inseminadas y preñadas que antes, y una concepción algo más baja.",
+    )),
     ("2.12", "2026-12-28", (
         "Salud del rodeo, «Células somáticas»: las vacas secas con más de 300.000 se ven en una lista aparte, con la fecha de su último control. No cambian los promedios de los rodeos en ordeñe.",
         "Análisis de Producción: la cantidad de vacas con leche de cada rodeo coincide con DelPro. Suma a la que se ordeñó y quedó con el total del día en cero.",

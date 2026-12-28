@@ -5,7 +5,6 @@ Corre el SQL REAL de `tasa_prenez.sql_embudo` contra una base SQLite en memoria.
     C:\\Python314\\python.exe -X utf8 -m unittest tests.test_tasa_prenez_vacas -v
 """
 import datetime
-import re
 import unittest
 from unittest import mock
 
@@ -19,33 +18,13 @@ PEV = 55
 VIEJO = "2026-01-10"
 
 
-def _fecha(x):
-    return datetime.date.fromisoformat(str(x)[:10])
-
-
-def _sumar(_parte, dias, fecha):
-    return None if dias is None or fecha is None else (_fecha(fecha) + datetime.timedelta(days=dias)).isoformat()
-
-
-def _restar(_parte, desde, hasta):
-    return None if desde is None or hasta is None else (_fecha(hasta) - _fecha(desde)).days
-
-
-def a_sqlite(sql: str) -> str:
-    """Los ciclos salen de la tabla `ventanas`; `DATEADD` y `DATEDIFF` son funciones de Python."""
-    sql = re.sub(r"WITH ventanas\(n, desde, hasta\) AS \(.*?\), lactancias AS", "WITH lactancias AS", sql, flags=re.S)
-    sql = re.sub(r"OPTION\s*\([^)]*\)\s*$", "", sql.strip())
-    sql = re.sub(r"\(SELECT TOP 1 (.+?) (ORDER BY [^)]+)\)", r"(SELECT \1 \2 LIMIT 1)", sql, flags=re.S)
-    sql = re.sub(r"CAST\(([\w.]+) AS date\)", r"date(\1)", sql)
-    return re.sub(r"(DATEADD|DATEDIFF)\(day,", r"\1('day',", sql)
+_restar, a_sqlite = base.restar, base.a_sqlite
 
 
 class TestVacas(unittest.TestCase):
     def setUp(self):
         self.con = base.base_de_prueba()
         self.addCleanup(self.con.close)
-        self.con.create_function("DATEADD", 3, _sumar)
-        self.con.create_function("DATEDIFF", 3, _restar)
         for t in ("BasicAnimal", "AnimalDaily", "AnimalReproductionInfo", "AbstractAnimalEvent", "EventCalving", "EventHeat", "EventInsemination",
                   "EventPregCheck", "EventAbortion", "HistoryAnimal", "HistoryAnimalLactationInfo", "ventanas"):
             self.con.execute(f"DELETE FROM {t}")
