@@ -42,6 +42,8 @@ import urllib.error
 import urllib.request
 from typing import Callable, NamedTuple
 
+import versiones
+
 try:
     import winreg
 except ImportError:  # solo existe en Windows; el panel no tiene sentido en otro lado
@@ -538,6 +540,10 @@ def _fecha_con_dia(d: datetime.datetime) -> str:
     return f"{_DIAS[d.weekday()]} {d:%d/%m %H:%M}"
 
 
+def _momento_legible(iso: str) -> str:
+    return f"{versiones.fecha_legible(iso[:10])} {iso[11:16]}"
+
+
 def _gb(octetos: int) -> str:
     return f"{octetos / 1024 ** 3:.1f}".replace(".", ",") + " GB"
 
@@ -686,6 +692,17 @@ class Despliegue:
     def reiniciar_iot(self) -> bool:
         return self.parar_iot() and self.iniciar_iot()
 
+    # -- versiones ----------------------------------------------------------
+    def version_en_disco(self) -> tuple[str, str]:
+        """(número, commit) de los archivos de la carpeta."""
+        historial = versiones.en_disco(self.carpeta)
+        return (historial[0][0] if historial else "", versiones.commit_en_disco(self.carpeta))
+
+    def version_corriendo(self) -> tuple[str, str]:
+        """(número, commit) del último arranque de LactIA, según su propio registro."""
+        filas = versiones.registro(self.carpeta)
+        return (filas[-1]["version"], filas[-1].get("commit", "")) if filas else ("", "")
+
     # -- actualizar ---------------------------------------------------------
     def _correr(self, cmd: list[str], timeout: int) -> int:
         self.log("$ " + " ".join(cmd))
@@ -719,6 +736,7 @@ class Despliegue:
             raise ErrorPanel("No encuentro git en el PATH.")
         rama = self.aj["rama"]
         propio_antes = _hash_archivo(os.path.abspath(__file__))
+        version_antes = self.version_en_disco()
 
         sucios = subprocess.run([git, "status", "--short", "--untracked-files=no"], cwd=self.carpeta,
                                 capture_output=True, creationflags=CREATE_NO_WINDOW
@@ -738,6 +756,10 @@ class Despliegue:
         if self._correr([git, "reset", "--hard", f"origin/{rama}"], 60) != 0:
             self.log("ERROR: git reset falló.")
             return False
+        version_nueva = self.version_en_disco()
+        cambio = versiones.texto_del_cambio(*version_antes, *version_nueva)
+        if cambio:
+            self.log(cambio)
         if self._correr([self._python(), "-m", "pip", "install", "-q", "-r", "requirements.txt"], 900) != 0:
             self.log("AVISO: pip falló. Si el código nuevo usa una librería nueva, LactIA puede no arrancar.")
 
@@ -745,6 +767,12 @@ class Despliegue:
         ok = self.reiniciar_lactia()
         if habia_iot:                      # lo que no estaba corriendo no se arranca solo
             ok = self.reiniciar_iot() and ok
+        if ok and version_nueva[0]:
+            u = self.version_corriendo()
+            if u == version_nueva:
+                self.log(f"OK: LactIA está corriendo la versión {u[0]} ({u[1]}).")
+            else:
+                self.log(f"AVISO: LactIA arrancó, pero no quedó anotada la versión {version_nueva[0]}. Mirá el número al pie del menú.")
         if _hash_archivo(os.path.abspath(__file__)) != propio_antes:
             self.log("AVISO: el propio panel cambió con esta actualización. Cerralo y volvelo a abrir.")
         self.log("Actualización terminada." if ok else "Actualización terminada CON ERRORES (ver arriba).")
@@ -1596,6 +1624,7 @@ class Panel:
         self._armar_servidor(ttk.Frame(self.cuaderno))
         self._armar_base_datos(ttk.Frame(self.cuaderno))
         self._armar_precios(ttk.Frame(self.cuaderno))
+        self._armar_versiones(ttk.Frame(self.cuaderno))
 
     def _armar_variables(self, marco) -> None:
         tk, ttk = self.tk, self.ttk
@@ -2086,8 +2115,74 @@ class Panel:
                      f"modificada el {info['modificado']:%d/%m/%Y %H:%M}")
         self.lbl_precios_actual.configure(text=texto)
 
+    # -- versiones -------------------------------------------------------------------
+    def _armar_versiones(self, marco) -> None:
+        tk, ttk = self.tk, self.ttk
+        self.cuaderno.add(marco, text="  Versiones  ")
+        self.lbl_version = ttk.Label(marco, font=("Segoe UI", 11, "bold"))
+        self.lbl_version.pack(fill="x", padx=8, pady=(10, 2))
+        ttk.Label(marco, wraplength=900, foreground="#666666", text=(
+            "Cada actualización de este servidor, anotada cuando LactIA arranca con la versión nueva. Las de «Historial de git» son "
+            "anteriores a este registro: la hora es la de la bajada de los archivos.")).pack(fill="x", padx=8, pady=(0, 6))
+        tabla = ttk.Frame(marco)
+        tabla.pack(fill="both", expand=True, padx=8)
+        columnas = (("momento", "Día y hora", 170), ("version", "Versión", 80), ("antes", "Antes", 80),
+                    ("commit", "Commit", 90), ("origen", "De dónde sale", 160))
+        self.tabla_versiones = ttk.Treeview(tabla, columns=[c[0] for c in columnas], show="headings", height=9, selectmode="browse")
+        for clave, titulo, ancho in columnas:
+            self.tabla_versiones.heading(clave, text=titulo, anchor="w")
+            self.tabla_versiones.column(clave, width=ancho, anchor="w")
+        barra = ttk.Scrollbar(tabla, command=self.tabla_versiones.yview)
+        self.tabla_versiones.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        self.tabla_versiones.pack(side="left", fill="both", expand=True)
+        self.tabla_versiones.bind("<<TreeviewSelect>>", self._mostrar_novedades)
+        from tkinter import scrolledtext
+        self.txt_versiones = scrolledtext.ScrolledText(marco, height=11, state="disabled", wrap="word", font=("Segoe UI", 10))
+        self.txt_versiones.pack(fill="both", expand=True, padx=8, pady=8)
+        self._versiones_vistas = None
+        self._pintar_versiones()
+
+    def _pintar_versiones(self) -> None:
+        """Se llama con cada mirada al estado: solo vuelve a dibujar si algo cambió."""
+        filas, disco = versiones.registro(self.d.carpeta), self.d.version_en_disco()
+        if (filas, disco) == self._versiones_vistas:
+            return
+        self._versiones_vistas = (filas, disco)
+        if not filas:
+            texto = f"Versión {disco[0]} en la carpeta. El registro empieza cuando LactIA arranque con esta versión."
+        elif self.d.version_corriendo() == disco:
+            texto = f"Versión {disco[0]}, desde el {_momento_legible(filas[-1]['momento'])}"
+        else:
+            texto = (f"El último arranque fue con la {filas[-1]['version']} ({filas[-1].get('commit') or 'sin commit'}) y en la carpeta "
+                     f"está la {disco[0]} ({disco[1] or 'sin commit'}): falta reiniciar LactIA.")
+        self.lbl_version.configure(text=texto)
+        self.tabla_versiones.delete(*self.tabla_versiones.get_children())
+        for i in reversed(range(len(filas))):
+            f = filas[i]
+            self.tabla_versiones.insert("", "end", iid=str(i), values=(
+                _momento_legible(f["momento"]), f["version"],
+                filas[i - 1]["version"] if i else "", f.get("commit", ""),
+                "Historial de git" if f.get("origen") == "git" else "Arranque de LactIA"))
+        if filas:
+            self.tabla_versiones.selection_set(str(len(filas) - 1))
+
+    def _mostrar_novedades(self, _evento=None) -> None:
+        elegida = self.tabla_versiones.selection()
+        if not elegida:
+            return
+        filas, i = self._versiones_vistas[0], int(elegida[0])
+        entradas = versiones.novedades(filas[i]["version"], filas[i - 1]["version"] if i else None, self.d.carpeta)
+        texto = "\n\n".join(f"Versión {n} ({versiones.fecha_legible(f)})\n" + "\n".join("• " + c for c in cambios)
+                            for n, f, cambios in entradas)
+        self.txt_versiones.configure(state="normal")
+        self.txt_versiones.delete("1.0", "end")
+        self.txt_versiones.insert("end", texto or "Esta versión no tiene novedades anotadas.")
+        self.txt_versiones.configure(state="disabled")
+
     # -- estado ----------------------------------------------------------------------
     def _pintar_estado(self, e: dict) -> None:
+        self._pintar_versiones()
         if "error" in e:
             self.aviso_admin.configure(text=f"No pude consultar el estado: {e['error']}")
             self.aviso_admin.pack(fill="x", before=self.cuaderno)
@@ -2108,7 +2203,8 @@ class Panel:
         if lac["procesos"]:
             pids = ", ".join(str(p["pid"]) for p in lac["procesos"])
             ok = lac["puerto"] and lac["http"] in (200, 302)
-            txt = f"Corriendo · PID {pids} · desde {hora(lac['procesos'][0])} · " + \
+            version = self.d.version_corriendo()[0]
+            txt = (f"Versión {version} · " if version else "") + f"Corriendo · PID {pids} · desde {hora(lac['procesos'][0])} · " + \
                   (f"responde HTTP {lac['http']}" if ok else "pero NO responde en el puerto (¿arrancando?)")
             self._poner("lactia", verde if ok else ambar, txt)
         elif lac["puerto"]:

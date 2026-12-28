@@ -42,6 +42,9 @@ call "%~dp0buscar_python.bat"
 "%PY%" -m pip install -q -r requirements.txt
 
 echo.
+"%PY%" -X utf8 versiones.py
+
+echo.
 echo === 2/3: deteniendo el servidor actual ===
 powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -like '*servidor.py*' } | ForEach-Object { Write-Host ('  deteniendo PID ' + $_.ProcessId); Stop-Process -Id $_.ProcessId -Force }"
 timeout /t 2 /nobreak >nul

@@ -1999,6 +1999,12 @@ se leía (su columna es «Padre (FatherId)», no «Nombre»): ahora sí, y un pa
 privado). También compara el commit con el que arrancó LactIA contra el de la carpeta: si difieren dice «Falta reiniciar», que es el
 caso de `actualizar.bat` sin Administrador. Pruebas: `tests/test_versiones.py`.
 
+**Registro de actualizaciones (28/12/2026, pedido del tambo).** `servidor.py` anota en `versiones_instaladas.json` (fuera de git) cada
+vez que arranca con otra versión u otro commit (`versiones.registrar_arranque`): vale para el panel, `actualizar.bat` o a mano. La
+primera vez recupera las anteriores del historial de git de esa carpeta. Se ve en el panel de despliegue, pestaña «Versiones», y el log
+de la actualización dice de qué versión a cuál se pasó. **`actualizar.bat`: no tocar nada ANTES del `git reset`** (Windows sigue
+leyendo el archivo nuevo desde la misma posición). Pruebas: `tests/test_versiones_instaladas.py`.
+
 ## Mandar una respuesta del chat: PDF, WhatsApp y correo (27/12/2026)
 
 Cada respuesta de «Preguntale a LactIA» lleva sus botones (`agenteAcciones` en `agente_ia.js`). **Nada sale solo ni usa Twilio.**

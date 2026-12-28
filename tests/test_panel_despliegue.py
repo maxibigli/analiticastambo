@@ -376,6 +376,17 @@ class TestActualizar(_ConRegistroTemporal):
         self.assertTrue(pd.puerto_abierto(self.puerto))
         self.assertEqual(self.preguntas, [], "no había cambios locales: no debió preguntar nada")
 
+    def test_el_log_dice_de_que_version_a_cual(self):
+        with open(os.path.join(self.trabajo, "versiones.py"), "w", encoding="utf-8") as f:
+            f.write('VERSIONES = (("9.1", "2026-12-28", ("x",)),)\n')
+        self.git(self.trabajo, "add", ".")
+        self.git(self.trabajo, "commit", "-m", "tres")
+        self.git(self.trabajo, "push", "origin", "master")
+        self.assertTrue(self.d.actualizar(), "\n".join(self.lineas))
+        commit = self.git(self.srv, "rev-parse", "HEAD")[:7]
+        self.assertTrue([x for x in self.lineas if x.startswith("Versión: sin número (") and x.endswith(f"-> 9.1 ({commit})")])
+        self.assertTrue([x for x in self.lineas if "no quedó anotada la versión 9.1" in x])      # el servidor de mentira no anota
+
     def test_con_cambios_locales_pregunta_y_si_se_dice_que_no_no_toca_nada(self):
         with open(os.path.join(self.srv, "dato.txt"), "w", encoding="utf-8") as f:
             f.write("cambio local\n")

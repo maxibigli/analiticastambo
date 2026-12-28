@@ -7,13 +7,21 @@ archivos ni nada privado (el repositorio es público).
 
 Además se lee qué commit hay en la carpeta. El que había al arrancar es el que está corriendo: si después cambió, los archivos se
 actualizaron pero falta reiniciar, y se dice."""
+import ast
 import datetime as dt
+import json
 import os
+import subprocess
+import sys
 
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.15", "2026-12-28", (
+        "Panel de despliegue: pestaña «Versiones» con cada actualización de este servidor, el día y la hora, y qué trajo. El estado de LactIA dice qué versión está corriendo.",
+        "Al actualizar, el log dice de qué versión a cuál se pasó.",
+    )),
     ("2.14", "2026-12-28", (
         "Ficha de la vaca: los días en leche se cuentan hasta hoy, como en DelPro. Antes quedaban en el último día con registro, uno o dos menos.",
         "La última inseminación es la de la lactancia actual: una vaca recién parida ya no muestra el servicio de la preñez anterior.",
@@ -107,6 +115,21 @@ def commit_en_disco(raiz: str = RAIZ) -> str:
     return ""
 
 
+def en_disco(raiz: str = RAIZ) -> tuple:
+    """El VERSIONES del archivo de la carpeta, sin importarlo: el panel sigue abierto mientras la actualización lo cambia."""
+    return _del_texto(_leer(os.path.join(raiz, "versiones.py")))
+
+
+def _del_texto(codigo: str) -> tuple:
+    try:
+        for nodo in ast.parse(codigo).body:
+            if isinstance(nodo, ast.Assign) and getattr(nodo.targets[0], "id", "") == "VERSIONES":
+                return ast.literal_eval(nodo.value)
+    except (SyntaxError, ValueError):
+        pass
+    return ()
+
+
 COMMIT = commit_en_disco()  # el que está corriendo: se lee una vez, al arrancar
 
 
@@ -120,3 +143,99 @@ def para_la_pantalla() -> dict:
     return {"numero": VERSIONES[0][0], "fecha": fecha_legible(VERSIONES[0][1]), "commit": COMMIT,
             "falta_reiniciar": bool(COMMIT and en_disco and en_disco != COMMIT),
             "historial": [{"numero": n, "fecha": fecha_legible(f), "cambios": c} for n, f, c in VERSIONES]}
+
+
+# -- El registro de este servidor: cuándo empezó a correr cada versión -------------------------------------------------------------
+REGISTRO = "versiones_instaladas.json"      # estado propio de cada instalación, fuera de git
+
+
+def registro(raiz: str = RAIZ) -> list[dict]:
+    """Las actualizaciones, de la más vieja a la más nueva. Vacío si todavía no hay registro o no se puede leer."""
+    try:
+        with open(os.path.join(raiz, REGISTRO), encoding="utf-8") as f:
+            filas = json.load(f)
+        return [x for x in filas if isinstance(x, dict) and x.get("version") and x.get("momento")]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def _del_historial_de_git(raiz: str) -> list[dict]:
+    """Las actualizaciones anteriores al registro, según los movimientos que git anotó en esta carpeta. La hora es la de la bajada
+    de los archivos, no la del reinicio."""
+    filas = []
+    for linea in reversed(_leer(os.path.join(raiz, ".git", "logs", "HEAD")).splitlines()):
+        datos = linea.split("\t")[0].split()
+        commit, segundos = datos[1], int(datos[-2])
+        r = subprocess.run(["git", "show", f"{commit}:versiones.py"], cwd=raiz, capture_output=True, timeout=15,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        historial = _del_texto(r.stdout.decode("utf-8", "replace")) if r.returncode == 0 else ()
+        if not historial:
+            break                           # de antes de que hubiera números de versión
+        fila = {"momento": dt.datetime.fromtimestamp(segundos).isoformat(timespec="seconds"),
+                "version": historial[0][0], "commit": commit[:7], "origen": "git"}
+        if filas and filas[-1]["version"] == fila["version"]:
+            filas[-1] = fila                # varios movimientos con la misma versión: vale el primero
+        else:
+            filas.append(fila)
+    return filas[::-1]
+
+
+def registrar_arranque(raiz: str = RAIZ, ahora: dt.datetime | None = None) -> bool:
+    """Lo llama `servidor.py` al arrancar: si la versión o el commit no son los del último arranque, lo anota. Así queda registrada
+    la que de verdad corre, se haya actualizado con `actualizar.bat`, con el panel o a mano."""
+    version, ruta = VERSIONES[0][0], os.path.join(raiz, REGISTRO)
+    filas = registro(raiz)
+    if filas and (filas[-1]["version"], filas[-1].get("commit")) == (version, COMMIT):
+        return False
+    if os.path.exists(ruta) and not filas:
+        os.replace(ruta, ruta + ".ilegible")
+    if not filas:
+        try:
+            filas = _del_historial_de_git(raiz)
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            filas = []
+        if filas and filas[-1]["version"] == version:
+            filas.pop()
+    filas.append({"momento": (ahora or dt.datetime.now()).isoformat(timespec="seconds"), "version": version, "commit": COMMIT,
+                  "origen": "arranque"})
+    with open(ruta + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(filas, f, ensure_ascii=False, indent=1)
+    os.replace(ruta + ".tmp", ruta)
+    return True
+
+
+def ultima_que_corrio(raiz: str = RAIZ) -> dict:
+    """La del último arranque; si este servidor todavía no tiene registro, la anterior según git."""
+    filas = registro(raiz)
+    if filas:
+        return filas[-1]
+    try:
+        return (_del_historial_de_git(raiz)[:-1] or [{}])[-1]
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return {}
+
+
+def novedades(version: str, anterior: str | None, raiz: str = RAIZ) -> list[tuple]:
+    """Las entradas de VERSIONES que entraron al pasar de `anterior` a `version` (puede saltear varias)."""
+    entradas = en_disco(raiz)
+    numeros = [n for n, _, _ in entradas]
+    if version not in numeros:
+        return []
+    desde = numeros.index(version)
+    hasta = numeros.index(anterior) if anterior in numeros else desde + 1
+    return list(entradas[desde:max(hasta, desde + 1)])
+
+
+def texto_del_cambio(antes: str, commit_antes: str, ahora: str, commit_ahora: str) -> str:
+    """La línea del log de actualización."""
+    if not ahora:
+        return ""
+    if (antes, commit_antes) == (ahora, commit_ahora):
+        return f"Versión {ahora} ({commit_ahora}): ya era la última, no había nada nuevo."
+    return f"Versión: {antes or 'sin número'} ({commit_antes or '?'}) -> {ahora} ({commit_ahora or '?'})"
+
+
+if __name__ == "__main__":                  # lo corre actualizar.bat después de bajar los archivos
+    sys.stdout.reconfigure(errors="replace")
+    ultima = ultima_que_corrio()
+    print(texto_del_cambio(ultima.get("version", ""), ultima.get("commit", ""), VERSIONES[0][0], COMMIT))

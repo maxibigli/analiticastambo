@@ -62,12 +62,19 @@ if __name__ == "__main__":
 
     from waitress import serve
 
+    import versiones
+
     from app import app, iniciar_alertas_programadas, iniciar_cache_en_disco, iniciar_avisos_iot, iniciar_copia_alertas, iniciar_envios_informes, iniciar_identificacion_ia, iniciar_precalentado, iniciar_registro_de_errores, iniciar_reporte_repro, iniciar_vigilante
 
     # Los hilos de fondo se arrancan ACA y no al importar `app`: las pruebas, precalentar.py y los diagnósticos también la
     # importan, y no tienen que ir a la base por su cuenta ni mandar avisos.
     # Primero el archivo de errores (logs_panel/errores.log): lo que falle desde acá queda anotado.
     iniciar_registro_de_errores()
+    # La versión que arranca queda anotada (la muestra el panel de despliegue). Si no se puede anotar, se arranca igual.
+    try:
+        versiones.registrar_arranque()
+    except Exception as e:  # noqa: BLE001
+        print(f"No se pudo anotar la versión en {versiones.REGISTRO}: {e}")
     # Antes del precalentado: lo que ya estaba calculado se ve al instante mientras se vuelve a leer.
     iniciar_cache_en_disco()
     iniciar_precalentado()
@@ -85,6 +92,7 @@ if __name__ == "__main__":
     # Idem el número de vaca de lo que mide la cámara de la Jetson, cruzando la hora con la puerta de selección de DelPro (ver ia_identificacion.py).
     iniciar_identificacion_ia()
 
+    print(f"LactIA version {versiones.VERSIONES[0][0]} ({versiones.COMMIT})")
     print(f"Analitica DelPro escuchando en http://{HOST}:{PORT}  (Ctrl+C para salir)")
     # Muchos de estos hilos solo ESPERAN a la base: con 8, una docena de pedidos lentos dejaba sin contestar hasta el logo.
     # A SQL Server le llega lo mismo que antes, una consulta a la vez por servidor (db.py).

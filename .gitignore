@@ -48,6 +48,9 @@ pantalla_tv.json
 # servidor (rutas, modo de Cloudflare) y los logs de lo que el panel lanzó.
 # Los ajustes no guardan secretos, pero son de cada instalación.
 panel_despliegue.json
+# Cuándo empezó a correr cada versión en ESTA instalación (versiones.py).
+versiones_instaladas.json
+versiones_instaladas.json.*
 logs_panel/
 
 # Python
