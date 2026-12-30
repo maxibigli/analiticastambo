@@ -22,15 +22,18 @@ function graficaBalance(canvasId, chartRef, dias, umbral, tramos) {
     return { label: BAL_TRAMOS[t], data: dias.map(d => d['desvio_' + t + '_pct']), borderColor: color, backgroundColor: color, borderWidth: 2, tension: 0,
       spanGaps: false, pointRadius: dias.map(d => (d['alerta_' + t] || d['corrida_' + t]) ? 5 : 3), pointBackgroundColor: punto, pointBorderColor: punto };
   });
-  const limite = v => ({ label: '', data: dias.map(() => v), borderColor: css('--text-secondary'), borderDash: [5, 4], borderWidth: 1.3, pointRadius: 0, pointHitRadius: 0 });
+  const limite = v => ({ fija: true, type: 'line', label: '', data: dias.map(() => v), borderColor: css('--text-secondary'), borderDash: [5, 4], borderWidth: 1.3, pointRadius: 0, pointHitRadius: 0 });
   const o = baseOpts(tramos.length > 1);
   o.interaction = { mode: 'index', intersect: false };
   o.plugins.legend.labels.filter = it => it.datasetIndex < series.length;
+  // Con barras, Chart.js pone en la leyenda el color del primer día (rojo si se pasó): va el de la serie.
+  o.plugins.legend.labels.generateLabels = c => Chart.defaults.plugins.legend.labels.generateLabels(c)
+    .map(it => ({ ...it, fillStyle: series[it.datasetIndex]?.borderColor || it.fillStyle }));
   o.plugins.tooltip = { filter: it => it.datasetIndex < series.length, callbacks: {
     title: its => its.length ? valorTarea(dias[its[0].dataIndex].fecha) : '', label: it => ` ${it.dataset.label}: ${balPct(it.parsed.y)}` } };
   o.scales.y = { suggestedMin: -5, suggestedMax: 5, grid: { color: css('--grid') }, border: { display: false }, ticks: { callback: v => entNum(v) + '%' } };
   o.scales.x.ticks = { autoSkip: true, maxRotation: 0, autoSkipPadding: 12 };
-  return dibujar(canvasId, chartRef, { type: 'line', options: o, data: { labels: dias.map(d => etiquetaDia(d.fecha)), datasets: [...series, limite(umbral), limite(-umbral)] } });
+  return dibujarElegible(canvasId, chartRef, { options: o, data: { labels: dias.map(d => etiquetaDia(d.fecha)), datasets: [...series, limite(umbral), limite(-umbral)] } });
 }
 
 function pintarBalanceTarjetas(d) {

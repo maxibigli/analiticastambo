@@ -740,5 +740,5 @@ document.getElementById('ch-aplicar').addEventListener('click', () => {
   chDatos = null;
   cargarConversionHistorica();
 });
-conectarSelectorTipo('ch-tipo', t => { chTipo = t; pintarConversionHistorica(); });
+conectarSelectorTipo('ch-tipo', t => { chTipo = t; if (chDatos) pintarConversionHistorica(); });
 

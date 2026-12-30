@@ -58,14 +58,19 @@ function graficoTipado(canvasId, ref, labels, datasets, options, tipo) {
 }
 
 // Conecta un selector Líneas/Barras/Puntos con la función que repinta.
+// Lo elegido se recuerda en este navegador.
 function conectarSelectorTipo(contId, alCambiar) {
+  const marcar = tipo => document.querySelectorAll('#' + contId + ' [data-tipo]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.tipo === tipo)));
   document.getElementById(contId).addEventListener('click', ev => {
     const btn = ev.target.closest('[data-tipo]');
     if (!btn || btn.getAttribute('aria-pressed') === 'true') return;
-    document.querySelectorAll('#' + contId + ' [data-tipo]').forEach(b =>
-      b.setAttribute('aria-pressed', String(b === btn)));
+    marcar(btn.dataset.tipo);
+    guardarTipo(contId, btn.dataset.tipo);
     alCambiar(btn.dataset.tipo);
   });
+  const antes = tipoGuardado(contId);
+  if (antes !== 'line') { marcar(antes); alCambiar(antes); }
 }
 
 const graficoFlujos = (canvasId, ref, labels, datasets, options) =>

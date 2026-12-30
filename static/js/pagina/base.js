@@ -120,6 +120,19 @@ function dibujar(canvasId, chartRef, cfg) {
   return new Chart(document.getElementById(canvasId), cfg);
 }
 
+// El tipo elegido en cada selector Líneas/Barras/Puntos, recordado en este navegador: {selector o gráfico: 'line' | 'bar' | 'point'}.
+const TIPOS_GRAFICO = { line: 'Líneas', bar: 'Barras', point: 'Puntos' };
+function tiposGuardados() {
+  try { return JSON.parse(localStorage.getItem('lactia_tipos_grafico')) || {}; } catch (e) { return {}; }
+}
+function tipoGuardado(id) {
+  const t = tiposGuardados()[id];
+  return Object.hasOwn(TIPOS_GRAFICO, t) ? t : 'line';
+}
+function guardarTipo(id, tipo) {
+  try { localStorage.setItem('lactia_tipos_grafico', JSON.stringify({ ...tiposGuardados(), [id]: tipo })); } catch (e) { /* modo privado, etc. */ }
+}
+
 function construirGrafica(data, spec) {
   const idxX = data.columns.indexOf(spec.eje_x);
   let series = (spec.series || []).filter(c => data.columns.includes(c));

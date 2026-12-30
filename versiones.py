@@ -18,6 +18,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.24", "2026-12-30", (
+        "Entrega de Leche: cada gráfico tiene su selector de líneas, barras o puntos, y lo que elegís queda recordado en ese equipo para la próxima vez.",
+        "También quedan recordados los selectores que ya había en Flujos de ordeño, Rodeos por día y Conversión histórica.",
+    )),
     ("2.23", "2026-12-29", (
         "Entrega de Leche: todos los gráficos son de líneas, también los de litros. Los de grasa, proteína y bacterias unen los análisis aunque haya entregas sin analizar en el medio; cada punto es un dato medido.",
     )),

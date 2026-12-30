@@ -32,6 +32,45 @@ const entTabla = (cab, filas, texto = 1) => {
     filas.map(f => `<tr>${f.map((x, i) => `<td${cl(i)}>${escHtml(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 };
 
+// Cada gráfico de «Entrega de Leche» tiene su selector Líneas/Barras/Puntos (`data-tipo-graf`, en la plantilla). Las series
+// `fija` (los límites) quedan siempre en línea. Una barra arranca en cero: con el eje cortado exagera la diferencia.
+const graficosElegibles = {};
+const seriesElegidas = (series, tipo) => series.map(s => s.fija ? s : { ...serieTipo(s, tipo), ...(tipo === 'bar' ? { backgroundColor: s.pointBackgroundColor } : {}) });
+
+function dibujarElegible(canvasId, chartRef, cfg) {
+  const tipo = tipoGuardado(canvasId), series = cfg.data.datasets;
+  cfg.type = tipo === 'bar' ? 'bar' : 'line';
+  cfg.options.scales.y.beginAtZero = tipo === 'bar';
+  cfg.options.scales.x.offset = tipo === 'bar';
+  cfg.data.datasets = seriesElegidas(series, tipo);
+  const chart = dibujar(canvasId, chartRef, cfg);
+  graficosElegibles[canvasId] = { chart, series };
+  return chart;
+}
+
+function cambiarTipoGrafico(canvasId, tipo) {
+  guardarTipo(canvasId, tipo);
+  const g = graficosElegibles[canvasId];
+  if (!g?.chart.canvas) return;                 // todavía no se dibujó, o ya se borró
+  g.chart.config.type = tipo === 'bar' ? 'bar' : 'line';
+  g.chart.options.scales.y.beginAtZero = tipo === 'bar';
+  g.chart.options.scales.x.offset = tipo === 'bar';
+  g.chart.data.datasets = seriesElegidas(g.series, tipo);
+  g.chart.update();
+}
+
+document.querySelectorAll('[data-tipo-graf]').forEach(cont => {
+  const id = cont.dataset.tipoGraf, elegido = tipoGuardado(id);
+  cont.innerHTML = Object.entries(TIPOS_GRAFICO).map(([t, rotulo]) =>
+    `<button type="button" class="lac-segment__item" data-tipo="${t}" aria-pressed="${t === elegido}">${rotulo}</button>`).join('');
+  cont.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-tipo]');
+    if (!b || b.getAttribute('aria-pressed') === 'true') return;
+    cont.querySelectorAll('[data-tipo]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    cambiarTipoGrafico(id, b.dataset.tipo);
+  });
+});
+
 // Un valor por carga, entrega o día, con sus límites en línea cortada. En rojo, lo que se pasa. La línea une
 // los datos que hay (los análisis vienen cada 3 o 4 días): el punto dice cuáles están medidos.
 // `op`: `titulos` (fecha completa al tocar), `dec`, `unidad`.
@@ -39,16 +78,15 @@ function graficaUmbral(canvasId, chartRef, valores, etiquetas, alertas, umbrales
   const color = alertas.map(a => a ? css('--critical') : SERIES[0]);
   const datasets = [{ label: tituloY, data: valores, backgroundColor: color, pointBackgroundColor: color, pointBorderColor: color, borderColor: SERIES[0],
     borderWidth: 2, pointRadius: 3, tension: 0, spanGaps: true }];
-  umbrales.forEach(u => datasets.push({ label: '', data: valores.map(() => u), type: 'line', borderColor: css('--text-secondary'),
+  umbrales.forEach(u => datasets.push({ fija: true, label: '', data: valores.map(() => u), type: 'line', borderColor: css('--text-secondary'),
     borderDash: [5, 4], borderWidth: 1.3, pointRadius: 0, pointHitRadius: 0 }));
   const o = baseOpts(false);
-  o.scales.y.beginAtZero = false;
   o.scales.y.title = { display: true, text: tituloY };
   o.scales.x.ticks = { autoSkip: true, maxRotation: 0, autoSkipPadding: 12 };
   o.plugins.tooltip = { filter: it => it.datasetIndex === 0, callbacks: {
     title: its => its.length ? (op.titulos || etiquetas)[its[0].dataIndex] : '',
     label: it => ` ${entNum(it.parsed.y, op.dec || 0)}${op.unidad || ''}` } };
-  return dibujar(canvasId, chartRef, { type: 'line', data: { labels: etiquetas, datasets }, options: o });
+  return dibujarElegible(canvasId, chartRef, { data: { labels: etiquetas, datasets }, options: o });
 }
 
 function limpiarCicla() {

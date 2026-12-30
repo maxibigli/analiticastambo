@@ -769,6 +769,11 @@
   .mx-g { margin-bottom: 16px; }
   .rend-g h3 { margin: 0 0 8px; font-family: var(--lac-font-display); font-size: 16px; font-weight: 700; line-height: 1.25; }
   .rend-que { margin: 0 0 10px; max-width: 85ch; font-size: 13.5px; line-height: 1.45; color: var(--text-secondary); }
+  .graf-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px 12px; margin-bottom: 8px; }
+  .rend-g .graf-cab h3 { margin: 4px 0 0; }
+  .graf-cab .lac-segment { padding: 2px; }
+  .graf-cab .lac-segment__item { height: 26px; padding: 0 10px; font-size: 12px; }
+  @media (pointer: coarse) { .graf-cab .lac-segment__item { height: 38px; } }
   .rend-g .explica-det { margin: 12px 0 0; }
   .rend-g .explica-det > summary { padding: 4px 0; border-left: 0; font-size: 13px; }
   .rend-g .explica-det p { margin: 6px 0; max-width: 85ch; font-size: 13px; line-height: 1.5; }

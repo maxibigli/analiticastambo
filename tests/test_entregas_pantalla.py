@@ -43,7 +43,12 @@ class Entregas(unittest.TestCase):
         flujos = _js("flujos")
         ayudas = flujos[flujos.index("function etiquetaDia("):flujos.index("function linea(")]
         comun = DOM + BASE.replace("globalThis.hoyISO = () => '2026-12-24'; globalThis.menosDias = () => '2025-12-24';", "") + "".join(
-            _funcion(f) for f in ("function fmt(n) {", "function escHtml(s) {", "function valorTarea(v) {"))
+            _funcion(f) for f in ("function fmt(n) {", "function escHtml(s) {", "function valorTarea(v) {", "function serieTipo(ds, tipo) {",
+                                                     "function tiposGuardados() {", "function tipoGuardado(id) {", "function guardarTipo(id, tipo) {"))
+        comun += """
+            const TIPOS_GRAFICO = { line: 'Líneas', bar: 'Barras', point: 'Puntos' }, guardado = {};
+            globalThis.localStorage = { getItem: k => guardado[k] ?? null, setItem: (k, v) => { guardado[k] = v; } };
+        """
         previo = """const cfgs = {}, ocultos = []; globalThis.dibujar = (id, r, c) => { cfgs[id] = c;
               if (els[id.includes('cicla') ? 'cicla-cuerpo' : 'balance-cuerpo'].hidden) ocultos.push(id); return { destroy() {} }; };
             const x = id => (els[id] || {}).innerHTML || '', t = id => (els[id] || {}).textContent || '';"""
@@ -111,6 +116,25 @@ class Entregas(unittest.TestCase):
         r = self.balance(balance(tanque=False))
         self.assertEqual(r["series"][0], "De la sala al camión")
         self.assertNotIn("Tanque", r["tabla"] + r["cifras"])
+
+    def test_cada_grafico_recuerda_su_tipo_y_los_limites_siguen_en_linea(self):
+        d = json.dumps(respuesta([carga("24/12/2026 06:10:00", temp=5.2), carga("23/12/2026 06:10:00")]))
+        r = self.correr(f"""responder = async () => ({d});
+            const ver = id => [cfgs[id].type, cfgs[id].options.scales.y.beginAtZero, cfgs[id].data.datasets.map(s => [s.type, s.showLine !== false])];
+            await cargarCicla(); const antes = ver('chart-cicla-temp');
+            cambiarTipoGrafico('chart-cicla-temp', 'bar'); cambiarTipoGrafico('chart-cicla-dif', 'point');
+            await cargarCicla(); const despues = [ver('chart-cicla-temp'), ver('chart-cicla-dif')];
+            guardado.lactia_tipos_grafico = '{{"chart-cicla-temp":"constructor"}}'; const raro = tipoGuardado('chart-cicla-temp');
+            guardado.lactia_tipos_grafico = 'roto'; console.log(JSON.stringify([antes, despues, raro, tipoGuardado('chart-cicla-temp')]));""")
+        self.assertEqual(r[0], ["line", False, [["line", True], ["line", True]]])
+        self.assertEqual(r[1], [["bar", True, [["bar", True], ["line", True]]], ["line", False, [["line", False]]]])
+        self.assertEqual(r[2:], ["line", "line"])
+
+    def test_todo_grafico_de_la_pagina_tiene_su_selector(self):
+        fuente = pagina_web.fuente()
+        dibujos = set(re.findall(r"grafica(?:Umbral|Balance)\('(chart-[a-z-]+)'", fuente))
+        self.assertEqual(len(dibujos), 9)
+        self.assertEqual(dibujos, set(re.findall(r'data-tipo-graf="([^"]+)"', fuente)))
 
     def test_nada_del_tambo_anterior(self):
         for funcion, limpiar, cuerpo, info, d in (("cargarCicla", "limpiarCicla", "cicla-cuerpo", "cicla-info", respuesta([carga("24/12/2026")])),
