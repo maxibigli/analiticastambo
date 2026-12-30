@@ -18,6 +18,9 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.23", "2026-12-29", (
+        "Entrega de Leche: todos los gráficos son de líneas, también los de litros. Los de grasa, proteína y bacterias unen los análisis aunque haya entregas sin analizar en el medio; cada punto es un dato medido.",
+    )),
     ("2.22", "2026-12-28", (
         "Entrega de Leche: «Despachos de leche», para cargar por Excel o a mano lo que midió el tambo y lo que informó la usina. Antes de guardar se ve qué entra y qué tiene error, y repetir un archivo no duplica.",
         "Configuración: el caudalímetro puede ser «Planilla o carga manual» y la usina, «Planilla de control». Con eso el tambo tiene la comparación diaria, el balance de leche y la grasa y proteína en Alimentación.",

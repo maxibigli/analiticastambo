@@ -190,7 +190,7 @@ async function cargarLaser(periodo) {
     ]);
 
     const cortas = ent.map(e => entCorta(e.fecha_entrega)), titulos = ent.map(e => entFecha(e.fecha_entrega)), nada = ent.map(() => false);
-    chartLaserLitros = graficaUmbral('chart-laser-litros', chartLaserLitros, ent.map(e => e.litros), cortas, nada, [], 'Litros', { barras: true, titulos, unidad: ' litros' });
+    chartLaserLitros = graficaUmbral('chart-laser-litros', chartLaserLitros, ent.map(e => e.litros), cortas, nada, [], 'Litros', { titulos, unidad: ' litros' });
     chartLaserGrasa = graficaUmbral('chart-laser-grasa', chartLaserGrasa, ent.map(e => e.grasa), cortas, nada, [], '%', { titulos, dec: 2, unidad: '%' });
     chartLaserProteinas = graficaUmbral('chart-laser-proteinas', chartLaserProteinas, ent.map(e => e.proteinas), cortas, nada, [], '%', { titulos, dec: 2, unidad: '%' });
     chartLaserUfc = graficaUmbral('chart-laser-ufc', chartLaserUfc, ent.map(e => e.ufc), cortas, nada, [], 'U.F.C.', { titulos });

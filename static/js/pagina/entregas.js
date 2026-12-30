@@ -32,22 +32,23 @@ const entTabla = (cab, filas, texto = 1) => {
     filas.map(f => `<tr>${f.map((x, i) => `<td${cl(i)}>${escHtml(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 };
 
-// Un valor por carga, entrega o día, con sus límites en línea cortada. En rojo, lo que se pasa.
-// `op`: `titulos` (fecha completa al tocar), `dec`, `unidad`, `barras`.
+// Un valor por carga, entrega o día, con sus límites en línea cortada. En rojo, lo que se pasa. La línea une
+// los datos que hay (los análisis vienen cada 3 o 4 días): el punto dice cuáles están medidos.
+// `op`: `titulos` (fecha completa al tocar), `dec`, `unidad`.
 function graficaUmbral(canvasId, chartRef, valores, etiquetas, alertas, umbrales, tituloY, op = {}) {
   const color = alertas.map(a => a ? css('--critical') : SERIES[0]);
   const datasets = [{ label: tituloY, data: valores, backgroundColor: color, pointBackgroundColor: color, pointBorderColor: color, borderColor: SERIES[0],
-    borderWidth: op.barras ? 0 : 2, pointRadius: 3, tension: 0, spanGaps: false, maxBarThickness: 26 }];
+    borderWidth: 2, pointRadius: 3, tension: 0, spanGaps: true }];
   umbrales.forEach(u => datasets.push({ label: '', data: valores.map(() => u), type: 'line', borderColor: css('--text-secondary'),
     borderDash: [5, 4], borderWidth: 1.3, pointRadius: 0, pointHitRadius: 0 }));
   const o = baseOpts(false);
-  o.scales.y.beginAtZero = !!op.barras;
+  o.scales.y.beginAtZero = false;
   o.scales.y.title = { display: true, text: tituloY };
   o.scales.x.ticks = { autoSkip: true, maxRotation: 0, autoSkipPadding: 12 };
   o.plugins.tooltip = { filter: it => it.datasetIndex === 0, callbacks: {
     title: its => its.length ? (op.titulos || etiquetas)[its[0].dataIndex] : '',
     label: it => ` ${entNum(it.parsed.y, op.dec || 0)}${op.unidad || ''}` } };
-  return dibujar(canvasId, chartRef, { type: op.barras ? 'bar' : 'line', data: { labels: etiquetas, datasets }, options: o });
+  return dibujar(canvasId, chartRef, { type: 'line', data: { labels: etiquetas, datasets }, options: o });
 }
 
 function limpiarCicla() {
@@ -110,7 +111,7 @@ function pintarCicla(d) {
   if (!cargas.length) return;
   const cortas = cargas.map(c => entCorta(c.fecha)), titulos = cargas.map(c => `${entFecha(c.fecha)}, ${c.destino_label || ''}`);
   chartCiclaDif = graficaUmbral('chart-cicla-dif', chartCiclaDif, cargas.map(c => c.lts_cicla), cortas, cargas.map(() => false), [], 'Litros',
-    { barras: true, titulos, unidad: ' litros' });
+    { titulos, unidad: ' litros' });
   chartCiclaTemp = graficaUmbral('chart-cicla-temp', chartCiclaTemp, cargas.map(c => c.temperatura), cortas, cargas.map(c => c.alerta_temp), [4], '°C',
     { titulos, dec: 1, unidad: ' °C' });
 }
