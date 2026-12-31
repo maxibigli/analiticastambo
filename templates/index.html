@@ -2556,8 +2556,37 @@
     </details>
     <div class="aviso" id="cfg-tam-estado" role="status" style="margin:8px 0"></div>
     <div style="overflow-x:auto"><table class="tabla" id="cfg-tam-tabla"></table></div>
-    <form id="cfg-tam-form" data-superadmin style="margin-top:18px">
+    <div id="cfg-alta" data-superadmin style="margin-top:18px">
       <h3>Agregar un tambo</h3>
+      <p class="aviso">Elegí la carpeta donde están sus backups de DelPro. El servidor arma una base propia (no toca la de ningún otro
+        tambo), le da acceso de solo lectura a LactIA y deja el tambo andando.</p>
+      <div id="cfg-alta-panel" class="aviso" role="status"></div>
+      <form id="cfg-alta-form" hidden>
+        <div class="cfg-campos">
+          <label class="cfg-campo">Carpeta de sus backups
+            <select id="cfg-alta-carpeta" required style="padding:7px 8px;max-width:100%"></select>
+          </label>
+          <label class="cfg-campo">Nombre del tambo
+            <input type="text" id="cfg-alta-nombre" maxlength="60" required autocomplete="off" style="width:220px;padding:7px 8px">
+          </label>
+          <label class="cfg-campo">Tipo de sala
+            <select id="cfg-alta-sala" required style="padding:7px 8px">
+              <option value="">Elegí…</option>
+              <option value="rotativa">Rotativa</option>
+              <option value="convencional">Convencional (espina de pescado)</option>
+            </select>
+          </label>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="cfg-alta-auto" checked>
+          Actualizar la base sola cuando llegue un backup nuevo a esa carpeta</label>
+        <div class="aviso" id="cfg-alta-nota" style="margin-top:6px"></div>
+        <button type="submit" style="margin-top:10px">Crear tambo</button>
+      </form>
+      <div id="cfg-alta-avance" aria-live="polite" style="margin-top:12px"></div>
+    </div>
+    <details data-superadmin class="explica-det" style="margin-top:18px"><summary>Conectar a una base que ya existe</summary>
+    <form id="cfg-tam-form">
+      <p class="aviso">Para un tambo cuya base ya está andando en un SQL Server. Solo anota la conexión: no restaura ningún backup.</p>
       <div class="cfg-campos">
         <label class="cfg-campo">Nombre del tambo
           <input type="text" id="cfg-tam-nombre" maxlength="60" required autocomplete="off" style="width:220px;padding:7px 8px">
@@ -2591,6 +2620,7 @@
         es lo que separa uno de otro.</div>
       <button type="submit" style="margin-top:10px">+ Agregar tambo</button>
     </form>
+    </details>
   </section>
 
   <section class="cfg-sec" id="config-general-card">

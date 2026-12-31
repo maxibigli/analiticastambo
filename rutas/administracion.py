@@ -6,6 +6,7 @@ import os
 
 from flask import jsonify, request, session
 from proveedores import mixerone
+import alta_web
 import auth
 import cicla
 import configuracion_tambo
@@ -217,6 +218,7 @@ def api_tambos_agregar():
     conexion["sistema_alimentacion"] = "delpro"    # sin mixer hasta que lo elijan: la cuenta del servidor es de otro tambo
     try:
         configuracion_tambo.limpiar("", conexion)          # primero se valida, para no dejar un tambo a medio crear
+        tambos.exigir_base_propia(conexion["ip"], conexion["base_datos"], tambos.validar_rebanos(datos.get("rebanos")))
         nuevo = tambos.agregar(datos.get("nombre"), datos.get("rebanos"), auth.usuario_actual())
         configuracion_tambo.guardar(nuevo, conexion)
     except ValueError as e:
@@ -224,6 +226,31 @@ def api_tambos_agregar():
     _olvidar_datos_de(nuevo)
     nucleo.app.logger.warning("tambos: %r agregó %r", auth.usuario_actual(), nuevo)
     return jsonify({**_estado_tambos(), "nuevo": nuevo})
+
+
+# El alta desde la carpeta de los backups la hace el panel de despliegue, que corre en el servidor: ver `alta_web.py`.
+
+@nucleo.app.get("/api/tambos/alta")
+@auth.requiere_rol("admin")
+def api_tambos_alta():
+    if not auth.es_superadmin():
+        return jsonify({"error": "Agregar tambos es del superadministrador."}), 403
+    return jsonify(alta_web.situacion())
+
+
+@nucleo.app.post("/api/tambos/alta")
+@auth.requiere_rol("admin")
+def api_tambos_pedir_alta():
+    if not auth.es_superadmin():
+        return jsonify({"error": "Agregar tambos es del superadministrador."}), 403
+    datos = request.json
+    datos = datos if isinstance(datos, dict) else {}
+    try:
+        pedido = alta_web.pedir(datos, auth.usuario_actual())
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    nucleo.app.logger.warning("tambos: %r pidió el alta de %r", auth.usuario_actual(), str(datos.get("nombre"))[:60])
+    return jsonify({"pedido": pedido})
 
 
 @nucleo.app.post("/api/tambos/rebanos")
@@ -235,6 +262,8 @@ def api_tambos_rebanos():
     if error:
         return error
     try:
+        actual = tambos.conexion(tambo)
+        tambos.exigir_base_propia(actual.get("server"), actual.get("database"), tambos.validar_rebanos(datos.get("rebanos")), tambo)
         tambos.cambiar_rebanos(tambo, datos.get("rebanos"))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -544,6 +573,11 @@ def api_guardar_configuracion():
                                  "superadministrador."}), 403
     _acomodar_contrasenas(datos)
     try:
+        propuesta = {**cfg_anterior, **configuracion_tambo.limpiar(tambo, datos)}
+        if (propuesta.get("ip"), propuesta.get("base_datos")) != (cfg_anterior.get("ip"), cfg_anterior.get("base_datos")):
+            declarada = tambos.TAMBOS.get(tambo, {})
+            tambos.exigir_base_propia(propuesta.get("ip") or declarada.get("server"),
+                                      propuesta.get("base_datos") or declarada.get("database"), tambos.rebanos_de(tambo), tambo)
         cfg = configuracion_tambo.guardar(tambo, datos)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400

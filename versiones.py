@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.25", "2026-12-30", (
+        "Configuración, «Tambos»: para agregar uno alcanza con elegir la carpeta de sus backups. El servidor arma su base, le da acceso de solo lectura y la deja actualizándose sola; el avance se ve ahí mismo. El panel del servidor tiene que estar abierto.",
+        "Un tambo que ya se había agregado a mano se puede completar con su carpeta, sin borrarlo.",
+        "Ya no se puede agregar un tambo con la misma base y el mismo rebaño de otro.",
+    )),
     ("2.24", "2026-12-30", (
         "Entrega de Leche: cada gráfico tiene su selector de líneas, barras o puntos, y lo que elegís queda recordado en ese equipo para la próxima vez.",
         "También quedan recordados los selectores que ya había en Flujos de ordeño, Rodeos por día y Conversión histórica.",

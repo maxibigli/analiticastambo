@@ -41,7 +41,8 @@ class ConCopia(Base):
         return cliente.post("/api/tambos/principal", json={"tambo": tambo})
 
     def agregar(self, cliente, nombre="Don Germán"):
-        r = cliente.post("/api/tambos/agregar", json={"nombre": nombre, "rebanos": "6", "ip": "localhost", "base_datos": "DDM"})
+        r = cliente.post("/api/tambos/agregar", json={"nombre": nombre, "rebanos": "6", "ip": "localhost",
+                                                       "base_datos": f"DDM_{len(nombre)}"})
         self.assertEqual(r.status_code, 200, r.get_json())
         return r.get_json()["nuevo"]
 

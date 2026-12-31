@@ -283,6 +283,22 @@ el formulario web «Agregar un tambo»), lee el rebaño de la base restaurada (c
 la contraseña que LactIA ya tiene si se deja vacía, y enciende «Actualizar sola» si se tilda. Falta darle el tambo a los
 usuarios. Respeta «Solo ver». Probado con SQL Server de mentira; **la primera corrida real es en SERVER-DELPRO**.
 
+### El alta desde la web: ⚙ Configuración › Tambos (30/12/2026)
+
+Pedido del tambo: dar de alta un tambo sin ayuda. Diseño: `docs/superpowers/specs/2026-12-30-alta-de-tambo-desde-la-web-design.md`.
+**La web pide y el panel de despliegue lo hace** (`alta_web.py`, tres archivos en `logs_panel/`): si el panel no está abierto, la
+pantalla lo dice.
+
+  * El panel publica las carpetas sin tambo que están **al lado de las que ya se usan**; la web solo elige de esa lista (no manda
+    rutas). La primera carpeta de una instalación se elige en el panel. El pedido no lleva la contraseña y vence a los 10 minutos.
+  * Un tambo nuevo **no para LactIA** (la base todavía no existe). Pregunta cuál es el rebaño si hay varios, y antes de reemplazar una base que ya exista.
+  * Un tambo agregado en la web sin carpeta se **completa** (también desde «Nuevo tambo…»): cambia conexión, sala y rebaño, conserva lo
+    demás y reinicia LactIA, que tenía leída la base anterior.
+  * `tambos.exigir_base_propia`: no se acepta la misma base con el mismo rebaño de otro tambo (alta, rebaños y configuración).
+  * El alta a mano queda en «Conectar a una base que ya existe».
+  * Pruebas: `tests/test_alta_web.py`. Visto en el navegador con SQL Server de mentira. **Falta** en SERVER-DELPRO: `actualizar.bat` como
+    Administrador, **cerrar y abrir el panel**, y un alta real.
+
 ## Análisis Reproductivo › «Eficacia de Inseminación» (16/12/2026)
 
 Pedido del tambo: comparar el desempeño de los **inseminadores**, los **toros** y las **empresas de semen**, clasificando por tipo de

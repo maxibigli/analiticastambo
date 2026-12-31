@@ -26,6 +26,7 @@ with mock.patch.object(threading.Thread, "start", lambda self: None):
     import app
 
 import agente
+import alta_web
 import auth
 import bitacora
 import checklist
@@ -369,6 +370,37 @@ class TestAdministrarTambos(Base):
             with self.subTest(**cambios):
                 self.assertEqual(self.agregar(dueno, **cambios).status_code, 400)
         self.assertEqual(tambos_registro.leer(), {"agregados": {}, "bajas": {}, "borrados": {}})
+
+    def test_no_se_agrega_uno_que_lea_la_base_y_el_rebano_de_otro(self):
+        dueno = self.entrar("dueno")
+        self.assertEqual(self.agregar(dueno).status_code, 200)
+        r = self.agregar(dueno, nombre="Otro Nombre")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("ya es la de «Tambo Nuevo»", r.get_json()["error"])
+        otro = self.agregar(dueno, nombre="Otro Nombre", rebanos="4")
+        self.assertEqual(otro.status_code, 200)                 # la misma base con otro rebaño es otro tambo
+        cambio = dueno.post("/api/tambos/rebanos", json={"tambo": otro.get_json()["nuevo"], "rebanos": "3"})
+        self.assertEqual(cambio.status_code, 400)
+        aparte = self.agregar(dueno, nombre="Aparte", base_datos="DDM_X").get_json()["nuevo"]
+        self.assertEqual(dueno.post("/api/configuracion", json={"tambo": aparte, "base_datos": "DDM"}).status_code, 400)
+        self.assertEqual(dueno.post("/api/configuracion", json={"tambo": aparte, "personas": 3}).status_code, 200)
+
+    def test_el_alta_desde_la_carpeta_de_backups(self):
+        elegida = {"carpeta": "G:/LactiaBackup/LasElenas", "nombre": "Las Elenas", "sala": "convencional", "backup": "2026-12-30T01:00"}
+        pedido = {"carpeta": elegida["carpeta"], "nombre": "Las Elenas", "sala": "convencional", "clave": "no-viaja"}
+        with mock.patch.object(alta_web, "CARPETA", self.carpeta):
+            dueno, mio = self.entrar("dueno"), self.entrar("encargado")
+            self.assertFalse(dueno.get("/api/tambos/alta").get_json()["abierto"])
+            self.assertEqual(dueno.post("/api/tambos/alta", json=pedido).status_code, 400)
+            alta_web.publicar_panel({"admin": True, "solo_ver": False, "carpetas": [elegida]})
+            self.assertEqual(mio.get("/api/tambos/alta").status_code, 403)          # las rutas del servidor no son de cualquiera
+            self.assertEqual(mio.post("/api/tambos/alta", json=pedido).status_code, 403)
+            self.assertEqual(dueno.get("/api/tambos/alta").get_json()["carpetas"], [elegida])
+            self.assertEqual(dueno.post("/api/tambos/alta", json={**pedido, "carpeta": "C:/Windows"}).status_code, 400)
+            self.assertEqual(dueno.post("/api/tambos/alta", json=pedido).status_code, 200)
+            tomado = alta_web.tomar_pedido()
+        self.assertEqual((tomado["datos"]["nombre"], tomado["por"]), ("Las Elenas", "dueno"))
+        self.assertNotIn("clave", tomado["datos"])
 
     def test_un_administrador_con_lista_no_agrega_ni_cambia_rebanos(self):
         mio = self.entrar("encargado")

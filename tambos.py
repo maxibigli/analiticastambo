@@ -53,6 +53,7 @@ de variable, indicalo con la clave "password_env".
 import datetime
 import os
 import re
+import socket
 import unicodedata
 
 import tambos_registro
@@ -364,6 +365,38 @@ def agregar(nombre, rebanos, por: str) -> str:
 
     tambos_registro.modificar(alta)
     return nuevo[0]
+
+
+def _equipo_de(server) -> str:
+    """El equipo de una dirección de SQL Server, con el propio siempre igual: «localhost\\X», su nombre o su IP."""
+    host = re.split(r"[\\\\,]", str(server or "").strip(), maxsplit=1)[0].lower()
+    propio = socket.gethostname().lower()
+    locales = {"localhost", "127.0.0.1", ".", "(local)", propio}
+    try:
+        locales |= set(socket.gethostbyname_ex(propio)[2])
+    except OSError:
+        pass
+    return propio if host in locales else host
+
+
+def lee_lo_mismo_que(server, base, rebanos, excepto: str | None = None) -> str | None:
+    """El tambo que ya lee esa base con alguno de esos rebaños, o None. Dos así muestran las mismas vacas con otro nombre."""
+    if not server or not base:
+        return None
+    equipo = _equipo_de(server)
+    for i in ids(incluir_bajas=True):
+        c = conexion(i)
+        if (i != excepto and (c.get("database") or "").casefold() == base.casefold()
+                and _equipo_de(c.get("server")) == equipo and set(rebanos_de(i)) & set(rebanos)):
+            return i
+    return None
+
+
+def exigir_base_propia(server, base, rebanos, excepto: str | None = None) -> None:
+    otro = lee_lo_mismo_que(server, base, rebanos, excepto)
+    if otro:
+        raise ValueError(f"La base {base} con ese rebaño ya es la de «{nombre_de(otro)}»: se verían sus vacas con otro nombre. "
+                         "Si es un tambo nuevo, su backup va en una base propia.")
 
 
 def cambiar_rebanos(tambo_id: str, rebanos) -> list:

@@ -216,6 +216,7 @@ const tamAviso = texto => { document.getElementById('cfg-tam-estado').textConten
 async function cargarTambosAdmin() {
   try { pintarTambosAdmin(await pedirJSON('/api/tambos/administrar')); }
   catch (e) { tamAviso('Error: ' + e.message); }
+  if (ES_SUPERADMIN) cargarAlta();
 }
 
 function pintarTambosAdmin(d) {
@@ -350,3 +351,137 @@ document.getElementById('cfg-tam-form').addEventListener('submit', async ev => {
   if (d) form.reset();
 });
 
+// --- Agregar un tambo desde la carpeta de sus backups ---------------------------------------------------------------------
+// La web deja el pedido y el panel de despliegue, que está abierto en el servidor, lo hace (`alta_web.py`). Mientras dura se
+// vuelve a preguntar cada 3 segundos; si en el medio LactIA se reinicia, se sigue preguntando.
+let alta = { carpetas: [], pedido: null, esperando: null, visto: null };
+const altaEl = id => document.getElementById('cfg-alta-' + id);
+const ALTA_EN_MARCHA = ['esperando', 'en_curso'];
+
+async function cargarAlta() {
+  clearTimeout(alta.esperando);
+  let d;
+  try { d = await pedirJSON('/api/tambos/alta'); }
+  catch (e) {
+    const marcha = ALTA_EN_MARCHA.includes(alta.pedido?.estado);
+    altaEl('panel').textContent = marcha ? 'LactIA no contesta: puede estar reiniciándose. Vuelvo a probar…' : 'Error: ' + e.message;
+    if (marcha) alta.esperando = setTimeout(cargarAlta, 3000);
+    return;
+  }
+  pintarAlta(d);
+  const p = d.pedido;
+  // Recién terminado: el tambo entra en la lista y en el combo de arriba.
+  if (p?.estado === 'listo' && alta.visto === p.id) {
+    alta.visto = null;
+    try { pintarTambosAdmin(await pedirJSON('/api/tambos/administrar')); await cargarTambos(); }
+    catch (e) { tamAviso('Error: ' + e.message); }
+  }
+  if (ALTA_EN_MARCHA.includes(p?.estado)) alta.visto = p.id;
+  if (ALTA_EN_MARCHA.includes(p?.estado) || (d.abierto && d.mirando)) alta.esperando = setTimeout(cargarAlta, 3000);
+}
+
+function pintarAlta(d) {
+  // El panel tarda hasta un minuto en volver a mirar: la carpeta que se acaba de usar ya no se ofrece.
+  if (d.pedido?.estado === 'listo') d.carpetas = d.carpetas.filter(c => c.carpeta !== d.pedido.datos?.carpeta);
+  const enMarcha = ALTA_EN_MARCHA.includes(d.pedido?.estado);
+  const cambio = JSON.stringify(d.carpetas) !== JSON.stringify(alta.carpetas);
+  alta = { ...alta, carpetas: d.carpetas, pedido: d.pedido };
+  const hay = d.carpetas.some(c => c.backup);
+  altaEl('panel').innerHTML = !d.abierto
+      ? 'El panel de despliegue no está abierto en el servidor. Abrí <b>iniciar_panel.bat</b> ahí, como Administrador, y tocá «Volver a mirar».'
+    : d.solo_ver ? 'El panel del servidor tiene tildado «Solo ver»: destildalo en la pestaña «Base de datos».'
+    : d.mirando && !d.carpetas.length ? 'Buscando carpetas de backups…'
+    : !hay ? 'No hay ninguna carpeta con un backup completo que no tenga ya su tambo. Se buscan al lado de las de los otros tambos: '
+        + 'poné la nueva ahí y esperá a que termine de bajar. Si es el primero, elegí su carpeta en el panel del servidor, con «Nuevo tambo…».'
+    : !d.admin ? 'Ojo: el panel del servidor no está abierto como Administrador y puede no lograrlo.' : '';
+  if (!enMarcha) altaEl('panel').innerHTML += ' <button type="button" class="secundario" data-alta="mirar">Volver a mirar</button>';
+  altaEl('form').hidden = !d.abierto || d.solo_ver || !hay || enMarcha;
+  if (cambio) {
+    const antes = altaEl('carpeta').value;
+    altaEl('carpeta').innerHTML = '<option value="">Elegí…</option>' + d.carpetas.map(c =>
+      `<option value="${escHtml(c.carpeta)}" ${c.backup ? '' : 'disabled'}>${escHtml(c.carpeta.split(/[\\/]/).pop())}, ${
+        c.backup ? 'backup del ' + escHtml(altaFecha(c.backup)) : escHtml(c.error || 'sin un backup completo')}</option>`).join('');
+    altaEl('carpeta').value = antes;
+    if (altaEl('carpeta').value !== antes) altaEl('carpeta').value = '';
+  }
+  pintarAvance(d.pedido);
+}
+
+function altaFecha(iso) {
+  const f = new Date(iso);
+  const dos = n => String(n).padStart(2, '0');
+  return `${['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][f.getDay()]} ${dos(f.getDate())}/${dos(f.getMonth() + 1)}/${f.getFullYear()} ${dos(f.getHours())}:${dos(f.getMinutes())}`;
+}
+
+function pintarAvance(p) {
+  // Uno terminado hace más de una hora ya no es novedad.
+  const viejo = p && !ALTA_EN_MARCHA.includes(p.estado) && Date.now() / 1000 - (p.cuando || 0) > 3600;
+  if (!p || viejo) { altaEl('avance').innerHTML = ''; return; }
+  const nombre = `«${escHtml(p.nombre || '')}»`;
+  const boton = (extra, texto) => `<button type="button" class="secundario" data-alta="seguir" data-extra="${escHtml(JSON.stringify(extra))}">${escHtml(texto)}</button>`;
+  const q = p.preguntas || {};
+  const titulo = {
+    esperando: `Esperando que el panel del servidor tome el pedido de ${nombre}…`,
+    en_curso: `Creando ${nombre}. Puede tardar varios minutos; podés cerrar esta pantalla.`,
+    listo: `${nombre} quedó andando con la base ${escHtml(p.base || '')}. Falta elegir quién lo ve, en «Usuarios».`
+      + (p.acceso === false ? ' LactIA todavía no puede entrar a la base: mirá el detalle.' : ''),
+    error: `No se pudo crear ${nombre}. El motivo está abajo; corregilo y volvé a intentar.`,
+    cortado: `El panel del servidor se cerró mientras creaba ${nombre}. Abrilo y volvé a intentar.`,
+    pregunta: q.rebano ? `La base de ${nombre} tiene varios rebaños. ¿Cuál es el de este tambo?`
+      : `En el servidor ya hay una base con el nombre que le toca a ${nombre}. Si seguís, se borra y se reemplaza por la de este backup.`,
+  }[p.estado] || '';
+  const respuestas = p.estado !== 'pregunta' ? ''
+    : q.rebano ? q.rebano.map(r => boton({ rebanos: String(r.rebano) }, `Rebaño ${r.rebano} (${r.animales} animales)`)).join(' ')
+    : boton({ reemplazar: true }, 'Reemplazarla');
+  const lineas = (p.lineas || []).filter(Boolean);
+  altaEl('avance').innerHTML = `<p><b>${titulo}</b></p>${respuestas ? `<p>${respuestas}</p>` : ''}${lineas.length
+    ? `<pre style="white-space:pre-wrap;max-height:220px;overflow:auto;font-size:12px;margin:8px 0 0">${escHtml(lineas.join('\n'))}</pre>` : ''}`;
+  const pre = altaEl('avance').querySelector('pre');
+  if (pre) pre.scrollTop = pre.scrollHeight;
+}
+
+// El tambo que ya se agregó con ese nombre pero sin backups: se completa en vez de crear otro.
+const altaRepetido = () => {
+  const nombre = altaEl('nombre').value.trim().toLowerCase();
+  return nombre && cfgTam.tambos.find(t => t.nombre.toLowerCase() === nombre);
+};
+
+function altaNota() {
+  const t = altaRepetido();
+  altaEl('nota').textContent = t ? `«${t.nombre}» ya está agregado: se le pone la base de esta carpeta y se conserva lo demás que tenga configurado.` : '';
+}
+
+async function pedirAlta(datos) {
+  altaEl('panel').textContent = 'Mandando el pedido…';
+  try {
+    await usuMandar('/api/tambos/alta', datos);
+    alta.pedido = { estado: 'esperando' };
+  } catch (e) {
+    altaEl('panel').textContent = 'No se pudo: ' + e.message;
+    return;
+  }
+  await cargarAlta();
+}
+
+altaEl('carpeta').addEventListener('change', () => {
+  const c = alta.carpetas.find(x => x.carpeta === altaEl('carpeta').value);
+  altaEl('nombre').value = c?.nombre || '';
+  altaEl('sala').value = c?.sala || '';
+  altaNota();
+});
+altaEl('nombre').addEventListener('input', altaNota);
+
+altaEl('form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const t = altaRepetido();
+  if (t && !confirm(`«${t.nombre}» ya está agregado. Va a pasar a leer la base de esta carpeta, en lugar de la que tenga hoy, y LactIA se reinicia al terminar. ¿Seguir?`)) return;
+  await pedirAlta({ carpeta: altaEl('carpeta').value, nombre: altaEl('nombre').value.trim(), sala: altaEl('sala').value,
+    automatica: altaEl('auto').checked, completar: !!t });
+});
+
+document.getElementById('cfg-alta').addEventListener('click', async ev => {
+  const boton = ev.target.closest('[data-alta]');
+  if (!boton) return;
+  if (boton.dataset.alta === 'mirar') await cargarAlta();
+  else await pedirAlta({ ...alta.pedido.datos, ...JSON.parse(boton.dataset.extra) });
+});

@@ -60,27 +60,43 @@ def sala_del_backup(carpeta: str) -> str | None:
 
 
 def revisar(nombre: str, carpeta: str, carpetas: dict) -> dict:
-    """{id, nombre, base} si se puede dar de alta; si no, ValueError con lo que hay que arreglar. No cambia nada."""
+    """{id, nombre, base, existente} si se puede dar de alta; si no, ValueError con lo que hay que arreglar. No cambia nada.
+
+    `existente`: ya se agregó desde la web, pero sin la carpeta de sus backups. En ese caso se completa ese mismo tambo."""
     from panel_despliegue import problema_de_carpeta
     nombre = tambos.validar_nombre(nombre)
     existentes = tambos.ids(incluir_bajas=True)
-    if any(tambos.nombre_de(i).casefold() == nombre.casefold() for i in existentes):
+    carpetas = {i: c for i, c in carpetas.items() if tambos.existe(i)}      # la de un tambo borrado queda libre
+    mismo = next((i for i in existentes if tambos.nombre_de(i).casefold() == nombre.casefold()), None)
+    if mismo and not a_completar(mismo, carpetas):
         raise ValueError(f"Ya hay un tambo que se llama «{nombre}» (puede estar dado de baja).")
     base = base_para(nombre)
     if base == "DDM_" or base.endswith(("_NUEVA", "_ANT")):
         raise ValueError(f"Con el nombre «{nombre}» no se puede armar el nombre de la base: probá con otro.")
     for i in existentes:
-        if (tambos.conexion(i).get("database") or "").casefold() == base.casefold():
+        if i != mismo and (tambos.conexion(i).get("database") or "").casefold() == base.casefold():
             raise ValueError(f"La base [{base}] ya es la de «{tambos.nombre_de(i)}».")
     if not carpeta or not os.path.isdir(carpeta):
         raise ValueError("Elegí la carpeta donde están los backups de este tambo.")
-    tambo_id = tambos.id_para(nombre)
+    tambo_id = mismo or tambos.id_para(nombre)
     problema = problema_de_carpeta(carpeta, tambo_id, carpetas)
     if problema:
         raise ValueError(f"Esa carpeta no sirve: {problema}")
     if rb.resumen_carpeta(carpeta, tambo_id)["estado"] == "sin_backup":
         raise ValueError(f"No hay ningún backup completo en {carpeta}.")
-    return {"id": tambo_id, "nombre": nombre, "base": base}
+    return {"id": tambo_id, "nombre": nombre, "base": base, "existente": bool(mismo)}
+
+
+def a_completar(tambo_id: str, carpetas: dict) -> bool:
+    """Se agregó desde la web, está activo y todavía no tiene la carpeta de sus backups."""
+    return tambo_id not in tambos.TAMBOS and tambos.activo(tambo_id) and not carpetas.get(tambo_id)
+
+
+def aviso_existente(tambo_id: str, base: str) -> str:
+    c = tambos.conexion(tambo_id)
+    hoy = f"la base [{c.get('database')}] de {c.get('server')}" if c.get("database") else "ninguna base"
+    return (f"«{tambos.nombre_de(tambo_id)}» ya está agregado y hoy lee {hoy}. Va a pasar a leer [{base}], restaurada desde "
+            "esta carpeta. Lo demás que tenga configurado se conserva.")
 
 
 def clave_en_uso(entorno: dict) -> str:
@@ -112,6 +128,16 @@ def conexion_de(base: str, sala: str, clave: str) -> dict:
     """Lo mismo que carga el formulario «Agregar un tambo» de la web."""
     return {"ip": rb.INSTANCIA, "usuario": USUARIO, "contrasena": clave, "base_datos": base, "sala": sala,
             "sistema_alimentacion": "delpro"}       # sin mixer hasta que lo elijan: la cuenta del servidor es de otro
+
+
+def completar(tambo_id: str, rebanos, conexion: dict) -> str:
+    """Pone la conexión nueva en un tambo ya agregado. No toca lo demás: puede tener el mixer ya configurado."""
+    datos = {c: v for c, v in conexion.items() if c != "sistema_alimentacion"}
+    datos["puerto"] = None                          # el que tuviera era de la conexión anterior
+    configuracion_tambo.limpiar(tambo_id, datos)
+    tambos.cambiar_rebanos(tambo_id, rebanos)
+    configuracion_tambo.guardar(tambo_id, datos)
+    return tambo_id
 
 
 def registrar(nombre: str, rebanos, conexion: dict) -> str:

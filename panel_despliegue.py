@@ -52,6 +52,8 @@ except ImportError:  # solo existe en Windows; el panel no tiene sentido en otro
 CARPETA = os.path.dirname(os.path.abspath(__file__))
 RUTA_AJUSTES = os.path.join(CARPETA, "panel_despliegue.json")
 
+ATENDER_WEB_MS = 3000           # cada cuánto el panel mira si la web pidió un alta
+
 CREATE_NO_WINDOW = 0x08000000
 DETACHED_PROCESS = 0x00000008
 CREATE_NEW_PROCESS_GROUP = 0x00000200
@@ -814,7 +816,8 @@ class Despliegue:
     def actualizar_base_con_motivo(self, tambo_id: str, base: str, solo_ver: bool = False, forzar: bool = False, *,
                                    ejecutar=None, resumen=None, restaurar=None, anteriores=None,
                                    automatico: bool = False, firma_esperada: str | None = None,
-                                   medir=None, ultimo=None) -> tuple[bool, str]:
+                                   medir=None, ultimo=None, base_nueva: bool = False,
+                                   confirmar: Callable[[str], bool] | None = None) -> tuple[bool, str]:
         """Restaura en `base` el backup más nuevo de la carpeta del tambo. Devuelve (¿terminó bien?, motivo).
 
         Si LactIA estaba corriendo la para, y la vuelve a iniciar SIEMPRE al terminar (incluso si el restore falló: en
@@ -825,6 +828,9 @@ class Despliegue:
         backup ya no es el que se decidió restaurar (`firma_esperada`), si la base que está puesta ya tiene ordeños
         posteriores a la copia (el freno) o si no está probado que entra en el disco; todo queda además en
         logs_panel/base_automatica.log.
+
+        `base_nueva` (alta de un tambo): la base todavía no existe, así que no se reemplaza nada: no pregunta ni para LactIA.
+        `confirmar` reemplaza al cuadro de diálogo del panel (un pedido que llegó de la web no tiene a nadie adelante).
 
         Motivos: restaurado, restaurado_sin_lactia, al_dia, sin_backup, solo_ver, cancelado, no_paro, fallo,
         base_mas_nueva, sin_comprobar, sin_espacio, sin_medida, carpeta_cambio, otra_en_curso."""
@@ -870,7 +876,7 @@ class Despliegue:
                 motivo = self._por_que_no_restaurar_sola(info, base, firma_esperada, ejecutar, anteriores, medir, ultimo)
                 if motivo:
                     return False, motivo
-            elif not self.confirmar(
+            elif not base_nueva and not (confirmar or self.confirmar)(
                     f"Se va a restaurar el backup del {info['backupdate']:%d/%m/%Y %H:%M} ({info['nombre']}) "
                     f"como la base [{base}].\n\n"
                     "• LactIA se para y se vuelve a iniciar sola.\n"
@@ -879,7 +885,7 @@ class Despliegue:
                 self.log("Cancelado: no se tocó nada.")
                 return False, "cancelado"
 
-            habia = bool(self._del_script(self.aj["script_lactia"]))
+            habia = not base_nueva and bool(self._del_script(self.aj["script_lactia"]))
             if habia and not self.parar_lactia():
                 self.log("ERROR: no pude parar LactIA. No se restauró nada.")
                 if not self._del_script(self.aj["script_lactia"]):      # murió a medias: que no quede apagada
@@ -901,11 +907,12 @@ class Despliegue:
             return (True, "restaurado") if inicio else (False, "restaurado_sin_lactia")
 
     def nuevo_tambo(self, datos: dict, solo_ver: bool = False, *, ejecutar=None, restaurar=None, anteriores=None,
-                    probar=None, guardar=None) -> dict | None:
+                    probar=None, guardar=None, confirmar=None, preguntar=None) -> dict | None:
         """Lo que hace «Nuevo tambo…»: restaura el backup de la carpeta como `DDM_<NOMBRE>` y DESPUÉS da de alta el tambo.
 
         `datos`: nombre, carpeta, sala, rebanos (vacío = el que tenga la base), clave (vacía = la que LactIA ya usa) y
-        automatica. Devuelve {id, nombre, base} o None si no se dio de alta (el motivo queda en el log). Lo que está mal
+        automatica. Si el tambo ya se agregó desde la web y no tiene carpeta, se completa ese (hace falta `completar`).
+        `preguntar(que, detalle)` avisa que falta un dato: hoy solo el rebaño. Devuelve {id, nombre, base} o None si no se dio de alta (el motivo queda en el log). Lo que está mal
         cargado levanta ErrorPanel antes de tocar nada."""
         import alta_tambo
         import restaurar_backup as rb
@@ -919,6 +926,8 @@ class Despliegue:
             raise ErrorPanel(str(e)) from None
         if sala not in ("rotativa", "convencional"):
             raise ErrorPanel("Elegí el tipo de sala.")
+        if alta["existente"] and not datos.get("completar"):
+            raise ErrorPanel(alta_tambo.aviso_existente(alta["id"], alta["base"]) + " Confirmalo para seguir.")
         if solo_ver:
             self.log(f"(solo ver) se crearía «{alta['nombre']}», sala {sala}, con la base [{alta['base']}] restaurada "
                      f"desde {carpeta}. No se cambió nada.")
@@ -935,7 +944,8 @@ class Despliegue:
         try:
             # Sin la base, lo anotado en la carpeta («ya restaurado», quizá en otra PC) no vale: se restaura igual.
             _, motivo = self.actualizar_base_con_motivo(alta["id"], alta["base"], forzar=not ya_esta,
-                                                        ejecutar=ejecutar, restaurar=restaurar, anteriores=anteriores)
+                                                        ejecutar=ejecutar, restaurar=restaurar, anteriores=anteriores,
+                                                        base_nueva=not ya_esta, confirmar=confirmar)
             if motivo not in ("restaurado", "restaurado_sin_lactia", "al_dia"):
                 self.log("No se creó el tambo.")
                 return None
@@ -943,13 +953,18 @@ class Despliegue:
             if not rebanos:
                 hay = alta_tambo.rebanos_de_la_base(alta["base"], ejecutar)
                 if len(hay) != 1:
+                    if preguntar and hay:
+                        preguntar("rebano", [{"rebano": h, "animales": n} for h, n in hay])
                     detalle = ", ".join(f"{h} ({n} animales)" for h, n in hay) or "ninguno"
                     self.log(f"La base [{alta['base']}] quedó restaurada, pero no puedo saber cuál es el rebaño. "
-                             f"Tiene: {detalle}. Volvé a tocar «Nuevo tambo…» y escribí el número.")
+                             f"Tiene: {detalle}." + ("" if preguntar else
+                                                      " Volvé a tocar «Nuevo tambo…» y escribí el número."))
                     return None
                 rebanos = [hay[0][0]]
             try:
-                nuevo = alta_tambo.registrar(alta["nombre"], rebanos, alta_tambo.conexion_de(alta["base"], sala, clave))
+                conexion = alta_tambo.conexion_de(alta["base"], sala, clave)
+                nuevo = (alta_tambo.completar(alta["id"], rebanos, conexion) if alta["existente"]
+                         else alta_tambo.registrar(alta["nombre"], rebanos, conexion))
             except ValueError as e:
                 self.log(f"ERROR: no pude dar de alta el tambo: {e}")
                 return None
@@ -965,7 +980,45 @@ class Despliegue:
         if falla:
             self.log("AVISO: delpro_lectura no pudo entrar a la base. Revisá la contraseña en Configuración de ese "
                      f"tambo. SQL Server contestó: {falla}")
-        return {**alta, "id": nuevo}
+        if alta["existente"] and self._del_script(self.aj["script_lactia"]):
+            self.log("El tambo ya estaba agregado: reinicio LactIA para que olvide lo que había leído de la base anterior.")
+            self.reiniciar_lactia()
+        return {**alta, "id": nuevo, "rebanos": rebanos, "acceso": not falla}
+
+    def alta_de_la_web(self, pedido: dict, avance=None, **piezas) -> dict | None:
+        """Un pedido de «Agregar un tambo» de la web. Lo que haya que preguntar vuelve a la pantalla y no se hace nada."""
+        import alta_web
+        avance = avance or alta_web.Avance(pedido, self.carpeta_logs)
+        datos, preguntas, pantalla = pedido["datos"], {}, self.log
+
+        def log(texto):
+            pantalla(texto)
+            avance.anotar(texto)
+
+        def confirmar(_mensaje):
+            if datos.get("reemplazar"):
+                return True
+            preguntas["reemplazar"] = True
+            return False
+        self.log = log
+        try:
+            r = self.nuevo_tambo(datos, confirmar=confirmar, preguntar=preguntas.__setitem__, **piezas)
+        except ErrorPanel as e:
+            log(f"ERROR: {e}")
+            r = None
+        except Exception as e:  # noqa: BLE001 - el detalle queda en el servidor; a la pantalla va qué clase de falla fue
+            pantalla("ERROR inesperado:\n" + traceback.format_exc())
+            avance.anotar(f"ERROR inesperado ({type(e).__name__}). El detalle está en el panel del servidor.")
+            r = None
+        finally:
+            self.log = pantalla
+        if r:
+            avance.terminar("listo", tambo=r["id"], base=r["base"], acceso=r["acceso"])
+        elif preguntas:
+            avance.terminar("pregunta", preguntas=preguntas)
+        else:
+            avance.terminar("error")
+        return r
 
     def _por_que_no_restaurar_sola(self, info, base, firma_esperada, ejecutar, anteriores, medir,
                                    ultimo) -> str | None:
@@ -1512,7 +1565,8 @@ class Panel:
         self.raiz.minsize(820, 560)
         if not visible:
             self.raiz.withdraw()
-        self._id_bombear = self._id_sondeo = self._id_vigia = None
+        self._id_bombear = self._id_sondeo = self._id_vigia = self._id_web = None
+        self._web = {"carpetas": [], "memoria": {}, "mirado": 0.0, "mirando": False, "completo": False}
         self.raiz.protocol("WM_DELETE_WINDOW", self.cerrar)
         self._armar()
         self._refrescar_variables()
@@ -1523,7 +1577,7 @@ class Panel:
     def cerrar(self) -> None:
         """Cancela lo que quedó programado antes de destruir la ventana (si no, Tk intenta correr
         esos callbacks sobre una ventana que ya no existe)."""
-        for ident in (self._id_bombear, self._id_sondeo, self._id_vigia):
+        for ident in (self._id_bombear, self._id_sondeo, self._id_vigia, self._id_web):
             if ident:
                 try:
                     self.raiz.after_cancel(ident)
@@ -1555,9 +1609,9 @@ class Panel:
                 elif item[0] == "base":
                     self._pintar_info_base(item[1], item[2])
                 elif item[0] == "tambo_nuevo":
-                    if item[1]["id"] not in self.filas_base:
-                        self._fila_base(item[1])
-                        self._refrescar_bases([item[1]["id"]])
+                    self._fila_base(item[1])        # si ya tenía fila, la reemplaza: puede haber cambiado de base
+                    self._refrescar_bases([item[1]["id"]])
+                    self._web["mirado"] = 0.0       # esa carpeta ya no está libre
                 elif item[0] == "vigia_texto":
                     self._texto_automatica(item[1], item[2])
                 elif item[0] == "vigia_restaurar":
@@ -1748,6 +1802,11 @@ class Panel:
     def _fila_base(self, t: dict) -> None:
         """El recuadro de un tambo en la pestaña Base de datos."""
         tk, ttk = self.tk, self.ttk
+        vieja = self.filas_base.pop(t["id"], None)
+        if vieja:
+            self.botones_accion = [b for b in self.botones_accion if b not in (vieja["actualizar"], vieja["acceso"])]
+            vieja["caja"].destroy()
+            self.vigia.olvidar(t["id"])
         caja = ttk.LabelFrame(self.marco_filas, text=f"{t['nombre']} · base [{t['base']}]")
         caja.pack(fill="x", padx=8, pady=4)
         caja.columnconfigure(0, weight=1)
@@ -1774,7 +1833,7 @@ class Panel:
         b_act.pack(side="right")
         self.botones_accion += [b_act, b_acceso]
         self.filas_base[t["id"]] = {"var": var, "info": info, "actualizar": b_act, "acceso": b_acceso,
-                                    "base": t["base"], "var_auto": var_auto, "auto": auto, "info_actual": {}}
+                                    "caja": caja, "base": t["base"], "var_auto": var_auto, "auto": auto, "info_actual": {}}
 
     def _borrar_anteriores(self) -> None:
         bases, solo_ver = [f["base"] for f in self.filas_base.values()], self.var_solo_ver.get()
@@ -1835,10 +1894,15 @@ class Panel:
             datos = {"nombre": nombre.get(), "carpeta": carpeta.get(), "sala": sala.get(), "rebanos": rebanos.get(),
                      "clave": clave.get(), "automatica": automatica.get()}
             try:
-                alta_tambo.revisar(datos["nombre"], datos["carpeta"], self.aj.get("carpetas_bases") or {})
+                alta = alta_tambo.revisar(datos["nombre"], datos["carpeta"], self.aj.get("carpetas_bases") or {})
             except ValueError as e:
                 messagebox.showerror("Nuevo tambo", str(e), parent=v)
                 return
+            if alta["existente"]:
+                if not messagebox.askyesno("Nuevo tambo", alta_tambo.aviso_existente(alta["id"], alta["base"])
+                                           + "\n\n¿Seguir?", parent=v):
+                    return
+                datos["completar"] = True
             v.destroy()
 
             def trabajo():
@@ -1853,6 +1917,40 @@ class Panel:
         ttk.Button(botones, text="Crear tambo", command=crear).pack(side="right")
         return {"ventana": v, "poner_carpeta": poner_carpeta, "nombre": nombre, "base": base, "sala": sala,
                 "entrada_clave": entrada}
+
+    # -- altas pedidas desde la web ------------------------------------------------------
+    def atender_web(self) -> None:
+        """Cada pocos segundos: le dice a la web que el panel está abierto y toma el alta que haya pedido. La arranca
+        `main`, no el constructor: una ventana de prueba no tiene que hacerse pasar por el panel del servidor."""
+        import alta_web
+        self._id_web = self.raiz.after(ATENDER_WEB_MS, self.atender_web)
+        solo_ver = self.var_solo_ver.get()
+        try:
+            alta_web.publicar_panel({"admin": es_admin(), "solo_ver": solo_ver, "carpetas": self._web["carpetas"],
+                                     "mirando": not self._web["completo"]}, self.d.carpeta_logs)
+            pedido = None if self.ocupado or solo_ver else alta_web.tomar_pedido(self.d.carpeta_logs)
+        except OSError:
+            return                              # el archivo ocupado un instante: la próxima vuelta
+        if pedido:
+            def trabajo():
+                nuevo = self.d.alta_de_la_web(pedido)
+                if nuevo:
+                    self.cola.put(("tambo_nuevo", nuevo))
+            self.correr(f"Nuevo tambo «{pedido['datos'].get('nombre')}», pedido desde la web por {pedido.get('por')}", trabajo)
+        elif not self._web["mirando"] and time.time() - self._web["mirado"] > INTERVALO_VIGIA_S:
+            self._web.update(mirando=True, mirado=time.time())
+            threading.Thread(target=self._mirar_carpetas_libres, daemon=True).start()
+
+    def _mirar_carpetas_libres(self) -> None:
+        import alta_web
+        try:
+            self._web["carpetas"] = alta_web.carpetas_libres(dict(self.aj.get("carpetas_bases") or {}),
+                                                             self._web["memoria"])
+            self._web["completo"] = True
+        except Exception as e:  # noqa: BLE001 - Drive caído: se vuelve a mirar en un minuto
+            self._log(f"AVISO: no pude mirar las carpetas de backups sin tambo: {e}")
+        finally:
+            self._web["mirando"] = False
 
     def _elegir_carpeta_base(self, tambo_id: str) -> None:
         from tkinter import filedialog
@@ -2429,7 +2527,9 @@ def main() -> int:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)    # sin esto, con escala de pantalla el texto sale borroso
     except Exception:  # noqa: BLE001
         pass
-    Panel().correr_ventana()
+    panel = Panel()
+    panel.atender_web()
+    panel.correr_ventana()
     return 0
 
 
