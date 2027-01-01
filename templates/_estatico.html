@@ -27,6 +27,7 @@
   <div class="est-cab"><h3>Chequeo estático, agua y lavado</h3><button type="button" class="secundario" data-est="nuevo">Cargar a mano</button><button type="button" class="secundario" data-est="excel">Cargar desde Excel</button><a id="est-planilla" href="#" style="color:var(--accent)">Bajar la planilla vacía</a>
     <input type="file" id="est-archivo" accept=".xlsx" multiple hidden></div>
   <div id="est-info" class="aviso" role="status"></div>
+  <div class="rend-tabla" id="est-lista" style="margin-top:10px"></div>
   <div id="est-form"></div>
   <div id="est-ver"></div>
 </section>
@@ -89,11 +90,17 @@
   }
   const tablaPuls = ps => `<div class="rend-tabla est-puls"><table><thead><tr><th>Unidad</th>${PULS.map(c => `<th>${c[1]}</th>`).join('')}<th>Resultado</th></tr></thead><tbody>${ps.map(p =>
     `<tr><td>${Number(p.n)}</td>${PULS.map(([k]) => `<td class="${p.mal.includes(k) ? 'mal' : ''}">${num(p[k])}</td>`).join('')}<td>${pill(p.estado)}</td></tr>`).join('')}</tbody></table></div>`;
+  function pintarLista() {
+    const fallan = (e, g) => e[g].length ? `${e[g].filter(p => p.estado === 'mal' || p.estado === 'at').length} de ${e[g].length}` : '—';
+    $('est-lista').innerHTML = lista.length ? `<table><thead><tr><th>Chequeo</th><th>Resultado</th><th>Controles</th><th>Para revisar</th><th>Pulsadores que fallan</th><th>Unidades que fallan con agua</th><th>Medidores que fallan</th><th>Nota</th></tr></thead><tbody>${lista.map(e =>
+      `<tr class="${e.id === abierto ? 'chq-abierto' : ''} ${e.anulado_en ? 'chq-fuera' : ''}"><td><button type="button" class="chq-link" data-est="abrir" data-id="${Number(e.id)}">${dia(e.dia)}</button></td><td>${e.anulado_en ? 'Anulado' : pill(e.estado)}</td><td>${num(e.juzgadas)}</td><td>${e.hallazgos.length}</td><td>${fallan(e, 'pulsadores')}</td><td>${fallan(e, 'agua')}</td><td>${fallan(e, 'medidores')}</td><td>${escHtml((e.nota || '').slice(0, 60))}${(e.nota || '').length > 60 ? '…' : ''}</td></tr>`).join('')}</tbody></table>` : '';
+  }
   function pintar() {
+    pintarLista();
     const x = lista.find(e => e.id === abierto);
     if (!x) { $('est-ver').innerHTML = editando == null ? '<p class="aviso">Se mide con el equipo en marcha y sin vacas: bomba, regulador, líneas, pulsadores, la prueba con agua, los medidores y el lavado. El archivo del VPR no lo trae: se carga a mano o con la planilla de Excel.</p>' : ''; return; }
     const medidas = x.pruebas.filter(p => p.valor != null), lav = x.lavado.filter(p => p.valor != null);
-    $('est-ver').innerHTML = `${lista.length > 1 ? `<p style="margin:10px 0 0">${lista.map(e => e.id === abierto ? `<b>${dia(e.dia)}</b>` : `<button type="button" class="chq-link" data-est="abrir" data-id="${e.id}">${dia(e.dia)}</button>`).join(', ')}</p>` : ''}
+    $('est-ver').innerHTML = `
       <h4>${dia(x.dia)} ${x.anulado_en ? '<span class="aviso">(anulado, no cuenta en el diagnóstico)</span>' : pill(x.estado)}</h4>
       <p class="aviso">${x.datos.unidades ? `${num(x.datos.unidades)} unidades` : 'Sin cantidad de unidades'}${x.datos.nominal ? `, ${num(x.datos.nominal)} kPa nominales` : ''}. ${x.juzgadas} controles contra su límite.</p>
       ${x.hallazgos.map(h => `<details class="chq-prob"><summary>${pill(h.estado)} ${escHtml(h.titulo)}</summary><p>${escHtml(h.texto)}</p><p class="aviso">${escHtml(h.accion)}</p></details>`).join('')}${graficos(x)}
@@ -252,7 +259,7 @@
   window.graficosEstatico = graficos;          // los usa el informe para imprimir
   window.abrirEstatico = id => { if (!lista?.some(x => x.id === id)) return; if (editando == null) { abierto = id; pintar(); } caja.scrollIntoView({ block: 'start' }); };
   window.cargarEstatico = () => { if (editando == null) cargar(); };          // con la carga abierta no se pisa lo escrito
-  window.olvidarEstatico = () => { turno++; lista = abierto = null; cerrar(); caja.hidden = true; $('est-ver').innerHTML = ''; decir(''); };
+  window.olvidarEstatico = () => { turno++; lista = abierto = null; cerrar(); caja.hidden = true; $('est-ver').innerHTML = $('est-lista').innerHTML = ''; decir(''); };
 })();
 </script>
 {% endraw %}

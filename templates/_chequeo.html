@@ -199,10 +199,12 @@
 </div>
 <section class="rend-g" id="chq-historico" hidden>
   <div class="graf-cab" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between">
-    <h3>Cómo viene la máquina</h3><span class="aviso">Promedio de las vacas medidas en cada chequeo. Azul: dentro del rango. Ámbar: atención. Rojo: para corregir.</span>
+    <h3>Los chequeos</h3><span class="aviso">Tocá una fecha para ver ese chequeo. Los números son el promedio de las vacas medidas.</span>
   </div>
-  <div id="chq-grafico" class="chq-mini chq-uno"></div>
   <div class="rend-tabla" id="chq-lista"></div>
+  <h3 id="chq-de" style="margin-top:20px"></h3>
+  <p class="aviso" style="margin:0 0 6px">Azul: dentro del rango. Ámbar: atención. Rojo: para corregir. La aguja es este chequeo y el círculo, el anterior.</p>
+  <div id="chq-grafico" class="chq-mini chq-uno"></div>
 </section>
 <div id="chq-detalle" hidden></div>
 </div>
@@ -353,10 +355,12 @@
   }
 
   function pintarHistorico() {
-    const vivos = lista.filter(c => !c.anulado_en).reverse();
+    // Los vúmetros son del chequeo que está abierto, contra los de antes. Uno anulado no se compara: quedan los del último.
+    const todos = lista.filter(c => !c.anulado_en).reverse(), i = todos.findIndex(c => c.id === abierto), vivos = i < 0 ? todos : todos.slice(0, i + 1), este = vivos[vivos.length - 1];
+    $('chq-de').textContent = este ? `Cómo dio el ${dia(este.dia)}` : '';
     $('chq-grafico').innerHTML = MEDIDAS.map(([k, nombre, unidad, lo, hi]) => {
       const por = k === 'duracion' ? 60 : 1, ps = vivos.filter(c => c.resumen.promedios[k] != null).map(c => ({ dia: c.dia, v: c.resumen.promedios[k] / por, id: c.id, n: c.resumen.vacas })), u = ps[ps.length - 1];
-      if (!u) return `<article><h4>${nombre}</h4><p class="aviso">Ningún chequeo lo tiene.</p></article>`;
+      if (!u || u.id !== este.id) return `<article><h4>${nombre}</h4><p class="aviso">Este chequeo no lo tiene.</p></article>`;
       // Las líneas de todos los chequeos están en la solapa «Evolución».
       return `<article><h4>${nombre}</h4>${vumetro(k, u, ps[ps.length - 2])}<p class="aviso">${ps.length > 1 ? tendencia(k, ps, lo, hi, unidad) : dia(u.dia) + '.'}</p></article>`;
     }).join('');

@@ -18,6 +18,9 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.43", "2027-01-01", (
+        "Chequeo de máquina: la lista de chequeos está arriba de todo, en el dinámico y en el estático. Al tocar una fecha, lo de abajo es de ese chequeo, también los relojes.",
+    )),
     ("2.42", "2027-01-01", (
         "Chequeo de máquina: el dinámico y el estático con el lavado tienen cada uno su solapa, y cada uno su propia evolución.",
         "Las 23 preguntas de rutina y mantenimiento se pueden contestar en un Excel y subirlo al chequeo. La planilla se baja del mismo chequeo y, si es de otro día o de otro tambo, no se guarda.",
