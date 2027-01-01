@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.33", "2027-01-01", (
+        "Chequeo de máquina: las 23 preguntas de rutina y mantenimiento, con el cuadro de a qué afecta cada «no». Si la respuesta no coincide con lo medido, lo dice.",
+        "Ensayo dinámico: una tabla por vaca con rodeo, lactancia, días en leche, leche, vacío, estímulo y flujos, con promedio y desvío.",
+        "El informe para imprimir suma los vúmetros, los datos del tambo, el ensayo dinámico, la rutina, las recomendaciones del técnico y la firma.",
+    )),
     ("2.32", "2027-01-01", (
         "Chequeo de máquina: lo que midió el VPR y lo que registra DelPro se comparan en gráficos, problema por problema. Los textos quedan plegados y se abren al tocarlos.",
         "En la curva de cada vaca se ve también el flujo que DelPro guardó en los primeros dos minutos.",

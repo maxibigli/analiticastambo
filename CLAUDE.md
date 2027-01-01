@@ -6193,5 +6193,8 @@ administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina
     medidor la carga el tambo (la del fabricante); sin ella el error no se juzga. Un medidor o una unidad que falla se suma a su trabajo.
   * **En pantalla, gráficos y el texto plegado** (pedido del tambo): cada plegado lleva `data-k` para seguir abierto cuando se redibuja. En las
     barras, tinta es el VPR y azul DelPro.
-  * Falta: las 23 preguntas de rutina del CRM.
+  * **Las 23 preguntas de rutina** (2.33; `rutina_chequeo.py`, columna `chequeo.rutina`): el cuadro «a qué afecta» es el «Impacto en» del PDF
+    del VPR. Cinco se comparan con lo medido (`medido`); qué «no» explica cada problema (`EXPLICA`) es criterio propio.
+  * **El informe junta lo de los tres PDF** (VPR, planilla DDA del técnico y CRM): datos del tambo, tabla con promedio y desvío, rutina, impacto,
+    recomendaciones y firma. Flujo medio = leche ÷ minutos puesta, como en la DDA. Ojo: `m.a.pico` es un segundo; `m.delpro.pico`, kg/min.
   * Pruebas: `tests/test_estatico.py`, `tests/test_chequeo_diagnostico.py` (fallas plantadas y una sala sana), `tests/test_chequeo_maquina.py`, `tests/test_chequeo_cruce.py` y `tests/test_probar_cruce_vpr.py`.

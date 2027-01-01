@@ -13,6 +13,7 @@ import estatico
 import tambos
 import unidades
 import unidades_config
+import rutina_chequeo
 import vpr
 
 import app as nucleo
@@ -65,7 +66,7 @@ def _detalle(tambo: str, id_: int) -> dict:
     with nucleo._cache_lock:
         cruzando = _clave(tambo, id_) in nucleo._refreshing
     est = estatico.cercano(tambo, d["dia"])
-    return {**d, "estatico": est, "textos": chequeo_causas.armar(d["analisis"], est), "se_cruza": _se_cruza(tambo), "cruzando": cruzando, "cruce_error": None if cruzando else nucleo._fallo_de(_clave(tambo, id_))}
+    return {**d, "estatico": est, "rutina": rutina_chequeo.armar(d["rutina"], d, est), "textos": chequeo_causas.armar(d["analisis"], est, d["rutina"]), "se_cruza": _se_cruza(tambo), "cruzando": cruzando, "cruce_error": None if cruzando else nucleo._fallo_de(_clave(tambo, id_))}
 
 
 @nucleo.app.get(_RAIZ)
@@ -153,7 +154,7 @@ def api_chequeo_cruzar(id_):
 @nucleo.app.post(f"{_RAIZ}/<int:id_>")
 @auth.requiere_rol("admin")
 def api_chequeo_cambiar(id_):
-    """Una cosa por vez: {medicion, rp?, usa?}, {nota}, {trabajo: {fecha, unidades, que} o null} o {anular: true|false}."""
+    """Una cosa por vez: {medicion, rp?, usa?}, {nota}, {rutina: {resp, …}}, {trabajo: {fecha, unidades, que} o null} o {anular: true|false}."""
     tambo, c = nucleo._tambo_del_request(), request.get_json(silent=True)
     if not isinstance(c, dict):
         raise chequeo_maquina.ChequeoError("No llegaron los datos.")
@@ -161,6 +162,8 @@ def api_chequeo_cambiar(id_):
         _, error = _o_404(chequeo_maquina.corregir, tambo, id_, c["medicion"], c.get("rp"), c.get("usa"))
     elif "nota" in c:
         _, error = _o_404(chequeo_maquina.anotar, tambo, id_, c["nota"])
+    elif "rutina" in c:
+        _, error = _o_404(chequeo_maquina.responder, tambo, id_, c["rutina"])
     elif "trabajo" in c:
         x = c["trabajo"] if isinstance(c["trabajo"], dict) else {}
         _, error = _o_404(chequeo_maquina.trabajar, tambo, id_, x.get("fecha"), x.get("unidades"), x.get("que"))

@@ -16,7 +16,7 @@ import statistics as st
 import struct
 import xml.etree.ElementTree as ET
 
-VERSION = 1
+VERSION = 2
 MAX_BYTES = 30 * 1024 * 1024
 MAX_MEDICIONES = 60
 HZ = 2                      # se guarda el promedio de cada medio segundo
@@ -121,7 +121,8 @@ def leer(datos: bytes) -> dict:
             "unidades": granja.get("milking_units", ("",))[0],
             "linea": {"low_level": "baja", "mid_level": "media", "high_level": "alta"}.get(granja.get("milk_lift", ("",))[0], ""),
             "sistema": _SISTEMAS.get(granja.get("system_type", ("",))[0]) or visto("system_type"), "colector": visto("cluster_type"),
-            "pulsador": visto("mpc_type"), "medidor": visto("flow_registration"),
+            "ganadero": visto("farmer"), "localidad": visto("city"), "rodeo_total": visto("total_herd_size"), "rodeo_ordeno": visto("milking_herd_size"),
+            "ordenos_dia": visto("milkings"), "instalacion": visto("installation_type"), "pulsador": visto("mpc_type"), "medidor": visto("flow_registration"),
             "tecnico": " ".join(x for x in ((raiz.findtext(f"vprtech/{k}") or "").strip()[:60] for k in ("firstname", "lastname")) if x),
             "presion": _r1(float(presion[0])) if presion else None}
     mediciones, avisos, otras = [], [], []

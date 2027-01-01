@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import datetime as dt
 
+import rutina_chequeo
+
 FUENTES = {
     "grangetto_din": ("Grangetto, Chequeo dinámico (Argentina, 2012)", "https://www.produccion-animal.com.ar/produccion_bovina_de_leche/instalaciones_tambo/10-chequeo.pdf"),
     "grangetto": ("Grangetto, Chequeos y mantenimiento (Argentina, 2012)", "https://www.produccion-animal.com.ar/produccion_bovina_de_leche/instalaciones_tambo/12-chequeos_ordenie.pdf"),
@@ -317,7 +319,7 @@ def _con_estatico(trabajos: list, est: dict | None) -> list:
     return sorted(nuevos + trabajos, key=lambda t: (-t["seguro"], t["problemas"] != ["estatico"]))
 
 
-def armar(a: dict | None, est: dict | None = None) -> dict | None:
+def armar(a: dict | None, est: dict | None = None, rutina: dict | None = None) -> dict | None:
     """Los textos del diagnóstico a partir del análisis guardado. Se arma al leer: una causa nueva vale también para los chequeos viejos."""
     dg = (a or {}).get("diagnostico")
     if not dg:
@@ -340,7 +342,7 @@ def armar(a: dict | None, est: dict | None = None) -> dict | None:
         suyas = causas([p["clave"]], lugares or ["sala"], 4)
         if p["clave"] == "bimodal" and p["lo_ve"]["que"] == "no_se_ve":
             suyas = causas(["bimodal"], ["vpr"]) + suyas
-        problemas.append({"clave": p["clave"], "titulo": p["titulo"], "lo_ve": p["lo_ve"], "general": p["general"], "medida": _MEDIDA.get(p["clave"], ""), "lugares": p["lugares"][:4], "textos": [x for x in (_lo_ve(p), _donde(p, a)) if x], "causas": suyas})
+        problemas.append({"clave": p["clave"], "titulo": p["titulo"], "lo_ve": p["lo_ve"], "general": p["general"], "medida": _MEDIDA.get(p["clave"], ""), "lugares": p["lugares"][:4], "textos": [x for x in (_lo_ve(p), _donde(p, a), rutina_chequeo.por_problema(rutina, p["clave"])) if x], "causas": suyas})
     r, representan = dg["representan"], ""
     if r:
         raras = [x for x in r if not x["parecidas"]]

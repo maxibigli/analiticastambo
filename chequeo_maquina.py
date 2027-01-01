@@ -19,9 +19,11 @@ import hashlib
 import json
 import os
 import sqlite3
+import statistics
 import threading
 
 import probar_cruce_vpr as cruce_vpr
+import rutina_chequeo
 import vpr
 
 RUTA_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chequeos.db")
@@ -50,7 +52,7 @@ def _con():
         con.execute("""CREATE TABLE IF NOT EXISTS estatico (
             id INTEGER PRIMARY KEY AUTOINCREMENT, tambo TEXT NOT NULL, dia TEXT NOT NULL, datos TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '',
             cargado_en TEXT NOT NULL, cargado_por TEXT NOT NULL, anulado_en TEXT)""")          # ver estatico.py
-        for c in {"analisis", "trabajo"} - {c[1] for c in con.execute("PRAGMA table_info(chequeo)")}:      # las bases de antes
+        for c in {"analisis", "trabajo", "rutina"} - {c[1] for c in con.execute("PRAGMA table_info(chequeo)")}:      # las bases de antes
             con.execute(f"ALTER TABLE chequeo ADD COLUMN {c} TEXT")
         with con:
             yield con
@@ -168,6 +170,17 @@ def dias(tambo: str) -> list:
     return [{"dia": dia, "que": que} for dia, que in sorted(marcas)]
 
 
+def _tabla(mediciones: list) -> dict:
+    """{medida: {media, desvio, n}} de las vacas que cuentan: lo del VPR y lo que dio DelPro. El desvío es el de la muestra, desde dos."""
+    usadas, res = [m for m in mediciones if m["usa"]], {}
+    for k in ("duracion", "estimulo", "bimodal", "vacio", "final", "sobreordeno", "kg", "pico", "medio"):
+        # `pico` también está en la curva: ahí es un segundo, no un flujo.
+        vs = [x for x in ((m["delpro"] or {} if k in ("kg", "pico", "medio") else m["a"]).get(k) for m in usadas) if x is not None]
+        if vs:
+            res[k] = {"media": round(statistics.fmean(vs), 2), "desvio": round(statistics.stdev(vs), 2) if len(vs) > 1 else None, "n": len(vs)}
+    return res
+
+
 def ver(tambo: str, id_) -> dict:
     with _con() as con:
         fila = _fila(con, tambo, id_)
@@ -180,9 +193,12 @@ def ver(tambo: str, id_) -> dict:
         m["estados"] = {k: vpr.estado(k, m["a"].get(k)) for k in vpr._ESTADO}
         m["estado"] = vpr.peor(list(m["estados"].values())) if m["sirve"] else None
         m["delpro"] = (cruce or {}).get("mediciones", {}).get(str(m["n"]))
+        if m["delpro"] and m["delpro"].get("kg") is not None and m["a"].get("duracion"):          # como en el ensayo DDA: la leche sobre los minutos puesta
+            m["delpro"]["medio"] = round(m["delpro"]["kg"] / (m["a"]["duracion"] / 60), 2)
         mediciones.append(m)
     return {**{k: fila[k] for k in ("id", "dia", "archivo", "nota", "subido_en", "subido_por", "anulado_en", "anulado_por")},
-            "info": calculo["info"], "avisos": calculo["avisos"], "mediciones": mediciones, "resumen": resumen, "limites": vpr.LIM,
+            "info": calculo["info"], "avisos": calculo["avisos"], "mediciones": mediciones, "resumen": resumen, "tabla": _tabla(mediciones), "limites": vpr.LIM,
+            "rutina": json.loads(fila["rutina"]) if fila["rutina"] else None,
             "analisis": json.loads(fila["analisis"]) if fila["analisis"] else None, "trabajo": json.loads(fila["trabajo"]) if fila["trabajo"] else None,
             "cruce": {k: v for k, v in cruce.items() if k != "mediciones"} if cruce else None,
             "anterior": {"id": antes["id"], "dia": antes["dia"], "promedios": json.loads(antes["resumen"])["promedios"]} if antes else None}
@@ -224,6 +240,12 @@ def corregir(tambo: str, id_, n, rp=None, usa=None) -> None:
 def anotar(tambo: str, id_, nota) -> None:
     with _lock, _con() as con:
         con.execute("UPDATE chequeo SET nota = ? WHERE id = ?", (str(nota or "").strip()[:4000], _fila(con, tambo, id_)["id"]))
+
+
+def responder(tambo: str, id_, rutina) -> None:
+    """Las respuestas de rutina, el ajuste de los extractores, las recomendaciones y el próximo control."""
+    with _lock, _con() as con:
+        con.execute("UPDATE chequeo SET rutina = ? WHERE id = ?", (json.dumps(rutina_chequeo.limpiar(rutina), ensure_ascii=False), _fila(con, tambo, id_)["id"]))
 
 
 def trabajar(tambo: str, id_, fecha, unidades, que) -> None:
