@@ -658,6 +658,8 @@ async function cargarSalud(limpiar = true) {
     window.mapaProblemas?.preparar();
     if (saludTabActual === 'prod') window.caidas?.preparar();
     saludBcs = null;
+    saludResumen = null;
+    olvidarBcsTolerancia();
     saludCond = null;
     document.getElementById('cond-cuerpo').hidden = true;
     document.getElementById('bcs-cuerpo').hidden = true;
@@ -705,8 +707,10 @@ async function cargarSalud(limpiar = true) {
   }
   const listos = await Promise.all(SECCIONES.map(s => seccionSalud(s.url, s.destino, s.pintar)));
   if (tambo !== tamboActual) return;             // se cambió de tambo: el resumen lo pinta la carga del nuevo
-  pintarSaludResumen({ atencion: atencionD, atencion2: atencion2D, rcsGrupo: rcsGrupoD, bcs: bcsD,
-                       cond: condD, prod: prodD, podalEstado: podalEstadoD, podalVacas: podalVacasD }, listos);
+  // `saludBcs` y no lo que llegó acá: entretanto pudo guardarse otra tolerancia.
+  saludResumen = { datos: { atencion: atencionD, atencion2: atencion2D, rcsGrupo: rcsGrupoD, bcs: bcsD && saludBcs,
+                            cond: condD, prod: prodD, podalEstado: podalEstadoD, podalVacas: podalVacasD }, listos };
+  pintarSaludResumen(saludResumen.datos, listos);
   const faltan = listos.filter(x => !x).length;
   estado.textContent = faltan
     ? `Leyendo la base: ${faltan === 1 ? 'falta 1 sección' : `faltan ${faltan} secciones`}. Se completa sola.`

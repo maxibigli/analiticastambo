@@ -18,10 +18,19 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
-    ("2.45", "2027-01-01", (
+    ("2.47", "2027-01-01", (
         "Chequeo de máquina, estático y lavado: «Informe para el cliente», resumido y en palabras simples, e «Informe completo», con los relojes y las tablas de cada unidad.",
         "El informe completo del dinámico trae los valores de todas las vacas, todas las unidades, todo lo que hay para revisar y el límite debajo de cada reloj.",
         "Para tenerlos en PDF, al imprimir elegí «Guardar como PDF»: el archivo ya sale con el nombre del tambo y la fecha.",
+    )),
+    ("2.46", "2027-01-01", (
+        "Salud del rodeo, Condición corporal: las vacas por debajo y por arriba de la banda se ven por separado, en el gráfico y en dos listas.",
+        "La tolerancia que se elige ahí queda guardada para ese tambo, y la usan también el Resumen y el Mapa de problemas. Con un botón se vuelve a la de DelPro.",
+        "En el Mapa de problemas, la condición corporal baja y la alta son dos problemas distintos.",
+    )),
+    ("2.45", "2027-01-01", (
+        "Salud del rodeo, «Mapa de problemas»: vista nueva en anillos. Cuantos más problemas junta una vaca, más al centro está; al tocarla se ve todo lo que tiene.",
+        "A la derecha, qué problemas coinciden en las mismas vacas y la lista, que se filtra por coincidencia, problema o nivel. La vista anterior sigue en el botón «Puntos».",
     )),
     ("2.44", "2027-01-01", (
         "Chequeo de máquina, estático y lavado: cada control que tiene límite se ve en un reloj como los del dinámico, con el límite, lo que dio el chequeo anterior y qué hacer si está mal.",

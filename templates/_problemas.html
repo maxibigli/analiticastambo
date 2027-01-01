@@ -1,4 +1,5 @@
 {# Salud del rodeo › Resumen › «Mapa de problemas» (16/12/2026): cada vaca es un punto entre los problemas que tiene.
+   Dos vistas de lo mismo: «Anillos» (01/01/2027, cuántos problemas junta cada vaca) y «Puntos» (la primera).
    Pide /api/salud/problemas (ver problemas.py) y define `window.mapaProblemas`; usa los globales de index.html. #}
 <style>
   #salud-mapa-card .mp-controles { display: flex; flex-wrap: wrap; gap: var(--lac-space-2); margin: var(--lac-space-3) 0; align-items: center; }
@@ -24,12 +25,64 @@
   .mp-junto:hover, .mp-junto:focus-visible { border-color: var(--accent); }
   .mp-junto { font: inherit; }
   .mp-junto span { font-size: 13.5px; color: var(--text-secondary); }
+
+  /* Anillos: un color por nivel, del borde (1) al centro (4 o más). */
+  #salud-mapa-card { --mp-1: #0b8a63; --mp-2: #b58900; --mp-3: #d9600a; --mp-4: #cf2438; container-type: inline-size; }
+  :root[data-theme="dark"] #salud-mapa-card { --mp-1: #1fc493; --mp-2: #fbc531; --mp-3: #ff8a2a; --mp-4: #ff5660; }
+  #salud-mapa-card .n1 { --mp-c: var(--mp-1); } #salud-mapa-card .n2 { --mp-c: var(--mp-2); }
+  #salud-mapa-card .n3 { --mp-c: var(--mp-3); } #salud-mapa-card .n4 { --mp-c: var(--mp-4); }
+  .mp-vistas { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; margin-left: auto; }
+  .mp-vistas button { background: transparent; color: var(--text-secondary); border: 0; padding: 6px 14px; font: inherit; font-size: 13.5px; }
+  .mp-vistas button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .mp-nivel i { width: 10px; height: 10px; border-radius: 50%; background: var(--mp-c); }
+  .mp-nivel[aria-pressed="true"] { background: transparent; color: var(--text-primary); border-color: var(--mp-c); box-shadow: inset 0 0 0 1px var(--mp-c); }
+  .mp-dos { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lac-space-4); align-items: start; margin-top: var(--lac-space-3); }
+  @container (min-width: 900px) { .mp-dos { grid-template-columns: minmax(0, 1fr) minmax(330px, 38%); } }
+  .mp-anillos { display: block; width: 100%; max-width: 860px; height: auto; margin: 0 auto; }
+  .mp-fondo { fill: var(--surface-1); }
+  .mp-aro { fill: var(--mp-c); fill-opacity: .2; stroke: var(--mp-c); stroke-width: 1.5; }
+  .mp-radio { stroke: var(--text-secondary); stroke-opacity: .28; }
+  .mp-an { cursor: pointer; fill: var(--mp-c); fill-opacity: .72; stroke: var(--mp-c); }
+  .mp-an:hover { fill-opacity: 1; }
+  .mp-an.apagada, .mp-caravana.apagada, .mp-mas.apagada { opacity: .13; }
+  .mp-an.vista { fill-opacity: 1; stroke: var(--text-primary); stroke-width: 2.5; }
+  .mp-caravana { cursor: pointer; }
+  .mp-caravana path { fill: var(--mp-c); stroke: var(--surface-1); stroke-width: 1.5; }
+  .mp-caravana.vista path { stroke: var(--text-primary); stroke-width: 2.5; }
+  .mp-dentro { fill: #fff; font-weight: 700; text-anchor: middle; pointer-events: none; }
+  :root[data-theme="dark"] .mp-dentro { fill: #10151b; }
+  .mp-mas { cursor: pointer; }
+  .mp-mas circle { fill: var(--mp-c); fill-opacity: .3; stroke: var(--mp-c); stroke-width: 1.5; }
+  .mp-mas text { fill: var(--text-primary); font-weight: 700; text-anchor: middle; }
+  .mp-cartel rect { fill: var(--mp-c); } .mp-cartel text { fill: #fff; font-weight: 700; text-anchor: middle; }
+  :root[data-theme="dark"] .mp-cartel text { fill: #10151b; }
+  .mp-une { stroke: var(--text-primary); stroke-opacity: .65; stroke-width: 1.5; stroke-dasharray: 4 4; pointer-events: none; }
+  .mp-sector { cursor: pointer; fill: var(--text-primary); font-weight: 600; }
+  .mp-sector .cuantas { fill: var(--text-secondary); font-weight: 400; }
+  .mp-sector.elegido { fill: var(--accent); }
+  .mp-lado { display: grid; gap: var(--lac-space-3); min-width: 0; }
+  .mp-caja { border: 1px solid var(--border); border-radius: var(--lac-radius-card); padding: var(--lac-space-3) var(--lac-space-4); min-width: 0; }
+  .mp-caja h3 { margin: 0 0 8px; font-size: var(--lac-size-md); }
+  .mp-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .mp-etiqueta { border: 1px solid var(--mp-c); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .mp-renglon { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; text-align: left; font: inherit; font-size: 13.5px;
+    background: transparent; color: var(--text-primary); border: 0; border-top: 1px solid var(--border); padding: 8px 4px; }
+  .mp-renglon:first-of-type { border-top: 0; }
+  .mp-renglon:hover, .mp-renglon:focus-visible, .mp-renglon[aria-pressed="true"] { background: var(--lac-accent-soft); }
+  .mp-renglon b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mp-renglon small { display: block; color: var(--text-secondary); font-size: 12.5px; }
+  .mp-vacas { max-height: 430px; overflow-y: auto; }
+  .mp-fila { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: start; border-top: 1px solid var(--border); font-size: 13.5px; }
+  .mp-fila:first-child { border-top: 0; }
+  .mp-fila > :first-child { padding: 8px 4px; font-weight: 700; }
+  .mp-fila .mp-renglon { border-top: 0; }
+  .mp-fila .mp-renglon i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--mp-c); }
 </style>
 
 <div id="salud-mapa-card">
   <h2 class="tb-tramo">Mapa de problemas</h2>
   <section class="rend-g">
-    <p class="rend-que">Cada punto es una vaca, puesta entre los problemas que tiene: cuanto más comparte, más al medio.</p>
+    <p class="rend-que">Cada punto es una vaca: cuantos más problemas junta, más al medio.</p>
     <div id="mapa-cuerpo"></div>
   </section>
 </div>
@@ -38,9 +91,16 @@
 (() => {
   const LADO = 760, MEDIO = LADO / 2, RADIO = 250, MAX_ESPERAS = 40;
   let datos = null, pedido = 0, reintento = null, esperas = 0, elegidos = new Set(), soloVarios = false;
+  let nivel = 0, vista = null, todas = false, bajada = 0;      // nivel elegido (0 = todos), vaca elegida, coincidencias desplegadas
+  const GUARDADA = 'lactia-mapa-problemas';
+  let modo = 'anillos', armado = false;
+  try { if (localStorage.getItem(GUARDADA) === 'puntos') modo = 'puntos'; } catch { /* sin guardado, la de siempre */ }
+  // Con los datos de dos tambos ninguna vaca junta más de 4: por eso el centro empieza en 4.
+  const NIVELES = [[4, 'Crítico', '4 o más'], [3, 'Alto', '3'], [2, 'Moderado', '2'], [1, 'Leve', '1']];
+  const nivelDe = v => Math.min(4, v.problemas.length);
   const num = (v, dec = 1) => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: dec });
   const titulo = clave => (datos.problemas.find(p => p.clave === clave) || {}).titulo || clave;
-  const pasa = v => [...elegidos].every(k => v.problemas.includes(k)) && (!soloVarios || v.problemas.length > 1);
+  const pasa = v => [...elegidos].every(k => v.problemas.includes(k)) && (!soloVarios || v.problemas.length > 1) && (!nivel || nivelDe(v) === nivel);
 
   // Dónde va cada vaca: un grupo por combinación de problemas, en el medio de sus problemas; los grupos se empujan
   // hasta no encimarse y adentro las vacas van en espiral.
@@ -108,6 +168,169 @@
         <i style="background:var(--warning)"></i>2 problemas<i style="background:var(--critical)"></i>3 o más. Tocá un punto para ver la vaca.</div>`;
   }
 
+  /* ---- Anillos ---- */
+
+  // Cada vaca va una sola vez: en el anillo de cuántos problemas junta y en el sector del MENOS común de los suyos
+  // (el que más la distingue). Las que no entran en un sector se cuentan en una burbuja «+N».
+  function anillos() {
+    const chico = globalThis.innerWidth <= 640;
+    const G = chico ? { ancho: 430, alto: 390, R: 140, letra: 12, minimo: 7.5, maximo: 17 } : { ancho: 900, alto: 740, R: 318, letra: 15, minimo: 11, maximo: 34 };
+    const cx = G.ancho / 2, cy = G.alto / 2, R = G.R;
+    const borde = { 4: [0, R * 0.27], 3: [R * 0.27, R * 0.5], 2: [R * 0.5, R * 0.74], 1: [R * 0.74, R] };
+    const activos = datos.problemas.filter(p => p.disponible && p.n), paso = 2 * Math.PI / (activos.length || 1);
+    const desde = i => -Math.PI / 2 + i * paso;
+    const cuantas = new Map(activos.map(p => [p.clave, p.n]));
+    const sector = v => v.problemas.reduce((a, b) => cuantas.get(b) < cuantas.get(a) ? b : a);
+    const polar = (r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    const f1 = x => x.toFixed(1);
+
+    // El cartel de cada nivel, arriba de su anillo; las vacas lo esquivan.
+    const carteles = [1, 2, 3, 4].map(n => {
+      const [, nombre, cant] = NIVELES.find(x => x[0] === n);
+      const texto = chico ? cant : `${nombre}: ${cant}`, letra = chico ? 10 : 12.5;
+      const w = texto.length * letra * 0.56 + 14, h = letra + 8;
+      return { n, texto, letra, w, h, x: cx, y: cy - borde[n][1] };
+    });
+    const libre = (x, y, r) => carteles.every(c => Math.abs(x - c.x) > c.w / 2 + r || Math.abs(y - c.y) > c.h / 2 + r);
+
+    // Los lugares de un sector de anillo con puntos a distancia `s`.
+    function lugares(n, i, s, hueco) {
+      const [r1, r2] = borde[n], salida = [], m = s * 0.5 + 1;
+      const filas = Math.max(1, Math.floor((r2 - r1 - 2 * m) / s) + 1), sobra = (r2 - r1 - 2 * m - (filas - 1) * s) / 2;
+      if (r2 - r1 < 2 * m) return salida;
+      for (let k = 0; k < filas; k++) {
+        const r = r1 + m + sobra + k * s, margen = activos.length > 1 ? Math.asin(Math.min(1, m / r)) : 0, arco = paso - 2 * margen;
+        if (arco < 0) continue;
+        const cant = Math.max(1, Math.floor(arco * r / (s * 1.02)) + (activos.length > 1 ? 1 : 0));
+        for (let j = 0; j < cant; j++) {
+          const a = desde(i) + margen + (cant === 1 ? arco / 2 : arco * j / (activos.length > 1 ? cant - 1 : cant));
+          const [x, y] = polar(r, a);
+          if (libre(x, y, s * 0.42) && (!hueco || Math.hypot(x - hueco.x, y - hueco.y) > hueco.r + s * 0.5)) salida.push([x, y]);
+        }
+      }
+      return salida;
+    }
+
+    let puntos = '', burbujas = '';
+    const donde = new Map();
+    const clase = (base, v, n) => `${base} n${n}${pasa(v) ? '' : ' apagada'}${vista === v.rp ? ' vista' : ''}`;
+    const cartelito = v => `<title>Vaca ${escHtml(v.rp)}: ${escHtml(v.problemas.map(k => v.detalle[k]).join(' · '))}</title>`;
+    const punto = (v, n, x, y, r) => {
+      donde.set(v.rp, [x, y]);
+      const letra = r * 2 / (String(v.rp).length * 0.62);
+      puntos += `<circle class="${escHtml(clase('mp-an', v, n))}" data-mp="vaca" data-v="${escHtml(v.rp)}" cx="${escHtml(f1(x))}" cy="${escHtml(f1(y))}" r="${escHtml(f1(r))}">${cartelito(v)}</circle>`;
+      if (r >= 12 && pasa(v)) puntos += `<text class="mp-dentro" x="${escHtml(f1(x))}" y="${escHtml(f1(y + letra * 0.35))}" font-size="${escHtml(f1(letra))}">${escHtml(v.rp)}</text>`;
+    };
+    for (const n of [1, 2, 3, 4]) {
+      const delNivel = datos.vacas.filter(v => nivelDe(v) === n);
+      if (n === 4 && delNivel.length <= 5) {          // pocas: con su caravana y el número
+        const esc = chico ? 0.46 : 1, lejos = delNivel.length === 1 ? 0 : R * (delNivel.length === 2 ? 0.1 : 0.145);
+        delNivel.forEach((v, j) => {
+          const [x, y0] = polar(lejos, Math.PI + 2 * Math.PI * j / delNivel.length), y = y0 + R * 0.025;
+          donde.set(v.rp, [x, y]);
+          const letra = Math.min(13, 62 / String(v.rp).length);
+          puntos += `<g class="${escHtml(clase('mp-caravana', v, n))}" data-mp="vaca" data-v="${escHtml(v.rp)}" transform="translate(${escHtml(f1(x))} ${escHtml(f1(y))}) scale(${escHtml(esc)})">${cartelito(v)}
+            <path d="M-6 -20 Q0 -27 6 -20 L9 -12 L19 -6 Q21 -5 21 -2 L21 16 Q21 20 17 20 L-17 20 Q-21 20 -21 16 L-21 -2 Q-21 -5 -19 -6 L-9 -12 Z"/>
+            <text class="mp-dentro" y="11" font-size="${escHtml(f1(letra))}">${escHtml(v.rp)}</text></g>`;
+        });
+        continue;
+      }
+      const celdas = activos.map((p, i) => ({ p, i, vacas: delNivel.filter(v => sector(v) === p.clave) })).filter(c => c.vacas.length);
+      let s = G.maximo;                               // el mismo tamaño en todo el anillo, el más grande que entra
+      while (s > G.minimo && celdas.some(c => lugares(n, c.i, s).length < c.vacas.length)) s -= 0.5;
+      s = Math.max(s, G.minimo);
+      celdas.forEach(({ p, i, vacas }) => {
+        let sitios = lugares(n, i, s), hueco = null;
+        if (sitios.length < vacas.length) {
+          const [x, y] = polar((borde[n][0] + borde[n][1]) / 2, desde(i) + paso / 2);
+          hueco = { x, y, r: Math.min((borde[n][1] - borde[n][0]) * 0.42, chico ? 16 : 30) };
+          sitios = lugares(n, i, s, hueco);
+        } else {
+          // Sobra lugar: los mismos puntos, más separados, para que llenen el sector.
+          for (let ancho = s * 3; ancho > s; ancho -= 0.5) {
+            const otros = lugares(n, i, ancho);
+            if (otros.length >= vacas.length) { sitios = otros; break; }
+          }
+        }
+        // Si no entran todas, primero las que pasan el filtro y la elegida.
+        const orden = hueco ? [...vacas].sort((a, b) => (b.rp === vista) - (a.rp === vista) || pasa(b) - pasa(a)) : vacas;
+        const entran = orden.slice(0, sitios.length), cada = sitios.length / entran.length;
+        entran.forEach((v, j) => punto(v, n, ...sitios[Math.floor(j * cada)], s * 0.42));
+        const afuera = orden.slice(entran.length), pasan = afuera.filter(pasa).length, resto = pasan || afuera.length;
+        if (resto) burbujas += `<g class="${escHtml(`mp-mas n${n}${pasan ? '' : ' apagada'}`)}" data-mp="burbuja" data-v="${escHtml(p.clave)}" data-n="${escHtml(n)}"><title>${escHtml(num(resto))} vacas más que no entran en el dibujo: tocá para verlas en la lista</title>
+          <circle cx="${escHtml(f1(hueco.x))}" cy="${escHtml(f1(hueco.y))}" r="${escHtml(f1(hueco.r))}"/><text x="${escHtml(f1(hueco.x))}" y="${escHtml(f1(hueco.y + G.letra * 0.35))}" font-size="${escHtml(G.letra)}">+${escHtml(num(resto))}</text></g>`;
+      });
+    }
+
+    const aros = [1, 2, 3, 4].map(n => `<circle class="mp-fondo" cx="${escHtml(cx)}" cy="${escHtml(cy)}" r="${escHtml(f1(borde[n][1]))}"/><circle class="${escHtml(`mp-aro n${n}`)}" cx="${escHtml(cx)}" cy="${escHtml(cy)}" r="${escHtml(f1(borde[n][1]))}"/>`).join('');
+    const radios = activos.length > 1 ? activos.map((p, i) => {
+      const [x1, y1] = polar(borde[4][1], desde(i)), [x2, y2] = polar(R, desde(i));
+      return `<line class="mp-radio" x1="${escHtml(f1(x1))}" y1="${escHtml(f1(y1))}" x2="${escHtml(f1(x2))}" y2="${escHtml(f1(y2))}"/>`;
+    }).join('') : '';
+    const CORTOS = { caida: 'Caída', ordenos: 'Ordeños', conductividad: 'Conduct.', rcs: 'Células', bcs_bajo: 'Score bajo', bcs_alto: 'Score alto', renga: 'Renguera', vacia: 'Vacía' };
+    const nombres = activos.map((p, i) => {
+      const a = desde(i) + paso / 2, [x, y] = polar(R + G.letra * 0.9, a), c = Math.cos(a);
+      const ancla = Math.abs(c) < 0.15 ? 'middle' : c > 0 ? 'start' : 'end', renglones = [];
+      (chico ? CORTOS[p.clave] || p.titulo : p.titulo).split(' ').forEach(t => {
+        const u = renglones.length - 1;
+        if (u >= 0 && (renglones[u] + ' ' + t).length <= 16) renglones[u] += ' ' + t; else renglones.push(t);
+      });
+      const alto = G.letra * 1.2, total = renglones.length + 1, y0 = y + G.letra * 0.35 + (Math.sin(a) - 1) / 2 * (total - 1) * alto;
+      return `<text class="${escHtml(elegidos.has(p.clave) ? 'mp-sector elegido' : 'mp-sector')}" data-mp="problema" data-v="${escHtml(p.clave)}" font-size="${escHtml(G.letra)}" text-anchor="${escHtml(ancla)}">
+        ${renglones.map((t, k) => `<tspan x="${escHtml(f1(x))}" y="${escHtml(f1(y0 + k * alto))}">${escHtml(t)}</tspan>`).join('')}<tspan class="cuantas" x="${escHtml(f1(x))}" y="${escHtml(f1(y0 + (total - 1) * alto))}">${escHtml(num(p.n))} vacas</tspan></text>`;
+    }).join('');
+    const elegida = datos.vacas.find(v => v.rp === vista), lugar = donde.get(vista);
+    const lineas = elegida && lugar ? elegida.problemas.map(k => {
+      const [x, y] = polar(R, desde(activos.findIndex(p => p.clave === k)) + paso / 2);
+      return `<line class="mp-une" x1="${escHtml(f1(lugar[0]))}" y1="${escHtml(f1(lugar[1]))}" x2="${escHtml(f1(x))}" y2="${escHtml(f1(y))}"/>`;
+    }).join('') : '';
+    const cartelesSvg = carteles.map(c => `<g class="${escHtml(`mp-cartel n${c.n}`)}"><rect x="${escHtml(f1(c.x - c.w / 2))}" y="${escHtml(f1(c.y - c.h / 2))}" width="${escHtml(f1(c.w))}" height="${escHtml(f1(c.h))}" rx="4"/>
+      <text x="${escHtml(f1(c.x))}" y="${escHtml(f1(c.y + c.letra * 0.35))}" font-size="${escHtml(c.letra)}">${escHtml(c.texto)}</text></g>`).join('');
+    return `<svg class="mp-anillos" viewBox="0 0 ${escHtml(G.ancho)} ${escHtml(G.alto)}" role="img" aria-label="Vacas en anillos según cuántos problemas juntan">${aros}${radios}${lineas}${puntos}${burbujas}${cartelesSvg}${nombres}</svg>
+      <div class="aviso">Tocá una vaca para ver qué tiene. Cada una está una sola vez, en el sector de su problema menos común en el rodeo; las líneas marcan todos los que tiene. El nivel cuenta problemas: no dice qué tan grave es cada uno.</div>`;
+  }
+
+  function niveles() {
+    return NIVELES.map(([n, nombre, cant]) => `<button type="button" class="${escHtml(`mp-chip mp-nivel n${n}`)}" data-mp="nivel" data-v="${escHtml(n)}" aria-pressed="${escHtml(nivel === n)}"><i></i>${escHtml(nombre)} (${escHtml(cant)})
+      <b>${escHtml(num(datos.vacas.filter(v => nivelDe(v) === n).length))}</b></button>`).join('');
+  }
+
+  // Los problemas que se dan juntos en alguna vaca, dentro de lo que está filtrado. Cada número es el que queda en la lista al tocarlo.
+  function coincidencias() {
+    const vacas = datos.vacas.filter(pasa), combos = new Map();
+    vacas.forEach(v => { if (v.problemas.length > 1) combos.set(v.problemas.join('+'), v.problemas); });
+    const filas = [...combos.values()].map(c => ({ c, n: vacas.filter(v => c.every(k => v.problemas.includes(k))).length }))
+      .sort((a, b) => b.n - a.n || a.c.length - b.c.length);
+    if (!filas.length) return '';
+    const veces = c => datos.juntos.find(j => j.problemas.join('+') === c.join('+'));
+    return `<div class="mp-caja"><h3>Coincidencias</h3>${(todas ? filas : filas.slice(0, 6)).map(({ c, n }) => `
+      <button type="button" class="mp-renglon" data-mp="coincide" data-v="${escHtml(c.join('+'))}" aria-pressed="${escHtml(c.length === elegidos.size && c.every(k => elegidos.has(k)))}">
+        <span>${escHtml(c.map(titulo).join(' + '))}${veces(c) ? `<small>En todo el rodeo, ${escHtml(num(veces(c).veces))} veces lo que daría la casualidad</small>` : ''}</span><b>${escHtml(num(n))} ${n === 1 ? 'vaca' : 'vacas'}</b></button>`).join('')}
+      ${filas.length > 6 ? `<button type="button" class="mp-renglon" data-mp="todas"><span>${todas ? 'Ver menos' : `Ver las ${escHtml(num(filas.length))}`}</span></button>` : ''}</div>`;
+  }
+
+  function detalle() {
+    const v = datos.vacas.find(x => x.rp === vista);
+    if (!v) return '';
+    const n = nivelDe(v);
+    return `<div class="${escHtml(`mp-caja n${n}`)}"><h3>Vaca ${escHtml(v.rp)} · ${escHtml(NIVELES.find(x => x[0] === n)[1])}, ${escHtml(v.problemas.length)} ${v.problemas.length === 1 ? 'problema' : 'problemas'}</h3>
+      <div class="aviso">${escHtml(v.rodeo)} · ${escHtml(num(v.del, 0))} días en leche</div>
+      <div class="mp-etiquetas">${v.problemas.map(k => `<span class="mp-etiqueta">${escHtml(titulo(k))}: ${escHtml(v.detalle[k])}</span>`).join('')}</div>
+      <button type="button" class="mp-chip" data-mp="ficha" data-v="${escHtml(v.rp)}">Ver ficha</button></div>`;
+  }
+
+  function listaLado() {
+    const vacas = datos.vacas.filter(pasa);
+    const filtro = [nivel ? `nivel ${NIVELES.find(x => x[0] === nivel)[1].toLowerCase()}` : '', soloVarios ? '2 o más problemas' : '', ...[...elegidos].map(titulo)].filter(Boolean);
+    return `<div class="mp-caja"><h3>Las vacas (${escHtml(num(vacas.length))})</h3>
+      <div class="aviso">${filtro.length ? `Las que reúnen: ${escHtml(filtro.join(' + '))}. <button type="button" class="mp-chip" data-mp="limpiar">Quitar filtros</button>` : 'Todas las que tienen algún problema. Elegí un nivel, un problema o una coincidencia para filtrar.'}</div>
+      <div class="mp-vacas" id="mp-vacas">${vacas.slice(0, 200).map(v => `<div class="${escHtml(`mp-fila n${nivelDe(v)}`)}"><span>${enlaceRP(v.rp) ?? escHtml(v.rp)}</span>
+        <button type="button" class="mp-renglon" data-mp="vaca" data-v="${escHtml(v.rp)}" aria-pressed="${escHtml(vista === v.rp)}"><span>${escHtml(v.problemas.map(titulo).join(' + '))}<small>${escHtml(v.rodeo)} · ${escHtml(num(v.del, 0))} DEL</small></span><i></i></button></div>`).join('')}</div>
+      ${vacas.length > 200 ? '<div class="aviso">Se muestran las 200 con más problemas.</div>' : ''}</div>`;
+  }
+
+  /* ---- Puntos ---- */
+
   function juntos() {
     if (!datos.juntos.length) return '';
     return `<div class="mp-panel"><h3>Lo que se junta en las mismas vacas</h3><div class="mp-juntos">${datos.juntos.map((j, i) => `
@@ -131,23 +354,43 @@
   function render() {
     const cont = document.getElementById('mapa-cuerpo');
     if (!datos) return;
+    if (!datos.vacas?.some(v => v.rp === vista && pasa(v))) vista = null;
     if (datos.sin_datos) { cont.innerHTML = `<div class="aviso">${escHtml(datos.sin_datos)}</div>`; return; }
     const r = datos.resumen;
     const chips = datos.problemas.filter(p => p.disponible).map(p => `<button type="button" class="mp-chip" data-mp="problema" data-v="${escHtml(p.clave)}"
       aria-pressed="${escHtml(elegidos.has(p.clave))}"><b>${escHtml(num(p.n))}</b>${escHtml(p.titulo)}</button>`).join('');
     const faltan = datos.problemas.filter(p => !p.disponible).map(p => p.titulo);
     cont.innerHTML = `<div class="mp-controles"><span><b>${escHtml(num(r.con_problema))}</b> de ${escHtml(num(r.evaluadas))} vacas en ordeñe tienen algún problema.</span>
-        <button type="button" class="mp-chip" data-mp="varios" aria-pressed="${escHtml(soloVarios)}"><b>${escHtml(num(r.con_varios))}</b>con 2 o más</button></div>
+        <button type="button" class="mp-chip" data-mp="varios" aria-pressed="${escHtml(soloVarios)}"><b>${escHtml(num(r.con_varios))}</b>con 2 o más</button>
+        <span class="mp-vistas" role="group" aria-label="Cómo verlo">${[['anillos', 'Anillos'], ['puntos', 'Puntos']].map(([k, t]) => `<button type="button" data-mp="modo" data-v="${escHtml(k)}" aria-pressed="${escHtml(modo === k)}">${escHtml(t)}</button>`).join('')}</span></div>
+      ${modo === 'anillos' ? `<div class="mp-controles">${niveles()}</div>` : ''}
       <div class="mp-controles">${chips}</div>
       <div class="aviso">Elegí uno o varios problemas para ver qué vacas los tienen a la vez.
         ${faltan.length ? `Sin datos para mirar: ${escHtml(faltan.join(', '))}.` : ''} Diagnósticos y celo todavía no entran.</div>
-      ${juntos()}${mapa()}${lista()}`;
+      ${modo === 'anillos' ? `<div class="mp-dos"><div class="mp-lado">${anillos()}${detalle()}</div><div class="mp-lado">${coincidencias()}${listaLado()}</div></div>` : juntos() + mapa() + lista()}`;
+    const nueva = document.getElementById('mp-vacas');
+    if (nueva) nueva.scrollTop = bajada;
+    bajada = 0;
     cont.onclick = e => {
       const b = e.target.closest('[data-mp]');
       if (!b) return;
       const { mp, v } = b.dataset;
       if (mp === 'ficha') return abrirFichaCorta(Number(v));
-      if (mp === 'varios') soloVarios = !soloVarios;
+      if (mp === 'vaca') {
+        vista = vista === Number(v) ? null : Number(v);
+        bajada = document.getElementById('mp-vacas')?.scrollTop || 0;      // la lista no salta al elegir una vaca
+      } else if (mp === 'modo') {
+        modo = v;
+        nivel = 0;                                                         // en «Puntos» no hay con qué sacarlo
+        try { localStorage.setItem(GUARDADA, v); } catch { /* se ve igual, no queda guardado */ }
+      } else if (mp === 'nivel') nivel = nivel === Number(v) ? 0 : Number(v);
+      else if (mp === 'burbuja') { elegidos = new Set([v]); nivel = Number(b.dataset.n); soloVarios = false; }
+      else if (mp === 'coincide') {
+        const combo = v.split('+');
+        elegidos = new Set(combo.length === elegidos.size && combo.every(k => elegidos.has(k)) ? [] : combo);
+      } else if (mp === 'todas') todas = !todas;
+      else if (mp === 'limpiar') { elegidos = new Set(); nivel = 0; soloVarios = false; }
+      else if (mp === 'varios') soloVarios = !soloVarios;
       else if (mp === 'junto') elegidos = new Set(datos.juntos[Number(v)].problemas);
       else if (elegidos.has(v)) elegidos.delete(v);
       else elegidos.add(v);
@@ -160,21 +403,34 @@
     pedido++;
     clearTimeout(reintento);
     datos = null;
+    armado = false;
     elegidos = new Set();
-    soloVarios = false;
+    soloVarios = todas = false;
+    nivel = 0;
+    vista = null;
     document.getElementById('mapa-cuerpo').innerHTML = '';
   }
 
   // No se arma solo: la lectura es pesada (la misma de «Caídas de producción») y se pide cuando alguien la quiere ver.
   function preparar(aviso) {
     if (datos) return render();
+    armado = false;
     const cont = document.getElementById('mapa-cuerpo');
     cont.innerHTML = `${aviso ? `<div class="aviso">${escHtml(aviso)}</div>` : ''}
       <div class="mp-controles"><button type="button" class="mp-chip" data-mp="armar">Armar el mapa</button></div>`;
     cont.onclick = e => { if (e.target.closest('[data-mp]')) { esperas = 0; cargar(); } };
   }
 
+  // Cambió un criterio guardado (la tolerancia del score): si el mapa está armado se rehace, sin perder los filtros.
+  function actualizar() {
+    if (!armado) return;
+    datos = null;                   // lo anterior ya no vale: si la lectura falla, no se vuelve a mostrar
+    esperas = 0;
+    cargar();
+  }
+
   async function cargar() {
+    armado = true;
     const este = ++pedido;          // si entretanto se pide otra cosa (otro tambo), esta respuesta no se pinta
     clearTimeout(reintento);
     const cont = document.getElementById('mapa-cuerpo');
@@ -193,6 +449,6 @@
     }
   }
 
-  globalThis.mapaProblemas = { cargar, preparar, olvidar, pintar: d => { datos = d; render(); } };
+  globalThis.mapaProblemas = { cargar, preparar, olvidar, actualizar, pintar: d => { datos = d; render(); } };
 })();
 </script>

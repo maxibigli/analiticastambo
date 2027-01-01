@@ -259,7 +259,8 @@ def api_salud_problemas():
     if espera_curvas and espera_curvas[1] == 202:
         return espera_curvas
     filas_curva = [dict(zip(curvas["columns"], r)) for r in curvas["rows"]] if curvas else []
-    return jsonify(problemas.analizar(data["columns"], data["rows"], filas_curva, _rengas_de(tambo)))
+    return jsonify(problemas.analizar(data["columns"], data["rows"], filas_curva, _rengas_de(tambo),
+                                       configuracion_tambo.config_de(tambo).get("bcs_tolerancia")))
 
 
 TOP_ATENCION_MIN, TOP_ATENCION_MAX = 5, 300  # sanidad: rango razonable para el techo de pantalla
@@ -367,4 +368,20 @@ def api_salud_bcs_vacas():
         return espera_curvas
     vacas = [dict(zip(data["columns"], r)) for r in data["rows"]]
     filas_curva = [dict(zip(curvas["columns"], r)) for r in curvas["rows"]] if curvas else []
-    return jsonify(salud.evaluar_bcs(vacas, filas_curva))
+    return jsonify(salud.evaluar_bcs(vacas, filas_curva, configuracion_tambo.config_de(tambo).get("bcs_tolerancia")))
+
+
+@nucleo.app.post("/api/salud/bcs_tolerancia")
+@auth.requiere_rol("admin")
+def api_salud_bcs_tolerancia():
+    """Guarda el ± del score corporal de este tambo (`tolerancia` en null = volver a los límites de DelPro). Lo usan
+    Condición corporal, el Resumen y el Mapa de problemas. No toca lo leído de la base: se aplica al contestar."""
+    tambo = nucleo._tambo_del_request()
+    datos = request.json
+    if not isinstance(datos, dict) or "tolerancia" not in datos:
+        return jsonify({"error": "Falta la tolerancia."}), 400
+    try:
+        cfg = configuracion_tambo.guardar(tambo, {"bcs_tolerancia": datos["tolerancia"]})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"tolerancia": cfg["bcs_tolerancia"]})

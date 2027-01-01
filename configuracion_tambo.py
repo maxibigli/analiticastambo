@@ -113,10 +113,12 @@ _RE_LASER_TAMBO = _RE_MIXERONE_CLIENTE
 _RE_BASE_DATOS = re.compile(r"[A-Za-z0-9_.\-]{1,128}")
 _CAMPOS_BOOL = ("tiene_bcs", "tiene_podal")
 _CAMPOS_FLOAT = ("factor_kg_litros", "precio_leche", "tipo_cambio", "solidos_grasa", "solidos_proteina",
-                 "solidos_lactosa")
+                 "solidos_lactosa", "bcs_tolerancia")
 # Porcentajes posibles en leche de vaca: fuera de esto casi siempre se cargó en g/L (36 en vez de 3,6).
 _RANGOS = {"solidos_grasa": ("La grasa", 1.5, 8), "solidos_proteina": ("La proteína", 2, 6),
            "solidos_lactosa": ("La lactosa", 3, 6)}
+# Margen del score corporal alrededor del objetivo, en puntos de score (ver `salud.evaluar_bcs`).
+BCS_TOLERANCIA_MIN, BCS_TOLERANCIA_MAX = 0.05, 1
 # El precio de la leche y el dólar, además, tienen que ser mayores que cero (0 no es "gratis": es un dato que falta).
 _POSITIVOS = {
     "precio_leche": "el precio por litro tiene que ser mayor que cero; dejalo vacío para usar el de la planilla de precios",
@@ -237,6 +239,8 @@ DEFAULT = {
     "tol_arranque_s": None,
     "pesos_rutina": None,
     "top_atencion": None,
+    # Score corporal: ± alrededor del objetivo (Salud del rodeo › Condición corporal). None = los límites de DelPro.
+    "bcs_tolerancia": None,
     "ordenos_dia": None,
     "hora_cambio_dia": None,
     "ruta_toros": None,
@@ -444,6 +448,8 @@ def limpiar(tambo_id: str, datos: dict) -> dict:
                     raise ValueError(f"Valor inválido para {clave}: {valor!r} (se espera un número finito)")
                 if clave in _POSITIVOS and numero <= 0:
                     raise ValueError(f"Valor inválido para {clave}: {valor!r} ({_POSITIVOS[clave]})")
+                if clave == "bcs_tolerancia" and not BCS_TOLERANCIA_MIN <= numero <= BCS_TOLERANCIA_MAX:
+                    raise ValueError("La tolerancia del score corporal va de 0,05 a 1 punto.")
                 if clave in _RANGOS:
                     nombre, minimo, maximo = _RANGOS[clave]
                     if not minimo <= numero <= maximo:
