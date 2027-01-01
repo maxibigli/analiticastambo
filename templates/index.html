@@ -59,6 +59,7 @@
     {% if 'ordeno' in paginas_visibles %}<button class="nav-item" data-pagina="ordeno"><svg class="nav-ico" aria-hidden="true"><use href="#i-ordeno"/></svg><span>Ordeño en vivo</span></button>{% endif %}
     {% if 'sala_cms' in paginas_visibles %}<button class="nav-item" data-pagina="sala_cms"><svg class="nav-ico" aria-hidden="true"><use href="#i-sala_cms"/></svg><span>Sala en vivo</span></button>{% endif %}
     {% if 'rutina' in paginas_visibles %}<button class="nav-item" data-pagina="rutina"><svg class="nav-ico" aria-hidden="true"><use href="#i-rutina"/></svg><span>Rutina de ordeño</span></button>{% endif %}
+    {% if 'chequeo' in paginas_visibles %}<button class="nav-item" data-pagina="chequeo"><svg class="nav-ico" aria-hidden="true"><use href="#i-chequeo"/></svg><span>Chequeo de máquina</span></button>{% endif %}
     {% if 'produccion' in paginas_visibles %}<button class="nav-item" data-pagina="produccion"><svg class="nav-ico" aria-hidden="true"><use href="#i-produccion"/></svg><span>Análisis de Producción</span></button>{% endif %}
     {# "Rendimiento Sala", "Flujos de ordeño" y "Evolución" ya NO son entradas
        del menú: son PESTAÑAS dentro de "Rutina de ordeño" (ver #rutina-tabs).
@@ -1675,6 +1676,8 @@
      días en leche (DEL). Mismo patrón de pestañas que #salud-tabs. Los datos se
      piden una vez (`/api/produccion/analisis`) y el período, la clase de lactancia, la
      medida y los rodeos se cambian en el navegador sin volver a la base. #}
+  {# Siempre está (irAPagina la busca por id); adentro, solo para quien la ve. #}
+  <div class="page" id="page-chequeo" hidden>{% if 'chequeo' in paginas_visibles %}{% include '_chequeo.html' %}{% endif %}</div>
   <div class="page" id="page-produccion" hidden>
     <div class="rutina-cab">
       <h1 class="titulo-pagina" style="margin:0">Análisis de Producción</h1>

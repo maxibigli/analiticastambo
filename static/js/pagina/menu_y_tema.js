@@ -6,7 +6,7 @@
 (function armarMenuArbol() {
   const GRUPOS = [
     ['', ['dashboard', 'tablero', 'consultas', 'informes', 'comparar']],
-    ['Ordeño', ['ordeno', 'sala_cms', 'rutina']],
+    ['Ordeño', ['ordeno', 'sala_cms', 'rutina', 'chequeo']],
     ['Leche', ['produccion', 'entregas', 'rentabilidad']],
     ['Rodeo', ['salud', 'repro', 'alimentacion', 'ficha']],
     ['Instalación', ['iot', 'sensehub']],

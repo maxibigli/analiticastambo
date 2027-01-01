@@ -6158,3 +6158,19 @@ Pedido del tambo, para San José: sin caudalímetro ni portal de la usina conect
   * La leche que no se despacha (guachera) no está en la planilla: aparece como diferencia de la sala al tanque.
   * **Falta**: «Excel propio de la usina» (hace falta un archivo real con filas), el caudalímetro Haasten (nunca se conectó) y probarlo con datos reales. Leer
     `.xls` necesita `xlrd` (lo instala `actualizar.bat`).
+
+## Chequeo de máquina: el archivo del VPR se carga acá (31/12/2026)
+
+Pedido del usuario: cargar el chequeo del VPR en LactIA, procesarlo, guardarlo y ver el histórico. Página propia en Ordeño (`chequeo`, solo
+administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina-design.md`.
+
+  * **Piezas**: `vpr.py` (lee el .xml y hace las cuentas, puro), `chequeo_maquina.py` (`chequeos.db`, fuera de git), `rutas/chequeo.py`,
+    `templates/_chequeo.html`. La pantalla no calcula ningún número.
+  * **Las cuentas son las mismas que las del chequeo del CRM** (`public/chequeo/read.js` y `calc.js`): comparadas con un archivo real, 13
+    mediciones sin diferencias. Un cambio se hace en los dos lados y sube `vpr.VERSION`: lo guardado se recalcula desde el .xml original.
+  * Una sesión del VPR es un solo chequeo: repetir el archivo no duplica y uno con más mediciones lo completa. No se borra, se anula.
+  * **El VPR no dice en qué unidad midió.** Sale de DelPro por RP y hora (`probar_cruce_vpr.cruzar`), solo en salas convencionales. La
+    diferencia de reloj se deduce; con menos de 4 vacas que coincidan no asigna nada. Cambiar un RP tira el cruce y lo busca de nuevo.
+  * **Sin probar contra DelPro real**: la búsqueda de ordeños solo corrió con ordeños simulados.
+  * Falta: cruzarlo con Unidades y Rutina, el informe para imprimir y el chequeo estático.
+  * Pruebas: `tests/test_chequeo_maquina.py` y `tests/test_probar_cruce_vpr.py`.

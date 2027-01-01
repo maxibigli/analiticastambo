@@ -7,7 +7,7 @@
 // dentro de otra: 'rendimiento'/'flujos'/'evolucion' en 'rutina', y
 // 'proyeccion' en 'repro'. Siguen existiendo como PERMISOS en
 // auth.PAGINAS_POR_ROL, que es lo que decide si cada pestaña se dibuja.
-const PAGINAS = ['dashboard', 'consultas', 'informes', 'comparar', 'tablero', 'ordeno', 'sala_cms', 'rutina', 'produccion', 'repro', 'alimentacion', 'entregas', 'rentabilidad', 'salud', 'ficha', 'iot', 'tareas', 'checklist', 'sensehub', 'configuracion']
+const PAGINAS = ['dashboard', 'consultas', 'informes', 'comparar', 'tablero', 'ordeno', 'sala_cms', 'rutina', 'chequeo', 'produccion', 'repro', 'alimentacion', 'entregas', 'rentabilidad', 'salud', 'ficha', 'iot', 'tareas', 'checklist', 'sensehub', 'configuracion']
   .filter(p => PAGINAS_VISIBLES.includes(p));
 
 // Id viejo -> dónde vive ahora. `irAPagina` lo traduce para que un favorito,

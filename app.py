@@ -3693,6 +3693,7 @@ import rutas.administracion  # noqa: E402
 import rutas.alimentacion  # noqa: E402
 import rutas.animal  # noqa: E402
 import rutas.avisos  # noqa: E402
+import rutas.chequeo  # noqa: E402
 import rutas.comparar  # noqa: E402
 import rutas.dashboard  # noqa: E402
 import rutas.despachos  # noqa: E402

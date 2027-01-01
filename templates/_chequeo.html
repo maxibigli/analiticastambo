@@ -1,0 +1,279 @@
+{# «Chequeo de máquina»: se carga el .xml del VPR, el servidor lo procesa y lo guarda, y se mira en el tiempo. Las cuentas están en `vpr.py`
+   y el guardado en `chequeo_maquina.py`: acá no se calcula ningún número del chequeo. Va dentro de #page-chequeo en index.html.
+   Diseño: docs/superpowers/specs/2026-12-31-chequeo-de-maquina-design.md #}
+{% raw %}
+<style>
+  #page-chequeo .chq-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 12px; }
+  #page-chequeo .chq-cab h1 { margin: 0; }
+  #page-chequeo .chq-cab button { margin-left: auto; }
+  #page-chequeo .rend-g { margin: 0 0 16px; }
+  #page-chequeo.chq-soltar .chq-vacio, #page-chequeo.chq-soltar #chq-historico { outline: 2px dashed var(--accent); outline-offset: 4px; }
+  #page-chequeo .chq-vacio { padding: 34px 20px; text-align: center; border: 1px dashed var(--border); border-radius: 14px; }
+  #page-chequeo .chq-vacio p { margin: 6px auto 14px; max-width: 60ch; color: var(--text-secondary); }
+  #page-chequeo .chq-estado { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  #page-chequeo .chq-estado.ok { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+  #page-chequeo .chq-estado.at { color: color-mix(in srgb, var(--warning) 72%, var(--text-primary)); background: color-mix(in srgb, var(--warning) 15%, transparent); }
+  #page-chequeo .chq-estado.mal { color: color-mix(in srgb, var(--critical) 62%, var(--text-primary)); background: color-mix(in srgb, var(--critical) 13%, transparent); }
+  #page-chequeo td.at { color: color-mix(in srgb, var(--warning) 72%, var(--text-primary)); font-weight: 600; }
+  #page-chequeo td.mal { color: color-mix(in srgb, var(--critical) 62%, var(--text-primary)); font-weight: 600; }
+  #page-chequeo .rend-tabla td, #page-chequeo .rend-tabla th { font-variant-numeric: tabular-nums; }
+  #page-chequeo .rend-tabla thead th { white-space: normal; vertical-align: bottom; }
+  #page-chequeo tr.chq-abierto > * { background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); }
+  #page-chequeo tr.chq-fuera > * { color: var(--text-secondary); }
+  #page-chequeo button.chq-link { padding: 2px 4px; background: none; border: 0; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  #page-chequeo .chq-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 16px 20px; margin: 4px 0 4px; }
+  #page-chequeo .chq-cifras b { display: block; font-family: var(--lac-font-display); font-size: 26px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  #page-chequeo .chq-cifras span { display: block; font-size: 13px; line-height: 1.4; color: var(--text-secondary); }
+  #page-chequeo .chq-hallazgo { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 2px 14px; padding: 11px 0; border-top: 1px solid var(--border); }
+  #page-chequeo .chq-hallazgo p { grid-column: 2; margin: 0; max-width: 90ch; font-size: 14px; line-height: 1.5; }
+  #page-chequeo .chq-hallazgo p.chq-accion { color: var(--text-secondary); }
+  #page-chequeo .chq-vacas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+  #page-chequeo .chq-vaca { min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+  #page-chequeo .chq-vaca .chq-quien { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14px; }
+  #page-chequeo .chq-vaca .chq-quien .chq-estado { margin-left: auto; }
+  #page-chequeo .chq-vaca p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
+  #page-chequeo svg { display: block; width: 100%; height: auto; }
+  #page-chequeo svg text { font-size: 12px; fill: var(--text-secondary); }
+  #page-chequeo input.chq-rp { width: 84px; padding: 5px 7px; }
+  #page-chequeo textarea { width: 100%; min-height: 74px; padding: 9px 11px; font: inherit; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; }
+  #page-chequeo .chq-pie { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--text-secondary); }
+  #page-chequeo .chq-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: 13px; color: var(--text-secondary); }
+  #page-chequeo .chq-leyenda i { display: inline-block; width: 20px; height: 3px; margin-right: 7px; vertical-align: middle; border-radius: 2px; }
+  @media (max-width: 560px) { #page-chequeo .chq-hallazgo { grid-template-columns: 1fr; } #page-chequeo .chq-hallazgo p { grid-column: 1; } #page-chequeo .chq-cab button { margin-left: 0; } }
+</style>
+<div class="chq-cab">
+  <h1 class="titulo-pagina">Chequeo de máquina</h1>
+  <button type="button" id="chq-subir">Cargar archivo del VPR</button>
+  <input type="file" id="chq-archivo" accept=".xml,text/xml" hidden>
+</div>
+<div id="chq-info" class="aviso" role="status" style="margin-bottom:10px"></div>
+<div id="chq-vacio" class="chq-vacio" hidden>
+  <b>Todavía no hay chequeos de este tambo</b>
+  <p>Cargá el archivo .xml que guarda el VPR al terminar la sesión. Queda guardado con sus curvas y se suma al histórico. También lo podés arrastrar hasta acá.</p>
+</div>
+<section class="rend-g" id="chq-historico" hidden>
+  <div class="graf-cab" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between">
+    <h3>Cómo viene la máquina</h3><label style="font-size:13px">Ver <select id="chq-medida"></select></label>
+  </div>
+  <div id="chq-grafico"></div>
+  <div class="rend-tabla" id="chq-lista"></div>
+</section>
+<div id="chq-detalle" hidden></div>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), pag = $('page-chequeo');
+  // [clave, nombre, unidad, desde, hasta]: el rango de referencia (null = sin límite de ese lado). Los límites son los de vpr.py.
+  const MEDIDAS = [['vacio', 'Vacío a flujo máximo', 'kPa', 32, 42], ['final', 'Vacío al final', 'kPa', null, 42], ['bimodal', 'Curva bimodal', 's', null, 30],
+    ['sobreordeno', 'Sobreordeño', 's', null, 30], ['estimulo', 'Estímulo', 's', 60, 120], ['duracion', 'Duración del ordeño', 'min', null, null], ['linea', 'Vacío de trabajo', 'kPa', null, null]];
+  const ESTADO = { ok: 'Bien', at: 'Atención', mal: 'Corregir' }, DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  let turno = 0, lista = null, abierto = null, d = null, reloj = null, buscadas = new Set();
+
+  const url = (r = '', q = '') => `/api/chequeos${r}?tambo=${encodeURIComponent(tamboActual)}${q}`;
+  const num = (v, dec = 1) => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: dec });
+  const valor = (k, v) => v == null ? '—' : k === 'duracion' ? num(v / 60) : num(v, ['bimodal', 'sobreordeno', 'estimulo'].includes(k) ? 0 : 1);
+  const dia = iso => { const [a, m, x] = iso.split('-').map(Number); return `${DIAS[new Date(a, m - 1, x).getDay()]} ${String(x).padStart(2, '0')}/${String(m).padStart(2, '0')}/${a}`; };
+  const pill = e => e ? `<span class="chq-estado ${e}">${ESTADO[e]}</span>` : '';
+  const vaca = m => enlaceRP(m.rp) || (m.rp ? escHtml(m.rp) : `medición ${Number(m.n)}`);
+  const decir = t => { $('chq-info').textContent = t; };
+
+  async function cargar(abrir) {
+    const t = ++turno;
+    clearTimeout(reloj);
+    if (!lista) decir('Leyendo los chequeos…');
+    try {
+      const r = await pedirJSON(url());
+      if (t !== turno) return;
+      lista = r.chequeos;
+      decir('');
+    } catch (e) { if (t === turno) decir('No se pudieron leer los chequeos: ' + e.message); return; }
+    $('chq-vacio').hidden = lista.length > 0;
+    $('chq-historico').hidden = !lista.length;
+    const vivos = lista.filter(c => !c.anulado_en), id = abrir ?? (lista.some(c => c.id === abierto) ? abierto : (vivos[0] || lista[0])?.id);
+    pintarHistorico();
+    if (id != null) await ver(id, t); else { abierto = d = null; $('chq-detalle').hidden = true; }
+  }
+
+  function pintarHistorico() {
+    const [k, nombre, unidad, lo, hi] = MEDIDAS.find(m => m[0] === $('chq-medida').value) || MEDIDAS[0];
+    const ps = lista.filter(c => !c.anulado_en && c.resumen.promedios[k] != null).map(c => ({ id: c.id, t: Date.parse(c.dia + 'T12:00'), dia: c.dia, v: c.resumen.promedios[k] / (k === 'duracion' ? 60 : 1), n: c.resumen.vacas })).reverse();
+    if (!ps.length) $('chq-grafico').innerHTML = `<p class="aviso">Ningún chequeo tiene ${escHtml(nombre.toLowerCase())}.</p>`;
+    else {
+      const W = 900, H = 230, vs = ps.map(p => p.v).concat([lo, hi].filter(x => x != null)), min = Math.min(...vs), max = Math.max(...vs), mar = Math.max((max - min) * .18, 1);
+      const a = Math.max(0, min - mar), b = max + mar, t0 = ps[0].t, t1 = ps[ps.length - 1].t;
+      const X = t => t1 === t0 ? W / 2 : 90 + (t - t0) / (t1 - t0) * (W - 170), Y = v => H - 34 - (v - a) / (b - a) * (H - 60);
+      let s = lo != null || hi != null ? `<rect x="50" width="${W - 60}" y="${Y(hi ?? b)}" height="${Y(lo ?? a) - Y(hi ?? b)}" fill="var(--accent)" opacity=".09"/>` : '';
+      for (const v of [lo, hi]) if (v != null) s += `<line x1="50" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--text-secondary)" stroke-dasharray="4 4" opacity=".6"/><text x="44" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+      s += `<path d="${ps.map((p, i) => (i ? 'L' : 'M') + X(p.t) + ' ' + Y(p.v)).join('')}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+      let ultimo = -1e9;
+      ps.forEach(p => {
+        const x = X(p.t), entra = x - ultimo > 88;
+        if (entra) ultimo = x;
+        s += `<g data-abrir="${p.id}" style="cursor:pointer"><title>${dia(p.dia)}: ${num(p.v)} ${unidad} en ${p.n} vacas</title><circle cx="${x}" cy="${Y(p.v)}" r="14" fill="transparent"/><circle cx="${x}" cy="${Y(p.v)}" r="${p.id === abierto ? 7 : 5}" fill="var(--accent)" stroke="var(--surface-1)" stroke-width="2"/>`
+          + (entra ? `<text x="${x}" y="${Y(p.v) - 13}" text-anchor="middle" style="fill:var(--text-primary);font-weight:600">${num(p.v)}</text><text x="${x}" y="${H - 10}" text-anchor="middle">${dia(p.dia).slice(4)}</text>` : '') + '</g>';
+      });
+      $('chq-grafico').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escHtml(nombre)} en cada chequeo">${s}</svg><p class="aviso" style="margin:2px 0 12px">Promedio de las vacas medidas, en ${unidad}.${lo != null || hi != null ? ' La franja es el rango de referencia.' : ''}${ps.length < 2 ? ' Con el próximo chequeo se va a ver cómo cambia.' : ''}</p>`;
+    }
+    $('chq-lista').innerHTML = '<table><thead><tr><th>Chequeo</th><th>Resultado</th><th>Vacas</th>' + MEDIDAS.map(m => `<th>${m[1]}, ${m[2]}</th>`).join('') + '<th>Nota</th></tr></thead><tbody>'
+      + lista.map(c => `<tr class="${c.id === abierto ? 'chq-abierto' : ''} ${c.anulado_en ? 'chq-fuera' : ''}"><td><button type="button" class="chq-link" data-abrir="${c.id}">${dia(c.dia)}</button></td><td>${c.anulado_en ? 'Anulado' : pill(c.resumen.estado)}</td><td>${c.resumen.vacas}</td>`
+        + MEDIDAS.map(([m]) => `<td>${valor(m, c.resumen.promedios[m])}</td>`).join('') + `<td>${escHtml(c.nota.slice(0, 60))}${c.nota.length > 60 ? '…' : ''}</td></tr>`).join('') + '</tbody></table>';
+  }
+
+  async function ver(id, t = ++turno) {
+    clearTimeout(reloj);
+    abierto = id;
+    pintarHistorico();
+    try {
+      const r = await pedirJSON(url('/' + id));
+      if (t === turno) recibir(r);
+    } catch (e) { if (t === turno) { $('chq-detalle').hidden = true; decir('No se pudo leer el chequeo: ' + e.message); } }
+  }
+
+  // Lo que se está escribiendo (un RP, la nota) no se pisa con una relectura automática.
+  const escribiendo = () => $('chq-detalle').contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  function recibir(r, sola) {
+    const c = lista?.find(x => x.id === r.id);
+    if (c) Object.assign(c, { resumen: r.resumen, nota: r.nota, anulado_en: r.anulado_en });
+    d = r;
+    if (!(sola && escribiendo())) { pintarHistorico(); pintar(); }
+    clearTimeout(reloj);
+    if (r.cruzando || (sola && escribiendo())) { const t = turno; reloj = setTimeout(async () => {
+      try { const x = await pedirJSON(url('/' + r.id)); if (t === turno) recibir(x, true); } catch (e) { if (t === turno) decir('No se pudo leer el chequeo: ' + e.message); }
+    }, 4000); }
+    // La base no llegaba a ese día: al volver a abrirlo se prueba de nuevo, una vez por visita.
+    else if (r.se_cruza && !r.anulado_en && !r.cruce_error && (!r.cruce || r.cruce.que === 'base') && !buscadas.has(r.id)) { buscadas.add(r.id); buscar(); }
+  }
+
+  async function cambiar(cuerpo) {
+    const t = turno, id = d.id;
+    try {
+      const r = await pedirJSON(url('/' + id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+      if (t !== turno) return;
+      if ('rp' in cuerpo) buscadas.delete(id);
+      decir('');
+      recibir(r);
+    } catch (e) { if (t === turno) decir('No se guardó: ' + e.message); }
+  }
+  async function buscar() {
+    const t = turno;
+    try { const r = await pedirJSON(url(`/${d.id}/cruzar`), { method: 'POST' }); if (t === turno) recibir(r); } catch (e) { if (t === turno) decir(e.message); }
+  }
+
+  function delpro() {
+    if (!d.se_cruza) return 'En esta sala todavía no se buscan los ordeños en DelPro.';
+    if (d.cruzando) return 'Buscando los ordeños de estas vacas en DelPro…';
+    const c = d.cruce, otra = ' <button type="button" class="chq-link" data-buscar>Buscar de nuevo</button>';
+    if (d.cruce_error) return escHtml(d.cruce_error) + otra;
+    if (!c) return 'Los ordeños de estas vacas no se buscaron en DelPro.' + otra;
+    const hasta = c.base_hasta ? `${dia(c.base_hasta.slice(0, 10))} ${c.base_hasta.slice(11)}` : '';
+    return { base: `La base de DelPro llega al ${hasta}: cuando se actualice, acá van a aparecer la unidad y el flujo de cada vaca.`,
+      sin_ordenos: 'DelPro no tiene ordeños de estos RP cerca de esas horas.',
+      dudoso: 'Muy pocas vacas coinciden con sus ordeños en DelPro: no se asignó ninguna unidad.',
+      parcial: `Se encontraron en DelPro ${c.halladas} de ${c.con_rp} vacas con RP. Revisá los RP de las que faltan.`,
+      bien: `Se encontraron en DelPro ${c.halladas} de ${c.con_rp} vacas con RP.` }[c.que] + otra;
+  }
+
+  function curva(m) {
+    const v = m.colector, a = m.a, W = 380, H = 120, ini = Math.max(0, ((a.pone ?? 0) - 12) * 2 | 0), fin = Math.min(v.length - 1, Math.ceil(((a.saca ?? v.length / 2) + 8) * 2));
+    const X = i => 26 + (i - ini) / Math.max(1, fin - ini) * (W - 32), Y = k => H - 18 - Math.max(0, Math.min(55, k)) * (H - 28) / 55;
+    const traza = (serie, de, al, si) => { let p = '', u = false; for (let i = Math.max(ini, de); i <= Math.min(fin, al); i++) { if (!si || si(i)) { p += (u ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(serie[i] ?? 0).toFixed(1); u = true; } else u = false; } return p; };
+    const medio = i => { const s = v.slice(Math.max(0, i - 5), i + 6).sort((x, y) => x - y); return s[s.length >> 1]; };
+    let s = `<rect x="26" width="${W - 32}" y="${Y(42)}" height="${Y(32) - Y(42)}" fill="var(--accent)" opacity=".1"/>`;
+    for (const k of [0, 20, 40]) s += `<text x="21" y="${Y(k) + 4}" text-anchor="end">${k}</text><line x1="26" x2="${W - 6}" y1="${Y(k)}" y2="${Y(k)}" stroke="var(--border)"/>`;
+    const cero = (a.pone ?? 0) * 2;
+    for (let min = 0; X(cero + min * 120) < W - 20; min += (fin - ini > 1200 ? 2 : 1)) s += `<text x="${X(cero + min * 120)}" y="${H - 3}" text-anchor="middle">${min ? min + ' min' : '0'}</text>`;
+    s += `<path d="${traza(m.linea, ini, fin)}" fill="none" stroke="var(--text-secondary)" opacity=".55"/><path d="${traza(v, ini, fin)}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>`;
+    if (a.bimodal >= 30) s += `<path d="${traza(v, cero, a.pico * 2 - 20, i => medio(i) > 42)}" fill="none" stroke="var(--warning)" stroke-width="2.6"/>`;
+    if (a.sobreordeno > 30) s += `<path d="${traza(v, (a.saca - a.sobreordeno) * 2, a.saca * 2 - 2)}" fill="none" stroke="var(--critical)" stroke-width="2.6"/>`;
+    for (const [q, seg] of m.marcas) if (['patada', 'deslizamiento', 'caida'].includes(q) && seg * 2 >= ini && seg * 2 <= fin) s += `<line x1="${X(seg * 2)}" x2="${X(seg * 2)}" y1="4" y2="${H - 18}" stroke="var(--text-secondary)" stroke-dasharray="3 3"><title>${q === 'caida' ? 'caída' : q}</title></line>`;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva de vacío de la medición ${Number(m.n)}">${s}</svg>`;
+  }
+
+  function pintar() {
+    const r = d.resumen, p = r.promedios, ant = d.anterior, hay = d.mediciones.some(m => m.delpro?.puesto != null), i = d.info, n = d.mediciones.length;
+    const datos = [i.tecnico && `Técnico: ${i.tecnico}`, i.sistema, i.linea && `línea ${i.linea}`, i.nominal && `${i.nominal} kPa nominales`, i.pulsador, i.medidor].filter(Boolean);
+    $('chq-detalle').innerHTML = `
+      <section class="rend-g"><h3>Chequeo del ${dia(d.dia)} ${d.anulado_en ? '<span class="aviso">(anulado, no entra en el histórico)</span>' : pill(r.estado)}</h3>
+        <p class="aviso" style="margin:0 0 12px">${n} mediciones, ${r.vacas} en los promedios: ${r.estados.ok} bien, ${r.estados.at} con atención y ${r.estados.mal} para corregir.${datos.length ? ` ${escHtml(datos.join(', '))}.` : ''}</p>
+        <div class="chq-cifras">${MEDIDAS.map(([k, nom, u, lo, hi]) => `<div><b>${valor(k, p[k])}${p[k] == null ? '' : ' ' + u}</b><span>${nom}${lo != null ? `, de ${lo} a ${hi}` : hi != null ? `, hasta ${hi}` : ''}</span>${ant && ant.promedios[k] != null ? `<span>${valor(k, ant.promedios[k])} el ${dia(ant.dia)}</span>` : ''}</div>`).join('')}</div>
+        ${d.avisos.map(a => `<p class="aviso">${escHtml(a)}</p>`).join('')}</section>
+      <section class="rend-g"><h3>Qué se encontró</h3>${r.hallazgos.map(h => `<div class="chq-hallazgo"><div>${pill(h.estado)}</div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)}</p>${h.accion ? `<p class="chq-accion">${escHtml(h.accion)}</p>` : ''}</div>`).join('') || '<p class="aviso">Ninguna medición sirve para los promedios.</p>'}</section>
+      <section class="rend-g"><h3>Vaca por vaca</h3><p class="aviso" style="margin:0 0 10px">${delpro()}</p>
+        <div class="rend-tabla"><table><thead><tr><th>N.º</th><th>RP</th>${hay ? '<th>Unidad</th><th>Puesto</th><th>Leche, kg</th><th>Flujo pico, kg/min</th>' : ''}<th>Duración, min</th><th>Estímulo, s</th><th>Curva bimodal, s</th><th>Vacío a flujo máx., kPa</th><th>Vacío final, kPa</th><th>Sobre­ordeño, s</th><th>Caídas</th><th>En los promedios</th></tr></thead><tbody>
+        ${d.mediciones.map(m => { const o = m.delpro || {}, c = (k, t) => `<td class="${m.sirve ? m.estados[k] || '' : ''}">${t}</td>`;
+          return `<tr class="${m.usa ? '' : 'chq-fuera'}"><td>${Number(m.n)}</td><td style="white-space:nowrap">${m.rp ? vaca(m) : ''} <button type="button" class="chq-link" data-rp="${Number(m.n)}">${m.rp ? 'cambiar' : 'poner RP'}</button></td>`
+          + (hay ? `<td>${o.unidad ?? '—'}</td><td>${o.puesto ?? '—'}</td><td>${num(o.kg)}</td><td>${num(o.pico)}</td>` : '')
+          + `<td>${valor('duracion', m.a.duracion)}</td>${c('estimulo', num(m.a.estimulo, 0))}${c('bimodal', num(m.a.bimodal, 0))}${c('vacio', num(m.a.vacio))}${c('final', num(m.a.final))}${c('sobreordeno', num(m.a.sobreordeno, 0))}${c('caidas', num(m.a.caidas, 0))}<td>${m.sirve ? `<input type="checkbox" data-usa="${Number(m.n)}" ${m.usa ? 'checked' : ''} aria-label="Usar la medición ${Number(m.n)} en los promedios">` : 'no sirve'}</td></tr>`; }).join('')}</tbody></table></div></section>
+      <section class="rend-g"><h3>Las curvas</h3><div class="chq-leyenda"><span><i style="background:var(--accent)"></i>vacío en el colector</span><span><i style="background:var(--text-secondary)"></i>vacío en la línea</span><span><i style="background:var(--warning)"></i>la leche todavía no baja</span><span><i style="background:var(--critical)"></i>sobreordeño de más de 30 s</span></div>
+        <div class="chq-vacas">${d.mediciones.map(m => { const o = m.delpro || {}, t = [];
+          if (m.a.duda) t.push(escHtml(m.a.duda));
+          if (o.puesto != null) t.push(`Unidad ${o.unidad}, puesto ${o.puesto}. En DelPro: ${num(o.kg)} kg; flujo ${['f15', 'f30', 'f60', 'f120'].map(k => num(o[k])).join(' / ')} kg/min a los 0-15, 15-30, 30-60 y 60-120 s; al retirar, ${num(o.retiro)}.`);
+          else if (m.rp && o.nota) t.push(escHtml(o.nota) + '.');
+          if (o.posibles?.length) t.push('A esa hora y con esa duración se ordeñó: ' + o.posibles.map(x => `la ${Number(x.rp)} en el puesto ${Number(x.puesto)} <button type="button" class="chq-link" data-poner="${Number(m.n)}" data-valor="${Number(x.rp)}">es esta</button>`).join(', ') + '.');
+          return `<article class="chq-vaca"><div class="chq-quien">${vaca(m)}<span class="aviso">${m.a.duracion ? valor('duracion', m.a.duracion) + ' min' : ''}</span>${pill(m.estado)}</div>${curva(m)}${t.map(x => `<p>${x}</p>`).join('')}</article>`; }).join('')}</div></section>
+      <section class="rend-g"><h3>Nota</h3><textarea id="chq-nota" maxlength="4000" placeholder="Qué se cambió, qué queda por hacer"></textarea>
+        <div class="chq-pie"><button type="button" data-nota>Guardar nota</button><a href="${url(`/${d.id}/archivo`)}">Bajar el archivo original</a><button type="button" class="secundario" data-anular>${d.anulado_en ? 'Restaurar chequeo' : 'Anular chequeo'}</button><span>Cargado el ${dia(d.subido_en.slice(0, 10))} por ${escHtml(d.subido_por || 'sin usuario')}.</span></div>
+        <p class="aviso" style="margin:12px 0 0">El vacío a flujo máximo es el promedio de los 20 segundos más bajos de un tramo parejo. La curva bimodal y el sobreordeño se deducen del vacío. Los 60 a 120 s de estímulo y los 30 s son referencias de trabajo, no límites de una norma.</p></section>`;
+    $('chq-nota').value = d.nota;
+    $('chq-detalle').hidden = false;
+  }
+
+  async function subir(archivo, igual) {
+    if (!archivo) return;
+    const t = ++turno, boton = $('chq-subir');
+    clearTimeout(reloj);
+    boton.disabled = true;
+    decir(`Procesando ${archivo.name}…`);
+    const fd = new FormData();
+    fd.append('archivo', archivo);
+    try {
+      const resp = await fetch(url('', igual ? '&igual=1' : ''), { method: 'POST', body: fd });
+      const r = await resp.json().catch(() => ({ error: `el servidor contestó con el código ${resp.status}` }));
+      if (t !== turno) return;
+      if (resp.status === 409 && r.otro_tambo) {
+        if (confirm(r.error + ' ¿Guardarlo igual en este tambo?')) { boton.disabled = false; return await subir(archivo, true); }
+        decir('No se guardó: el archivo es de otro tambo.');
+      } else if (!resp.ok) decir('No se guardó: ' + r.error);
+      else {
+        buscadas.add(r.id);
+        await cargar(r.id);
+        if (abierto === r.id) decir({ nuevo: 'Chequeo guardado.', completado: 'Era la misma sesión con más mediciones: se completó el chequeo que ya estaba.', repetido: 'Ese archivo ya estaba guardado.' }[r.que]);
+      }
+    } catch (e) { if (t === turno) decir('No se pudo enviar el archivo: ' + e.message); }
+    finally { boton.disabled = false; $('chq-archivo').value = ''; }
+  }
+
+  $('chq-medida').innerHTML = MEDIDAS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('');
+  $('chq-medida').addEventListener('change', () => { if (lista) pintarHistorico(); });
+  $('chq-subir').addEventListener('click', () => $('chq-archivo').click());
+  $('chq-archivo').addEventListener('change', e => subir(e.target.files[0]));
+  pag.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); pag.classList.add('chq-soltar'); } });
+  pag.addEventListener('dragleave', e => { if (!pag.contains(e.relatedTarget)) pag.classList.remove('chq-soltar'); });
+  pag.addEventListener('drop', e => { e.preventDefault(); pag.classList.remove('chq-soltar'); subir(e.dataTransfer.files[0]); });
+  pag.addEventListener('click', e => {
+    const b = e.target.closest('[data-abrir],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular]');
+    if (!b) return;
+    if (b.dataset.abrir) { decir(''); ver(Number(b.dataset.abrir)); }
+    else if ('buscar' in b.dataset) buscar();
+    else if (b.dataset.poner) cambiar({ medicion: Number(b.dataset.poner), rp: b.dataset.valor });
+    else if ('nota' in b.dataset) cambiar({ nota: $('chq-nota').value }).then(() => { if (!$('chq-info').textContent) decir('Nota guardada.'); });
+    else if ('anular' in b.dataset) { if (d.anulado_en || confirm('¿Anular este chequeo? Sale del histórico y se puede restaurar.')) cambiar({ anular: !d.anulado_en }); }
+    else {
+      const n = Number(b.dataset.rp), m = d.mediciones.find(x => x.n === n), celda = b.parentElement;
+      celda.innerHTML = `<input class="chq-rp" inputmode="numeric" aria-label="RP de la medición ${n}"> <button type="button" class="chq-link">guardar</button>`;
+      const campo = celda.querySelector('input'), ok = () => cambiar({ medicion: n, rp: campo.value });
+      campo.value = m.rp; campo.focus();
+      campo.addEventListener('keydown', k => { if (k.key === 'Enter') ok(); if (k.key === 'Escape') pintar(); });
+      celda.querySelector('button').addEventListener('click', ok);
+    }
+  });
+  pag.addEventListener('change', e => { if (e.target.dataset.usa) cambiar({ medicion: Number(e.target.dataset.usa), usa: e.target.checked }); });
+
+  window.cargarChequeo = () => cargar();
+  window.olvidarChequeo = () => {       // cambió el tambo: lo que está a la vista es de otro
+    turno++; clearTimeout(reloj); lista = d = abierto = null; buscadas = new Set(); decir('');
+    for (const id of ['chq-vacio', 'chq-historico', 'chq-detalle']) $(id).hidden = true;
+    $('chq-detalle').innerHTML = $('chq-lista').innerHTML = $('chq-grafico').innerHTML = '';
+  };
+})();
+</script>
+{% endraw %}

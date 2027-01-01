@@ -273,6 +273,7 @@ const NOMBRE_PROCESO = [
   [/\/api\/cicla/, 'CICLA (caudalímetro)'],
   [/\/api\/entregas/, 'Comparación con el comprador'],
   [/\/api\/laser/, 'La usina'],
+  [/\/api\/chequeos/, 'Chequeo de máquina'],
   [/\/api\/despachos/, 'Despachos de leche'],
   [/\/api\/dashboard|\/api\/resumen/, 'Inicio'],
   [/\/api\/tareas/, 'Tareas'],

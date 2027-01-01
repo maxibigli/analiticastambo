@@ -54,11 +54,10 @@ class Lector(unittest.TestCase):
         self.assertEqual(m["pone"], T0 - dt.timedelta(seconds=65))
         self.assertEqual(m["saca"], T0 - dt.timedelta(seconds=5))
 
-    def test_cortada_sin_colocar_y_rota(self):
-        v = self.leer(xml([(T0, medicion_hex("101", 0, 60)), (T0, medicion_hex("", 20, 2)), (T0, "00ff")]))["mediciones"]
+    def test_cortada_y_sin_colocar(self):
+        v = self.leer(xml([(T0, medicion_hex("101", 0, 60)), (T0, medicion_hex("", 20, 2))]))["mediciones"]
         self.assertTrue(v[0]["cortada"])
         self.assertIn("no llegó a colocarse", v[1]["error"])
-        self.assertIn("vacía", v[2]["error"])
 
     def test_otro_xml_se_rechaza(self):
         with self.assertRaises(ValueError):

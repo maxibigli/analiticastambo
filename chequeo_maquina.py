@@ -1,0 +1,250 @@
+# -*- coding: utf-8 -*-
+"""Los chequeos de la máquina de ordeñar hechos con el VPR: se guardan con su archivo original y se miran en el tiempo.
+
+`vpr.py` lee el archivo y hace las cuentas; acá se guarda, por tambo, en `chequeos.db` (fuera de git: DelPro es de solo lectura).
+  * Queda el .xml original comprimido. Los números salen de él: si cambia `vpr.VERSION` se vuelven a calcular al abrir.
+  * **Una sesión del VPR es un solo chequeo** (`sesion`). Subir el mismo archivo no duplica; uno de la misma sesión con más mediciones
+    la completa; uno con menos se rechaza.
+  * Lo que corrige una persona (RP, si se usa en los promedios, una nota) va aparte y no toca el archivo.
+  * Un chequeo no se borra: se anula, y se puede restaurar.
+  * El cruce con DelPro (`probar_cruce_vpr.cruzar`) busca el ordeño de cada vaca por RP y hora y guarda lo encontrado, así el histórico
+    no depende de que esos ordeños sigan en la base. Cambiar un RP lo tira."""
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import gzip
+import hashlib
+import json
+import os
+import sqlite3
+import threading
+
+import probar_cruce_vpr as cruce_vpr
+import vpr
+
+RUTA_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chequeos.db")
+_lock = threading.Lock()
+DEL_ORDENO = ("kg", "pico", "f15", "f30", "f60", "f120", "retiro", "deslizamientos", "patadas", "recolocaciones")
+
+
+class ChequeoError(ValueError):
+    """Algo que se puede corregir desde la pantalla. El texto se muestra tal cual."""
+
+
+class OtroTambo(ChequeoError):
+    """El archivo dice otro tambo: se pregunta antes de guardar."""
+
+
+@contextlib.contextmanager
+def _con():
+    con = sqlite3.connect(RUTA_DB, timeout=10)
+    con.row_factory = sqlite3.Row
+    try:
+        con.execute("""CREATE TABLE IF NOT EXISTS chequeo (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, tambo TEXT NOT NULL, sesion TEXT NOT NULL, huella TEXT NOT NULL, dia TEXT NOT NULL,
+            archivo TEXT NOT NULL, xml BLOB NOT NULL, version INTEGER NOT NULL, calculo BLOB NOT NULL, resumen TEXT NOT NULL,
+            cambios TEXT NOT NULL DEFAULT '{}', nota TEXT NOT NULL DEFAULT '', cruce TEXT,
+            subido_en TEXT NOT NULL, subido_por TEXT NOT NULL, anulado_en TEXT, anulado_por TEXT, UNIQUE (tambo, sesion))""")
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
+def _ahora() -> str:
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def _comprimir(x) -> bytes:
+    return gzip.compress(json.dumps(x, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def _nominal(info: dict):
+    try:
+        v = float(str(info.get("nominal")).replace(",", "."))
+    except ValueError:
+        return None
+    return v if 20 <= v <= 70 else None
+
+
+def _calcular(datos: bytes) -> dict:
+    d = vpr.leer(datos)
+    for m in d["mediciones"]:
+        m["a"] = vpr.analizar(m)
+    return d
+
+
+def _con_cambios(calculo: dict, cambios: dict) -> list:
+    """Las mediciones con lo que corrigió una persona. `usa`: si entra en los promedios; una que no sirve no se puede forzar."""
+    salida = []
+    for m in calculo["mediciones"]:
+        c = cambios.get(str(m["n"]), {})
+        salida.append({**m, "rp": c.get("rp", m["rp"]), "rp_archivo": m["rp"], "sirve": vpr.sirve(m["a"]),
+                       "usa": vpr.sirve(m["a"]) and c.get("usa", True)})
+    return salida
+
+
+def _resumen(calculo: dict, cambios: dict) -> dict:
+    return vpr.resumir([m for m in _con_cambios(calculo, cambios) if m["usa"]], _nominal(calculo["info"]))
+
+
+def _dia(calculo: dict) -> str:
+    horas = [m["hora"] for m in calculo["mediciones"] if m["hora"]]
+    dia = calculo["info"]["fecha"] or (min(horas)[:10] if horas else "")
+    if not dia:
+        raise ChequeoError("El archivo no dice de qué día es.")
+    return dia
+
+
+def guardar(tambo: str, nombre_tambo: str, archivo: str, datos: bytes, usuario: str, igual: bool = False) -> dict:
+    """{'id', 'que'}: «nuevo», «completado» (misma sesión con más mediciones) o «repetido»."""
+    calculo = _calcular(datos)
+    suyo, este = cruce_vpr._llano(calculo["info"]["tambo"]), cruce_vpr._llano(nombre_tambo)
+    if suyo and not igual and suyo not in este and este not in suyo:
+        raise OtroTambo(f"El archivo dice que es de «{calculo['info']['tambo']}» y estás en «{nombre_tambo}».")
+    huella, dia = hashlib.sha256(datos).hexdigest(), _dia(calculo)
+    sesion = calculo["sesion"] or huella
+    nuevo = {"huella": huella, "dia": dia, "archivo": os.path.basename(str(archivo or "").replace("\\", "/"))[:150], "xml": gzip.compress(datos),
+             "version": vpr.VERSION, "calculo": _comprimir(calculo)}
+    with _lock, _con() as con:
+        ya = con.execute("SELECT * FROM chequeo WHERE tambo = ? AND sesion = ?", (tambo, sesion)).fetchone()
+        if ya is None:
+            campos = {**nuevo, "tambo": tambo, "sesion": sesion, "resumen": json.dumps(_resumen(calculo, {})), "subido_en": _ahora(),
+                      "subido_por": usuario}
+            return {"id": con.execute(f"INSERT INTO chequeo ({', '.join(campos)}) VALUES ({', '.join('?' * len(campos))})",
+                                      tuple(campos.values())).lastrowid, "que": "nuevo"}
+        que = "repetido"
+        if ya["huella"] != huella:
+            antes = json.loads(gzip.decompress(ya["calculo"]))["mediciones"]
+            # Los cambios a mano van por número de medición: solo se completa si las de antes siguen siendo las mismas.
+            if [m["hora"] for m in calculo["mediciones"][:len(antes)]] != [m["hora"] for m in antes]:
+                raise ChequeoError("Ya está guardado otro archivo de esa misma sesión del VPR, con mediciones que en este faltan. Se deja el que estaba.")
+            campos = {**nuevo, "resumen": json.dumps(_resumen(calculo, json.loads(ya["cambios"]))), "cruce": None}
+            con.execute(f"UPDATE chequeo SET {', '.join(f'{k} = ?' for k in campos)} WHERE id = ?", (*campos.values(), ya["id"]))
+            que = "completado"
+        con.execute("UPDATE chequeo SET anulado_en = NULL, anulado_por = NULL WHERE id = ?", (ya["id"],))
+        return {"id": ya["id"], "que": que}
+
+
+def _fila(con, tambo: str, id_) -> sqlite3.Row:
+    fila = con.execute("SELECT * FROM chequeo WHERE id = ? AND tambo = ?", (id_, tambo)).fetchone()
+    if fila is None:
+        raise LookupError("No existe ese chequeo.")
+    return fila
+
+
+def _al_dia(con, fila) -> tuple:
+    """(cálculo, resumen) de un chequeo; si las cuentas cambiaron desde que se guardó, se rehacen desde el archivo."""
+    if fila["version"] == vpr.VERSION:
+        return json.loads(gzip.decompress(fila["calculo"])), json.loads(fila["resumen"])
+    calculo = _calcular(gzip.decompress(fila["xml"]))
+    resumen = _resumen(calculo, json.loads(fila["cambios"]))
+    con.execute("UPDATE chequeo SET version = ?, calculo = ?, resumen = ? WHERE id = ?",
+                (vpr.VERSION, _comprimir(calculo), json.dumps(resumen), fila["id"]))
+    return calculo, resumen
+
+
+def listar(tambo: str) -> list:
+    """El histórico, del más nuevo al más viejo, con los anulados."""
+    with _con() as con:
+        filas = con.execute("SELECT * FROM chequeo WHERE tambo = ? ORDER BY dia DESC, id DESC", (tambo,)).fetchall()
+        return [{**{k: f[k] for k in ("id", "dia", "nota", "subido_en", "subido_por", "anulado_en", "anulado_por")},
+                 "resumen": _al_dia(con, f)[1] if f["version"] != vpr.VERSION else json.loads(f["resumen"])} for f in filas]
+
+
+def ver(tambo: str, id_) -> dict:
+    with _con() as con:
+        fila = _fila(con, tambo, id_)
+        calculo, resumen = _al_dia(con, fila)
+        antes = con.execute("SELECT id, dia, resumen FROM chequeo WHERE tambo = ? AND anulado_en IS NULL AND (dia, id) < (?, ?) "
+                            "ORDER BY dia DESC, id DESC LIMIT 1", (tambo, fila["dia"], fila["id"])).fetchone()
+    cruce = json.loads(fila["cruce"]) if fila["cruce"] else None
+    mediciones = []
+    for m in _con_cambios(calculo, json.loads(fila["cambios"])):
+        m["estados"] = {k: vpr.estado(k, m["a"].get(k)) for k in vpr._ESTADO}
+        m["estado"] = vpr.peor(list(m["estados"].values())) if m["sirve"] else None
+        m["delpro"] = (cruce or {}).get("mediciones", {}).get(str(m["n"]))
+        mediciones.append(m)
+    return {**{k: fila[k] for k in ("id", "dia", "archivo", "nota", "subido_en", "subido_por", "anulado_en", "anulado_por")},
+            "info": calculo["info"], "avisos": calculo["avisos"], "mediciones": mediciones, "resumen": resumen, "limites": vpr.LIM,
+            "cruce": {k: v for k, v in cruce.items() if k != "mediciones"} if cruce else None,
+            "anterior": {"id": antes["id"], "dia": antes["dia"], "promedios": json.loads(antes["resumen"])["promedios"]} if antes else None}
+
+
+def original(tambo: str, id_) -> tuple:
+    with _con() as con:
+        fila = _fila(con, tambo, id_)
+        return fila["archivo"] or "chequeo.xml", gzip.decompress(fila["xml"])
+
+
+def corregir(tambo: str, id_, n, rp=None, usa=None) -> None:
+    """El RP de una medición (vacío = sin RP) y si entra en los promedios."""
+    with _lock, _con() as con:
+        fila = _fila(con, tambo, id_)
+        calculo, _ = _al_dia(con, fila)
+        m = next((m for m in calculo["mediciones"] if m["n"] == n and not isinstance(n, bool)), None)
+        if m is None:
+            raise ChequeoError("No existe esa medición.")
+        cambios = json.loads(fila["cambios"])
+        c, cruce = cambios.setdefault(str(n), {}), fila["cruce"]
+        if rp is not None:
+            rp = str(rp).strip()
+            if rp and cruce_vpr._rp(rp) is None:
+                raise ChequeoError("El RP tiene que ser un número.")
+            if rp != c.get("rp", m["rp"]):
+                cruce = None
+            c["rp"] = rp
+        if usa is not None:
+            if usa is not True and usa is not False:
+                raise ChequeoError("Dato inválido.")
+            if usa and not vpr.sirve(m["a"]):
+                raise ChequeoError("Esa medición no sirve para los promedios.")
+            c["usa"] = usa
+        con.execute("UPDATE chequeo SET cambios = ?, resumen = ?, cruce = ? WHERE id = ?",
+                    (json.dumps(cambios, ensure_ascii=False), json.dumps(_resumen(calculo, cambios)), cruce, fila["id"]))
+
+
+def anotar(tambo: str, id_, nota) -> None:
+    with _lock, _con() as con:
+        con.execute("UPDATE chequeo SET nota = ? WHERE id = ?", (str(nota or "").strip()[:4000], _fila(con, tambo, id_)["id"]))
+
+
+def anular(tambo: str, id_, usuario: str, volver: bool = False) -> None:
+    with _lock, _con() as con:
+        con.execute("UPDATE chequeo SET anulado_en = ?, anulado_por = ? WHERE id = ?",
+                    (None if volver else _ahora(), None if volver else usuario, _fila(con, tambo, id_)["id"]))
+
+
+def _que_paso(res: dict, ultimo, mediciones: list) -> str:
+    """Cómo salió el cruce: «base» (no llega a ese día), «sin_ordenos», «dudoso», «parcial» o «bien»."""
+    horas = [m["saca"] for m in mediciones if m["saca"]]
+    if ultimo and horas and ultimo < max(horas) - dt.timedelta(hours=cruce_vpr.BUSCAR_H):
+        return "base"
+    if res["reloj"]["segundos"] is None:
+        return "sin_ordenos"
+    return "bien" if res["sirve"] else "parcial" if res["seguro"] else "dudoso"
+
+
+def cruzar(tambo: str, id_, unidad_de) -> None:
+    """Busca los ordeños en DelPro y guarda lo encontrado. `unidad_de(puesto)`: qué unidad atiende ese puesto."""
+    with _con() as con:
+        fila = _fila(con, tambo, id_)
+        calculo, _ = _al_dia(con, fila)
+    mediciones = cruce_vpr.para_cruzar(_con_cambios(calculo, json.loads(fila["cambios"])))
+    if not any(m["pone"] for m in mediciones):
+        raise ChequeoError("No hay ninguna medición con la unidad puesta.")
+    ordenos, ultimo = cruce_vpr.traer(tambo, mediciones)
+    res = cruce_vpr.cruzar(mediciones, ordenos)
+
+    def suyo(o):
+        return {"puesto": o["puesto"], "unidad": unidad_de(o["puesto"]) if o["puesto"] else None, "inicio": o["inicio"].isoformat(timespec="seconds"),
+                **{k: None if o[k] is None else float(o[k]) for k in DEL_ORDENO}}
+    guardar_ = {"que": _que_paso(res, ultimo, mediciones), "halladas": res["halladas"], "con_rp": res["con_rp"],
+                "base_hasta": ultimo.isoformat(timespec="minutes") if ultimo else None, "en": _ahora(),
+                "mediciones": {str(f["m"]["n"]): {**(suyo(f["ordeno"]) if f["ordeno"] else {}), "nota": f["nota"],
+                                                  "posibles": [{"rp": o["rp"], "puesto": o["puesto"]} for o in f["posibles"][:4] if o["rp"]]}
+                               for f in res["filas"]}}
+    with _lock, _con() as con:        # si mientras tanto cambió un RP o el archivo, este cruce ya no vale
+        con.execute("UPDATE chequeo SET cruce = ? WHERE id = ? AND cambios = ? AND huella = ?",
+                    (json.dumps(guardar_, ensure_ascii=False), fila["id"], fila["cambios"], fila["huella"]))

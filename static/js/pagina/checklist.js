@@ -275,6 +275,7 @@ async function cargarTambos() {
       globalThis.dashboard?.limpiar();     // tarjetas y elección son del tambo anterior
       limpiarSala();      // la sala en vivo es del tambo anterior
       olvidarProduccion();
+      window.olvidarChequeo?.();     // los chequeos de máquina son de cada tambo
       olvidarRepro();     // resultados y rebaños de Análisis Reproductivo, de todas sus pestañas
       olvidarFicha();     // la ficha en pantalla es de un animal del tambo anterior
       // En un tambo con otro tipo de sala, la pantalla en vivo que estaba a la vista no es la suya: irAPagina la cambia.

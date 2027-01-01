@@ -1,0 +1,260 @@
+"""«Chequeo de máquina»: las cuentas de la curva, el guardado, el histórico, el cruce con DelPro y las rutas. Con datos inventados."""
+import datetime as dt
+import io
+import os
+import struct
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RAIZ)
+import chequeo_maquina as cm
+import vpr
+
+T0 = dt.datetime(2026, 1, 14, 12, 0)
+
+
+def curva(antes=20, alto=10, medio=180, final=20, vacio=36.0, fin=41.0, despues=5):
+    """Segundos de cada parte: sin colocar, vacío alto sin leche, flujo, final con poco flujo."""
+    return [0.0] * antes + [45.0] * alto + [vacio] * medio + [fin] * final + [0.0] * despues
+
+
+def hexa(rp, seg, marcas=()):
+    canal = lambda f: b"".join(struct.pack(">ff", i * 100.0, f(i)) for i in range(len(seg) * 10))  # noqa: E731
+    cola = b"".join(struct.pack(">I", len(k)) + k + b"\0" * 5 + struct.pack(">ff", s * 1000.0, 0) for k, s in marcas)
+    return (b"\0" * 18 + struct.pack(">III", len(seg) * 10, len(seg) * 10, len(marcas)) + b"\0" * 4 + canal(lambda i: seg[i // 10])
+            + canal(lambda i: 47.0) + cola + rp.encode() + b"\0").hex()
+
+
+def xml(meds, tambo="la ponderosa", sesion="s1.xml", dia="20260114") -> bytes:
+    pasos = "".join(f'<teststep><testtype>longvacuum</testtype><measrec savedatetime="{T0 + dt.timedelta(minutes=10 * i):%Y-%m-%dT%H:%M:%S}Z">'
+                    f"<measdata>{h}</measdata></measrec></teststep>" for i, h in enumerate(meds))
+    return (f'<cfgsession name="{sesion}" startdate="{dia}"><farmrec><farmprop name="farm"><value>{tambo}</value></farmprop><farmprop name="working_vacuum">'
+            f"<value>46</value></farmprop></farmrec><cfgrec><teststep>{pasos}</teststep></cfgrec></cfgsession>").encode()
+
+
+class Cuentas(unittest.TestCase):
+    def medir(self, seg, marcas=()):
+        return vpr.analizar(vpr.leer_medicion(hexa("101", seg, marcas)))
+
+    def test_un_ordeno_normal(self):
+        a = self.medir(curva(), ((b"new-start|white", 5),))
+        self.assertEqual((a["vacio"], a["final"], a["estimulo"], a["duracion"], a["colocaciones"], a["caidas"], a["duda"]),
+                         (36.0, 41.0, 15, 210, 1, 0, None))
+        self.assertEqual(vpr.peor([vpr.estado(k, a.get(k)) for k in ("vacio", "final", "bimodal", "sobreordeno")]), "ok")
+
+    def test_bimodal_y_sobreordeno(self):
+        a = self.medir(curva(alto=70, final=50))
+        self.assertAlmostEqual(a["bimodal"], 70, delta=3)
+        self.assertAlmostEqual(a["sobreordeno"], 50, delta=4)
+        self.assertEqual((vpr.estado("bimodal", a["bimodal"]), vpr.estado("sobreordeno", a["sobreordeno"])), ("mal", "at"))
+
+    def test_las_que_no_sirven(self):
+        self.assertIn("no llegó", self.medir([0.0] * 60)["duda"])
+        aguja = self.medir(curva(vacio=16.0))
+        self.assertIn("demasiado bajo", aguja["duda"])
+        self.assertFalse(vpr.sirve(aguja))
+        cortada = self.medir(curva(antes=0))
+        self.assertIsNone(cortada["bimodal"])
+        self.assertTrue(vpr.sirve(cortada))
+
+    def test_recolocada_y_con_una_caida(self):
+        seg = curva()
+        seg[100:108] = [0.0] * 8
+        self.assertEqual(self.medir(seg)["colocaciones"], 2)
+        seg = curva()
+        seg[100:104] = [20.0] * 4
+        self.assertEqual(self.medir(seg)["caidas"], 1)
+
+    def test_archivos_malos(self):
+        for malo, dice in ((b"%PDF-1.7", "PDF"), (b"<otra/>", "no es una ses"), (b"<cfgsession>", "entero"), (b"<!DOCTYPE a [<!ENTITY b 'c'>]><cfgsession/>", "no es una ses"),
+                           (b"<cfgsession/>", "ninguna medici"), (b"", "entero"), (xml(["zz"]), "ninguna medici")):
+            with self.subTest(malo[:20]), self.assertRaisesRegex(vpr.VprError, dice):
+                vpr.leer(malo)
+
+
+class ConBase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        p = mock.patch.object(cm, "RUTA_DB", os.path.join(tmp.name, "c.db"))
+        p.start()
+        self.addCleanup(p.stop)
+        self.meds = [hexa(str(101 + i), curva(alto=10 + 20 * i)) for i in range(4)]
+
+    def subir(self, datos=None, tambo="ponderosa", **kw):
+        return cm.guardar(tambo, "La Ponderosa", "C:\\x\\s.xml", datos or xml(self.meds), "ana", **kw)
+
+
+class Guardado(ConBase):
+    def test_queda_con_el_archivo_y_no_se_duplica(self):
+        datos = xml(self.meds)
+        a = self.subir(datos)
+        self.assertEqual((a["que"], self.subir(datos)), ("nuevo", {"id": a["id"], "que": "repetido"}))
+        self.assertEqual(len(cm.listar("ponderosa")), 1)
+        self.assertEqual(cm.original("ponderosa", a["id"]), ("s.xml", datos))
+        d = cm.ver("ponderosa", a["id"])
+        self.assertEqual((d["dia"], d["resumen"]["vacas"], [m["rp"] for m in d["mediciones"]]), ("2026-01-14", 4, ["101", "102", "103", "104"]))
+
+    def test_otro_tambo_se_pregunta(self):
+        with self.assertRaises(cm.OtroTambo):
+            self.subir(xml(self.meds, tambo="san juan"))
+        self.assertEqual(self.subir(xml(self.meds, tambo="san juan"), igual=True)["que"], "nuevo")
+        self.assertEqual(self.subir(xml(self.meds, tambo="", sesion="s2"))["que"], "nuevo")
+
+    def test_cada_tambo_ve_los_suyos(self):
+        a = self.subir()
+        self.assertEqual(cm.listar("san_jose"), [])
+        for hacer in (lambda: cm.ver("san_jose", a["id"]), lambda: cm.original("san_jose", a["id"]), lambda: cm.anular("san_jose", a["id"], "x"),
+                      lambda: cm.corregir("san_jose", a["id"], 1, "5"), lambda: cm.anotar("san_jose", a["id"], "x")):
+            with self.assertRaises(LookupError):
+                hacer()
+
+    def test_la_misma_sesion_con_mas_mediciones_completa_y_conserva_lo_corregido(self):
+        a = self.subir(xml(self.meds[:2]))
+        cm.corregir("ponderosa", a["id"], 1, rp="900")
+        cm.anotar("ponderosa", a["id"], "pezoneras nuevas")
+        self.assertEqual(self.subir(), {"id": a["id"], "que": "completado"})
+        d = cm.ver("ponderosa", a["id"])
+        self.assertEqual(([m["rp"] for m in d["mediciones"]], d["nota"]), (["900", "102", "103", "104"], "pezoneras nuevas"))
+        with self.assertRaisesRegex(cm.ChequeoError, "faltan"):
+            self.subir(xml(self.meds[:3]))
+
+    def test_corregir(self):
+        a = self.subir()["id"]
+        cm.corregir("ponderosa", a, 4, usa=False)
+        self.assertEqual(cm.ver("ponderosa", a)["resumen"]["vacas"], 3)
+        cm.corregir("ponderosa", a, 2, rp="")
+        m = cm.ver("ponderosa", a)["mediciones"][1]
+        self.assertEqual((m["rp"], m["rp_archivo"]), ("", "102"))
+        for n, kw in ((9, {"rp": "5"}), (True, {"rp": "5"}), (1, {"rp": "<b>"}), (1, {"usa": "no"})):
+            with self.subTest(n=n, **kw), self.assertRaises(cm.ChequeoError):
+                cm.corregir("ponderosa", a, n, **kw)
+
+    def test_anular_restaurar_y_comparar_con_el_anterior(self):
+        a = self.subir()["id"]
+        b = self.subir(xml(self.meds, sesion="s2", dia="20260310"))["id"]
+        self.assertEqual([c["id"] for c in cm.listar("ponderosa")], [b, a])
+        self.assertEqual(cm.ver("ponderosa", b)["anterior"]["id"], a)
+        cm.anular("ponderosa", a, "ana")
+        self.assertIsNone(cm.ver("ponderosa", b)["anterior"])
+        self.subir()                                  # volver a subirlo lo restaura
+        self.assertEqual(cm.ver("ponderosa", b)["anterior"]["id"], a)
+
+    def test_si_cambian_las_cuentas_se_rehacen_desde_el_archivo(self):
+        a = self.subir()["id"]
+        cm.corregir("ponderosa", a, 4, usa=False)
+        with mock.patch.object(vpr, "VERSION", 99), mock.patch.object(vpr, "analizar", wraps=vpr.analizar) as cuenta:
+            self.assertEqual(cm.listar("ponderosa")[0]["resumen"]["vacas"], 3)
+            cm.ver("ponderosa", a)
+            self.assertEqual(cuenta.call_count, 4)     # una sola vez
+
+
+class Cruce(ConBase):
+    def setUp(self):
+        super().setUp()
+        self.meds += [hexa(str(105 + i), curva(medio=200 + i)) for i in range(2)]
+        self.id = self.subir()["id"]
+        ms = cm.cruce_vpr.para_cruzar(cm.ver("ponderosa", self.id)["mediciones"])
+        self.os = [{"rp": int(m["rp"]), "inicio": m["pone"] - dt.timedelta(hours=3, seconds=i * 7), "fin": m["saca"] - dt.timedelta(hours=3, seconds=i * 7),
+                    "puesto": 31 + i, **{k: 1 for k in cm.DEL_ORDENO}} for i, m in enumerate(ms)]
+        self.ultimo = T0 + dt.timedelta(days=3)
+
+    def cruzar(self, al_leer=lambda: None):
+        def traer(tambo, ms):
+            al_leer()
+            return self.os, self.ultimo
+        with mock.patch.object(cm.cruce_vpr, "traer", traer):
+            cm.cruzar("ponderosa", self.id, lambda p: p - 30)
+        return cm.ver("ponderosa", self.id)
+
+    def test_guarda_la_unidad_de_cada_vaca(self):
+        d = self.cruzar()
+        self.assertEqual((d["cruce"]["que"], d["cruce"]["halladas"]), ("bien", 6))
+        self.assertEqual([(m["delpro"]["unidad"], m["delpro"]["puesto"]) for m in d["mediciones"]], [(i + 1, i + 31) for i in range(6)])
+
+    def test_cambiar_un_rp_lo_tira(self):
+        self.cruzar()
+        cm.corregir("ponderosa", self.id, 1, usa=False)
+        self.assertIsNotNone(cm.ver("ponderosa", self.id)["cruce"])
+        cm.corregir("ponderosa", self.id, 1, rp="777")
+        self.assertIsNone(cm.ver("ponderosa", self.id)["cruce"])
+
+    def test_un_cambio_durante_la_busqueda_no_queda_con_datos_viejos(self):
+        self.assertIsNone(self.cruzar(lambda: cm.corregir("ponderosa", self.id, 1, rp="777"))["cruce"])
+
+    def test_la_base_no_llega(self):
+        self.ultimo, self.os = T0 - dt.timedelta(days=5), []
+        self.assertEqual(self.cruzar()["cruce"]["que"], "base")
+
+    def test_sin_ordenos_y_dudoso(self):
+        todos, self.os = self.os, []
+        self.assertEqual(self.cruzar()["cruce"]["que"], "sin_ordenos")
+        self.os = todos[:2]
+        d = self.cruzar()
+        self.assertEqual(d["cruce"]["que"], "dudoso")
+        self.assertNotIn("puesto", d["mediciones"][0]["delpro"])
+
+
+class Rutas(ConBase):
+    def setUp(self):
+        super().setUp()
+        import app
+        import rutas.chequeo as r
+        self.app, self.r = app, r
+        for o, n, v in ((app, "_tambo_del_request", lambda: "ponderosa"), (r.tambos, "nombre_de", lambda t: "La Ponderosa"), (r, "_se_cruza", lambda t: self.cruza)):
+            p = mock.patch.object(o, n, v)
+            p.start()
+            self.addCleanup(p.stop)
+        self.cruza = False
+        self.c = self.cliente("superadmin")
+
+    def cliente(self, rol):
+        c = self.app.app.test_client()
+        with c.session_transaction() as s:
+            s["usuario"], s["rol"] = "ana", rol
+        return c
+
+    def post(self, datos, q=""):
+        return self.c.post("/api/chequeos" + q, data={"archivo": (io.BytesIO(datos), "s.xml")})
+
+    def test_subir_ver_y_bajar(self):
+        r = self.post(xml(self.meds))
+        self.assertEqual(r.status_code, 200, r.json)
+        u = f"/api/chequeos/{r.json['id']}"
+        self.assertEqual(self.c.get("/api/chequeos").json["chequeos"][0]["id"], r.json["id"])
+        self.assertEqual(self.c.get(u).json["resumen"]["vacas"], 4)
+        self.assertEqual(self.c.get(u + "/archivo").data, xml(self.meds))
+        self.assertEqual(self.c.post(u, json={"nota": "hola"}).json["nota"], "hola")
+        self.assertIsNotNone(self.c.post(u, json={"anular": True}).json["anulado_en"])
+
+    def test_los_errores_se_dicen(self):
+        self.assertEqual(self.post(b"hola").status_code, 400)
+        self.assertEqual(self.c.post("/api/chequeos").status_code, 400)
+        r = self.post(xml(self.meds, tambo="san juan"))
+        self.assertEqual((r.status_code, r.json["otro_tambo"]), (409, True))
+        self.assertEqual(self.post(xml(self.meds, tambo="san juan"), "?igual=1").status_code, 200)
+        for metodo, u in (("get", "/api/chequeos/99"), ("get", "/api/chequeos/99/archivo")):
+            self.assertEqual(getattr(self.c, metodo)(u).status_code, 404)
+        self.assertEqual(self.c.post("/api/chequeos/99", json={"nota": ""}).status_code, 404)
+        for cuerpo in ({}, [], {"anular": "si"}, {"medicion": 99, "rp": "1"}):
+            self.assertEqual(self.c.post("/api/chequeos/1", json=cuerpo).status_code, 400, cuerpo)
+        self.assertEqual(self.c.post("/api/chequeos/1/cruzar").status_code, 400)        # rotativa
+
+    def test_al_subir_busca_los_ordenos(self):
+        self.cruza = True
+        with mock.patch.object(self.app, "_de_fondo") as fondo:
+            self.post(xml(self.meds))
+            self.post(xml(self.meds))
+        self.assertEqual(fondo.call_count, 1)
+
+    def test_solo_administradores(self):
+        for rol in ("operario", "checklist"):
+            c = self.cliente(rol)
+            self.assertIn(c.get("/api/chequeos").status_code, (401, 403), rol)
+
+
+if __name__ == "__main__":
+    unittest.main()

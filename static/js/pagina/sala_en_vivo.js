@@ -182,6 +182,7 @@ function cargarDatosDePagina(id) {
   // `prepararTabRutina` la primera vez que se abre cada una, para no disparar
   // tres consultas grandes por entrar a la sección.
   else if (id === 'rutina') { cargarRutina(rutinaFechaPendiente); rutinaFechaPendiente = ''; window.cargarDevolucion?.(); window.cargarUnidades?.(); }   // miran si están a la vista
+  else if (id === 'chequeo') window.cargarChequeo?.();      // _chequeo.html (solo administradores)
   else if (id === 'produccion') cargarProduccion();
   // 'proyeccion' pasó a ser la última pestaña de 'repro': la ofrece el
   // handler de #repro-tabs al abrirla, igual que las demás pestañas pesadas

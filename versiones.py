@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.27", "2026-12-31", (
+        "Nueva página «Chequeo de máquina», en Ordeño: se carga el archivo del VPR, LactIA lo procesa y queda guardado con las curvas de cada vaca, lo que hay que corregir y el archivo original.",
+        "El histórico muestra cómo cambia cada medida de un chequeo al otro. Se puede corregir el RP de una medición, sacarla de los promedios y dejar una nota.",
+        "En salas convencionales busca solo el ordeño de cada vaca en DelPro y agrega en qué unidad se midió, los kilos y el flujo.",
+    )),
     ("2.26", "2026-12-31", (
         "Para el servidor: una prueba de solo lectura que busca en DelPro las vacas medidas con el VPR y dice en qué unidad se ordeñó cada una. Es el primer paso para cruzar los chequeos de la máquina con Unidades y Rutina. En las pantallas no cambia nada.",
     )),

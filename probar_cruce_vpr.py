@@ -13,18 +13,18 @@ Cómo cruza. No se sabe si la hora del VPR es la local o la UTC, ni cuánto se c
 diferencia que hace coincidir a la mayor cantidad de vacas a la vez, y se mira cuántas coincidirían con la segunda mejor. Una medición
 se guarda al terminar, así que su colocación es esa hora menos lo que duró. La duración no se usa para elegir: sirve de control.
 
-Las cuentas del chequeo (vacío, curva bimodal, sobreordeño) NO se hacen acá: son del CRM. Esto solo busca cuándo se colocó la unidad."""
+La pantalla «Chequeo de máquina» usa este mismo cruce (ver `chequeo_maquina.py`)."""
 import datetime as dt
 import os
 import re
 import statistics as st
-import struct
 import sys
 import unicodedata
-import xml.etree.ElementTree as ET
 
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RAIZ)
+
+import vpr  # noqa: E402
 
 TOLERANCIA_S = 120        # lo que se puede apartar una vaca de la diferencia de reloj común
 DURACION_S = 45           # hasta acá la duración «coincide»
@@ -35,84 +35,28 @@ _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 
 # --------------------------------------------------------------------------- el archivo del VPR
-def leer_medicion(hexa: str) -> dict:
-    """RP, duración del registro y cuándo estuvo puesta la unidad (segundos desde que empezó a grabar). El formato es el que lee el CRM:
-    34 bytes de cabecera y dos canales de pares (milisegundos, kPa); después las marcas y el RP escrito en el equipo."""
-    b = bytes.fromhex("".join(hexa.split()))
-    if len(b) < 34:
-        raise ValueError("la medición está vacía")
-    n, n2, marcas = struct.unpack_from(">III", b, 18)
-    if not n or n != n2 or 34 + n * 16 > len(b) or marcas > 1000:
-        raise ValueError("tiene un formato que no conozco")
-    pares = struct.unpack_from(f">{n * 2}f", b, 34)
-    suma, cuenta = {}, {}
-    for ms, kpa in zip(pares[::2], pares[1::2]):
-        if not 0 <= ms < 4 * 3600e3 or not abs(kpa) <= 110:
-            raise ValueError("tiene valores imposibles")
-        k = int(ms // 500)
-        suma[k], cuenta[k] = suma.get(k, 0) + kpa, cuenta.get(k, 0) + 1
-    vacio, previo = [], 0.0
-    for k in range(max(suma) + 1):
-        previo = suma[k] / cuenta[k] if k in suma else previo
-        vacio.append(previo)
-    p = 34 + n * 16
-    for _ in range(marcas):
-        if p + 4 > len(b):
-            break
-        largo = struct.unpack_from(">I", b, p)[0]
-        if largo > 200 or p + 17 + largo > len(b):
-            break
-        p += 17 + largo
-    rp = "".join(chr(c) for c in b[p:].split(b"\0")[0] if 31 < c < 127).strip()[:20]
-    # Puesta: más de 10 kPa durante 5 s. Un corte de menos de 3 s no es una salida.
-    tramos, i = [], 0
-    while i < len(vacio):
-        if vacio[i] <= 10:
-            i += 1
-            continue
-        j = i
-        while j < len(vacio) and vacio[j] > 10:
-            j += 1
-        if tramos and i - tramos[-1][1] < 6:
-            tramos[-1][1] = j
+def para_cruzar(mediciones: list) -> list:
+    """De cada medición de `vpr.leer` (con sus números en `a`, si ya están): cuándo se puso y se sacó la unidad, en la hora del VPR."""
+    salida = []
+    for m in mediciones:
+        a = m.get("a") or vpr.analizar(m)
+        x = {"n": m["n"], "rp": m["rp"], "pone": None, "saca": None, "cortada": False, "error": ""}
+        salida.append(x)
+        if a.get("pone") is None:
+            x["error"] = "la unidad no llegó a colocarse"
+        elif not m["hora"]:
+            x["error"] = "el archivo no trae la hora"
         else:
-            tramos.append([i, j])
-        i = j
-    puesta = [t for t in tramos if t[1] - t[0] >= 10]
-    return {"rp": rp, "largo": len(vacio) / 2, "pone": puesta[0][0] / 2 if puesta else None,
-            "saca": puesta[-1][1] / 2 if puesta else None}
+            arranque = dt.datetime.fromisoformat(m["hora"]) - dt.timedelta(seconds=len(m["colector"]) / vpr.HZ)
+            x["pone"], x["saca"] = (arranque + dt.timedelta(seconds=a[k]) for k in ("pone", "saca"))
+            x["cortada"] = a["pone"] < 1       # empezó a grabar con la unidad ya puesta: la colocación fue antes
+    return salida
 
 
 def leer_vpr(ruta: str) -> dict:
-    """{'tambo', 'mediciones': [{n, rp, pone, saca, cortada}]} con `pone` y `saca` en la hora del VPR."""
-    raiz = ET.parse(ruta).getroot()
-    if raiz.tag != "cfgsession":
-        raise ValueError("Ese archivo no es una sesión del VPR.")
-    nombre = next((p.findtext("value") or "" for p in raiz.iter("farmprop") if p.get("name") == "farm"), "")
-    salida = []
-    for paso in raiz.iter("teststep"):
-        if (paso.findtext("testtype") or "").strip() != "longvacuum":
-            continue
-        for r in paso.findall("measrec"):
-            datos = (r.findtext("measdata") or "").strip()
-            if not datos:
-                continue
-            m = {"n": len(salida) + 1, "rp": "", "pone": None, "saca": None, "cortada": False, "error": ""}
-            salida.append(m)
-            try:
-                x = leer_medicion(datos)
-                guardada = dt.datetime.strptime((r.get("savedatetime") or "")[:19], "%Y-%m-%dT%H:%M:%S")
-            except (ValueError, struct.error) as e:
-                m["error"] = str(e)
-                continue
-            m["rp"] = x["rp"]
-            if x["pone"] is None:
-                m["error"] = "la unidad no llegó a colocarse"
-                continue
-            arranque = guardada - dt.timedelta(seconds=x["largo"])
-            m["pone"], m["saca"] = (arranque + dt.timedelta(seconds=x[k]) for k in ("pone", "saca"))
-            m["cortada"] = x["pone"] < 1       # empezó a grabar con la unidad ya puesta: la colocación fue antes
-    return {"tambo": nombre.strip(), "mediciones": salida}
+    with open(ruta, "rb") as f:
+        d = vpr.leer(f.read())
+    return {"tambo": d["info"]["tambo"], "mediciones": para_cruzar(d["mediciones"])}
 
 
 # --------------------------------------------------------------------------- el cruce (puro)
@@ -294,7 +238,7 @@ def main(argv: list) -> int:
         return 2
     try:
         vpr = leer_vpr(argv[0])
-    except (OSError, ValueError, ET.ParseError) as e:
+    except (OSError, ValueError) as e:
         print(f"No se pudo leer el archivo del VPR: {e}")
         return 2
     if not any(m["pone"] for m in vpr["mediciones"]):
