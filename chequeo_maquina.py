@@ -8,7 +8,8 @@
   * Lo que corrige una persona (RP, si se usa en los promedios, una nota) va aparte y no toca el archivo.
   * Un chequeo no se borra: se anula, y se puede restaurar.
   * El cruce con DelPro (`probar_cruce_vpr.cruzar`) busca el ordeño de cada vaca por RP y hora y guarda lo encontrado, así el histórico
-    no depende de que esos ordeños sigan en la base. Cambiar un RP lo tira."""
+    no depende de que esos ordeños sigan en la base. Cambiar un RP lo tira.
+  * `analisis` es lo que se cruzó con todos los ordeños de las dos semanas de antes y de después (`chequeo_cruce.py`)."""
 from __future__ import annotations
 
 import contextlib
@@ -46,6 +47,8 @@ def _con():
             archivo TEXT NOT NULL, xml BLOB NOT NULL, version INTEGER NOT NULL, calculo BLOB NOT NULL, resumen TEXT NOT NULL,
             cambios TEXT NOT NULL DEFAULT '{}', nota TEXT NOT NULL DEFAULT '', cruce TEXT,
             subido_en TEXT NOT NULL, subido_por TEXT NOT NULL, anulado_en TEXT, anulado_por TEXT, UNIQUE (tambo, sesion))""")
+        if "analisis" not in {c[1] for c in con.execute("PRAGMA table_info(chequeo)")}:      # las bases de la 2.27
+            con.execute("ALTER TABLE chequeo ADD COLUMN analisis TEXT")
         with con:
             yield con
     finally:
@@ -120,7 +123,7 @@ def guardar(tambo: str, nombre_tambo: str, archivo: str, datos: bytes, usuario: 
             # Los cambios a mano van por número de medición: solo se completa si las de antes siguen siendo las mismas.
             if [m["hora"] for m in calculo["mediciones"][:len(antes)]] != [m["hora"] for m in antes]:
                 raise ChequeoError("Ya está guardado otro archivo de esa misma sesión del VPR, con mediciones que en este faltan. Se deja el que estaba.")
-            campos = {**nuevo, "resumen": json.dumps(_resumen(calculo, json.loads(ya["cambios"]))), "cruce": None}
+            campos = {**nuevo, "resumen": json.dumps(_resumen(calculo, json.loads(ya["cambios"]))), "cruce": None, "analisis": None}
             con.execute(f"UPDATE chequeo SET {', '.join(f'{k} = ?' for k in campos)} WHERE id = ?", (*campos.values(), ya["id"]))
             que = "completado"
         con.execute("UPDATE chequeo SET anulado_en = NULL, anulado_por = NULL WHERE id = ?", (ya["id"],))
@@ -168,6 +171,7 @@ def ver(tambo: str, id_) -> dict:
         mediciones.append(m)
     return {**{k: fila[k] for k in ("id", "dia", "archivo", "nota", "subido_en", "subido_por", "anulado_en", "anulado_por")},
             "info": calculo["info"], "avisos": calculo["avisos"], "mediciones": mediciones, "resumen": resumen, "limites": vpr.LIM,
+            "analisis": json.loads(fila["analisis"]) if fila["analisis"] else None,
             "cruce": {k: v for k, v in cruce.items() if k != "mediciones"} if cruce else None,
             "anterior": {"id": antes["id"], "dia": antes["dia"], "promedios": json.loads(antes["resumen"])["promedios"]} if antes else None}
 
@@ -187,13 +191,13 @@ def corregir(tambo: str, id_, n, rp=None, usa=None) -> None:
         if m is None:
             raise ChequeoError("No existe esa medición.")
         cambios = json.loads(fila["cambios"])
-        c, cruce = cambios.setdefault(str(n), {}), fila["cruce"]
+        c, cruce, analisis = cambios.setdefault(str(n), {}), fila["cruce"], fila["analisis"]
         if rp is not None:
             rp = str(rp).strip()
             if rp and cruce_vpr._rp(rp) is None:
                 raise ChequeoError("El RP tiene que ser un número.")
             if rp != c.get("rp", m["rp"]):
-                cruce = None
+                cruce = analisis = None
             c["rp"] = rp
         if usa is not None:
             if usa is not True and usa is not False:
@@ -201,8 +205,8 @@ def corregir(tambo: str, id_, n, rp=None, usa=None) -> None:
             if usa and not vpr.sirve(m["a"]):
                 raise ChequeoError("Esa medición no sirve para los promedios.")
             c["usa"] = usa
-        con.execute("UPDATE chequeo SET cambios = ?, resumen = ?, cruce = ? WHERE id = ?",
-                    (json.dumps(cambios, ensure_ascii=False), json.dumps(_resumen(calculo, cambios)), cruce, fila["id"]))
+        con.execute("UPDATE chequeo SET cambios = ?, resumen = ?, cruce = ?, analisis = ? WHERE id = ?",
+                    (json.dumps(cambios, ensure_ascii=False), json.dumps(_resumen(calculo, cambios)), cruce, analisis, fila["id"]))
 
 
 def anotar(tambo: str, id_, nota) -> None:
@@ -248,3 +252,16 @@ def cruzar(tambo: str, id_, unidad_de) -> None:
     with _lock, _con() as con:        # si mientras tanto cambió un RP o el archivo, este cruce ya no vale
         con.execute("UPDATE chequeo SET cruce = ? WHERE id = ? AND cambios = ? AND huella = ?",
                     (json.dumps(guardar_, ensure_ascii=False), fila["id"], fila["cambios"], fila["huella"]))
+
+
+def analizar(tambo: str, id_, hacer) -> None:
+    """Guarda `hacer(chequeo, base_hasta)`, el cruce con todos los ordeños. Sin los ordeños de ese día en la base no hay con qué."""
+    with _con() as con:
+        fila = _fila(con, tambo, id_)
+    d = ver(tambo, id_)
+    if not d["cruce"] or d["cruce"]["que"] == "base" or not d["cruce"]["base_hasta"]:
+        return
+    analisis = {**hacer(d, dt.datetime.fromisoformat(d["cruce"]["base_hasta"])), "en": _ahora()}
+    with _lock, _con() as con:
+        con.execute("UPDATE chequeo SET analisis = ? WHERE id = ? AND cambios = ? AND huella = ?",
+                    (json.dumps(analisis, ensure_ascii=False), fila["id"], fila["cambios"], fila["huella"]))

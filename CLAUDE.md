@@ -6172,5 +6172,9 @@ administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina
   * **El VPR no dice en qué unidad midió.** Sale de DelPro por RP y hora (`probar_cruce_vpr.cruzar`), solo en salas convencionales. La
     diferencia de reloj se deduce; con menos de 4 vacas que coincidan no asigna nada. Cambiar un RP tira el cruce y lo busca de nuevo.
   * **Sin probar contra DelPro real**: la búsqueda de ordeños solo corrió con ordeños simulados.
-  * Falta: cruzarlo con Unidades y Rutina, el informe para imprimir y el chequeo estático.
-  * Pruebas: `tests/test_chequeo_maquina.py` y `tests/test_probar_cruce_vpr.py`.
+  * **El cruce con todos los ordeños** (`chequeo_cruce.py`, 2.28): 14 días de antes y de después, sin el día del chequeo, por turno (la
+    separación de la Devolución semanal) y por sector; el puntaje es el de `unidades.analizar`. Se guarda en `chequeo.analisis` y se
+    rehace al abrir mientras falten días de «después». No califica: DelPro mide flujo y el VPR, vacío. La negrita es un corte de
+    pantalla (un cuarto más que el promedio), no un límite técnico.
+  * Falta: el informe para imprimir, el chequeo estático y marcar los chequeos en las pestañas Unidades y Rutina.
+  * Pruebas: `tests/test_chequeo_maquina.py`, `tests/test_chequeo_cruce.py` y `tests/test_probar_cruce_vpr.py`.

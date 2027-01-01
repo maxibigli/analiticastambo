@@ -1065,11 +1065,13 @@ def sql_devolucion(desde: str, hasta: str) -> str:
 UNIDADES_DE_A_UN_DIA = False   # las dos semanas juntas salen en un segundo (ver `app._traer_unidades`)
 
 
-def sql_unidades(desde: str, hasta: str) -> str:
+def sql_unidades(desde: str, hasta: str, con_hora: bool = False) -> str:
     """Un renglón por ordeño con lo que registró el puesto (las columnas de `unidades.COLUMNAS`), para el análisis por
     unidad de ordeño. `puesto` es `MPCNo` (de 1 a lados × puestos por lado): quién comparte unidad lo decide el cálculo.
     Los tramos de flujo vienen ×100 y se pasan a kg/min. Acá no hay aviso de error del medidor, y el «flujo bajo» es el
-    porcentaje del ordeño (`LowMilkFlowPercentage`), no los segundos al arrancar de la rotativa."""
+    porcentaje del ordeño (`LowMilkFlowPercentage`), no los segundos al arrancar de la rotativa.
+    `con_hora` agrega cuándo fue, el número de ordeño de DelPro y el RP (lo usa `chequeo_cruce`)."""
+    extra = ", y.BeginTime AS hora, y.SessionNo AS numero, b.Number AS rp" if con_hora else ""
     desde, hasta = rutina.validar_fecha(desde), rutina.validar_fecha(hasta)
     return f"""
         SELECT DATEDIFF(day, '{desde}', DIA_TAMBO(y.BeginTime)) AS dia, ex.MPCNo AS puesto, ex.SideNo AS lado,
@@ -1087,7 +1089,7 @@ def sql_unidades(desde: str, hasta: str) -> str:
                CAST(ex.ForcedRetract AS int) AS forzada, CAST(ex.ManualDetach AS int) AS retiro_manual,
                CAST(ex.ManualMode AS int) AS modo_manual, NULL AS error_medidor,
                CAST(ex.BlockOverride AS int) AS sobre_bloqueo, CAST(ex.LowYield AS int) AS alarma_baja,
-               CAST(ex.ConductivityAlarm AS int) AS alarma_conductividad, CAST(ex.BloodAlarm AS int) AS alarma_sangre
+               CAST(ex.ConductivityAlarm AS int) AS alarma_conductividad, CAST(ex.BloodAlarm AS int) AS alarma_sangre{extra}
         FROM SessionMilkYield y
         JOIN SessionMilkYieldEx ex ON ex.OID = y.OID
         LEFT JOIN BasicAnimal b ON b.OID = y.BasicAnimal

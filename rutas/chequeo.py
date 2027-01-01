@@ -5,10 +5,12 @@ import io
 from flask import jsonify, request, send_file
 
 import auth
+import chequeo_cruce
 import chequeo_maquina
-import sala_convencional
+import devolucion_config
 import tambos
 import unidades
+import unidades_config
 import vpr
 
 import app as nucleo
@@ -43,10 +45,17 @@ def _clave(tambo: str, id_: int) -> str:
 
 
 def _cruzar(tambo: str, id_: int) -> None:
-    """Busca los ordeños en segundo plano: la consulta puede tener que esperar a otras."""
-    cfg = sala_convencional.configuracion(tambo)
-    nucleo._de_fondo(_clave(tambo, id_), lambda: chequeo_maquina.cruzar(
-        tambo, id_, lambda p: unidades.unidad_de(p, True, cfg["puestos_por_lado"])))
+    """Busca los ordeños de las vacas medidas y los compara con los de la sala, en segundo plano: puede tener que esperar a otras consultas."""
+    forma = nucleo._forma_unidades(tambo, "convencional")
+    cfg = unidades_config.leer(tambo, "convencional")[0]
+
+    def analizar(chequeo, base_hasta):
+        return chequeo_cruce.traer(tambo, chequeo, base_hasta, forma, cfg, devolucion_config.leer(tambo)[0]["sectores"], nucleo._registrar)
+
+    def hacer():
+        chequeo_maquina.cruzar(tambo, id_, lambda p: unidades.unidad_de(p, cfg["compartidas"], forma[1]))
+        chequeo_maquina.analizar(tambo, id_, analizar)
+    nucleo._de_fondo(_clave(tambo, id_), hacer)
 
 
 def _detalle(tambo: str, id_: int) -> dict:

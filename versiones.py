@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.28", "2026-12-31", (
+        "Chequeo de máquina: lo que midió el VPR se compara con todos los ordeños de las dos semanas de antes y de después, por turno y por sector de la fosa, para ver si pasa siempre y dónde.",
+        "Muestra el puntaje de las unidades medidas antes y después del chequeo, y cuáles conviene medir la próxima vez.",
+        "Cada vaca medida trae su rodeo y días en leche, cuántas veces le pasó lo mismo, sus células y sus mastitis.",
+    )),
     ("2.27", "2026-12-31", (
         "Nueva página «Chequeo de máquina», en Ordeño: se carga el archivo del VPR, LactIA lo procesa y queda guardado con las curvas de cada vaca, lo que hay que corregir y el archivo original.",
         "El histórico muestra cómo cambia cada medida de un chequeo al otro. Se puede corregir el RP de una medición, sacarla de los promedios y dejar una nota.",

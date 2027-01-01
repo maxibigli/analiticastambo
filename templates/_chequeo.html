@@ -37,6 +37,10 @@
   #page-chequeo input.chq-rp { width: 84px; padding: 5px 7px; }
   #page-chequeo textarea { width: 100%; min-height: 74px; padding: 9px 11px; font: inherit; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; }
   #page-chequeo .chq-pie { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--text-secondary); }
+  #page-chequeo .chq-barra { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--accent); }
+  #page-chequeo .chq-cruce td { min-width: 76px; }
+  #page-chequeo .chq-cruce td:first-child { min-width: 190px; }
+  #page-chequeo .chq-cruce td small, #page-chequeo .chq-cruce th small { display: block; font-weight: 400; color: var(--text-secondary); }
   #page-chequeo .chq-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: 13px; color: var(--text-secondary); }
   #page-chequeo .chq-leyenda i { display: inline-block; width: 20px; height: 3px; margin-right: 7px; vertical-align: middle; border-radius: 2px; }
   @media (max-width: 560px) { #page-chequeo .chq-hallazgo { grid-template-columns: 1fr; } #page-chequeo .chq-hallazgo p { grid-column: 1; } #page-chequeo .chq-cab button { margin-left: 0; } }
@@ -139,9 +143,11 @@
     if (r.cruzando || (sola && escribiendo())) { const t = turno; reloj = setTimeout(async () => {
       try { const x = await pedirJSON(url('/' + r.id)); if (t === turno) recibir(x, true); } catch (e) { if (t === turno) decir('No se pudo leer el chequeo: ' + e.message); }
     }, 4000); }
-    // La base no llegaba a ese día: al volver a abrirlo se prueba de nuevo, una vez por visita.
-    else if (r.se_cruza && !r.anulado_en && !r.cruce_error && (!r.cruce || r.cruce.que === 'base') && !buscadas.has(r.id)) { buscadas.add(r.id); buscar(); }
+    // La base no llegaba a ese día, o las dos semanas de después no están completas: al abrirlo se prueba de nuevo, una vez por visita.
+    else if (r.se_cruza && !r.anulado_en && !r.cruce_error && (!r.cruce || r.cruce.que === 'base' || falta(r)) && !buscadas.has(r.id)) { buscadas.add(r.id); buscar(); }
   }
+
+  const falta = r => !r.analisis || (Date.now() - Date.parse(r.analisis.en) > 12 * 3600e3 && Date.parse(r.analisis.despues?.hasta ?? r.dia) < Date.parse(r.dia) + 14 * 864e5 && Date.parse(r.analisis.en) < Date.parse(r.dia) + 30 * 864e5);
 
   async function cambiar(cuerpo) {
     const t = turno, id = d.id;
@@ -160,7 +166,7 @@
 
   function delpro() {
     if (!d.se_cruza) return 'En esta sala todavía no se buscan los ordeños en DelPro.';
-    if (d.cruzando) return 'Buscando los ordeños de estas vacas en DelPro…';
+    if (d.cruzando) return 'Buscando los ordeños de estas vacas en DelPro y comparándolos con los de toda la sala…';
     const c = d.cruce, otra = ' <button type="button" class="chq-link" data-buscar>Buscar de nuevo</button>';
     if (d.cruce_error) return escHtml(d.cruce_error) + otra;
     if (!c) return 'Los ordeños de estas vacas no se buscaron en DelPro.' + otra;
@@ -170,6 +176,58 @@
       dudoso: 'Muy pocas vacas coinciden con sus ordeños en DelPro: no se asignó ninguna unidad.',
       parcial: `Se encontraron en DelPro ${c.halladas} de ${c.con_rp} vacas con RP. Revisá los RP de las que faltan.`,
       bien: `Se encontraron en DelPro ${c.halladas} de ${c.con_rp} vacas con RP.` }[c.que] + otra;
+  }
+
+  const fecha = iso => dia(iso).slice(0, 9), rango = p => `${fecha(p.desde)} al ${fecha(p.hasta)}`;
+  // Lo que midió el VPR, con las palabras de cada hallazgo, al lado de la medida de DelPro que más se le parece.
+  function vprDe(h) {
+    const ms = d.mediciones.filter(m => m.usa), con = k => ms.filter(m => m.a[k] != null), p = d.resumen.promedios;
+    if (h === 'bimodal') return `${con('bimodal').filter(m => m.a.bimodal >= 30).length} de ${con('bimodal').length} vacas con 30 s o más`;
+    if (h === 'sobreordeno') return `${valor(h, p[h])} s en promedio`;
+    if (h === 'caidas') return `caídas en ${ms.filter(m => m.a.caidas).length} de ${ms.length} vacas`;
+    return `${valor(h, p[h])} kPa en promedio`;
+  }
+  function cruceSala() {
+    const x = d.analisis;
+    if (!x) return '';
+    const avisos = x.avisos.map(t => `<p class="aviso">${escHtml(t)}</p>`).join('');
+    if (!x.sala.length) return avisos ? `<section class="rend-g"><h3>¿Pasa en todos los ordeños?</h3>${avisos}</section>` : '';
+    const celda = (v, tope, alto) => `<td>${v == null ? '—' : alto ? `<b>${num(v)}</b>` : num(v)}${v == null ? '' : `<i class="chq-barra" style="width:${Math.max(2, Math.round(100 * v / tope))}%;opacity:${alto ? 1 : .45}"></i>`}</td>`;
+    const medidas = x.sala.map(m => {
+      const todos = [m.antes, m.despues, ...m.turnos, ...m.sectores].filter(v => v != null), tope = Math.max(...todos, .01), esPct = m.unidad[0] === '%';
+      // Se marca solo lo que se aparta de verdad: un cuarto más que el promedio. Con miles de ordeños siempre hay uno «más alto».
+      const grupo = l => l.map(v => celda(v, tope, esPct && v != null && m.antes > 0 && v >= m.antes * 1.25)).join('');
+      return `<tr><td>${m.titulo}<small>${m.unidad}</small></td><td>${vprDe(m.hallazgo)}</td>${celda(m.antes, tope)}${celda(m.despues, tope)}${grupo(m.turnos)}${grupo(m.sectores)}</tr>`;
+    }).join('');
+    return `<section class="rend-g chq-cruce"><h3>¿Pasa en todos los ordeños?</h3>
+      <p class="aviso" style="margin:0 0 10px">El VPR midió ${d.resumen.vacas} vacas; acá están los ${num(x.antes.ordenos, 0)} ordeños del ${rango(x.antes)}${x.despues ? ` y los ${num(x.despues.ordenos, 0)} del ${rango(x.despues)}` : ''}. En negrita, los turnos y sectores donde pasa al menos un cuarto más que en el promedio.</p>${avisos}
+      <div class="rend-tabla"><table><thead><tr><th>En DelPro</th><th>El VPR</th><th>Antes<small>${rango(x.antes)}</small></th><th>Después<small>${x.despues ? rango(x.despues) : 'todavía no hay 3 días'}</small></th>${x.turnos.map(t => `<th>Turno ${Number(t.numero)}<small>desde las ${escHtml(t.hora)}</small></th>`).join('')}${x.sectores.map(t => `<th>Sector ${Number(t.numero)}<small>puestos ${escHtml(t.puestos)}</small></th>`).join('')}</tr></thead><tbody>${medidas}</tbody></table></div>
+      <p class="aviso" style="margin:10px 0 0">Los turnos y los sectores son de las dos semanas de antes. DelPro mide flujo y el VPR, vacío: no son la misma medida, sirven para ver si pasa siempre y dónde. El tiempo de estímulo DelPro no lo registra.${x.sectores.length ? '' : ' Para verlo por sector de la fosa, cargá cuántos hay en Configuración, «Devolución semanal».'}</p></section>`;
+  }
+  function cruceUnidades() {
+    const us = d.analisis?.unidades || [];
+    if (!us.some(u => u.puntaje != null)) return '';
+    const peores = us.filter(u => u.puntaje != null).sort((a, b) => a.puntaje - b.puntaje), medidas = us.filter(u => u.medidas.length);
+    const sin = peores.filter(u => !u.medidas.length && u.puntaje < 100).slice(0, 3), ver = [...new Set([...medidas.sort((a, b) => (a.puntaje ?? 101) - (b.puntaje ?? 101)), ...sin])];
+    const quien = u => u.medidas.map(m => { const x = d.mediciones.find(y => y.n === m.n); return x ? `${vaca(x)} ${pill(x.estado)}` : ''; }).join(' ');
+    return `<section class="rend-g chq-cruce"><h3>Las unidades</h3>
+      <p class="aviso" style="margin:0 0 10px">${medidas.length ? `Se midieron ${medidas.length} de ${us.length} unidades.` : 'Todavía no se sabe en qué unidades se midió.'} El puntaje es el de la pestaña Unidades, con todos los ordeños de cada período.${sin.length ? ` Para el próximo chequeo conviene medir ${sin.length === 1 ? 'la' : 'las'} ${sin.map(u => `${u.unidad} (${u.puntaje} puntos)`).join(', ')}: ${sin.length === 1 ? 'es la de' : 'son las de'} peor puntaje entre las que quedaron sin medir.` : ''}</p>
+      <div class="rend-tabla"><table><thead><tr><th>Unidad</th><th>Medida en el chequeo</th><th>Puntaje antes</th><th>Puntaje después</th><th>Qué le restó antes</th></tr></thead><tbody>
+      ${ver.map(u => `<tr><td>${Number(u.unidad)}<small>puestos ${u.puestos.map(Number).join(' y ')}</small></td><td>${quien(u) || 'sin medir'}</td><td>${u.puntaje ?? '—'}</td><td>${u.despues ?? '—'}</td><td>${u.perdidas.map(p => `${escHtml(p.nombre)} (${Number(p.puntos)})`).join(', ') || 'nada'}</td></tr>`).join('')}</tbody></table></div>
+      <p class="aviso" style="margin:10px 0 0">Una vaca medida en una unidad muestra un caso: el puntaje sale de todas las vacas que pasaron por ella.</p></section>`;
+  }
+  function historia(m) {
+    const x = d.analisis?.vacas[m.n];
+    if (!x) return [];
+    const e = x.ese_dia, t = [], de = (k, que) => x[k].de ? `${que} en ${x[k].veces} de ${x[k].de}` : '';
+    if (e && e.rodeo) t.push(`${escHtml(e.rodeo)}, lactancia ${num(e.lactancia, 0)}, ${num(e.del, 0)} días en leche.`);
+    if (x.ordenos) t.push(`En sus ${x.ordenos} ordeños de las dos semanas de antes, en ${x.unidades === 1 ? 'una unidad' : x.unidades + ' unidades'}: ${[de('bimodal', 'el flujo cayó apenas arrancó'), de('deslizamientos', 'deslizamientos'), de('patadas', 'patadas')].filter(Boolean).join('; ')}. En promedio, ${num(x.kg)} kg, flujo pico ${num(x.flujo_pico)} kg/min y conductividad ${num(x.conductividad, 0)}.`);
+    const salud = [];
+    if (x.celulas?.scc != null) salud.push(`${num(x.celulas.scc * 1000, 0)} células en el control del ${dia(x.celulas.fecha)}`);
+    if (x.mastitis?.length) salud.push(`mastitis cargada el ${x.mastitis.map(dia).join(', ')}`);
+    else if (x.mastitis) salud.push('sin mastitis cargadas desde 90 días antes');
+    if (salud.length) t.push(salud.join('; ').replace(/^./, c => c.toUpperCase()) + '.');
+    return t;
   }
 
   function curva(m) {
@@ -197,6 +255,7 @@
         <div class="chq-cifras">${MEDIDAS.map(([k, nom, u, lo, hi]) => `<div><b>${valor(k, p[k])}${p[k] == null ? '' : ' ' + u}</b><span>${nom}${lo != null ? `, de ${lo} a ${hi}` : hi != null ? `, hasta ${hi}` : ''}</span>${ant && ant.promedios[k] != null ? `<span>${valor(k, ant.promedios[k])} el ${dia(ant.dia)}</span>` : ''}</div>`).join('')}</div>
         ${d.avisos.map(a => `<p class="aviso">${escHtml(a)}</p>`).join('')}</section>
       <section class="rend-g"><h3>Qué se encontró</h3>${r.hallazgos.map(h => `<div class="chq-hallazgo"><div>${pill(h.estado)}</div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)}</p>${h.accion ? `<p class="chq-accion">${escHtml(h.accion)}</p>` : ''}</div>`).join('') || '<p class="aviso">Ninguna medición sirve para los promedios.</p>'}</section>
+      ${cruceSala()}${cruceUnidades()}
       <section class="rend-g"><h3>Vaca por vaca</h3><p class="aviso" style="margin:0 0 10px">${delpro()}</p>
         <div class="rend-tabla"><table><thead><tr><th>N.º</th><th>RP</th>${hay ? '<th>Unidad</th><th>Puesto</th><th>Leche, kg</th><th>Flujo pico, kg/min</th>' : ''}<th>Duración, min</th><th>Estímulo, s</th><th>Curva bimodal, s</th><th>Vacío a flujo máx., kPa</th><th>Vacío final, kPa</th><th>Sobre­ordeño, s</th><th>Caídas</th><th>En los promedios</th></tr></thead><tbody>
         ${d.mediciones.map(m => { const o = m.delpro || {}, c = (k, t) => `<td class="${m.sirve ? m.estados[k] || '' : ''}">${t}</td>`;
@@ -209,6 +268,7 @@
           if (o.puesto != null) t.push(`Unidad ${o.unidad}, puesto ${o.puesto}. En DelPro: ${num(o.kg)} kg; flujo ${['f15', 'f30', 'f60', 'f120'].map(k => num(o[k])).join(' / ')} kg/min a los 0-15, 15-30, 30-60 y 60-120 s; al retirar, ${num(o.retiro)}.`);
           else if (m.rp && o.nota) t.push(escHtml(o.nota) + '.');
           if (o.posibles?.length) t.push('A esa hora y con esa duración se ordeñó: ' + o.posibles.map(x => `la ${Number(x.rp)} en el puesto ${Number(x.puesto)} <button type="button" class="chq-link" data-poner="${Number(m.n)}" data-valor="${Number(x.rp)}">es esta</button>`).join(', ') + '.');
+          t.push(...historia(m));
           return `<article class="chq-vaca"><div class="chq-quien">${vaca(m)}<span class="aviso">${m.a.duracion ? valor('duracion', m.a.duracion) + ' min' : ''}</span>${pill(m.estado)}</div>${curva(m)}${t.map(x => `<p>${x}</p>`).join('')}</article>`; }).join('')}</div></section>
       <section class="rend-g"><h3>Nota</h3><textarea id="chq-nota" maxlength="4000" placeholder="Qué se cambió, qué queda por hacer"></textarea>
         <div class="chq-pie"><button type="button" data-nota>Guardar nota</button><a href="${url(`/${d.id}/archivo`)}">Bajar el archivo original</a><button type="button" class="secundario" data-anular>${d.anulado_en ? 'Restaurar chequeo' : 'Anular chequeo'}</button><span>Cargado el ${dia(d.subido_en.slice(0, 10))} por ${escHtml(d.subido_por || 'sin usuario')}.</span></div>

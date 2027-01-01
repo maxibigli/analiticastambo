@@ -1,11 +1,11 @@
 # Chequeo de máquina: cruzar el CRM (VPR) con LactIA
 
-Estado: **hecha la carga, el guardado, el histórico y la búsqueda del ordeño en DelPro** (versión 2.27). Este repositorio es público: acá
+Estado: **hecha la carga, el guardado, el histórico y la búsqueda del ordeño en DelPro** (versión 2.27), y **el cruce con Unidades, con la rutina y con cada vaca** (2.28). Este repositorio es público: acá
 no van RP, resultados ni nombres de un tambo.
 
 **Cambio del 31/12/2026, pedido por el usuario:** el archivo del VPR se carga en LactIA, que lo procesa y lo guarda. No depende del CRM: las
 secciones 3 (conexión) y 7 (orden de las etapas) quedan como historia. Las cuentas se pasaron a Python (`vpr.py`) y dan lo mismo que
-las del CRM con un archivo real. Falta: los cruces de la sección 5 con Unidades y Rutina, «¿Sirvió?», el informe para imprimir y lo que
+las del CRM con un archivo real. Falta: «¿Sirvió?» con la fecha del trabajo y las unidades tocadas, el informe para imprimir y lo que
 no trae el archivo del VPR (estático, pulsadores, medidores, lavado, preguntas de rutina).
 
 ## 1. Qué se busca
