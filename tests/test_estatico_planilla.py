@@ -72,19 +72,28 @@ class Planilla(unittest.TestCase):
 
     def test_las_rutas(self):
         import app
-        with mock.patch.object(app, "_tambo_del_request", lambda: "ponderosa"):
+        import rutas.chequeo as rc
+        with mock.patch.object(app, "_tambo_del_request", lambda: "ponderosa"), mock.patch.object(rc, "_bajadas", lambda t: [12]), mock.patch.object(rc.tambos, "nombre_de", lambda t: "La Ponderosa (local)"):
             for rol, codigo in (("superadmin", 200), ("operario", 403)):
                 c = app.app.test_client()
                 with c.session_transaction() as s:
                     s["usuario"], s["rol"] = "ana", rol
                 r = c.get("/api/chequeos/estaticos/planilla")
                 self.assertEqual(r.status_code, codigo)
-                r = c.post("/api/chequeos/estaticos/archivo", data={"archivo": (io.BytesIO(ep.armar(DATOS)), "a.xlsx")})
+                r = c.post("/api/chequeos/estaticos/archivo", data={"archivo": (io.BytesIO(ep.armar(DATOS)), "a.xlsx"), "tambo_escrito": "la ponderosa"})
                 self.assertEqual(r.status_code, codigo)
                 if codigo == 200:
                     self.assertEqual((r.json["que"], len(r.json["estaticos"])), ("nuevo", 1))
                     self.assertEqual(c.post("/api/chequeos/estaticos/archivo").status_code, 400)
-                    self.assertEqual(c.post("/api/chequeos/estaticos/archivo", data={"archivo": (io.BytesIO(b"x"), "a.xlsx")}).status_code, 400)
+                    self.assertEqual(c.post("/api/chequeos/estaticos/archivo", data={"archivo": (io.BytesIO(b"x"), "a.xlsx"), "tambo_escrito": "la ponderosa"}).status_code, 400)
+                    u, j = "/api/chequeos/estaticos", {"tambo_escrito": "La Ponderosa"}
+                    self.assertEqual(c.post(u + "/archivo", data={"archivo": (io.BytesIO(ep.armar(DATOS)), "a.xlsx")}).status_code, 400)
+                    for n, x, cod in ((16, j, 400), (None, j, 409), (12, {}, 400), (12, j, 200)):
+                        self.assertEqual(c.post(u, json={**DATOS, "dia": "2026-03-11", "unidades": n, **x}).status_code, cod, n)
+                    self.assertEqual(c.post(u, json={**DATOS, "id": r.json["id"], "unidades": 16}).status_code, 200)          # corregir no pide nada
+                    self.assertEqual(c.post(u, json={"id": r.json["id"], "eliminar": True}).status_code, 400)
+                    self.assertEqual(len(c.post(u, json={"id": r.json["id"], "eliminar": True, **j}).json["estaticos"]), 1)
+                    self.assertEqual(c.post(u, json={"id": r.json["id"], "eliminar": True, **j}).status_code, 404)
 
 
 if __name__ == "__main__":

@@ -100,7 +100,7 @@
       <details class="est-tablas"><summary>Todo lo medido</summary>${medidas.length ? tablaPruebas(medidas) : ''}${x.pulsadores.length ? `<h4>Pulsadores</h4>${tablaPuls(x.pulsadores)}` : ''}${x.agua.length ? `<h4>Ordeño simulado con agua</h4>${tablaAgua(x.agua)}` : ''}
         ${x.medidores.length ? `<h4>Medidores de leche</h4>${tablaMed(x.medidores)}` : ''}${lav.length ? `<h4>Lavado</h4>${tablaPruebas(lav)}` : ''}</details>
       ${x.nota ? `<p style="white-space:pre-wrap">${escHtml(x.nota)}</p>` : ''}
-      <div class="chq-pie"><button type="button" class="secundario" data-est="editar">Corregir</button><button type="button" class="secundario" data-est="anular">${x.anulado_en ? 'Restaurar' : 'Anular'}</button><span>Cargado el ${dia(x.cargado_en.slice(0, 10))} por ${escHtml(x.cargado_por || 'sin usuario')}.</span></div>`;
+      <div class="chq-pie"><button type="button" class="secundario" data-est="editar">Corregir</button><button type="button" class="secundario" data-est="anular">${x.anulado_en ? 'Restaurar' : 'Anular'}</button><button type="button" class="secundario" data-est="eliminar">Eliminar…</button><span>Cargado el ${dia(x.cargado_en.slice(0, 10))} por ${escHtml(x.cargado_por || 'sin usuario')}.</span></div>`;
   }
 
   // ------------------------------------------------------------------ la carga
@@ -194,9 +194,11 @@
   caja.addEventListener('submit', async e => {
     e.preventDefault();
     const t = turno, boton = e.target.querySelector('[type=submit]');
+    const c = editando ? {} : await confirmarTambo({ titulo: 'Guardar el chequeo estático', que: bajadasDelTambo(), boton: 'Guardar' });
+    if (!c || t !== turno || !$('est-carga')) return;
     boton.disabled = true;
     try {
-      const r = await enviar('', { ...deForm(), id: editando || null });
+      const r = await enviar('', { ...deForm(), id: editando || null, tambo_escrito: c.tambo_escrito });
       if (t !== turno) return;
       lista = r.estaticos; abierto = r.id; cerrar(); decir('Chequeo estático guardado.');
       window.cargarChequeo();          // el diagnóstico del VPR lo tiene en cuenta
@@ -212,6 +214,11 @@
     else if (q === 'editar') abrirForm(x);
     else if (q === 'cerrar') cerrar();
     else if (q === 'abrir') { abierto = Number(b.dataset.id); pintar(); }
+    else if (q === 'eliminar') {
+      const t = turno, c = await confirmarTambo({ titulo: 'Eliminar este chequeo estático', que: `El del ${dia(x.dia)}. No se puede deshacer; si lo querés dejar de contar por ahora, usá «Anular».`, boton: 'Eliminar para siempre' });
+      if (!c || t !== turno) return;
+      try { const r = await enviar('', { id: x.id, eliminar: true, tambo_escrito: c.tambo_escrito }); if (t !== turno) return; lista = r.estaticos; abierto = (lista.find(y => !y.anulado_en) || lista[0])?.id ?? null; pintar(); await window.cargarChequeo(); decir('Chequeo estático eliminado.'); } catch (y) { if (t === turno) decir('No se pudo: ' + y.message); }
+    }
     else if (q === 'anular' && (x.anulado_en || confirm('¿Anular este chequeo estático? Deja de contar en el diagnóstico y se puede restaurar.'))) {
       const t = turno;
       try { const r = await enviar('', { id: x.id, anular: !x.anulado_en }); if (t === turno) { lista = r.estaticos; pintar(); window.cargarChequeo(); } } catch (y) { if (t === turno) decir('No se pudo: ' + y.message); }
@@ -224,11 +231,13 @@
     e.target.value = '';
     if (!archivos.length) return;
     if (editando != null) { decir('Guardá o cancelá primero el chequeo que estás cargando a mano.'); return; }
+    const ok = await confirmarTambo({ titulo: archivos.length > 1 ? `Cargar ${archivos.length} chequeos estáticos` : 'Cargar un chequeo estático', que: bajadasDelTambo(), boton: 'Cargar' });
+    if (!ok || t !== turno) return;
     let nuevos = 0, repetidos = 0;
     for (const f of archivos) {
       decir(`Cargando ${f.name}…`);
       const cuerpo = new FormData();
-      cuerpo.append('archivo', f);
+      cuerpo.append('archivo', f); cuerpo.append('tambo_escrito', ok.tambo_escrito);
       try { const r = await pedirJSON(url('/archivo'), { method: 'POST', body: cuerpo }); if (t !== turno) return; lista = r.estaticos; abierto = r.id; if (r.que === 'nuevo') nuevos++; else repetidos++; }
       catch (x) { if (t !== turno) return; mal.push(`${f.name}: ${x.message}`); }
     }

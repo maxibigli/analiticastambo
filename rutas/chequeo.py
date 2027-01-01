@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """LactIA — rutas de «Chequeo de máquina»: cargar el archivo del VPR, el histórico y cada chequeo. Lo compartido está en `app`."""
 import io
+import re
 
 from flask import jsonify, request, send_file
 
@@ -15,6 +16,7 @@ import tambos
 import unidades
 import unidades_config
 import rutina_chequeo
+import salas
 import vpr
 
 import app as nucleo
@@ -31,6 +33,30 @@ def _mal(exc):
 @nucleo.app.errorhandler(chequeo_maquina.OtroTambo)
 def _otro_tambo(exc):
     return jsonify({"error": str(exc), "otro_tambo": True}), 409
+
+
+@nucleo.app.errorhandler(chequeo_maquina.FaltanUnidades)
+def _faltan_unidades(exc):
+    return jsonify({"error": str(exc), "pide_unidades": True}), 409
+
+
+def _bajadas(tambo: str) -> list:
+    """Cuántas unidades tiene la sala del tambo; si dos puestos comparten una, vale también la cantidad de puestos. [] = no se sabe."""
+    try:
+        puestos = salas.de(tambo).cantidad_puestos(tambo)
+        sala = tambos.tipo_sala(tambo)
+        _, por_lado = nucleo._forma_unidades(tambo, sala)
+        comparten = sala == "convencional" and unidades_config.leer(tambo, sala)[0]["compartidas"]
+    except Exception as exc:  # noqa: BLE001
+        nucleo._registrar("chequeo:bajadas", exc)
+        return []
+    return sorted({por_lado, puestos} if comparten and por_lado else {puestos})
+
+
+def _entero(x):
+    """El número de bajadas: «30» o «30 unidades»."""
+    m = re.match(r"\s*(\d{1,3})\b(?!\s*[x×])", str(x or ""))
+    return int(m[1]) if m else None
 
 
 def _o_404(hacer, *args, **kw):
@@ -73,7 +99,8 @@ def _detalle(tambo: str, id_: int) -> dict:
 @nucleo.app.get(_RAIZ)
 @auth.requiere_rol("admin")
 def api_chequeos():
-    return jsonify({"chequeos": chequeo_maquina.listar(nucleo._tambo_del_request()), "limites": vpr.LIM})
+    tambo = nucleo._tambo_del_request()
+    return jsonify({"chequeos": chequeo_maquina.listar(tambo), "limites": vpr.LIM, "tambo": {"nombre": tambos.nombre_de(tambo), "bajadas": _bajadas(tambo)}})
 
 
 @nucleo.app.get(f"{_RAIZ}/estaticos")
@@ -92,14 +119,21 @@ def api_estaticos_calcular():
 @nucleo.app.post(f"{_RAIZ}/estaticos")
 @auth.requiere_rol("admin")
 def api_estaticos_guardar():
-    """Uno nuevo; con `id`, corrige ese; con `anular: true|false`, lo anula o lo restaura."""
+    """Uno nuevo; con `id`, corrige ese; con `anular: true|false`, lo anula o lo restaura; con `eliminar: true`, lo saca
+    para siempre. Para uno nuevo y para eliminar, `tambo_escrito` tiene que ser el nombre del tambo."""
     tambo, c = nucleo._tambo_del_request(), request.get_json(silent=True)
     if not isinstance(c, dict) or not (c.get("id") is None or type(c["id"]) is int):
         raise chequeo_maquina.ChequeoError("No llegaron los datos.")
-    if isinstance(c.get("anular"), bool) and c.get("id") is not None:
+    if c.get("eliminar") is True and c.get("id") is not None:
+        chequeo_maquina.mismo_tambo(c.get("tambo_escrito"), tambos.nombre_de(tambo))
+        id_, error = _o_404(chequeo_maquina.eliminar, tambo, c["id"], auth.usuario_actual() or "", "estatico")
+    elif isinstance(c.get("anular"), bool) and c.get("id") is not None:
         id_, error = _o_404(estatico.anular, tambo, c["id"], volver=not c["anular"])
         id_ = c["id"]
     else:
+        if c.get("id") is None:
+            chequeo_maquina.mismo_tambo(c.get("tambo_escrito"), tambos.nombre_de(tambo))
+            chequeo_maquina.mismas_bajadas(estatico.validar(c)["unidades"], _bajadas(tambo))
         id_, error = _o_404(estatico.guardar, tambo, c, auth.usuario_actual() or "", c.get("id"))
     return error or jsonify({"id": id_, "estaticos": estatico.listar(tambo)})
 
@@ -119,7 +153,9 @@ def api_estaticos_archivo():
     tambo, archivo = nucleo._tambo_del_request(), request.files.get("archivo")
     if archivo is None:
         raise chequeo_maquina.ChequeoError("Elegí la planilla .xlsx del chequeo estático.")
-    r = estatico_planilla.guardar(tambo, archivo.read(estatico_planilla.MAX_BYTES + 1), auth.usuario_actual() or "")
+    chequeo_maquina.mismo_tambo(request.form.get("tambo_escrito"), tambos.nombre_de(tambo))
+    r = estatico_planilla.guardar(tambo, archivo.read(estatico_planilla.MAX_BYTES + 1), auth.usuario_actual() or "",
+                                  revisar=lambda d: chequeo_maquina.mismas_bajadas(d["unidades"], _bajadas(tambo)))
     return jsonify({**r, "estaticos": estatico.listar(tambo)})
 
 
@@ -141,12 +177,18 @@ def api_chequeos_dias():
 @nucleo.app.post(_RAIZ)
 @auth.requiere_rol("admin")
 def api_chequeos_subir():
-    """El .xml del VPR (multipart, `archivo`). Si el archivo dice otro tambo contesta 409; con `igual=1` se guarda."""
+    """El .xml del VPR (multipart, `archivo` y `tambo_escrito`). Las bajadas del archivo tienen que ser las del tambo; si no las dice contesta
+    409 y se mandan en `unidades`. Si el archivo nombra a otro tambo contesta 409; con `igual=1` se guarda."""
     tambo, archivo = nucleo._tambo_del_request(), request.files.get("archivo")
     if archivo is None:
         return jsonify({"error": "Elegí el archivo .xml del VPR."}), 400
+    chequeo_maquina.mismo_tambo(request.form.get("tambo_escrito"), tambos.nombre_de(tambo))
+
+    def revisar(info):
+        suyas = _entero(info["unidades"])
+        chequeo_maquina.mismas_bajadas(_entero(request.form.get("unidades")) if suyas is None else suyas, _bajadas(tambo))
     r = chequeo_maquina.guardar(tambo, tambos.nombre_de(tambo), archivo.filename, archivo.read(vpr.MAX_BYTES + 1), auth.usuario_actual() or "",
-                                igual=request.args.get("igual") == "1")
+                                igual=request.args.get("igual") == "1", revisar=revisar)
     if r["que"] != "repetido" and _se_cruza(tambo):
         _cruzar(tambo, r["id"])
     return jsonify(r)
@@ -182,7 +224,8 @@ def api_chequeo_cruzar(id_):
 @nucleo.app.post(f"{_RAIZ}/<int:id_>")
 @auth.requiere_rol("admin")
 def api_chequeo_cambiar(id_):
-    """Una cosa por vez: {medicion, rp?, usa?}, {nota}, {rutina: {resp, …}}, {trabajo: {fecha, unidades, que} o null} o {anular: true|false}."""
+    """Una cosa por vez: {medicion, rp?, usa?}, {nota}, {rutina: {resp, …}}, {trabajo: {fecha, unidades, que} o null}, {anular: true|false}
+    o {eliminar: true, tambo_escrito}, que lo saca para siempre."""
     tambo, c = nucleo._tambo_del_request(), request.get_json(silent=True)
     if not isinstance(c, dict):
         raise chequeo_maquina.ChequeoError("No llegaron los datos.")
@@ -195,6 +238,10 @@ def api_chequeo_cambiar(id_):
     elif "trabajo" in c:
         x = c["trabajo"] if isinstance(c["trabajo"], dict) else {}
         _, error = _o_404(chequeo_maquina.trabajar, tambo, id_, x.get("fecha"), x.get("unidades"), x.get("que"))
+    elif c.get("eliminar") is True:
+        chequeo_maquina.mismo_tambo(c.get("tambo_escrito"), tambos.nombre_de(tambo))
+        _, error = _o_404(chequeo_maquina.eliminar, tambo, id_, auth.usuario_actual() or "")
+        return error or jsonify({"eliminado": id_})
     elif isinstance(c.get("anular"), bool):
         _, error = _o_404(chequeo_maquina.anular, tambo, id_, auth.usuario_actual() or "", volver=not c["anular"])
     else:

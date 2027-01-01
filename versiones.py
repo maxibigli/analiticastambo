@@ -18,6 +18,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.40", "2027-01-01", (
+        "Chequeo de máquina: un chequeo cargado por error se puede eliminar desde la web, escribiendo el nombre del tambo. «Anular» sigue estando, para sacarlo de las cuentas sin perderlo.",
+        "Antes de cargar se escribe el nombre del tambo, y la cantidad de bajadas del chequeo tiene que ser la de ese tambo. Si no coincide, no se guarda.",
+    )),
     ("2.39", "2027-01-01", (
         "Chequeo de máquina: el chequeo estático, el agua y el lavado se pueden cargar desde un Excel, desde cualquier PC. La planilla vacía se baja de la misma pantalla y se pueden subir varias juntas.",
     )),

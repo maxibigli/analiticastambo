@@ -6,7 +6,8 @@
   * **Una sesión del VPR es un solo chequeo** (`sesion`). Subir el mismo archivo no duplica; uno de la misma sesión con más mediciones
     la completa; uno con menos se rechaza.
   * Lo que corrige una persona (RP, si se usa en los promedios, una nota) va aparte y no toca el archivo.
-  * Un chequeo no se borra: se anula, y se puede restaurar.
+  * Un chequeo se anula (y se puede restaurar) o, si se cargó por error, se elimina: escribiendo el nombre del tambo. Queda anotado en
+    `eliminado` qué se sacó, quién y cuándo, sin las mediciones.
   * El cruce con DelPro (`probar_cruce_vpr.cruzar`) busca el ordeño de cada vaca por RP y hora y guarda lo encontrado, así el histórico
     no depende de que esos ordeños sigan en la base. Cambiar un RP lo tira.
   * `analisis` es lo que se cruzó con todos los ordeños de las dos semanas de antes y de después (`chequeo_cruce.py`)."""
@@ -39,6 +40,10 @@ class OtroTambo(ChequeoError):
     """El archivo dice otro tambo: se pregunta antes de guardar."""
 
 
+class FaltanUnidades(ChequeoError):
+    """El archivo no dice cuántas bajadas tiene el equipo: se pregunta."""
+
+
 @contextlib.contextmanager
 def _con():
     con = sqlite3.connect(RUTA_DB, timeout=10)
@@ -52,6 +57,9 @@ def _con():
         con.execute("""CREATE TABLE IF NOT EXISTS estatico (
             id INTEGER PRIMARY KEY AUTOINCREMENT, tambo TEXT NOT NULL, dia TEXT NOT NULL, datos TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '',
             cargado_en TEXT NOT NULL, cargado_por TEXT NOT NULL, anulado_en TEXT)""")          # ver estatico.py
+        con.execute("""CREATE TABLE IF NOT EXISTS eliminado (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, tambo TEXT NOT NULL, que TEXT NOT NULL, dia TEXT NOT NULL, archivo TEXT NOT NULL,
+            cargado_en TEXT NOT NULL, cargado_por TEXT NOT NULL, eliminado_en TEXT NOT NULL, eliminado_por TEXT NOT NULL)""")
         for c in {"analisis", "trabajo", "rutina"} - {c[1] for c in con.execute("PRAGMA table_info(chequeo)")}:      # las bases de antes
             con.execute(f"ALTER TABLE chequeo ADD COLUMN {c} TEXT")
         with con:
@@ -105,9 +113,11 @@ def _dia(calculo: dict) -> str:
     return dia
 
 
-def guardar(tambo: str, nombre_tambo: str, archivo: str, datos: bytes, usuario: str, igual: bool = False) -> dict:
-    """{'id', 'que'}: «nuevo», «completado» (misma sesión con más mediciones) o «repetido»."""
+def guardar(tambo: str, nombre_tambo: str, archivo: str, datos: bytes, usuario: str, igual: bool = False, revisar=None) -> dict:
+    """{'id', 'que'}: «nuevo», «completado» (misma sesión con más mediciones) o «repetido». `revisar(info)` puede rechazar el archivo."""
     calculo = _calcular(datos)
+    if revisar:
+        revisar(calculo["info"])
     suyo, este = cruce_vpr._llano(calculo["info"]["tambo"]), cruce_vpr._llano(nombre_tambo)
     if suyo and not igual and suyo not in este and este not in suyo:
         raise OtroTambo(f"El archivo dice que es de «{calculo['info']['tambo']}» y estás en «{nombre_tambo}».")
@@ -302,6 +312,36 @@ def anular(tambo: str, id_, usuario: str, volver: bool = False) -> None:
     with _lock, _con() as con:
         con.execute("UPDATE chequeo SET anulado_en = ?, anulado_por = ? WHERE id = ?",
                     (None if volver else _ahora(), None if volver else usuario, _fila(con, tambo, id_)["id"]))
+
+
+def mismo_tambo(escrito, nombre_tambo: str) -> None:
+    """Que se haya escrito el nombre del tambo. Lo que va entre paréntesis en el nombre se puede omitir."""
+    valen = {cruce_vpr._llano(nombre_tambo), cruce_vpr._llano(nombre_tambo.split("(")[0])} - {""}
+    if cruce_vpr._llano(escrito or "") not in valen:
+        raise ChequeoError(f"Para confirmar hay que escribir el nombre del tambo: {nombre_tambo}.")
+
+
+def mismas_bajadas(del_chequeo, del_tambo: list) -> None:
+    """`del_tambo`: las cantidades que valen (unidades y, si dos puestos comparten una, también los puestos). Vacía: no se sabe."""
+    if del_chequeo is None:
+        raise FaltanUnidades("El chequeo no dice cuántas bajadas tiene el equipo.")
+    if del_tambo and del_chequeo not in del_tambo:
+        raise ChequeoError(f"El chequeo es de un equipo de {del_chequeo:g} bajadas y este tambo tiene {' o '.join(map(str, del_tambo))}. Parece de otro tambo. "
+                           "Si es de este, corregí la cantidad en el chequeo o en Configuración, Sala de ordeño.")
+
+
+def eliminar(tambo: str, id_, usuario: str, tabla: str = "chequeo") -> None:
+    """Lo saca para siempre. `tabla`: «chequeo» (el del VPR, con su archivo) o «estatico»."""
+    if tabla not in ("chequeo", "estatico"):
+        raise ValueError(tabla)
+    with _lock, _con() as con:
+        fila = con.execute(f"SELECT * FROM {tabla} WHERE id = ? AND tambo = ?", (id_, tambo)).fetchone()
+        if fila is None:
+            raise LookupError("No existe ese chequeo.")
+        vpr_ = tabla == "chequeo"
+        con.execute("INSERT INTO eliminado (tambo, que, dia, archivo, cargado_en, cargado_por, eliminado_en, eliminado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (tambo, tabla, fila["dia"], fila["archivo"] if vpr_ else "", fila["subido_en" if vpr_ else "cargado_en"], fila["subido_por" if vpr_ else "cargado_por"], _ahora(), usuario))
+        con.execute(f"DELETE FROM {tabla} WHERE id = ?", (id_,))
 
 
 def _que_paso(res: dict, ultimo, mediciones: list) -> str:

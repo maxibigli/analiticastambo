@@ -148,10 +148,12 @@ def leer(contenido: bytes) -> dict:
     return c
 
 
-def guardar(tambo: str, contenido: bytes, usuario: str) -> dict:
-    """{'id', 'que'}: «nuevo», o «repetido» si ya está uno igual del mismo día."""
+def guardar(tambo: str, contenido: bytes, usuario: str, revisar=None) -> dict:
+    """{'id', 'que'}: «nuevo», o «repetido» si ya está uno igual del mismo día. `revisar(datos)` puede rechazarlo."""
     c = leer(contenido)
     datos = estatico.validar(c)
+    if revisar:
+        revisar(datos)
     for x in estatico.listar(tambo):
         if x["dia"] == c["dia"] and x["datos"] == datos and not x["anulado_en"]:
             return {"id": x["id"], "que": "repetido"}

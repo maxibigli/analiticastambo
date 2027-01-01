@@ -70,6 +70,8 @@
   #page-chequeo .chq-gvaca figure { margin: 0; min-width: 0; } #page-chequeo .chq-gvaca figcaption { font-weight: 600; font-size: 13.5px; margin-bottom: 4px; color: var(--text-primary); }
   #page-chequeo .chq-gvaca svg { display: block; width: 100%; height: auto; } #page-chequeo .chq-gvaca svg text { font-size: 12px; fill: var(--text-secondary); } #page-chequeo .chq-gvaca svg text.v { fill: var(--text-primary); font-weight: 600; }
   #page-chequeo .chq-gvaca small { display: block; margin-top: 3px; font-size: 12px; color: var(--text-secondary); }
+  #chq-confirma label { display: grid; gap: 6px; margin: 14px 0; font-size: 14px; } #chq-confirma input { padding: 9px 11px; font-size: 16px; } #chq-confirma label[hidden] { display: none; }
+  #chq-confirma p { line-height: 1.5; } #chq-confirma-mal { min-height: 1.5em; margin: 0; font-size: 13.5px; color: color-mix(in srgb, var(--critical) 62%, var(--text-primary)); }
   #page-chequeo .chq-mas { margin-top: 10px; font-size: 13.5px; }
   #page-chequeo .chq-mas p { margin: 6px 0 0; max-width: 92ch; font-size: 14px; line-height: 1.5; }
   #page-chequeo .chq-bs { display: grid; grid-template-columns: minmax(84px, max-content) minmax(40px, 1fr) max-content; gap: 5px 10px; align-items: center; margin-top: 6px; font-size: 13px; font-weight: 400; }
@@ -203,6 +205,12 @@
 <div id="chq-detalle" hidden></div>
 </div>
 <div id="chq-informe"></div>
+<dialog class="version-dialogo" id="chq-confirma" aria-labelledby="chq-confirma-t"><form>
+  <h2 id="chq-confirma-t"></h2><p id="chq-confirma-que"></p>
+  <label><span id="chq-confirma-pide"></span><input type="text" name="nombre" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label id="chq-confirma-un" hidden><span>¿Cuántas bajadas tiene el equipo que se midió?</span><input type="text" name="unidades" inputmode="numeric" autocomplete="off"></label>
+  <p id="chq-confirma-mal" role="status"></p>
+  <div class="chq-pie"><button type="submit"></button><button type="button" class="secundario" data-no>Cancelar</button></div></form></dialog>
 <script>
 (function () {
   const $ = id => document.getElementById(id), pag = $('page-chequeo');
@@ -233,6 +241,27 @@
   $('chq-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) activar(b.dataset.tab); });
   window.chq = { MEDIDAS, num, dia, pill, url };
 
+  // Se escribe el nombre del tambo antes de cargar y antes de eliminar. Contesta {tambo_escrito, unidades} o null. Lo vuelve a comprobar el servidor.
+  let tambo = null;
+  const llano = s => String(s || '').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+  window.confirmarTambo = ({ titulo, que, boton, unidades }) => new Promise(listo => {
+    const q = $('chq-confirma'), f = q.querySelector('form'), nombre = tambo?.nombre || '', valen = [llano(nombre), llano(nombre.split('(')[0])].filter(Boolean);
+    $('chq-confirma-t').textContent = titulo; $('chq-confirma-que').textContent = que; f.querySelector('[type=submit]').textContent = boton;
+    $('chq-confirma-pide').textContent = `Escribí el nombre del tambo para confirmar: ${nombre}`;
+    $('chq-confirma-un').hidden = !unidades; $('chq-confirma-mal').textContent = ''; f.reset();
+    let r = null;
+    f.onsubmit = e => {
+      e.preventDefault();
+      if (!valen.includes(llano(f.nombre.value))) { $('chq-confirma-mal').textContent = 'No coincide con el nombre del tambo que está elegido arriba.'; f.nombre.focus(); return; }
+      if (unidades && !/^\s*\d{1,3}\s*$/.test(f.unidades.value)) { $('chq-confirma-mal').textContent = 'Poné la cantidad de bajadas, en números.'; f.unidades.focus(); return; }
+      r = { tambo_escrito: f.nombre.value, unidades: f.unidades.value.trim() }; q.close();
+    };
+    f.querySelector('[data-no]').onclick = () => q.close();
+    q.onclose = () => listo(r);
+    q.showModal(); f.nombre.focus();
+  });
+  window.bajadasDelTambo = () => tambo?.bajadas?.length ? `Tiene que ser de un equipo de ${tambo.bajadas.join(' o ')} bajadas, las de este tambo.` : 'LactIA no sabe cuántas bajadas tiene este tambo: fijate que coincidan.';
+
   async function cargar(abrir) {
     const t = ++turno;
     clearTimeout(reloj);
@@ -240,7 +269,7 @@
     try {
       const r = await pedirJSON(url());
       if (t !== turno) return;
-      lista = r.chequeos;
+      lista = r.chequeos; tambo = r.tambo;
       olvidarMarcasChequeo();
       decir('');
     } catch (e) { if (t === turno) decir('No se pudieron leer los chequeos: ' + e.message); return; }
@@ -375,6 +404,16 @@
       alGuardar?.();
       recibir(r);
     } catch (e) { if (t === turno) decir('No se guardó: ' + e.message); }
+  }
+  async function eliminar() {
+    const t = turno, x = d, c = await confirmarTambo({ titulo: 'Eliminar este chequeo', que: `El del ${dia(x.dia)}, con su archivo, sus correcciones y su nota. No se puede deshacer; si lo querés dejar de contar por ahora, usá «Anular».`, boton: 'Eliminar para siempre' });
+    if (!c || t !== turno) return;
+    try {
+      await pedirJSON(url('/' + x.id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eliminar: true, tambo_escrito: c.tambo_escrito }) });
+      if (t !== turno) return;
+      abierto = borrador = d = null; botones();
+      await cargar(); decir('Chequeo eliminado.');
+    } catch (e) { if (t === turno) decir('No se eliminó: ' + e.message); }
   }
   async function buscar() {
     const t = turno;
@@ -713,7 +752,7 @@
           q.push(...historia(m));
           return `<article class="chq-vaca"><div class="chq-quien">${vaca(m)}<span class="aviso">${m.a.duracion ? valor('duracion', m.a.duracion) + ' min' : ''}</span>${pill(m.estado)}</div>${curva(m)}${t.map(x => `<p>${x}</p>`).join('')}${q.length ? `<details class="chq-mas" data-k="v${Number(m.n)}"><summary>Qué dice DelPro de esta vaca</summary>${graficosVaca(m)}${q.map(x => `<p>${x}</p>`).join('')}</details>` : ''}</article>`; }).join('')}</div></section>
       <section class="rend-g"><h3>Nota</h3><textarea id="chq-nota" maxlength="4000" placeholder="Qué se cambió, qué queda por hacer"></textarea>
-        <div class="chq-pie"><button type="button" data-nota>Guardar nota</button><a href="${url(`/${d.id}/archivo`)}">Bajar el archivo original</a><button type="button" class="secundario" data-anular>${d.anulado_en ? 'Restaurar chequeo' : 'Anular chequeo'}</button><span>Cargado el ${dia(d.subido_en.slice(0, 10))} por ${escHtml(d.subido_por || 'sin usuario')}.</span></div>
+        <div class="chq-pie"><button type="button" data-nota>Guardar nota</button><a href="${url(`/${d.id}/archivo`)}">Bajar el archivo original</a><button type="button" class="secundario" data-anular>${d.anulado_en ? 'Restaurar chequeo' : 'Anular chequeo'}</button><button type="button" class="secundario" data-eliminar>Eliminar…</button><span>Cargado el ${dia(d.subido_en.slice(0, 10))} por ${escHtml(d.subido_por || 'sin usuario')}.</span></div>
         ${ayuda('medidas', `<p>El vacío a flujo máximo es el promedio de los 20 segundos más bajos de un tramo parejo. La curva bimodal y el sobreordeño se deducen del vacío. Los 60 a 120 s de estímulo y los 30 s son referencias de trabajo, no límites de una norma.</p>`, 'Cómo se calcula cada medida')}</section>`;
     $('chq-detalle').querySelectorAll('details[data-k]').forEach(x => { x.open = abiertos.has(x.dataset.k); });
     $('chq-nota').value = d.nota;
@@ -723,23 +762,30 @@
     $('chq-detalle').hidden = false;
   }
 
-  async function subir(archivo, igual) {
+  async function subir(archivo, igual, datos, pide) {
     if (!archivo) return;
+    if (!tambo) { decir('Esperá a que se lean los chequeos y probá de nuevo.'); return; }
+    if (!datos) {
+      const antes = turno;
+      datos = await confirmarTambo({ titulo: 'Cargar un chequeo del VPR', que: `${archivo.name}. ${pide ? 'El archivo no dice cuántas bajadas tiene el equipo. ' : ''}${bajadasDelTambo()}`, boton: 'Cargar', unidades: pide });
+      if (!datos || turno !== antes) { $('chq-archivo').value = ''; return; }
+    }
     if (solapa !== 'chequeos') activar('chequeos');
     const t = ++turno, boton = $('chq-subir');
     clearTimeout(reloj);
     boton.disabled = true;
     decir(`Procesando ${archivo.name}…`);
     const fd = new FormData();
-    fd.append('archivo', archivo);
+    fd.append('archivo', archivo); fd.append('tambo_escrito', datos.tambo_escrito); fd.append('unidades', datos.unidades);
     try {
       const resp = await fetch(url('', igual ? '&igual=1' : ''), { method: 'POST', body: fd });
       const r = await resp.json().catch(() => ({ error: `el servidor contestó con el código ${resp.status}` }));
       if (t !== turno) return;
       if (resp.status === 409 && r.otro_tambo) {
-        if (confirm(r.error + ' ¿Guardarlo igual en este tambo?')) { boton.disabled = false; return await subir(archivo, true); }
+        if (confirm(r.error + ' ¿Guardarlo igual en este tambo?')) { boton.disabled = false; return await subir(archivo, true, datos); }
         decir('No se guardó: el archivo es de otro tambo.');
-      } else if (!resp.ok) decir('No se guardó: ' + r.error);
+      } else if (resp.status === 409 && r.pide_unidades) { decir(''); boton.disabled = false; return await subir(archivo, igual, null, true); }
+      else if (!resp.ok) decir('No se guardó: ' + r.error);
       else {
         buscadas.add(r.id);
         await cargar(r.id);
@@ -755,11 +801,12 @@
   pag.addEventListener('dragleave', e => { if (!pag.contains(e.relatedTarget)) pag.classList.remove('chq-soltar'); });
   pag.addEventListener('drop', e => { e.preventDefault(); pag.classList.remove('chq-soltar'); subir(e.dataTransfer.files[0]); });
   pag.addEventListener('click', e => {
-    const b = e.target.closest('[data-abrir],[data-estatico],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular],[data-sin-trabajo]');
+    const b = e.target.closest('[data-abrir],[data-estatico],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular],[data-eliminar],[data-sin-trabajo]');
     if (!b) return;
     if (b.dataset.abrir) { if (solapa !== 'chequeos') { activar('chequeos'); $('chq-tabs').scrollIntoView({ block: 'start' }); } decir(''); ver(Number(b.dataset.abrir)); }
     else if (b.dataset.estatico) { activar('chequeos'); decir(''); window.abrirEstatico(Number(b.dataset.estatico)); }
     else if ('buscar' in b.dataset) buscar();
+    else if ('eliminar' in b.dataset) eliminar();
     else if ('sinTrabajo' in b.dataset) cambiar({ trabajo: null });
     else if (b.dataset.poner) cambiar({ medicion: Number(b.dataset.poner), rp: b.dataset.valor });
     else if ('nota' in b.dataset) cambiar({ nota: $('chq-nota').value }).then(() => { if (!$('chq-info').textContent) decir('Nota guardada.'); });
@@ -827,7 +874,7 @@
   window.cargarChequeo = () => { cargar(); window.cargarEstatico(); if (solapa === 'evolucion') window.evolucionChequeo.cargar(); };
   window.olvidarChequeo = () => {       // cambió el tambo: lo que está a la vista es de otro
     window.olvidarEstatico();
-    turno++; clearTimeout(reloj); lista = d = abierto = borrador = null; buscadas = new Set(); decir('');
+    turno++; clearTimeout(reloj); lista = d = abierto = borrador = tambo = null; if ($('chq-confirma').open) $('chq-confirma').close(); buscadas = new Set(); decir('');
     for (const id of ['chq-vacio', 'chq-historico', 'chq-detalle']) $(id).hidden = true;
     botones();
     window.evolucionChequeo.olvidar();

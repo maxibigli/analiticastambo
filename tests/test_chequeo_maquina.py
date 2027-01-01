@@ -274,8 +274,8 @@ class Rutas(ConBase):
         super().setUp()
         import app
         import rutas.chequeo as r
-        self.app, self.r = app, r
-        for o, n, v in ((app, "_tambo_del_request", lambda: "ponderosa"), (r.tambos, "nombre_de", lambda t: "La Ponderosa"), (r, "_se_cruza", lambda t: self.cruza)):
+        self.app, self.r, self.bajadas = app, r, r._bajadas
+        for o, n, v in ((app, "_tambo_del_request", lambda: "ponderosa"), (r.tambos, "nombre_de", lambda t: "La Ponderosa"), (r, "_se_cruza", lambda t: self.cruza), (r, "_bajadas", lambda t: [30, 60])):
             p = mock.patch.object(o, n, v)
             p.start()
             self.addCleanup(p.stop)
@@ -288,8 +288,8 @@ class Rutas(ConBase):
             s["usuario"], s["rol"] = "ana", rol
         return c
 
-    def post(self, datos, q=""):
-        return self.c.post("/api/chequeos" + q, data={"archivo": (io.BytesIO(datos), "s.xml")})
+    def post(self, datos, q="", **campos):
+        return self.c.post("/api/chequeos" + q, data={"archivo": (io.BytesIO(datos), "s.xml"), "tambo_escrito": "la ponderosa", "unidades": "30", **campos})
 
     def test_subir_ver_y_bajar(self):
         r = self.post(xml(self.meds))
@@ -319,6 +319,37 @@ class Rutas(ConBase):
         for cuerpo in ({}, [], {"anular": "si"}, {"medicion": 99, "rp": "1"}):
             self.assertEqual(self.c.post("/api/chequeos/1", json=cuerpo).status_code, 400, cuerpo)
         self.assertEqual(self.c.post("/api/chequeos/1/cruzar").status_code, 400)        # rotativa
+
+    def test_cargar_pide_el_tambo_y_las_bajadas(self):
+        con = lambda n: xml(self.meds).replace(b'<farmprop name="working_vacuum">', b'<farmprop name="milking_units"><value>%s</value></farmprop><farmprop name="working_vacuum">' % n)  # noqa: E731
+        self.assertEqual(self.post(xml(self.meds), tambo_escrito="La Martina").status_code, 400)
+        r = self.post(xml(self.meds), unidades="")
+        self.assertEqual((r.status_code, r.json["pide_unidades"]), (409, True))
+        for datos, n in ((xml(self.meds), "12"), (con(b"16"), "30")):          # lo que dice el archivo manda sobre lo escrito
+            r = self.post(datos, unidades=n)
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("30 o 60", r.json["error"])
+        self.assertEqual(self.c.get("/api/chequeos").json["chequeos"], [])
+        self.assertEqual(self.post(con(b"60"), unidades="").json["que"], "nuevo")
+
+    def test_eliminar(self):
+        u = f"/api/chequeos/{self.post(xml(self.meds)).json['id']}"
+        self.assertEqual(self.c.post(u, json={"eliminar": True}).status_code, 400)
+        self.assertEqual(self.c.post(u, json={"eliminar": True, "tambo_escrito": "San José"}).status_code, 400)
+        self.assertEqual(self.c.get(u).status_code, 200)
+        self.assertEqual(self.c.post(u, json={"eliminar": True, "tambo_escrito": " LA PONDEROSA"}).status_code, 200)
+        self.assertEqual((self.c.get(u).status_code, self.c.post(u, json={"eliminar": True, "tambo_escrito": "la ponderosa"}).status_code), (404, 404))
+        with cm._con() as con:
+            self.assertEqual([tuple(x) for x in con.execute("SELECT tambo, que, dia, archivo, eliminado_por FROM eliminado")], [("ponderosa", "chequeo", "2026-01-14", "s.xml", "ana")])
+        self.assertEqual(self.post(xml(self.meds)).json["que"], "nuevo")          # se puede volver a cargar
+
+    def test_las_bajadas_de_cada_sala(self):
+        r = self.r
+        for sala, puestos, forma, comparten, da in (("convencional", 60, (2, 30), True, [30, 60]), ("convencional", 60, (2, 30), False, [60]), ("rotativa", 80, (1, 0), True, [80])):
+            with mock.patch.object(r.salas, "de", lambda t: mock.Mock(cantidad_puestos=lambda t: puestos)), mock.patch.object(r.tambos, "tipo_sala", lambda t: sala), \
+                    mock.patch.object(self.app, "_forma_unidades", lambda t, s: forma), mock.patch.object(r.unidades_config, "leer", lambda t, s: ({"compartidas": comparten}, None)):
+                self.assertEqual(self.bajadas("x"), da)
+        self.assertEqual([r._entero(x) for x in ("30", " 30 unidades", "2x30", "", None, "muchas")], [30, 30, None, None, None, None])
 
     def test_al_subir_busca_los_ordenos(self):
         self.cruza = True

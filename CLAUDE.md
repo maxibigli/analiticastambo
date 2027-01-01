@@ -6168,7 +6168,9 @@ administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina
     `templates/_chequeo.html`. La pantalla no calcula ningún número.
   * **Las cuentas son las mismas que las del chequeo del CRM** (`public/chequeo/read.js` y `calc.js`): comparadas con un archivo real, 13
     mediciones sin diferencias. Un cambio se hace en los dos lados y sube `vpr.VERSION`: lo guardado se recalcula desde el .xml original.
-  * Una sesión del VPR es un solo chequeo: repetir el archivo no duplica y uno con más mediciones lo completa. No se borra, se anula.
+  * Una sesión del VPR es un solo chequeo: repetir el archivo no duplica y uno con más mediciones lo completa. Se anula o (2.40, pedido del tambo) se elimina.
+  * **Cargar y eliminar piden escribir el nombre del tambo** (`mismo_tambo`), y las bajadas del chequeo tienen que ser las de la sala (`mismas_bajadas`,
+    `_bajadas` en `rutas/chequeo.py`): valen las unidades y, si dos puestos comparten una, también los puestos. Lo comprueba el servidor.
   * **El VPR no dice en qué unidad midió.** Sale de DelPro por RP y hora (`probar_cruce_vpr.cruzar`), solo en salas convencionales. La
     diferencia de reloj se deduce; con menos de 4 vacas que coincidan no asigna nada. Cambiar un RP tira el cruce y lo busca de nuevo.
   * **Sin probar contra DelPro real**: la búsqueda de ordeños solo corrió con ordeños simulados.
