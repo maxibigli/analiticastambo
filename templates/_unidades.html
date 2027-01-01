@@ -62,6 +62,10 @@
     /* La columna del día del cambio queda encuadrada; la unidad que se sigue lleva el color con que se dibuja. */
     #panel-unidades .uni-mapa th.uni-cambio, #panel-unidades .uni-mapa td.uni-cambio {
       border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+    /* El día de un chequeo de máquina o del trabajo que se hizo después: la misma línea que en los gráficos de Rutina. */
+    #panel-unidades .uni-svg .uni-chequeo { stroke: var(--text-primary); stroke-width: 1.3; stroke-dasharray: 5 4; opacity: .75; }
+    #panel-unidades .uni-svg .uni-chequeo-t { font-weight: 600; fill: var(--text-primary); }
+    #panel-unidades .uni-mapa th small { display: block; font-weight: 600; color: var(--text-primary); }
     #panel-unidades button.uni-chica[style] { border-left-width: 5px; }
     /* El selector de unidades: plegado; una casilla por unidad (hasta diez tildadas) y la de la media del tambo, que no cuenta. */
     #panel-unidades .uni-elegir { margin: 4px 0 14px; }
@@ -328,6 +332,8 @@
     }
   }
 
+  document.addEventListener?.('marcas-chequeo', () => { if (E.datos && E.tambo === tamboActual) pintarTodo(); });
+
   function otraVuelta() {
     if (E.esperas++ < VUELTAS) E.reintento = setTimeout(() => pedir(true), 5000);
     else pintarInfo();
@@ -548,7 +554,7 @@
           Solo las que sigo${lista.length ? ` (${lista.join(', ')})` : ''}</label></div>
       <div class="uni-tabla"><table class="uni-mapa">
         <thead><tr><th>Unidad</th>${d.dias.map((dia, j) => `<th${j === cambio ? ' class="uni-cambio" title="Día del cambio"' : ''}>`
-          + `${diaSemana(dia)}<br>${diaMes(dia)}</th>`).join('')}</tr></thead>
+          + `${diaSemana(dia)}<br>${diaMes(dia)}${chequeos(dia) ? `<small>${chequeos(dia)}</small>` : ''}</th>`).join('')}</tr></thead>
         <tbody>${filas.map(([u, i]) => `<tr><th scope="row"><button type="button" class="uni-chica" data-unidad="${u}"${marca(u)}>${u}</button></th>
           ${d.dias.map((dia, j) => celda(u, i, dia, j)).join('')}</tr>`).join('')}</tbody>
       </table></div>
@@ -569,6 +575,9 @@
   const sinElegir = () => elegidas() === null;
   // Las que se siguen: las tildadas o, sin haber elegido, las tres de peor puntaje.
   const seguidas = () => elegidas() || E.datos.unidades.filter(u => u.puntaje != null).slice(0, 3).map(u => u.unidad);
+  // «Chequeo», «Trabajo» o los dos, si ese día hubo; '' si no. Las trae `marcasChequeo` (marcas_chequeo.js).
+  const chequeos = dia => typeof marcasChequeo === 'function' ? marcasChequeo().filter(m => m.dia === dia).map((m, i) => i ? m.que.toLowerCase() : m.que).join(' y ') : '';
+
   // Lugar del día del cambio entre los días que se ven (-1: no hay día del cambio, o no está en el período).
   const posCambio = () => E.cambio ? E.datos.dias.indexOf(E.cambio) : -1;
   const unir = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}`;
@@ -738,6 +747,9 @@
     dias.forEach((dia, j) => p.push(`<text x="${cx(j)}" y="${yAbajo + 15}" text-anchor="middle">${diaSemana(dia)}</text>`
       + `<text x="${cx(j)}" y="${yAbajo + 28}" text-anchor="middle">${diaMes(dia)}</text>`));
     p.push(`<line class="uni-eje" x1="${x0}" x2="${x1}" y1="${yAbajo}" y2="${yAbajo}"/>`);
+    // Los chequeos y los trabajos que caen en el período. Dos el mismo día van en un solo rótulo.
+    dias.forEach((dia, j) => { if (chequeos(dia)) p.push(`<line class="uni-chequeo" x1="${cx(j)}" x2="${cx(j)}" y1="${yArriba}" y2="${yAbajo}"/>`
+      + `<text class="uni-chequeo-t" x="${cx(j)}" y="${yArriba - 4}" text-anchor="${j < n - 1 || n === 1 ? j ? 'middle' : 'start' : 'end'}">${chequeos(dia)}</text>`); });
     if (ref && trazo(ref)) p.push(`<path class="uni-ref" d="${trazo(ref)}"/>`);
 
     if (modo === 'barras' && apilado) {

@@ -135,7 +135,7 @@ function pintarFlujos(d) {
   ].map(([t, cifras]) => `<section><h3>${t}</h3><div>${cifras.map(([l, v]) =>
     `<p><b>${v}</b><span>${l}</span></p>`).join('')}</div></section>`).join('');
 
-  const labels = dias.map(x => etiquetaDia(x.fecha));
+  const labels = conFechas(dias.map(x => x.fecha), dias.map(x => etiquetaDia(x.fecha)));
 
   const oRet = baseOpts(true);
   oRet.interaction = { mode: 'index', intersect: false };
@@ -364,7 +364,7 @@ function dibujarRodeos() {
   o.plugins.legend.display = false;      // las casillas de arriba ya dicen qué rodeo es cada color
   o.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${rodNum(m, it.parsed.y)} ${m.dur ? '' : m.u}` } };
   chartRodEvol = graficoTipado('chart-rod-evolucion', chartRodEvol,
-    D.dias.map(f => etiquetaDia(f) + (D.parciales.has(f) ? '*' : '')), datasets, o, rodTipo);
+    conFechas(D.dias, D.dias.map(f => etiquetaDia(f) + (D.parciales.has(f) ? '*' : ''))), datasets, o, rodTipo);
   document.getElementById('rod-parciales').textContent = D.parciales.size
     ? `* Día parcial (${[...D.parciales].map(f => opDia(f).replace('-', '/')).join(', ')}): tiene muy pocos ordeños contra un día normal. `
       + 'Los flujos y la duración son comparables; ordeños, vacas y kg no.'

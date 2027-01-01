@@ -37,6 +37,10 @@
   #page-chequeo input.chq-rp { width: 84px; padding: 5px 7px; }
   #page-chequeo textarea { width: 100%; min-height: 74px; padding: 9px 11px; font: inherit; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; }
   #page-chequeo .chq-pie { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--text-secondary); }
+  #page-chequeo .chq-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 18px 22px; margin: 6px 0 14px; }
+  #page-chequeo .chq-mini article { min-width: 0; }
+  #page-chequeo .chq-mini h4 { margin: 0; font-size: 14px; }
+  #page-chequeo .chq-mini p { margin: 2px 0 0; }
   #page-chequeo .chq-barra { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--accent); }
   #page-chequeo .chq-cruce td { min-width: 76px; }
   #page-chequeo .chq-cruce td:first-child { min-width: 190px; }
@@ -106,9 +110,9 @@
 </div>
 <section class="rend-g" id="chq-historico" hidden>
   <div class="graf-cab" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between">
-    <h3>Cómo viene la máquina</h3><label style="font-size:13px">Ver <select id="chq-medida"></select></label>
+    <h3>Cómo viene la máquina</h3><span class="aviso">Promedio de las vacas medidas en cada chequeo. La franja es el rango de referencia.</span>
   </div>
-  <div id="chq-grafico"></div>
+  <div id="chq-grafico" class="chq-mini"></div>
   <div class="rend-tabla" id="chq-lista"></div>
 </section>
 <div id="chq-detalle" hidden></div>
@@ -138,6 +142,7 @@
       const r = await pedirJSON(url());
       if (t !== turno) return;
       lista = r.chequeos;
+      olvidarMarcasChequeo();
       decir('');
     } catch (e) { if (t === turno) decir('No se pudieron leer los chequeos: ' + e.message); return; }
     $('chq-vacio').hidden = lista.length > 0;
@@ -147,26 +152,56 @@
     if (id != null) await ver(id, t); else { abierto = d = null; $('chq-detalle').hidden = true; }
   }
 
+  // Un gráfico de líneas chico. `ps`: [{dia, v, id?, n?}] del más viejo al más nuevo (v null = ese día no hay dato y la línea se corta).
+  // `marcas`: [{dia, que}], una raya vertical por cada una.
+  function lineas({ ps, lo, hi, unidad, nombre, bajo, marcas = [] }) {
+    const W = 420, H = 190, izq = 40, der = W - 12, arr = 26, aba = H - 24, t = iso => Date.parse(iso + 'T12:00');
+    const con = ps.filter(p => p.v != null), vs = con.map(p => p.v).concat([lo, hi].filter(x => x != null)), min = Math.min(...vs), max = Math.max(...vs), ejes = [lo, hi].filter(x => x != null);
+    // Sin rango de referencia el eje abarca al menos un tercio del valor: si no, una variación de todos los días parece un salto.
+    const mar = Math.max((max - min) * .2, ejes.length ? .1 : (max * .35 - (max - min)) / 2, .1);
+    const a = Math.max(0, bajo ? 0 : min - mar), b = max + mar, t0 = t(ps[0].dia), t1 = t(ps[ps.length - 1].dia);
+    const X = iso => t1 === t0 ? (izq + der) / 2 : izq + 14 + (t(iso) - t0) / (t1 - t0) * (der - izq - 28), Y = v => aba - (v - a) / (b - a) * (aba - arr), fijo = x => x.toFixed(1);
+    let s = lo != null || hi != null ? `<rect x="${izq}" width="${der - izq}" y="${fijo(Y(hi ?? b))}" height="${fijo(Y(lo ?? a) - Y(hi ?? b))}" fill="var(--accent)" opacity=".1"/>` : '';
+    for (const v of ejes.length ? ejes : (num(min) === num(max) || Y(min) - Y(max) < 12 ? [max] : [min, max])) s += `<line x1="${izq}" x2="${der}" y1="${fijo(Y(v))}" y2="${fijo(Y(v))}" stroke="var(--text-secondary)" stroke-dasharray="4 4" opacity=".5"/><text x="${izq - 6}" y="${fijo(Y(v) + 4)}" text-anchor="end">${num(v)}</text>`;
+    marcas.filter(m => m.dia >= ps[0].dia && m.dia <= ps[ps.length - 1].dia).forEach((m, i) => { const x = X(m.dia), fin = x > W * .7;
+      s += `<line x1="${fijo(x)}" x2="${fijo(x)}" y1="${arr}" y2="${aba}" stroke="var(--text-primary)" stroke-dasharray="5 4" opacity=".7"/><text x="${fijo(x + (fin ? -4 : 4))}" y="${12 + 11 * (i % 2)}" text-anchor="${fin ? 'end' : 'start'}">${m.que}</text>`; });
+    let trazo = '', abierto = false;
+    for (const p of ps) { if (p.v == null) { abierto = false; continue; } trazo += `${abierto ? 'L' : 'M'}${fijo(X(p.dia))} ${fijo(Y(p.v))}`; abierto = true; }
+    s += `<path d="${trazo}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round"/>`;
+    const chico = ps.length > 12, cada = new Set(con.length < 7 ? con : [con[0], con[con.length - 1]]);
+    con.forEach(p => { const x = fijo(X(p.dia)), y = Y(p.v);
+      s += `<g${p.id ? ` data-abrir="${p.id}" style="cursor:pointer"` : ''}><title>${dia(p.dia)}: ${num(p.v)} ${unidad}${p.n ? ` en ${p.n} vacas` : ''}</title><circle cx="${x}" cy="${fijo(y)}" r="${chico ? 7 : 13}" fill="transparent"/><circle cx="${x}" cy="${fijo(y)}" r="${chico ? 2.4 : p.id === abierto ? 6 : 4.5}" fill="var(--accent)" stroke="var(--surface-1)" stroke-width="${chico ? 0 : 2}"/>`
+        + (!chico && cada.has(p) ? `<text x="${x}" y="${fijo(y - 10)}" text-anchor="middle" style="fill:var(--text-primary);font-weight:600">${num(p.v)}</text>` : '') + '</g>'; });
+    const rot = [ps[0], ps[ps.length - 1]].filter((p, i, l) => !i || p.dia !== l[0].dia);
+    rot.forEach((p, i) => { s += `<text x="${rot.length === 1 ? fijo(X(p.dia)) : i ? der : izq}" y="${H - 6}" text-anchor="${rot.length === 1 ? 'middle' : i ? 'end' : 'start'}">${dia(p.dia)}</text>`; });
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escHtml(nombre)}, del ${dia(ps[0].dia)} al ${dia(ps[ps.length - 1].dia)}">${s}</svg>`;
+  }
+  // Qué dice la línea, con palabras: contra el chequeo anterior y cuántas veces quedó fuera del rango.
+  function tendencia(k, ps, lo, hi, unidad) {
+    const fuera = p => lo != null && p.v < lo || hi != null && p.v > hi, u = ps[ps.length - 1], a = ps[ps.length - 2], limite = lo != null || hi != null;
+    const donde = limite ? (fuera(u) ? 'Fuera del rango' : 'Dentro del rango') : '';
+    if (!a) return donde ? donde + '.' : '';
+    const dif = Number(num(u.v).replace(/\./g, '').replace(',', '.')) - Number(num(a.v).replace(/\./g, '').replace(',', '.'));
+    const cambio = Math.abs(dif) < .05 ? 'igual que' : `${dif > 0 ? 'subió' : 'bajó'} ${num(Math.abs(dif))} ${unidad} contra`, n = ps.filter(fuera).length;
+    return `${donde ? donde + ', ' : ''}${donde ? cambio : cambio[0].toUpperCase() + cambio.slice(1)} el ${dia(a.dia)}.${limite && ps.length > 2 ? ` Fuera en ${n} de ${ps.length} chequeos.` : ''}`;
+  }
+
+  // Lo mismo que se ve en los chequeos, pero en todos los ordeños y día por día.
+  function diario() {
+    const x = d.analisis?.diario;
+    if (!x || !x.dias.length) return '';
+    const marcas = [{ dia: d.dia, que: 'Chequeo' }, ...(d.trabajo ? [{ dia: d.trabajo.fecha, que: d.trabajo.fecha === d.dia ? 'y trabajo' : 'Trabajo' }] : [])];
+    return `<section class="rend-g"><h3>Día por día en DelPro</h3><p class="aviso" style="margin:0 0 10px">Todos los ordeños de la sala, de dos semanas antes a dos después. La raya marca el chequeo${d.trabajo ? ' y el trabajo' : ''}.</p>
+      <div class="chq-mini">${d.analisis.sala.map(m => `<article><h4>${m.titulo}</h4><p class="aviso">${m.unidad}</p>${lineas({ ps: x.dias.map((f, i) => ({ dia: f, v: x.medidas[m.clave][i] })), unidad: m.unidad, nombre: m.titulo, marcas })}</article>`).join('')}</div></section>`;
+  }
+
   function pintarHistorico() {
-    const [k, nombre, unidad, lo, hi] = MEDIDAS.find(m => m[0] === $('chq-medida').value) || MEDIDAS[0];
-    const ps = lista.filter(c => !c.anulado_en && c.resumen.promedios[k] != null).map(c => ({ id: c.id, t: Date.parse(c.dia + 'T12:00'), dia: c.dia, v: c.resumen.promedios[k] / (k === 'duracion' ? 60 : 1), n: c.resumen.vacas })).reverse();
-    if (!ps.length) $('chq-grafico').innerHTML = `<p class="aviso">Ningún chequeo tiene ${escHtml(nombre.toLowerCase())}.</p>`;
-    else {
-      const W = 900, H = 230, vs = ps.map(p => p.v).concat([lo, hi].filter(x => x != null)), min = Math.min(...vs), max = Math.max(...vs), mar = Math.max((max - min) * .18, 1);
-      const a = Math.max(0, min - mar), b = max + mar, t0 = ps[0].t, t1 = ps[ps.length - 1].t;
-      const X = t => t1 === t0 ? W / 2 : 90 + (t - t0) / (t1 - t0) * (W - 170), Y = v => H - 34 - (v - a) / (b - a) * (H - 60);
-      let s = lo != null || hi != null ? `<rect x="50" width="${W - 60}" y="${Y(hi ?? b)}" height="${Y(lo ?? a) - Y(hi ?? b)}" fill="var(--accent)" opacity=".09"/>` : '';
-      for (const v of [lo, hi]) if (v != null) s += `<line x1="50" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--text-secondary)" stroke-dasharray="4 4" opacity=".6"/><text x="44" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
-      s += `<path d="${ps.map((p, i) => (i ? 'L' : 'M') + X(p.t) + ' ' + Y(p.v)).join('')}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
-      let ultimo = -1e9;
-      ps.forEach(p => {
-        const x = X(p.t), entra = x - ultimo > 88;
-        if (entra) ultimo = x;
-        s += `<g data-abrir="${p.id}" style="cursor:pointer"><title>${dia(p.dia)}: ${num(p.v)} ${unidad} en ${p.n} vacas</title><circle cx="${x}" cy="${Y(p.v)}" r="14" fill="transparent"/><circle cx="${x}" cy="${Y(p.v)}" r="${p.id === abierto ? 7 : 5}" fill="var(--accent)" stroke="var(--surface-1)" stroke-width="2"/>`
-          + (entra ? `<text x="${x}" y="${Y(p.v) - 13}" text-anchor="middle" style="fill:var(--text-primary);font-weight:600">${num(p.v)}</text><text x="${x}" y="${H - 10}" text-anchor="middle">${dia(p.dia).slice(4)}</text>` : '') + '</g>';
-      });
-      $('chq-grafico').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escHtml(nombre)} en cada chequeo">${s}</svg><p class="aviso" style="margin:2px 0 12px">Promedio de las vacas medidas, en ${unidad}.${lo != null || hi != null ? ' La franja es el rango de referencia.' : ''}${ps.length < 2 ? ' Con el próximo chequeo se va a ver cómo cambia.' : ''}</p>`;
-    }
+    const vivos = lista.filter(c => !c.anulado_en).reverse();
+    $('chq-grafico').innerHTML = MEDIDAS.map(([k, nombre, unidad, lo, hi]) => {
+      const por = k === 'duracion' ? 60 : 1, ps = vivos.filter(c => c.resumen.promedios[k] != null).map(c => ({ dia: c.dia, v: c.resumen.promedios[k] / por, id: c.id, n: c.resumen.vacas }));
+      if (!ps.length) return `<article><h4>${nombre}</h4><p class="aviso">Ningún chequeo lo tiene.</p></article>`;
+      return `<article><h4>${nombre}, ${unidad}</h4>${lineas({ ps, lo, hi, unidad, nombre, bajo: ['bimodal', 'sobreordeno'].includes(k) })}<p class="aviso">${tendencia(k, ps, lo, hi, unidad)}</p></article>`;
+    }).join('');
     $('chq-lista').innerHTML = '<table><thead><tr><th>Chequeo</th><th>Resultado</th><th>Vacas</th>' + MEDIDAS.map(m => `<th>${m[1]}, ${m[2]}</th>`).join('') + '<th>Nota</th></tr></thead><tbody>'
       + lista.map(c => `<tr class="${c.id === abierto ? 'chq-abierto' : ''} ${c.anulado_en ? 'chq-fuera' : ''}"><td><button type="button" class="chq-link" data-abrir="${c.id}">${dia(c.dia)}</button></td><td>${c.anulado_en ? 'Anulado' : pill(c.resumen.estado)}</td><td>${c.resumen.vacas}</td>`
         + MEDIDAS.map(([m]) => `<td>${valor(m, c.resumen.promedios[m])}</td>`).join('') + `<td>${escHtml(c.nota.slice(0, 60))}${c.nota.length > 60 ? '…' : ''}</td></tr>`).join('') + '</tbody></table>';
@@ -199,7 +234,7 @@
 
   // Hay que volver a cruzar: nunca se hizo, es de antes del diagnóstico, o todavía faltan días de «después» y ya pasó otro.
   const falta = r => {
-    if (!r.analisis || !('diagnostico' in r.analisis)) return true;
+    if (!r.analisis || !('diagnostico' in r.analisis) || !('diario' in r.analisis)) return true;
     const DIA = 864e5, hecho = Date.parse(r.analisis.en), ultimo = Date.parse(r.trabajo?.fecha ?? r.dia), hay = Date.parse((r.trabajo ? r.analisis.trabajo?.despues?.[1] : r.analisis.despues?.hasta) ?? r.dia);
     return Date.now() - hecho > 12 * 36e5 && hay < ultimo + 14 * DIA && hecho < ultimo + 30 * DIA;
   };
@@ -209,6 +244,7 @@
     try {
       const r = await pedirJSON(url('/' + id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
       if (t !== turno) return;
+      if ('trabajo' in cuerpo || 'anular' in cuerpo) olvidarMarcasChequeo();
       if ('rp' in cuerpo || 'usa' in cuerpo || 'trabajo' in cuerpo) buscadas.delete(id);
       decir('');
       recibir(r);
@@ -368,7 +404,7 @@
         ${d.avisos.map(a => `<p class="aviso">${escHtml(a)}</p>`).join('')}</section>
       ${trabajos()}
       <section class="rend-g"><h3>Qué encontró el VPR</h3>${r.hallazgos.map(h => `<div class="chq-hallazgo"><div>${pill(h.estado)}</div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)}</p>${h.accion ? `<p class="chq-accion">${escHtml(h.accion)}</p>` : ''}</div>`).join('') || '<p class="aviso">Ninguna medición sirve para los promedios.</p>'}</section>
-      ${problemas()}${cruceSala()}${cruceUnidades()}${hecho()}
+      ${problemas()}${diario()}${cruceSala()}${cruceUnidades()}${hecho()}
       <section class="rend-g"><h3>Vaca por vaca</h3><p class="aviso" style="margin:0 0 10px">${delpro()}</p>
         <div class="rend-tabla"><table><thead><tr><th>N.º</th><th>RP</th>${hay ? '<th>Unidad</th><th>Puesto</th><th>Leche, kg</th><th>Flujo pico, kg/min</th>' : ''}<th>Duración, min</th><th>Estímulo, s</th><th>Curva bimodal, s</th><th>Vacío a flujo máx., kPa</th><th>Vacío final, kPa</th><th>Sobre­ordeño, s</th><th>Caídas</th><th>En los promedios</th></tr></thead><tbody>
         ${d.mediciones.map(m => { const o = m.delpro || {}, c = (k, t) => `<td class="${m.sirve ? m.estados[k] || '' : ''}">${t}</td>`;
@@ -418,8 +454,6 @@
     finally { boton.disabled = false; $('chq-archivo').value = ''; }
   }
 
-  $('chq-medida').innerHTML = MEDIDAS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('');
-  $('chq-medida').addEventListener('change', () => { if (lista) pintarHistorico(); });
   $('chq-subir').addEventListener('click', () => $('chq-archivo').click());
   $('chq-archivo').addEventListener('change', e => subir(e.target.files[0]));
   pag.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); pag.classList.add('chq-soltar'); } });

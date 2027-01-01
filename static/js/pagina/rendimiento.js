@@ -202,7 +202,7 @@ async function cargarRetiradasVsRutina(desde, hasta, retiradasDeFecha) {
     o.scales.y1.max = 100;
     chartRendRfRutina = dibujar('chart-rend-rf-rutina', chartRendRfRutina, {
       type: 'bar',
-      data: { labels: puntos.map(p => etiquetaDia(p.fecha)), datasets: [
+      data: { labels: conFechas(puntos.map(p => p.fecha), puntos.map(p => etiquetaDia(p.fecha))), datasets: [
         { type: 'bar', label: 'Retiradas forzadas (tambo)',
           data: puntos.map(p => retiradasDeFecha(p.fecha)),
           backgroundColor: SERIES[1], maxBarThickness: 34, borderRadius: 3, order: 2 },
@@ -503,7 +503,7 @@ async function cargarRendimiento() {
     oIdent.scales.y.suggestedMax = 100;
     chartRendIdent = dibujar('chart-rend-identificacion', chartRendIdent, {
       type: 'bar',
-      data: { labels: (ident || []).map(x => etiquetaDia(x.fecha)), datasets: [
+      data: { labels: conFechas((ident || []).map(x => x.fecha), (ident || []).map(x => etiquetaDia(x.fecha))), datasets: [
         { type: 'bar', label: 'Ordeños sin identificar', yAxisID: 'y1',
           data: (ident || []).map(x => x.desconocidos),
           backgroundColor: SERIES[5], maxBarThickness: 26, borderRadius: 3 },
@@ -512,7 +512,7 @@ async function cargarRendimiento() {
       options: oIdent,
     });
 
-    const labelsVacas = fechasVacas.map(etiquetaDia);
+    const labelsVacas = conFechas(fechasVacas, fechasVacas.map(etiquetaDia));
     const oVacasPuesto = baseOpts(false);
     oVacasPuesto.scales.y.title = { display: true, text: 'vacas/puesto' };
     chartRendVacasPuesto = dibujar('chart-rend-vacas-puesto', chartRendVacasPuesto, {
@@ -654,7 +654,7 @@ async function cargarRendimiento() {
     };
     chartRendOrdeniosHoraEvolucion = dibujar('chart-rend-ordenios-hora-evolucion', chartRendOrdeniosHoraEvolucion, {
       type: 'line',
-      data: { labels: fechasPerm.map(etiquetaDia), datasets: [...datasetsOH, datasetPromedioOH] },
+      data: { labels: conFechas(fechasPerm, fechasPerm.map(etiquetaDia)), datasets: [...datasetsOH, datasetPromedioOH] },
       options: oOrdeniosHoraEvol,
     });
 
@@ -693,7 +693,7 @@ async function cargarRendimiento() {
     };
     chartRendRetiradasEvolucion = dibujar('chart-rend-retiradas-evolucion', chartRendRetiradasEvolucion, {
       type: 'line',
-      data: { labels: fechasPerm.map(etiquetaDia),
+      data: { labels: conFechas(fechasPerm, fechasPerm.map(etiquetaDia)),
               datasets: [...datasetsPct, datasetPromedioPct] },
       options: oRetiradasEvol,
     });
@@ -715,7 +715,7 @@ async function cargarRendimiento() {
     oVacasHoraSala.scales.y.title = { display: true, text: 'vacas/hora' };
     chartRendVacasHoraSala = dibujar('chart-rend-vacas-hora-sala', chartRendVacasHoraSala, {
       type: 'line',
-      data: { labels: fechasSes.map(etiquetaDia), datasets: [
+      data: { labels: conFechas(fechasSes, fechasSes.map(etiquetaDia)), datasets: [
         ...turnos.map((t, i) => linea(`${t}º ordeñe`,
           fechasSes.map(f => (ordHoraTurno[t] || {})[f] ?? null), SERIES[i % SERIES.length])),
         linea('Promedio del día', fechasSes.map(f => {
@@ -857,7 +857,7 @@ async function cargarRendimiento() {
       chartRendRetiradasGrupoSesion = dibujar('chart-rend-retiradas-grupo-sesion',
         chartRendRetiradasGrupoSesion, {
           type: 'line',
-          data: { labels: rfFechasAsc.map(etiquetaDia), datasets: [...datasets, prom] },
+          data: { labels: conFechas(rfFechasAsc, rfFechasAsc.map(etiquetaDia)), datasets: [...datasets, prom] },
           options: oRF,
         });
       document.getElementById('rend-rf-nota').textContent = sel.value
@@ -881,7 +881,7 @@ async function cargarRendimiento() {
     oPerm.scales.y.title = { display: true, text: 'horas' };
     chartRendPermanencia = dibujar('chart-rend-permanencia', chartRendPermanencia, {
       type: 'line',
-      data: { labels: fechasPerm.map(etiquetaDia), datasets: gruposPerm.map((g, i) =>
+      data: { labels: conFechas(fechasPerm, fechasPerm.map(etiquetaDia)), datasets: gruposPerm.map((g, i) =>
         linea(g, fechasPerm.map(f => {
           const v = permPorDiaGrupo[f][g];
           return v != null ? Math.round(10 * v) / 10 : null;

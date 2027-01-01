@@ -80,7 +80,7 @@ def analizar(columnas, filas, dia: dt.date, rangos: dict, forma: tuple, cfg: dic
     mediciones con su ordeño encontrado, [{n, rp, unidad}]. `mediciones`: todas las del VPR, [{n, usa, a, unidad, puesto, inicio}].
     `trabajo`: {fecha, unidades, que}, y `hasta` el último día completo, para ver si sirvió."""
     desde, (lados, por_lado) = rangos["antes"][0], forma
-    res = {"dia": dia.isoformat(), "avisos": [], "diagnostico": None, "trabajo": None, "sala": [], "turnos": [], "sectores": [], "unidades": [], "vacas": {},
+    res = {"dia": dia.isoformat(), "avisos": [], "diagnostico": None, "trabajo": None, "sala": [], "diario": None, "turnos": [], "sectores": [], "unidades": [], "vacas": {},
            **{k: {"desde": r[0].isoformat(), "hasta": r[1].isoformat(), "ordenos": 0} if r else None for k, r in rangos.items()}}
     i = {k: columnas.index(k) for k in ("hora", "dia", "puesto")}
     filas = [[devolucion._fecha(x) if k == i["hora"] else x for k, x in enumerate(f)] for f in filas if f[i["puesto"]] and f[i["dia"]] is not None]
@@ -106,8 +106,16 @@ def analizar(columnas, filas, dia: dt.date, rangos: dict, forma: tuple, cfg: dic
             if k == "antes" and m is not None and valor is not None:
                 junta[m].append(valor)
         return [_media(junta[n], MIN_ORDENOS) for n in numeros]
+    # Día por día, con el del chequeo incluido. Un día con pocos ordeños queda en blanco.
+    fechas = [desde + dt.timedelta(days=k) for k in range((max(en) - desde).days + 1)]
+    res["diario"] = {"dias": [f.isoformat() for f in fechas], "medidas": {}}
     for clave, titulo, hallazgo, unidad in MEDIDAS:
         x = v[clave]
+        del_dia = collections.defaultdict(list)
+        for f, valor in zip(en, x):
+            if valor is not None:
+                del_dia[f].append(valor)
+        res["diario"]["medidas"][clave] = [_media(del_dia[f], MIN_ORDENOS) for f in fechas]
         antes = _media([a for a, k in zip(x, cual) if k == "antes"], MIN_ORDENOS)
         if antes is not None:
             res["sala"].append({"clave": clave, "titulo": titulo, "hallazgo": hallazgo, "unidad": unidad, "antes": antes,

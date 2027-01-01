@@ -41,7 +41,7 @@ function pintarEvolucion() {
   o.plugins.tooltip = { callbacks: { label: it => ` ${it.dataset.label}: ${Math.round(it.parsed.y)}%` } };
   chartEvolucion = dibujar('chart-evolucion', chartEvolucion, {
     type: 'line',
-    data: { labels: puntos.map(p => diaEvolucion(p.fecha)),
+    data: { labels: conFechas(puntos.map(p => p.fecha), puntos.map(p => diaEvolucion(p.fecha))),
             datasets: series.filter(s => s.clave === 'score' || vistos.has(s.clave)).map(s =>
               linea(s.clave === 'score' ? 'Nota de la rutina' : s.label, puntos.map(p => p[s.clave]), SERIES[s.k],
                     s.ancho ? { borderWidth: s.ancho } : {})) },
@@ -142,7 +142,7 @@ function pintarRendimientoLinea(puntos) {
   Object.assign(o.scales.y, { min: 0, max: 100 });
   chartRendimientoLinea = dibujar('chart-rendimiento-linea', chartRendimientoLinea, {
     type: 'line',
-    data: { labels: validas.map(p => diaEvolucion(p.fecha)), datasets: [
+    data: { labels: conFechas(validas.map(p => p.fecha), validas.map(p => diaEvolucion(p.fecha))), datasets: [
       linea('Nota de la rutina (%)', validas.map(p => p.score), SERIES[0]),
       linea('Vacas por hora', validas.map(p => p.vacas_por_hora), SERIES[3], { yAxisID: 'y1' }),
     ] },
@@ -152,7 +152,7 @@ function pintarRendimientoLinea(puntos) {
   document.getElementById('evolucion-forzadas').hidden = !conForzadas.length;      // no todas las salas las registran
   if (conForzadas.length) chartEvolucionForzadas = dibujar('chart-evolucion-forzadas', chartEvolucionForzadas, {
     type: 'bar',
-    data: { labels: conForzadas.map(p => diaEvolucion(p.fecha)), datasets: [
+    data: { labels: conFechas(conForzadas.map(p => p.fecha), conForzadas.map(p => diaEvolucion(p.fecha))), datasets: [
       { label: 'Retiradas forzadas', data: conForzadas.map(p => p.retiradas_forzadas), backgroundColor: SERIES[0], maxBarThickness: 26, borderRadius: 3 }] },
     options: baseOpts(false),
   });

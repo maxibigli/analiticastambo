@@ -156,6 +156,14 @@ def listar(tambo: str) -> list:
                  "resumen": _al_dia(con, f)[1] if f["version"] != vpr.VERSION else json.loads(f["resumen"])} for f in filas]
 
 
+def dias(tambo: str) -> list:
+    """Los días de chequeo y los del trabajo que se hizo después, para marcarlos en otros gráficos. Sin los anulados."""
+    with _con() as con:
+        filas = con.execute("SELECT dia, trabajo FROM chequeo WHERE tambo = ? AND anulado_en IS NULL", (tambo,)).fetchall()
+    marcas = {(f["dia"], "Chequeo") for f in filas} | {(json.loads(f["trabajo"])["fecha"], "Trabajo") for f in filas if f["trabajo"]}
+    return [{"dia": dia, "que": que} for dia, que in sorted(marcas)]
+
+
 def ver(tambo: str, id_) -> dict:
     with _con() as con:
         fila = _fila(con, tambo, id_)

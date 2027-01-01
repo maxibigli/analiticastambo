@@ -114,6 +114,17 @@ class Guardado(ConBase):
         cm.trabajar("ponderosa", id_, None, None, None)
         self.assertIsNone(cm.ver("ponderosa", id_)["trabajo"])
 
+    def test_los_dias_para_marcar_en_otros_graficos(self):
+        a, b = self.subir()["id"], self.subir(xml(self.meds, sesion="s2"))["id"]
+        cm.trabajar("ponderosa", a, "2026-01-20", [3], "")
+        esperado = [{"dia": "2026-01-14", "que": "Chequeo"}, {"dia": "2026-01-20", "que": "Trabajo"}]
+        self.assertEqual(cm.dias("ponderosa"), esperado)          # dos chequeos del mismo día, una marca
+        self.assertEqual(cm.dias("san_jose"), [])
+        cm.anular("ponderosa", a, "ana")
+        self.assertEqual(cm.dias("ponderosa"), esperado[:1])
+        cm.anular("ponderosa", b, "ana")
+        self.assertEqual(cm.dias("ponderosa"), [])
+
     def test_una_base_de_la_version_anterior_sigue_andando(self):
         id_ = self.subir()["id"]
         import contextlib
@@ -247,6 +258,7 @@ class Rutas(ConBase):
         self.assertEqual(self.c.get("/api/chequeos").json["chequeos"][0]["id"], r.json["id"])
         self.assertEqual(self.c.get(u).json["resumen"]["vacas"], 4)
         self.assertEqual(self.c.get(u + "/archivo").data, xml(self.meds))
+        self.assertEqual(self.c.get("/api/chequeos/dias").json["marcas"], [{"dia": "2026-01-14", "que": "Chequeo"}])
         self.assertEqual(self.c.post(u, json={"nota": "hola"}).json["nota"], "hola")
         self.assertEqual(self.c.post(u, json={"trabajo": {"fecha": "2026-01-15", "unidades": [4], "que": ""}}).json["trabajo"]["unidades"], [4])
         self.assertEqual(self.c.post(u, json={"trabajo": {"fecha": "2026-01-15", "unidades": "4"}}).status_code, 400)

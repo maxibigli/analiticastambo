@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.30", "2026-12-31", (
+        "Chequeo de máquina: un gráfico de líneas por cada medida, con todos los chequeos, y dice si mejoró contra el anterior.",
+        "También muestra día por día lo que registra DelPro, de dos semanas antes a dos después del chequeo.",
+        "Los días de chequeo y de trabajo quedan marcados en los gráficos por día de Rutina y en Unidades.",
+    )),
     ("2.29", "2026-12-31", (
         "Chequeo de máquina: dice qué conviene revisar primero. Cruza el VPR con todos los ordeños y separa si el problema es de una unidad, un puesto, un sector, un turno, las vacas o toda la sala.",
         "Cada problema trae causas posibles y qué ir a mirar, con la fuente de donde sale. También avisa desde qué día falla una unidad y si parece la unidad o el medidor.",

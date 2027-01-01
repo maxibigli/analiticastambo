@@ -70,6 +70,13 @@ class Cruce(unittest.TestCase):
         self.assertAlmostEqual(b["antes"], 35, delta=3)
         self.assertEqual((self.r["antes"]["ordenos"], self.r["despues"]["ordenos"]), (5600, 5600))
 
+    def test_dia_por_dia(self):
+        d = self.r["diario"]
+        self.assertEqual((d["dias"][0], d["dias"][14], d["dias"][-1], len(d["dias"])), ("2026-03-06", "2026-03-20", "2026-04-03", 29))
+        x = d["medidas"]["deslizamientos"]
+        self.assertGreater(sum(x[:14]) / 14, sum(x[15:]) / 14 + 2)          # la unidad 7 se arregló el día del chequeo
+        self.assertEqual(analizar(self.filas[:410])["diario"]["medidas"]["patadas"][1], None)          # 10 ordeños no alcanzan
+
     def test_por_sector_y_sin_sectores(self):
         d = self.medida("deslizamientos")
         self.assertEqual([s["puestos"] for s in self.r["sectores"]], ["1–5 y 11–15", "6–10 y 16–20"])

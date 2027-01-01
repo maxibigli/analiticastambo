@@ -72,6 +72,13 @@ def api_chequeos():
     return jsonify({"chequeos": chequeo_maquina.listar(nucleo._tambo_del_request()), "limites": vpr.LIM})
 
 
+@nucleo.app.get(f"{_RAIZ}/dias")
+@auth.requiere_rol("admin")
+def api_chequeos_dias():
+    """Para marcar los chequeos en los gráficos de Rutina y de Unidades."""
+    return jsonify({"marcas": chequeo_maquina.dias(nucleo._tambo_del_request())})
+
+
 @nucleo.app.post(_RAIZ)
 @auth.requiere_rol("admin")
 def api_chequeos_subir():

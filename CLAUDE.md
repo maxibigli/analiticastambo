@@ -6182,5 +6182,7 @@ administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina
   * **Toda causa lleva una fuente que se haya leído** (o «criterio propio»). DeLaval no publica cómo interpretar el VPR y no se leyó ningún
     número del INTA: no atribuírselos. Investigación completa: `docs/causas-de-fallas-en-el-ordeno.md`.
   * «Qué se hizo y si sirvió» (`chequeo.trabajo`): contra las unidades sin tocar. El informe A4 se arma al imprimir (`informe()` en la plantilla).
-  * Falta: el chequeo estático y marcar los chequeos en las pestañas Unidades y Rutina.
+  * **Marcas en otros gráficos** (2.30; `static/js/pagina/marcas_chequeo.js`, `/api/chequeos/dias`): un gráfico de Chart.js por día muestra los
+    días de chequeo y de trabajo si sus etiquetas se arman con `conFechas(fechas, etiquetas)`. Uno nuevo que vaya por día tiene que usarlo.
+  * Falta: el chequeo estático.
   * Pruebas: `tests/test_chequeo_diagnostico.py` (fallas plantadas y una sala sana), `tests/test_chequeo_maquina.py`, `tests/test_chequeo_cruce.py` y `tests/test_probar_cruce_vpr.py`.
