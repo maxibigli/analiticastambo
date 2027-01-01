@@ -6184,5 +6184,10 @@ administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina
   * «Qué se hizo y si sirvió» (`chequeo.trabajo`): contra las unidades sin tocar. El informe A4 se arma al imprimir (`informe()` en la plantilla).
   * **Marcas en otros gráficos** (2.30; `static/js/pagina/marcas_chequeo.js`, `/api/chequeos/dias`): un gráfico de Chart.js por día muestra los
     días de chequeo y de trabajo si sus etiquetas se arman con `conFechas(fechas, etiquetas)`. Uno nuevo que vaya por día tiene que usarlo.
-  * Falta: el chequeo estático.
-  * Pruebas: `tests/test_chequeo_diagnostico.py` (fallas plantadas y una sala sana), `tests/test_chequeo_maquina.py`, `tests/test_chequeo_cruce.py` y `tests/test_probar_cruce_vpr.py`.
+  * **Chequeo estático** (2.31; `estatico.py`, `templates/_estatico.html`, tabla `estatico` de `chequeos.db`): se carga a mano, el archivo del VPR
+    trae esos pasos vacíos. Pruebas y límites son los del CRM (`calc.js`, `STATIC`), con la norma que cita; la ISO 5707 no se leyó. Las reglas
+    viven solo en el servidor (`/estaticos/calcular` contesta mientras se escribe). Para un chequeo del VPR vale el más cercano, de 90 días antes a
+    30 después, y `chequeo_causas._con_estatico` lo suma al diagnóstico.
+  * Los vúmetros usan `ESCALAS` en la plantilla: sus bandas tienen que ser las de `vpr._ESTADO` (hay una prueba).
+  * Falta: la prueba con agua, los medidores, el lavado y las 23 preguntas de rutina del CRM.
+  * Pruebas: `tests/test_estatico.py`, `tests/test_chequeo_diagnostico.py` (fallas plantadas y una sala sana), `tests/test_chequeo_maquina.py`, `tests/test_chequeo_cruce.py` y `tests/test_probar_cruce_vpr.py`.

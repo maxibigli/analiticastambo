@@ -265,7 +265,35 @@ def _donde(p: dict, a: dict) -> str:
     return base
 
 
-def armar(a: dict | None) -> dict | None:
+def _con_estatico(trabajos: list, est: dict | None) -> list:
+    """Suma lo que dio mal en el chequeo estático: un pulsador, a su unidad; lo demás, a un trabajo de toda la sala. Va primero en su
+    nivel de seguridad: es una medición contra una norma, no una comparación."""
+    if not est or not est["hallazgos"]:
+        return trabajos
+    dia = _fecha(est["dia"])
+    que = {"f": "la frecuencia", "ra": "la relación delantera", "rb": "la relación trasera", "b": "la fase b", "d": "la fase d"}
+    pulsador = {"causa": "Pulsador fuera de límites", "revisar": "Hacer el servicio (membranas, filtros y mangueras) y volver a medirlo.", "fuente": f"Chequeo estático del {dia}", "url": ""}
+    nuevos = []
+    for p in (p for p in est["pulsadores"] if p["mal"]):
+        texto = f"En el estático del {dia}, el pulsador dio fuera de límites en {_lista([que[k] for k in p['mal']])}."
+        suyo = next((t for t in trabajos if t["tipo"] == "unidad" and t["cual"] == p["n"]), None)
+        if suyo:
+            suyo["porque"].append(texto)
+            suyo["revisar"] = [pulsador] + suyo["revisar"]
+            suyo["seguro"] = 3
+            suyo["seguro_texto"] = "Lo ven DelPro y el estático" if suyo["seguro_texto"] != SEGURO[3] else "Lo ven los tres"
+        else:
+            nuevos.append({"titulo": f"Unidad {p['n']}", "tipo": "unidad", "cual": p["n"], "seguro": 2, "seguro_texto": "Lo midió el estático", "casos": None,
+                           "problemas": ["pulsado"], "porque": [texto], "revisar": [pulsador]})
+    sala = [h for h in est["hallazgos"] if h["titulo"] != "Pulsado"]
+    if sala:
+        nuevos.append({"titulo": "El equipo, para toda la sala", "tipo": "sala", "cual": None, "seguro": 3, "seguro_texto": f"Lo midió el estático del {dia}", "casos": None,
+                       "problemas": ["estatico"], "porque": [f"{h['titulo']}: {h['texto']}" for h in sala],
+                       "revisar": [{"causa": h["titulo"], "revisar": h["accion"], "fuente": f"Chequeo estático del {dia}", "url": ""} for h in sala]})
+    return sorted(nuevos + trabajos, key=lambda t: (-t["seguro"], t["problemas"] != ["estatico"]))
+
+
+def armar(a: dict | None, est: dict | None = None) -> dict | None:
     """Los textos del diagnóstico a partir del análisis guardado. Se arma al leer: una causa nueva vale también para los chequeos viejos."""
     dg = (a or {}).get("diagnostico")
     if not dg:
@@ -295,4 +323,4 @@ def armar(a: dict | None) -> dict | None:
         representan = f"Las {r[0]['vacas']} vacas medidas se parecen al rodeo en leche, flujo y duración." if not raras else \
             "Las vacas medidas no son las típicas del rodeo: " + _lista([f"en {x['titulo']} están por {'encima' if x['percentil'] > 50 else 'debajo'} del {x['percentil'] if x['percentil'] > 50 else 100 - x['percentil']} % de los ordeños" for x in raras]) \
             + ". En el próximo chequeo conviene medir también otras."
-    return {"trabajos": trabajos, "problemas": problemas, "representan": representan}
+    return {"trabajos": _con_estatico(trabajos, est), "problemas": problemas, "representan": representan}

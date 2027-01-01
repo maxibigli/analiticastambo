@@ -9,6 +9,7 @@ import chequeo_causas
 import chequeo_cruce
 import chequeo_maquina
 import devolucion_config
+import estatico
 import tambos
 import unidades
 import unidades_config
@@ -63,13 +64,42 @@ def _detalle(tambo: str, id_: int) -> dict:
     d = chequeo_maquina.ver(tambo, id_)
     with nucleo._cache_lock:
         cruzando = _clave(tambo, id_) in nucleo._refreshing
-    return {**d, "textos": chequeo_causas.armar(d["analisis"]), "se_cruza": _se_cruza(tambo), "cruzando": cruzando, "cruce_error": None if cruzando else nucleo._fallo_de(_clave(tambo, id_))}
+    est = estatico.cercano(tambo, d["dia"])
+    return {**d, "estatico": est, "textos": chequeo_causas.armar(d["analisis"], est), "se_cruza": _se_cruza(tambo), "cruzando": cruzando, "cruce_error": None if cruzando else nucleo._fallo_de(_clave(tambo, id_))}
 
 
 @nucleo.app.get(_RAIZ)
 @auth.requiere_rol("admin")
 def api_chequeos():
     return jsonify({"chequeos": chequeo_maquina.listar(nucleo._tambo_del_request()), "limites": vpr.LIM})
+
+
+@nucleo.app.get(f"{_RAIZ}/estaticos")
+@auth.requiere_rol("admin")
+def api_estaticos():
+    return jsonify({"estaticos": estatico.listar(nucleo._tambo_del_request())})
+
+
+@nucleo.app.post(f"{_RAIZ}/estaticos/calcular")
+@auth.requiere_rol("admin")
+def api_estaticos_calcular():
+    """Cómo queda lo que se está cargando, sin guardar nada: las reglas viven solo en `estatico`."""
+    return jsonify(estatico.calcular(estatico.validar(request.get_json(silent=True))))
+
+
+@nucleo.app.post(f"{_RAIZ}/estaticos")
+@auth.requiere_rol("admin")
+def api_estaticos_guardar():
+    """Uno nuevo; con `id`, corrige ese; con `anular: true|false`, lo anula o lo restaura."""
+    tambo, c = nucleo._tambo_del_request(), request.get_json(silent=True)
+    if not isinstance(c, dict) or not (c.get("id") is None or type(c["id"]) is int):
+        raise chequeo_maquina.ChequeoError("No llegaron los datos.")
+    if isinstance(c.get("anular"), bool) and c.get("id") is not None:
+        id_, error = _o_404(estatico.anular, tambo, c["id"], volver=not c["anular"])
+        id_ = c["id"]
+    else:
+        id_, error = _o_404(estatico.guardar, tambo, c, auth.usuario_actual() or "", c.get("id"))
+    return error or jsonify({"id": id_, "estaticos": estatico.listar(tambo)})
 
 
 @nucleo.app.get(f"{_RAIZ}/dias")

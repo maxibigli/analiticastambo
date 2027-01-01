@@ -75,6 +75,23 @@ class Cuentas(unittest.TestCase):
                 vpr.leer(malo)
 
 
+class Vumetros(unittest.TestCase):
+    def test_las_bandas_de_la_pantalla_son_las_del_calculo(self):
+        import json
+        import re
+        with open(os.path.join(RAIZ, "templates", "_chequeo.html"), encoding="utf-8") as f:
+            texto = re.search(r"const ESCALAS = (\{.*?\});", f.read())[1]
+        escalas = json.loads(re.sub(r"(\w+):", r'"\1":', texto))
+        for k, x in escalas.items():
+            if len(x) == 2:
+                self.assertIsNone(vpr.estado(k, 1))
+                continue
+            _, _, at0, ok0, ok1, at1 = x
+            self.assertEqual([vpr.estado(k, v) for v in (ok1 - .1, ok1 + .1, at1 - .1, at1 + .1)], ["ok", "at", "at", "mal"], k)
+            if ok0 is not None:
+                self.assertEqual([vpr.estado(k, v) for v in (ok0, ok0 - .1, at0, at0 - .1)], ["ok", "at", "at", "mal"], k)
+
+
 class ConBase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)

@@ -39,6 +39,11 @@
   #page-chequeo .chq-pie { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--text-secondary); }
   #page-chequeo .chq-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 18px 22px; margin: 6px 0 14px; }
   #page-chequeo .chq-mini article { min-width: 0; }
+  #page-chequeo #chq-grafico { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+  @media (max-width: 560px) { #page-chequeo #chq-grafico.chq-uno { grid-template-columns: 1fr 1fr; gap: 14px 10px; } }
+  #page-chequeo #chq-grafico h4, #page-chequeo #chq-grafico p { text-align: center; }
+  #page-chequeo svg.chq-vum { max-width: 230px; margin: 4px auto 0; }
+  #page-chequeo svg .chq-vum-n { font-family: var(--lac-font-display); font-size: 27px; font-weight: 700; fill: var(--text-primary); font-variant-numeric: tabular-nums; }
   #page-chequeo .chq-mini h4 { margin: 0; font-size: 14px; }
   #page-chequeo .chq-mini p { margin: 2px 0 0; }
   #page-chequeo .chq-barra { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--accent); }
@@ -110,11 +115,12 @@
 </div>
 <section class="rend-g" id="chq-historico" hidden>
   <div class="graf-cab" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between">
-    <h3>Cómo viene la máquina</h3><span class="aviso">Promedio de las vacas medidas en cada chequeo. La franja es el rango de referencia.</span>
+    <h3>Cómo viene la máquina</h3><span class="aviso">Promedio de las vacas medidas en cada chequeo. Azul: dentro del rango. Ámbar: atención. Rojo: para corregir.</span>
   </div>
   <div id="chq-grafico" class="chq-mini"></div>
   <div class="rend-tabla" id="chq-lista"></div>
 </section>
+{% endraw %}{% include "_estatico.html" %}{% raw %}
 <div id="chq-detalle" hidden></div>
 <div id="chq-informe"></div>
 <script>
@@ -150,6 +156,30 @@
     const vivos = lista.filter(c => !c.anulado_en), id = abrir ?? (lista.some(c => c.id === abierto) ? abierto : (vivos[0] || lista[0])?.id);
     pintarHistorico();
     if (id != null) await ver(id, t); else { abierto = d = null; $('chq-detalle').hidden = true; }
+  }
+
+  // La escala de cada vúmetro: [desde, hasta, atención desde, bien desde, bien hasta, atención hasta]. Las bandas son las de `_ESTADO` en vpr.py
+  // (`tests/test_chequeo_maquina.py` compara las dos); null = no hay límite de ese lado. Sin bandas no se pinta ningún color.
+  const ESCALAS = { vacio: [26, 48, 31, 32, 42, 43], final: [30, 50, null, null, 42, 44], bimodal: [0, 120, null, null, 30, 60], sobreordeno: [0, 120, null, null, 30, 60], estimulo: [0, 240, 30, 60, 120, 180], duracion: [0, 12], linea: [36, 56] };
+  // Un vúmetro circular: tres cuartos de vuelta, con la aguja en el último chequeo y una marca hueca en el anterior.
+  function vumetro(k, u, ant) {
+    const [nombre, unidad] = MEDIDAS.find(m => m[0] === k).slice(1), [a, b, at0, ok0, ok1, at1] = ESCALAS[k], C = 100, R = 74;
+    const ang = v => (135 + 270 * Math.min(1, Math.max(0, (v - a) / (b - a)))) * Math.PI / 180, en = (v, r) => `${(C + r * Math.cos(ang(v))).toFixed(1)} ${(C + r * Math.sin(ang(v))).toFixed(1)}`;
+    const arco = (d, h, color, op) => h > d ? `<path d="M${en(d, R)}A${R} ${R} 0 ${ang(h) - ang(d) > Math.PI ? 1 : 0} 1 ${en(h, R)}" fill="none" stroke="var(${color})" stroke-width="13" opacity="${op}"/>` : '';
+    let s = arco(a, b, '--border', 1);
+    if (ok1 != null) {
+      s += arco(ok0 ?? a, ok1, '--accent', .85) + arco(ok1, at1, '--warning', .85) + arco(at1, b, '--critical', .8);
+      if (ok0 != null) s += arco(at0, ok0, '--warning', .85) + arco(a, at0, '--critical', .8);
+    }
+    for (const v of ok1 == null ? [a, b] : [ok0, ok1].filter(x => x != null)) {
+      const [x, y] = en(v, R + 17).split(' ');
+      s += `<text x="${x}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="middle">${num(v)}</text>`;
+    }
+    if (ant) { const [x, y] = en(ant.v, R).split(' '); s += `<circle cx="${x}" cy="${y}" r="5" fill="var(--surface-1)" stroke="var(--text-primary)" stroke-width="2"><title>${dia(ant.dia)}: ${num(ant.v)} ${unidad}</title></circle>`; }
+    const g = ang(u.v), punta = [C + (R - 9) * Math.cos(g), C + (R - 9) * Math.sin(g)], lado = q => `${(C + 40 * Math.cos(g) + q * 5 * Math.sin(g)).toFixed(1)} ${(C + 40 * Math.sin(g) - q * 5 * Math.cos(g)).toFixed(1)}`;
+    s += `<path d="M${punta.map(x => x.toFixed(1)).join(' ')}L${lado(1)}L${lado(-1)}Z" fill="var(--text-primary)"/>`;
+    const fuera = u.v < a || u.v > b ? ', fuera de la escala' : '';
+    return `<svg class="chq-vum" viewBox="0 0 200 178" role="img" aria-label="${escHtml(nombre)}: ${num(u.v)} ${unidad}${fuera}">${s}<text x="${C}" y="${C + 8}" text-anchor="middle" class="chq-vum-n">${num(u.v, unidad === 's' ? 0 : 1)}</text><text x="${C}" y="${C + 25}" text-anchor="middle">${unidad}</text></svg>`;
   }
 
   // Un gráfico de líneas chico. `ps`: [{dia, v, id?, n?}] del más viejo al más nuevo (v null = ese día no hay dato y la línea se corta).
@@ -197,10 +227,12 @@
 
   function pintarHistorico() {
     const vivos = lista.filter(c => !c.anulado_en).reverse();
+    $('chq-grafico').classList.toggle('chq-uno', vivos.length < 2);
     $('chq-grafico').innerHTML = MEDIDAS.map(([k, nombre, unidad, lo, hi]) => {
-      const por = k === 'duracion' ? 60 : 1, ps = vivos.filter(c => c.resumen.promedios[k] != null).map(c => ({ dia: c.dia, v: c.resumen.promedios[k] / por, id: c.id, n: c.resumen.vacas }));
-      if (!ps.length) return `<article><h4>${nombre}</h4><p class="aviso">Ningún chequeo lo tiene.</p></article>`;
-      return `<article><h4>${nombre}, ${unidad}</h4>${lineas({ ps, lo, hi, unidad, nombre, bajo: ['bimodal', 'sobreordeno'].includes(k) })}<p class="aviso">${tendencia(k, ps, lo, hi, unidad)}</p></article>`;
+      const por = k === 'duracion' ? 60 : 1, ps = vivos.filter(c => c.resumen.promedios[k] != null).map(c => ({ dia: c.dia, v: c.resumen.promedios[k] / por, id: c.id, n: c.resumen.vacas })), u = ps[ps.length - 1];
+      if (!u) return `<article><h4>${nombre}</h4><p class="aviso">Ningún chequeo lo tiene.</p></article>`;
+      // Con un solo chequeo no hay línea que mirar: queda el vúmetro. Desde el segundo, la línea va debajo.
+      return `<article><h4>${nombre}</h4>${vumetro(k, u, ps[ps.length - 2])}${ps.length > 1 ? lineas({ ps, lo, hi, unidad, nombre, bajo: ['bimodal', 'sobreordeno'].includes(k) }) : ''}<p class="aviso">${ps.length > 1 ? tendencia(k, ps, lo, hi, unidad) : dia(u.dia) + '.'}</p></article>`;
     }).join('');
     $('chq-lista').innerHTML = '<table><thead><tr><th>Chequeo</th><th>Resultado</th><th>Vacas</th>' + MEDIDAS.map(m => `<th>${m[1]}, ${m[2]}</th>`).join('') + '<th>Nota</th></tr></thead><tbody>'
       + lista.map(c => `<tr class="${c.id === abierto ? 'chq-abierto' : ''} ${c.anulado_en ? 'chq-fuera' : ''}"><td><button type="button" class="chq-link" data-abrir="${c.id}">${dia(c.dia)}</button></td><td>${c.anulado_en ? 'Anulado' : pill(c.resumen.estado)}</td><td>${c.resumen.vacas}</td>`
@@ -355,6 +387,13 @@
       <form class="chq-form" id="chq-trabajo"><label>Día<input type="date" name="fecha" min="${d.dia}" max="${max}" value="${t ? t.fecha : ''}" required></label><label>Unidades, separadas por comas<input name="unidades" inputmode="numeric" value="${t ? t.unidades.map(Number).join(', ') : ''}" required></label><label>Qué se hizo<input name="que" maxlength="300" value=""></label><button type="submit">Guardar</button>${t ? '<button type="button" class="secundario" data-sin-trabajo>Borrar</button>' : ''}</form></section>`;
   }
 
+  function informeEstatico(e) {
+    const ps = e.pruebas.filter(p => p.valor != null), malos = e.pulsadores.filter(p => p.mal.length);
+    return `<h2 style="margin-top:12pt">Chequeo estático del ${dia(e.dia)}</h2><p>Con el equipo en marcha y sin vacas. ${e.hallazgos.length ? `${e.hallazgos.length} ${e.hallazgos.length === 1 ? 'punto' : 'puntos'} para corregir.` : 'Todo lo que se pudo juzgar está dentro de los límites.'}</p>
+      ${ps.length ? `<table><thead><tr><th>Prueba</th><th>Medido</th><th>Límite</th><th>Resultado</th><th>Norma</th></tr></thead><tbody>${ps.map(p => `<tr><td>${escHtml(p.titulo)}</td><td>${num(p.valor)} ${p.unidad}</td><td>${escHtml(p.limite) || '—'}</td><td>${p.estado ? ESTADO[p.estado] : '—'}</td><td>${escHtml(p.norma)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${e.pulsadores.length ? `<p>Se midieron ${e.pulsadores.length} pulsadores. ${malos.length ? `Fuera de límites: ${malos.map(p => Number(p.n)).join(', ')}.` : 'Ninguno fuera de límites.'}</p>` : ''}`;
+  }
+
   // El informe se arma recién al imprimir, con lo que está abierto.
   function informe() {
     const r = d.resumen, p = r.promedios, x = d.textos, a = d.analisis, ant = d.anterior, i = d.info, tambo = agenteNombreTambo();
@@ -374,6 +413,7 @@
       <div class="inf-sec"><h2>Las vacas medidas</h2><p class="inf-gris" style="margin-bottom:6pt">Azul: vacío en el colector. Gris: en la línea. Ámbar: la leche todavía no baja. Rojo: sobreordeño. La franja va de 32 a 42 kPa.</p><div class="inf-vacas">${vacas.map(m => { const o = m.delpro || {}; return `<article><p>${vaca(m)} ${pill(m.estado)} ${[o.unidad != null && `unidad ${Number(o.unidad)}`, o.kg != null && num(o.kg) + ' kg'].filter(Boolean).join(', ')}</p>${curva(m)}<p>${num(m.a.vacio)} kPa, final ${num(m.a.final)}; ${m.a.bimodal == null ? '' : `bimodal ${num(m.a.bimodal, 0)} s, `}sobreordeño ${num(m.a.sobreordeno, 0)} s${m.a.caidas ? `, caídas ${num(m.a.caidas, 0)}` : ''}.</p></article>`; }).join('')}</div></div>
       <div class="inf-sec">${ant ? `<h2>Contra el chequeo del ${dia(ant.dia)}</h2><table style="margin-bottom:12pt"><thead><tr><th>Promedio</th><th>${dia(ant.dia)}</th><th>${dia(d.dia)}</th></tr></thead><tbody>${MEDIDAS.map(([k, nom, u]) => `<tr><td>${nom}, ${u}</td><td>${valor(k, ant.promedios[k])}</td><td>${valor(k, p[k])}</td></tr>`).join('')}</tbody></table>` : ''}
         ${d.trabajo ? `<h2>Qué se hizo y si sirvió</h2>${resultado()}` : ''}${d.nota ? `<h2>Nota</h2><p style="white-space:pre-wrap">${escHtml(d.nota)}</p>` : ''}
+        ${d.estatico ? informeEstatico(d.estatico) : ''}
         <h2 style="margin-top:12pt">Cómo leerlo</h2><p>El VPR mide el vacío en pocas vacas y muestra cómo ordeña la máquina. DelPro registra todos los ordeños y muestra si eso se repite y dónde. Un lugar se marca cuando pasa al menos un cuarto más que en el resto y la diferencia no se explica por el azar; es un corte de LactIA, no un límite técnico. Qué causa mirar primero según el lugar, y si parece el medidor o la unidad, también es criterio de LactIA. Las causas son posibles: se confirman yendo a mirar.</p>
         ${fuentes.length ? `<h3>De dónde salen las causas</h3><ul class="inf-gris">${fuentes.map(c => `<li>${escHtml(c.fuente)}</li>`).join('')}</ul>` : ''}</div>`;
   }
@@ -509,8 +549,10 @@
     antes = null;
   });
 
-  window.cargarChequeo = () => cargar();
+  window.chequeoAbierto = () => d;
+  window.cargarChequeo = () => { cargar(); window.cargarEstatico(); };
   window.olvidarChequeo = () => {       // cambió el tambo: lo que está a la vista es de otro
+    window.olvidarEstatico();
     turno++; clearTimeout(reloj); lista = d = abierto = null; buscadas = new Set(); decir('');
     for (const id of ['chq-vacio', 'chq-historico', 'chq-detalle']) $(id).hidden = true;
     $('chq-imprimir').hidden = true;

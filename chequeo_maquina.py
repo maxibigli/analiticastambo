@@ -47,6 +47,9 @@ def _con():
             archivo TEXT NOT NULL, xml BLOB NOT NULL, version INTEGER NOT NULL, calculo BLOB NOT NULL, resumen TEXT NOT NULL,
             cambios TEXT NOT NULL DEFAULT '{}', nota TEXT NOT NULL DEFAULT '', cruce TEXT,
             subido_en TEXT NOT NULL, subido_por TEXT NOT NULL, anulado_en TEXT, anulado_por TEXT, UNIQUE (tambo, sesion))""")
+        con.execute("""CREATE TABLE IF NOT EXISTS estatico (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, tambo TEXT NOT NULL, dia TEXT NOT NULL, datos TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '',
+            cargado_en TEXT NOT NULL, cargado_por TEXT NOT NULL, anulado_en TEXT)""")          # ver estatico.py
         for c in {"analisis", "trabajo"} - {c[1] for c in con.execute("PRAGMA table_info(chequeo)")}:      # las bases de antes
             con.execute(f"ALTER TABLE chequeo ADD COLUMN {c} TEXT")
         with con:
@@ -160,7 +163,8 @@ def dias(tambo: str) -> list:
     """Los días de chequeo y los del trabajo que se hizo después, para marcarlos en otros gráficos. Sin los anulados."""
     with _con() as con:
         filas = con.execute("SELECT dia, trabajo FROM chequeo WHERE tambo = ? AND anulado_en IS NULL", (tambo,)).fetchall()
-    marcas = {(f["dia"], "Chequeo") for f in filas} | {(json.loads(f["trabajo"])["fecha"], "Trabajo") for f in filas if f["trabajo"]}
+        estaticos = con.execute("SELECT dia FROM estatico WHERE tambo = ? AND anulado_en IS NULL", (tambo,)).fetchall()
+    marcas = {(f["dia"], "Estático") for f in estaticos} | {(f["dia"], "Chequeo") for f in filas} | {(json.loads(f["trabajo"])["fecha"], "Trabajo") for f in filas if f["trabajo"]}
     return [{"dia": dia, "que": que} for dia, que in sorted(marcas)]
 
 

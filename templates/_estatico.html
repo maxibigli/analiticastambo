@@ -1,0 +1,173 @@
+{# El chequeo estático dentro de «Chequeo de máquina»: se carga a mano. Los límites y qué cumple los dice el servidor (`estatico.py`): acá no hay
+   ninguna regla. Va incluido en _chequeo.html. #}
+{% raw %}
+<style>
+  #chq-estatico .est-cab { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  #chq-estatico .est-cab h3 { margin: 0 auto 0 0; }
+  #chq-estatico .est-datos { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 12px 0; align-items: end; }
+  #chq-estatico .est-datos label { display: grid; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+  #chq-estatico .est-datos label.est-tilde { display: flex; align-items: center; gap: 7px; padding-bottom: 8px; }
+  #chq-estatico input[type=text], #chq-estatico input[type=date] { padding: 7px 9px; }
+  #chq-estatico input[inputmode=decimal] { width: 92px; }
+  #chq-estatico .est-puls input[inputmode=decimal] { width: 68px; padding: 5px 7px; }
+  #chq-estatico .est-puls { max-height: 420px; overflow: auto; }
+  #chq-estatico .est-puls input.mal { border-color: var(--critical); }
+  #chq-estatico h4 { margin: 16px 0 6px; font-size: 14.5px; }
+  #chq-estatico .est-form { border-top: 1px solid var(--border); margin-top: 12px; }
+</style>
+<section class="rend-g" id="chq-estatico" hidden>
+  <div class="est-cab"><h3>Chequeo estático</h3><button type="button" class="secundario" data-est="nuevo">Cargar chequeo estático</button></div>
+  <div id="est-info" class="aviso" role="status"></div>
+  <div id="est-form"></div>
+  <div id="est-ver"></div>
+</section>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), caja = $('chq-estatico');
+  const PULS = [['f', 'Pulsos por minuto'], ['ra', 'Relación delantera, %'], ['rb', 'Relación trasera, %'], ['b', 'Fase b, %'], ['d', 'Fase d, ms']];
+  const ESTADO = { ok: 'Bien', mal: 'Corregir' }, DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  // `E.editando`: el id del que se corrige, 0 si es nuevo, null si el formulario está cerrado.
+  let turno = 0, lista = null, abierto = null, editando = null, calculo = null, espera = null, plantilla = null;
+  const url = (r = '') => `/api/chequeos/estaticos${r}?tambo=${encodeURIComponent(tamboActual)}`;
+  const num = v => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: 1 });
+  const escrito = v => v == null ? '' : String(v).replace('.', ',');
+  const dia = iso => { const [a, m, x] = iso.split('-').map(Number); return `${DIAS[new Date(a, m - 1, x).getDay()]} ${String(x).padStart(2, '0')}/${String(m).padStart(2, '0')}/${a}`; };
+  const pill = e => e ? `<span class="chq-estado ${e}">${ESTADO[e]}</span>` : '';
+  const decir = t => { $('est-info').textContent = t; };
+  const enviar = (r, cuerpo) => pedirJSON(url(r), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+
+  async function cargar() {
+    const t = ++turno;
+    try {
+      const [r, p] = await Promise.all([pedirJSON(url()), plantilla || enviar('/calcular', { medidas: {} })]);
+      if (t !== turno) return;
+      lista = r.estaticos; plantilla = p;
+      caja.hidden = false;
+      if (/^No se/.test($('est-info').textContent)) decir('');
+      if (!lista.some(x => x.id === abierto)) abierto = (lista.find(x => !x.anulado_en) || lista[0])?.id ?? null;
+      pintar();
+    } catch (e) { if (t === turno) { caja.hidden = false; decir('No se pudieron leer los chequeos estáticos: ' + e.message); } }
+  }
+
+  // ------------------------------------------------------------------ lo guardado
+  const tablaPruebas = ps => `<div class="rend-tabla"><table><thead><tr><th>Prueba</th><th>Medido</th><th>Límite</th><th>Resultado</th><th>Norma</th></tr></thead><tbody>${ps.map(p =>
+    `<tr><td>${escHtml(p.titulo)}</td><td class="${p.estado || ''}">${num(p.valor)} ${p.unidad}</td><td>${escHtml(p.limite) || '—'}</td><td>${pill(p.estado) || (p.limite ? 'falta un dato' : '—')}</td><td>${escHtml(p.norma)}</td></tr>`).join('')}</tbody></table></div>`;
+  const tablaPuls = ps => `<div class="rend-tabla est-puls"><table><thead><tr><th>Unidad</th>${PULS.map(c => `<th>${c[1]}</th>`).join('')}<th>Resultado</th></tr></thead><tbody>${ps.map(p =>
+    `<tr><td>${Number(p.n)}</td>${PULS.map(([k]) => `<td class="${p.mal.includes(k) ? 'mal' : ''}">${num(p[k])}</td>`).join('')}<td>${pill(p.estado)}</td></tr>`).join('')}</tbody></table></div>`;
+  function pintar() {
+    const x = lista.find(e => e.id === abierto);
+    if (!x) { $('est-ver').innerHTML = editando == null ? '<p class="aviso">Se mide con el equipo en marcha y sin vacas: bomba, regulador, líneas y pulsadores. El archivo del VPR no lo trae, se carga a mano.</p>' : ''; return; }
+    const medidas = x.pruebas.filter(p => p.valor != null);
+    $('est-ver').innerHTML = `${lista.length > 1 ? `<p style="margin:10px 0 0">${lista.map(e => e.id === abierto ? `<b>${dia(e.dia)}</b>` : `<button type="button" class="chq-link" data-est="abrir" data-id="${e.id}">${dia(e.dia)}</button>`).join(', ')}</p>` : ''}
+      <h4>${dia(x.dia)} ${x.anulado_en ? '<span class="aviso">(anulado, no cuenta en el diagnóstico)</span>' : pill(x.estado)}</h4>
+      <p class="aviso">${x.datos.unidades ? `${num(x.datos.unidades)} unidades` : 'Sin cantidad de unidades'}${x.datos.nominal ? `, ${num(x.datos.nominal)} kPa nominales` : ''}. ${x.juzgadas} controles contra su límite.</p>
+      ${x.hallazgos.map(h => `<div class="chq-hallazgo"><div>${pill('mal')}</div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)}</p><p class="chq-accion">${escHtml(h.accion)}</p></div>`).join('')}
+      ${medidas.length ? tablaPruebas(medidas) : ''}${x.pulsadores.length ? `<h4>Pulsadores</h4>${tablaPuls(x.pulsadores)}` : ''}
+      ${x.nota ? `<p style="white-space:pre-wrap">${escHtml(x.nota)}</p>` : ''}
+      <div class="chq-pie"><button type="button" class="secundario" data-est="editar">Corregir</button><button type="button" class="secundario" data-est="anular">${x.anulado_en ? 'Restaurar' : 'Anular'}</button><span>Cargado el ${dia(x.cargado_en.slice(0, 10))} por ${escHtml(x.cargado_por || 'sin usuario')}.</span></div>`;
+  }
+
+  // ------------------------------------------------------------------ la carga
+  function abrirForm(x) {
+    const c = window.chequeoAbierto?.(), ult = x || lista.find(e => !e.anulado_en), datos = x?.datos, entero = v => /^\d+$/.test(v || '') ? Number(v) : null;
+    const nominal = datos ? datos.nominal : ult?.datos.nominal ?? (parseFloat(c?.info.nominal) || null), unidades = datos ? datos.unidades : ult?.datos.unidades ?? entero(c?.info.unidades);
+    editando = x ? x.id : 0; calculo = null; decir('');
+    const hoy = new Date(), iso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+    const campo = (n, rot, v) => `<label>${rot}<input type="text" inputmode="decimal" name="${n}" value="${escrito(v)}"></label>`, base = datos || ult?.datos;
+    $('est-form').innerHTML = `<form class="est-form" id="est-carga" autocomplete="off"><h4>${x ? 'Corregir el chequeo estático' : 'Nuevo chequeo estático'}</h4>
+      <p class="aviso">Cargá solo lo que mediste: lo vacío no se juzga ni sale en el informe.</p>
+      <div class="est-datos"><label>Día<input type="date" name="dia" max="${iso}" value="${x ? x.dia : iso}" required></label>${campo('nominal', 'Vacío nominal, kPa', nominal)}${campo('unidades', 'Unidades', unidades)}
+        <label class="est-tilde"><input type="checkbox" name="corta_solo" ${base?.corta_solo ? 'checked' : ''}>Los colectores cortan solos el aire al caerse</label></div>
+      <div class="rend-tabla"><table><thead><tr><th>Prueba</th><th>Medido</th><th>Límite</th><th>Resultado</th></tr></thead><tbody>${plantilla.pruebas.map(p => `<tr data-prueba="${p.clave}"><td>${escHtml(p.titulo)}</td>
+        <td>${p.calculada ? '<span data-calc>—</span>' : `<input type="text" inputmode="decimal" name="m-${p.clave}" aria-label="${escHtml(p.titulo)}" value="${escrito(datos?.medidas[p.clave])}">`} ${p.unidad}</td><td data-lim></td><td data-res></td></tr>`).join('')}</tbody></table></div>
+      <h4>Pulsadores</h4><p class="aviso">Podés copiar las columnas desde Excel y pegarlas en la primera casilla.</p>
+      <div class="est-datos">${campo('ppm', 'Frecuencia nominal, pulsos por minuto', base?.ppm)}${campo('relacion', 'Relación nominal, %', base?.relacion)}</div>
+      <div class="rend-tabla est-puls" id="est-puls"></div>
+      <div class="est-datos"><label style="flex:1 1 280px">Nota<textarea name="nota" maxlength="4000"></textarea></label></div>
+      <div class="chq-pie"><button type="submit">Guardar</button><button type="button" class="secundario" data-est="cerrar">Cancelar</button><span id="est-aviso" role="status"></span></div></form>`;
+    $('est-carga').nota.value = x?.nota || '';
+    filasPuls(datos?.pulsadores);
+    pintar(); recalcular(0);
+    caja.scrollIntoView({ block: 'start' });
+  }
+  const leer = v => { const s = String(v).trim().replace(/\s/g, '').replace(',', '.'); return s === '' ? null : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s; };
+  // Una fila por unidad; lo que ya se escribió se conserva aunque cambie la cantidad.
+  function filasPuls(previos) {
+    const f = $('est-carga'), u = leer(f.unidades.value), n = Number.isInteger(u) && u > 0 && u <= 200 ? u : 0, antes = previos || deForm().pulsadores, por = Object.fromEntries(antes.map(p => [p.n, p]));
+    $('est-puls').innerHTML = n ? `<table><thead><tr><th>Unidad</th>${PULS.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${Array.from({ length: n }, (_, i) => `<tr><td>${i + 1}</td>${PULS.map(([k, rot], j) =>
+      `<td><input type="text" inputmode="decimal" data-p="${i + 1}" data-k="${k}" data-col="${j}" aria-label="Unidad ${i + 1}, ${rot}" value="${escHtml(escrito(por[i + 1]?.[k]))}"></td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="aviso">Poné cuántas unidades hay para cargar los pulsadores.</p>';
+  }
+  function deForm() {
+    const f = $('est-carga'), v = n => leer(f.elements[n].value), ps = {};
+    f.querySelectorAll('[data-p]').forEach(i => { const x = leer(i.value); if (x != null) (ps[i.dataset.p] ||= { n: Number(i.dataset.p) })[i.dataset.k] = x; });
+    return { dia: f.dia.value, nota: f.nota.value, nominal: v('nominal'), unidades: v('unidades'), corta_solo: f.corta_solo.checked, ppm: v('ppm'), relacion: v('relacion'),
+      medidas: Object.fromEntries(plantilla.pruebas.filter(p => !p.calculada).map(p => [p.clave, v('m-' + p.clave)])), pulsadores: Object.values(ps) };
+  }
+  // El resultado de cada prueba lo dice el servidor mientras se escribe.
+  function recalcular(ms = 350) {
+    clearTimeout(espera);
+    espera = setTimeout(async () => {
+      const f = $('est-carga'), t = turno, pedido = calculo = {};
+      if (!f) return;
+      let r;
+      try { r = await enviar('/calcular', deForm()); } catch (e) { if (t === turno && pedido === calculo && $('est-aviso')) $('est-aviso').textContent = e.message; return; }
+      if (t !== turno || pedido !== calculo || $('est-carga') !== f) return;
+      $('est-aviso').textContent = '';
+      r.pruebas.forEach(p => {
+        const tr = f.querySelector(`[data-prueba="${p.clave}"]`);
+        tr.querySelector('[data-lim]').textContent = p.limite || '—';
+        tr.querySelector('[data-res]').innerHTML = pill(p.estado) || (p.valor != null && p.limite ? 'falta un dato' : '');
+        if (p.calculada) tr.querySelector('[data-calc]').textContent = num(p.valor);
+      });
+      const mal = Object.fromEntries(r.pulsadores.map(p => [p.n, p.mal]));
+      f.querySelectorAll('[data-p]').forEach(i => i.classList.toggle('mal', !!mal[i.dataset.p]?.includes(i.dataset.k)));
+    }, ms);
+  }
+  function cerrar() { editando = null; clearTimeout(espera); $('est-form').innerHTML = ''; if (lista) pintar(); }
+
+  caja.addEventListener('input', e => {
+    if (!e.target.closest('#est-carga') || e.target.name === 'nota') return;
+    if (e.target.name === 'unidades') filasPuls();
+    recalcular();
+  });
+  caja.addEventListener('paste', e => {
+    const i = e.target.closest('[data-p]'), texto = e.clipboardData.getData('text');
+    if (!i || !/[\t\n]/.test(texto.trim())) return;
+    e.preventDefault();
+    texto.replace(/\r/g, '').replace(/\n$/, '').split('\n').forEach((fila, a) => fila.split('\t').forEach((v, b) => {
+      const c = caja.querySelector(`[data-p="${Number(i.dataset.p) + a}"][data-col="${Number(i.dataset.col) + b}"]`);
+      if (c) c.value = v.trim();
+    }));
+    recalcular();
+  });
+  caja.addEventListener('submit', async e => {
+    e.preventDefault();
+    const t = turno, boton = e.target.querySelector('[type=submit]');
+    boton.disabled = true;
+    try {
+      const r = await enviar('', { ...deForm(), id: editando || null });
+      if (t !== turno) return;
+      lista = r.estaticos; abierto = r.id; cerrar(); decir('Chequeo estático guardado.');
+      window.cargarChequeo();          // el diagnóstico del VPR lo tiene en cuenta
+    } catch (x) { if (t === turno) $('est-aviso').textContent = 'No se guardó: ' + x.message; }
+    finally { boton.disabled = false; }
+  });
+  caja.addEventListener('click', async e => {
+    const b = e.target.closest('[data-est]');
+    if (!b || !lista) return;
+    const q = b.dataset.est, x = lista.find(y => y.id === abierto);
+    if (q === 'nuevo') abrirForm(null);
+    else if (q === 'editar') abrirForm(x);
+    else if (q === 'cerrar') cerrar();
+    else if (q === 'abrir') { abierto = Number(b.dataset.id); pintar(); }
+    else if (q === 'anular' && (x.anulado_en || confirm('¿Anular este chequeo estático? Deja de contar en el diagnóstico y se puede restaurar.'))) {
+      const t = turno;
+      try { const r = await enviar('', { id: x.id, anular: !x.anulado_en }); if (t === turno) { lista = r.estaticos; pintar(); window.cargarChequeo(); } } catch (y) { if (t === turno) decir('No se pudo: ' + y.message); }
+    }
+  });
+
+  window.cargarEstatico = () => { if (editando == null) cargar(); };          // con la carga abierta no se pisa lo escrito
+  window.olvidarEstatico = () => { turno++; lista = abierto = null; cerrar(); caja.hidden = true; $('est-ver').innerHTML = ''; decir(''); };
+})();
+</script>
+{% endraw %}
