@@ -715,9 +715,10 @@
   pag.addEventListener('dragleave', e => { if (!pag.contains(e.relatedTarget)) pag.classList.remove('chq-soltar'); });
   pag.addEventListener('drop', e => { e.preventDefault(); pag.classList.remove('chq-soltar'); subir(e.dataTransfer.files[0]); });
   pag.addEventListener('click', e => {
-    const b = e.target.closest('[data-abrir],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular],[data-sin-trabajo]');
+    const b = e.target.closest('[data-abrir],[data-estatico],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular],[data-sin-trabajo]');
     if (!b) return;
     if (b.dataset.abrir) { if (solapa !== 'chequeos') { activar('chequeos'); $('chq-tabs').scrollIntoView({ block: 'start' }); } decir(''); ver(Number(b.dataset.abrir)); }
+    else if (b.dataset.estatico) { activar('chequeos'); decir(''); window.abrirEstatico(Number(b.dataset.estatico)); }
     else if ('buscar' in b.dataset) buscar();
     else if ('sinTrabajo' in b.dataset) cambiar({ trabajo: null });
     else if (b.dataset.poner) cambiar({ medicion: Number(b.dataset.poner), rp: b.dataset.valor });
@@ -760,14 +761,14 @@
   $('chq-corto').addEventListener('click', () => { corto = true; window.print(); });
   window.addEventListener('beforeprint', () => {
     const evo = solapa === 'evolucion' ? window.evolucionChequeo.informe() : '';
-    if (!pag.offsetParent || !d || antes || solapa === 'evolucion' && !evo) return;
+    if (!pag.offsetParent || antes || !(solapa === 'evolucion' ? evo : d)) return;
     const raiz = document.documentElement;
     antes = { tema: raiz.getAttribute('data-theme'), estilo: document.createElement('style') };
     raiz.setAttribute('data-theme', 'light');
     document.body.classList.add('imprime-chq');
     antes.estilo.textContent = '@page { size: A4 portrait; margin: 13mm 12mm 14mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #5b6b7a; } }';
     document.head.appendChild(antes.estilo);
-    if (evo) $('chq-informe').innerHTML = `<div class="inf-cab"><div><h1>Evolución de los chequeos</h1><p>${escHtml(d.info.tambo || '')}</p></div></div>${evo}`;
+    if (evo) $('chq-informe').innerHTML = `<div class="inf-cab"><div><h1>Evolución de los chequeos</h1><p>${escHtml(d?.info.tambo || '')}</p></div></div>${evo}`;
     else (corto ? informeCorto : informe)();
     corto = false;
     // En papel no se puede tocar: cada plegado se cambia por su contenido.

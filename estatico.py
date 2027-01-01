@@ -244,6 +244,32 @@ def listar(tambo: str) -> list:
         return [_armado(f) for f in con.execute("SELECT * FROM estatico WHERE tambo = ? ORDER BY dia DESC, id DESC", (tambo,))]
 
 
+POR_UNIDAD = (("pulsadores", "pulsador"), ("agua", "vacío con agua"), ("medidores", "medidor"))
+
+
+def evolucion(tambo: str) -> list:
+    """Los estáticos sin anular, del más viejo al más nuevo, para la solapa «Evolución»: cada control con su límite, y qué falló en cada unidad."""
+    res = []
+    for x in reversed(listar(tambo)):
+        if x["anulado_en"]:
+            continue
+        partes, fallas = [x["pruebas"], x["lavado"]], {}
+        for parte, nombre in POR_UNIDAD:
+            partes.append(x[parte])
+            for p in x[parte]:
+                if p["estado"] in ("at", "mal") or p.get("de_mas"):
+                    fallas.setdefault(p["n"], []).append(nombre)
+        estados = [p["estado"] for parte in partes for p in parte]
+        controles = [{**{k: p[k] for k in ("clave", "titulo", "unidad", "valor", "limite", "estado")}, "parte": parte}
+                     for parte in ("pruebas", "lavado") for p in x[parte] if p["valor"] is not None]
+        res.append({"id": x["id"], "dia": x["dia"], "nota": x["nota"], "estado": x["estado"], "juzgadas": x["juzgadas"],
+                    "estados": {e: estados.count(e) for e in ("ok", "at", "mal")}, "controles": controles,
+                    # Cuántas unidades se midieron de cada cosa y cuántas fallaron: sin ninguna medida no hay un cero que mostrar.
+                    "unidades": {parte: {"medidas": len(x[parte]), "fallan": sum(nombre in f for f in fallas.values())} for parte, nombre in POR_UNIDAD if x[parte]},
+                    "medidas_en": sorted({p["n"] for parte, _ in POR_UNIDAD for p in x[parte]}), "fallas": {str(n): f for n, f in sorted(fallas.items())}})
+    return res
+
+
 def anular(tambo: str, id_, volver: bool = False) -> None:
     with cm._lock, cm._con() as con:
         con.execute("UPDATE estatico SET anulado_en = ? WHERE id = ?", (None if volver else cm._ahora(), _fila(con, tambo, id_)["id"]))

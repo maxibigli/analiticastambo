@@ -1,5 +1,5 @@
-{# Solapa «Evolución» de «Chequeo de máquina»: los chequeos del VPR comparados en el tiempo. Los promedios, los errores y los estados los da
-   `chequeo_maquina.evolucion`; acá se dibuja y se resta el último elegido contra el primero. Usa lo que deja `_chequeo.html` en `window.chq`. #}
+{# Solapa «Evolución» de «Chequeo de máquina»: los chequeos del VPR y los estáticos comparados en el tiempo. Los promedios, los errores y los estados
+   los dan `chequeo_maquina.evolucion` y `estatico.evolucion`; acá se dibuja y se resta el último elegido contra el primero. Usa lo que deja `_chequeo.html` en `window.chq`. #}
 {% raw %}
 <style>
   #page-chequeo .evo-elegir { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
@@ -14,11 +14,13 @@
   .evo-ley { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; font-size: 13px; color: var(--text-secondary); }
   .evo-ley svg { display: inline-block !important; width: 26px !important; height: 8px !important; margin-right: 6px; vertical-align: middle; }
   #page-chequeo .evo-tabla td small { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 400; }
+  #page-chequeo #evo-cuerpo > details { margin: 4px 0 16px; }
+  #page-chequeo .evo-tabla td.evo-falla { color: color-mix(in srgb, var(--critical) 62%, var(--text-primary)); font-size: 13px; }
   @media print {
     #chq-informe .evo-grandes, #chq-informe .evo-grafs { grid-template-columns: 1fr 1fr; gap: 9pt 16pt; }
     #chq-informe .evo-grandes article, #chq-informe .evo-grafs article { break-inside: avoid; }
     #chq-informe .evo-grandes h4, #chq-informe .evo-grafs h4 { font-size: 10pt; } #chq-informe .evo-ley { font-size: 8pt; }
-    #chq-informe [data-evo-no] { display: none; }
+    #chq-informe .evo-no { display: none; } #chq-informe h3, #chq-informe .evo-nota { break-after: avoid; }
   }
 </style>
 <div id="chq-tab-evolucion" hidden>
@@ -32,11 +34,13 @@
   const TODAS = [...MEDIDAS, ['kg', 'Leche por ordeño', 'kg', null, null], ['medio', 'Flujo medio', 'kg/min', null, null], ['pico', 'Flujo máximo', 'kg/min', null, null]];
   const DELPRO = ['kg', 'medio', 'pico'], CERO = ['bimodal', 'sobreordeno'], MIN_VACAS = 5, TRAZO = [['--accent', ''], ['--flujo', '7 4'], ['--text-primary', '2 4']];
   const chico = matchMedia('(max-width: 640px)');
-  let enPapel = false, turno = 0, datos = null, afuera = new Set();
+  let enPapel = false, turno = 0, datos = null, estaticos = [], afuera = new Set();          // `afuera`: «d12» un dinámico, «e3» un estático
   const corta = iso => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`, dec = u => u === 's' || u === '%' ? 0 : 1, muestra = (v, u) => num(v, dec(u)), fijo = x => x.toFixed(1);
-  const elegidos = () => datos.filter(c => !afuera.has(c.id));
+  const elegidos = () => datos.filter(c => !afuera.has('d' + c.id)), elegidosE = () => estaticos.filter(c => !afuera.has('e' + c.id));
+  const COLOR = { ok: '--accent', at: '--warning', mal: '--critical' };
 
   // `series`: [{nombre, color, guion, ps: [{c, v}]}]; `banda`: [desde, hasta], null = sin límite de ese lado. Con `vacas`, un punto por vaca.
+  // Un punto con `e` va del color de ese resultado. `cs` de los estáticos llevan `estatico: true`: al tocarlos se abre el que es.
   function grafico({ cs, series, unidad, nombre, banda, cero, tope, vacas }) {
     const W = chico.matches || enPapel ? 400 : 620, H = W === 400 ? 220 : 262, izq = 44, der = W - 16, arr = 26, aba = H - 30, t = iso => Date.parse(iso + 'T12:00'), t0 = t(cs[0].dia), t1 = t(cs[cs.length - 1].dia);
     const vs = series.flatMap(s => s.ps.map(p => p.v)).concat((vacas || []).map(p => p.v), (banda || []).filter(x => x != null)), min = Math.min(...vs), max = Math.max(...vs), aire = Math.max((max - min) * .12, max * .03, .5);
@@ -45,7 +49,7 @@
     let s = banda ? `<rect x="${izq}" width="${der - izq}" y="${fijo(Y(banda[1] ?? b))}" height="${fijo(Y(banda[0] ?? a) - Y(banda[1] ?? b))}" fill="var(--accent)" opacity=".1"/>` : '';
     for (let v = Math.max(0, Math.ceil(a / paso - 1e-9)) * paso; v <= b + 1e-9; v += paso) s += `<line x1="${izq}" x2="${der}" y1="${fijo(Y(v))}" y2="${fijo(Y(v))}" stroke="var(--border)"/><text x="${izq - 7}" y="${fijo(Y(v) + 4)}" text-anchor="end">${num(v, paso < 1 ? 1 : 0)}</text>`;
     let libre = -99;
-    for (const f of [...new Set(cs.filter(c => c.trabajo).map(c => c.trabajo.fecha))].filter(f => f >= cs[0].dia && f <= cs[cs.length - 1].dia).sort()) {
+    for (const f of [...new Set((cs[0].estatico ? datos : cs).filter(c => c.trabajo).map(c => c.trabajo.fecha))].filter(f => f >= cs[0].dia && f <= cs[cs.length - 1].dia).sort()) {
       const x = X(f), fin = x > W * .8;
       s += `<g><title>Trabajo del ${dia(f)}</title><line x1="${fijo(x)}" x2="${fijo(x)}" y1="${arr - 6}" y2="${aba}" stroke="var(--text-primary)" stroke-dasharray="2 3" opacity=".7"/>${x - libre > 62 ? `<text x="${fijo(x + (fin ? -4 : 4))}" y="14" text-anchor="${fin ? 'end' : 'start'}">Trabajo</text>` : ''}</g>`;
       if (x - libre > 62) libre = x;
@@ -56,9 +60,9 @@
     dias.forEach((f, i) => { const x = X(f), ult = i === dias.length - 1; if (!ult && (x - libre < 62 || X(dias[dias.length - 1]) - x < 62) && i) return; libre = x; s += `<text x="${fijo(x)}" y="${H - 9}" text-anchor="middle">${corta(f)}</text>`; });
     for (const p of vacas || []) s += `<circle cx="${fijo(X(p.c.dia) + (p.i % 5 - 2) * 3)}" cy="${fijo(Y(p.v))}" r="3" fill="var(--text-secondary)" opacity=".4"><title>${p.rp ? `RP ${escHtml(p.rp)}` : 'Sin RP'}: ${muestra(p.v, unidad)} ${unidad}</title></circle>`;
     for (const r of series) {
-      s += `<polyline points="${r.ps.map(p => `${fijo(X(p.c.dia))},${fijo(Y(p.v))}`).join(' ')}" fill="none" stroke="var(${r.color})" stroke-width="2.6" stroke-linejoin="round" ${r.guion ? `stroke-dasharray="${r.guion}"` : ''}/>`;
-      for (const p of r.ps) s += `<g data-abrir="${p.c.id}" style="cursor:pointer"><title>${escHtml(r.nombre)}, ${dia(p.c.dia)}: ${muestra(p.v, unidad)} ${unidad}</title><circle cx="${fijo(X(p.c.dia))}" cy="${fijo(Y(p.v))}" r="13" fill="transparent"/><circle cx="${fijo(X(p.c.dia))}" cy="${fijo(Y(p.v))}" r="5" fill="var(${r.color})" stroke="var(--surface-1)" stroke-width="2"/>`
-        + (series.length === 1 && r.ps.length < 9 ? `<text x="${fijo(X(p.c.dia))}" y="${fijo(Y(p.v) - 11)}" text-anchor="middle" style="fill:var(--text-primary);font-weight:700;paint-order:stroke;stroke:var(--surface-1);stroke-width:4px">${muestra(p.v, unidad)}</text>` : '') + '</g>';
+      s += `<polyline points="${r.ps.map(p => `${fijo(X(p.c.dia))},${fijo(Y(p.v))}`).join(' ')}" fill="none" stroke="var(${r.color})" stroke-width="${r.ancho || 2.6}" stroke-linejoin="round" ${r.guion ? `stroke-dasharray="${r.guion}"` : ''}/>`;
+      for (const p of r.ps) s += `<g data-${p.c.estatico ? 'estatico' : 'abrir'}="${p.c.id}" style="cursor:pointer"><title>${escHtml(r.nombre)}, ${dia(p.c.dia)}: ${muestra(p.v, unidad)} ${unidad}</title><circle cx="${fijo(X(p.c.dia))}" cy="${fijo(Y(p.v))}" r="13" fill="transparent"/><circle cx="${fijo(X(p.c.dia))}" cy="${fijo(Y(p.v))}" r="5" fill="var(${COLOR[p.e] || r.color})" stroke="var(--surface-1)" stroke-width="2"/>`
+        + (series.length === 1 && r.ps.length < 9 && !r.mudo ? `<text x="${fijo(X(p.c.dia))}" y="${fijo(Y(p.v) - 11)}" text-anchor="middle" style="fill:var(--text-primary);font-weight:700;paint-order:stroke;stroke:var(--surface-1);stroke-width:4px">${muestra(p.v, unidad)}</text>` : '') + '</g>';
     }
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escHtml(nombre)}, del ${dia(cs[0].dia)} al ${dia(cs[cs.length - 1].dia)}">${s}</svg>`;
   }
@@ -95,35 +99,67 @@
       return `<article><h4>${nombre}, ${unidad}</h4>${grafico({ cs, series: [{ nombre, color: '--accent', ps }], unidad, nombre, banda: lo == null && hi == null ? null : [lo, hi], cero: CERO.includes(k), vacas })}${q ? `<p class="aviso">${q.texto} desde el ${dia(q.desde)}.${q.que ? ` ${q.que}.` : ''}</p>` : ''}</article>`;
     }).join('');
     const delpro = detalle(DELPRO);
-    return `<section class="rend-g"><h3>Todo junto</h3><div class="evo-grandes">${junto(cs, 'Vacíos, kPa', ['vacio', 'final', 'linea'], 'kPa')}${junto(cs, 'Tiempos, segundos', ['bimodal', 'sobreordeno', 'estimulo'], 's')}${resultado(cs)}</div></section>
+    return `<section class="rend-g"><h3>Dinámicos, con el VPR</h3><div class="evo-grandes">${junto(cs, 'Vacíos, kPa', ['vacio', 'final', 'linea'], 'kPa')}${junto(cs, 'Tiempos, segundos', ['bimodal', 'sobreordeno', 'estimulo'], 's')}${resultado(cs)}</div></section>
       <section class="rend-g"><h3>Los promedios, chequeo por chequeo</h3>${tabla(cs)}</section>
-      <section class="rend-g"><h3>Cada medida</h3><p class="aviso" style="margin-bottom:10px">La línea es el promedio y cada punto gris, una vaca. La franja celeste es el rango de referencia.</p><div class="evo-grafs">${detalle(MEDIDAS.map(m => m[0]))}</div></section>
+      <section class="rend-g"><h3>Cada medida</h3><p class="aviso evo-nota" style="margin-bottom:10px">La línea es el promedio y cada punto gris, una vaca. La franja celeste es el rango de referencia.</p><div class="evo-grafs">${detalle(MEDIDAS.map(m => m[0]))}</div></section>
       ${delpro ? `<section class="rend-g"><h3>La leche de esas vacas en DelPro</h3><div class="evo-grafs">${delpro}</div></section>` : ''}
-      <details class="chq-ayuda" data-evo-no><summary>Cómo se lee</summary><p>Cada chequeo mide pocas vacas y casi nunca las mismas: el promedio se mueve también por eso. «Cambio claro» quiere decir que la diferencia es más de dos veces lo que puede variar solo por las vacas elegidas, con ${MIN_VACAS} o más en los dos chequeos. Dice que cambió, no por qué.</p><p>La raya punteada marca un trabajo anotado en «Qué se hizo y si sirvió». Tocá un punto de una línea para abrir ese chequeo.</p></details>`;
+      <details class="chq-ayuda evo-no" data-k="lee"><summary>Cómo se lee</summary><p>Cada chequeo mide pocas vacas y casi nunca las mismas: el promedio se mueve también por eso. «Cambio claro» quiere decir que la diferencia es más de dos veces lo que puede variar solo por las vacas elegidas, con ${MIN_VACAS} o más en los dos chequeos. Dice que cambió, no por qué.</p><p>La raya punteada marca un trabajo anotado en «Qué se hizo y si sirvió». Tocá un punto de una línea para abrir ese chequeo.</p></details>`;
   }
+  // ------------------------------------------------------------------ los estáticos
+  const control = (c, k) => c.controles.find(x => x.clave === k);
+  const puntosE = (cs, k) => cs.filter(c => control(c, k)).map(c => ({ c, v: control(c, k).valor, e: control(c, k).estado }));
+  function juntoE(cs, titulo, unidad, lineas, cero, anchos = []) {
+    const series = lineas.map(([nombre, ps], i) => ({ nombre, color: TRAZO[i][0], guion: TRAZO[i][1], ancho: anchos[i], ps: ps.map(p => ({ c: p.c, v: p.v })), mudo: lineas.length > 1 })).filter(s => s.ps.length);
+    return series.length ? conLeyenda(titulo, series, grafico({ cs, series, unidad, nombre: titulo, cero })) : '';
+  }
+  // Cada control se midió una sola vez por chequeo: se dice cuánto cambió y si pasó el límite, no si el cambio es seguro.
+  function cambioE(cs, k) {
+    const ps = puntosE(cs, k), x = ps[0], y = ps[ps.length - 1];
+    if (ps.length < 2) return null;
+    const dif = Number((Number(y.v.toFixed(1)) - Number(x.v.toFixed(1))).toFixed(1)), u = control(y.c, k).unidad, E = { ok: 'bien', at: 'atención', mal: 'corregir' };
+    return { texto: dif ? `${dif > 0 ? 'Subió' : 'Bajó'} ${num(Math.abs(dif))} ${u}`.trim() : 'Igual', desde: x.c.dia, que: x.e && y.e ? x.e === y.e ? `Sigue en ${E[y.e]}` : `Pasó de ${E[x.e]} a ${E[y.e]}` : '' };
+  }
+  // Hay límites que dependen de otra medida del mismo día (la bomba, la reserva manual): si cambian, va el de cada chequeo.
+  const limites = (cs, k) => [...new Set(puntosE(cs, k).map(p => control(p.c, k).limite))];
+  function cuerpoE(cs) {
+    const claves = [...new Map(cs.flatMap(c => c.controles.map(x => [x.clave, x]))).values()], orden = [...claves.filter(x => x.parte === 'pruebas'), ...claves.filter(x => x.parte === 'lavado')];
+    const un = parte => cs.filter(c => c.unidades[parte]).map(c => ({ c, v: c.unidades[parte].fallan }));
+    const series = [['ok', 'Bien', '--accent', ''], ['at', 'Atención', '--warning', '7 4'], ['mal', 'Corregir', '--critical', '2 4']].map(([e, nombre, color, guion]) => ({ nombre, color, guion, ps: cs.filter(c => c.juzgadas).map(c => ({ c, v: 100 * c.estados[e] / c.juzgadas })) }));
+    const grandes = (series[0].ps.length ? conLeyenda('Cómo dieron los controles, %', series, grafico({ cs, series, unidad: '%', nombre: 'Porcentaje de controles por resultado', cero: true, tope: 100 })) : '')
+      + juntoE(cs, 'Unidades que fallan', 'unidades', [['Pulsador', un('pulsadores')], ['Vacío con agua', un('agua')], ['Medidor', un('medidores')]], true, [8, 5, 2.2])          // suelen ser las mismas unidades: de distinto ancho no se tapan
+      + juntoE(cs, 'Reserva de vacío, L/min', 'L/min', [['Efectiva', puntosE(cs, 'rese')], ['Manual', puntosE(cs, 'resm')]])
+      + juntoE(cs, 'Lavado: temperatura del agua, °C', '°C', [['Al empezar', puntosE(cs, 'tini')], ['Al terminar de circular', puntosE(cs, 'tfin')]])
+      + juntoE(cs, 'Lavado: pH de las soluciones', 'de pH', [['Alcalina', puntosE(cs, 'alk')], ['Ácida', puntosE(cs, 'acid')]], true);
+    const uno = x => { const ps = puntosE(cs, x.clave), q = cambioE(cs, x.clave), u = x.unidad; return `<article><h4>${escHtml(x.titulo)}${u ? `, ${u}` : ''}</h4>${grafico({ cs, series: [{ nombre: x.titulo, color: '--accent', ps }], unidad: u, nombre: x.titulo })}<p class="aviso">${x.limite ? `Referencia${limites(cs, x.clave).length > 1 ? ', en orden' : ''}: ${escHtml((limites(cs, x.clave).length > 1 ? puntosE(cs, x.clave).map(p => control(p.c, x.clave).limite) : [x.limite]).join('; '))}. ` : ''}${q ? `${q.texto} desde el ${dia(q.desde)}.${q.que ? ` ${q.que}.` : ''}` : ''}</p></article>`; };
+    const varios = orden.filter(x => puntosE(cs, x.clave).length > 1), fuera = varios.filter(x => puntosE(cs, x.clave).some(p => p.e === 'at' || p.e === 'mal')), resto = varios.filter(x => !fuera.includes(x));
+    const malas = [...new Set(cs.flatMap(c => Object.keys(c.fallas)))].map(Number).sort((a, b) => a - b);
+    return `<section class="rend-g"><h3>Estático, agua y lavado</h3><div class="evo-grandes">${grandes}</div></section>
+      ${malas.length ? `<section class="rend-g"><h3>Qué unidades fallaron en cada chequeo</h3><div class="rend-tabla evo-tabla"><table><thead><tr><th>Unidad</th>${cs.map(c => `<th>${dia(c.dia)}</th>`).join('')}</tr></thead><tbody>${malas.map(n => `<tr><td>${n}</td>${cs.map(c => c.fallas[n] ? `<td class="evo-falla">${escHtml(c.fallas[n].join(', '))}</td>` : `<td>${c.medidas_en.includes(n) ? 'bien' : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>` : ''}
+      ${orden.length ? `<section class="rend-g"><h3>Los controles, chequeo por chequeo</h3><div class="rend-tabla evo-tabla"><table><thead><tr><th>Control</th>${cs.map(c => `<th>${dia(c.dia)}</th>`).join('')}<th>Del primero al último</th></tr></thead><tbody>${orden.map(x => { const q = cambioE(cs, x.clave); return `<tr><td>${escHtml(x.titulo)}${x.unidad ? `, ${x.unidad}` : ''}${x.limite && limites(cs, x.clave).length === 1 ? `<small>${escHtml(x.limite)}</small>` : ''}</td>${cs.map(c => { const y = control(c, x.clave); return y ? `<td class="${y.estado || ''}">${num(y.valor)}${limites(cs, x.clave).length > 1 ? `<small>${escHtml(y.limite)}</small>` : ''}</td>` : '<td>—</td>'; }).join('')}<td>${q ? `${q.texto}${q.que ? `<small>${q.que}</small>` : ''}` : '—'}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}
+      ${fuera.length ? `<section class="rend-g"><h3>Los controles que alguna vez dieron mal</h3><p class="aviso evo-nota" style="margin-bottom:10px">El color de cada punto es el resultado de ese día: azul, bien; ámbar, atención; rojo, para corregir.</p><div class="evo-grafs">${fuera.map(uno).join('')}</div></section>` : ''}
+      ${resto.length ? `<details class="chq-ayuda" data-k="resto"><summary>Los demás controles en gráficos</summary><div class="evo-grafs">${resto.map(uno).join('')}</div></details>` : ''}`;
+  }
+  const casillas = (lista, letra) => `<div class="evo-elegir">${lista.map(c => `<label><input type="checkbox" data-evo="${letra}${c.id}" ${afuera.has(letra + c.id) ? '' : 'checked'}>${dia(c.dia)}</label>`).join('')}</div>`;
+  const PARTES = () => [['Dinámicos, con el VPR', 'd', datos, elegidos(), cuerpo], ['Estáticos, agua y lavado', 'e', estaticos, elegidosE(), cuerpoE]];
   function pintar() {
     if (!datos) return;
-    const cs = elegidos();
-    if (datos.length < 2) {
-      $('evo-info').textContent = datos.length ? 'Hay un solo chequeo cargado. Con el segundo se empiezan a ver las líneas.' : 'Todavía no hay chequeos de este tambo. Se cargan en la solapa «Chequeos».';
-      $('evo-cuerpo').innerHTML = '';
-      return;
-    }
-    const foco = document.activeElement?.dataset?.evo, abierta = $('evo-cuerpo').querySelector('details')?.open;
-    $('evo-info').textContent = '';
-    $('evo-cuerpo').innerHTML = `<section class="rend-g"><div class="graf-cab" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between"><h3>Qué chequeos comparar</h3><button type="button" class="secundario" id="evo-imprimir" ${cs.length < 2 ? 'hidden' : ''}>Imprimir</button></div>
-      <div class="evo-elegir">${datos.map(c => `<label><input type="checkbox" data-evo="${c.id}" ${afuera.has(c.id) ? '' : 'checked'}>${dia(c.dia)}</label>`).join('')}</div></section>${cs.length > 1 ? cuerpo(cs) : '<p class="aviso">Elegí dos o más para compararlos.</p>'}`;
+    const partes = PARTES().filter(p => p[2].length), dibuja = partes.some(p => p[3].length > 1);
+    $('evo-info').textContent = partes.length ? '' : 'Todavía no hay chequeos de este tambo. Se cargan en la solapa «Chequeos».';
+    if (!partes.length) { $('evo-cuerpo').innerHTML = ''; return; }
+    const foco = document.activeElement?.dataset?.evo, abiertos = [...$('evo-cuerpo').querySelectorAll('details[open]')].map(x => x.dataset.k);
+    $('evo-cuerpo').innerHTML = `<section class="rend-g"><div class="graf-cab" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between"><h3>Qué chequeos comparar</h3><button type="button" class="secundario" id="evo-imprimir" ${dibuja ? '' : 'hidden'}>Imprimir</button></div>
+      ${partes.map(([titulo, letra, todos, cs]) => `<h4 style="margin:12px 0 4px;font-size:14.5px">${titulo}</h4>${casillas(todos, letra)}${todos.length < 2 ? '<p class="aviso">Hay uno solo. Con el segundo se empiezan a ver las líneas.</p>' : cs.length < 2 ? '<p class="aviso">Elegí dos o más para compararlos.</p>' : ''}`).join('')}</section>${partes.map(([, , , cs, armar]) => cs.length > 1 ? armar(cs) : '').join('')}`;
     if (foco) $('evo-cuerpo').querySelector(`[data-evo="${foco}"]`)?.focus();
-    if (abierta) $('evo-cuerpo').querySelector('details')?.setAttribute('open', '');
+    for (const x of $('evo-cuerpo').querySelectorAll('details')) x.open = abiertos.includes(x.dataset.k);
   }
   async function cargar() {
     const t = ++turno;
     if (!datos) $('evo-info').textContent = 'Leyendo los chequeos…';
-    try { const r = await pedirJSON(url('/evolucion')); if (t !== turno) return; datos = r.chequeos; pintar(); }
+    try { const r = await pedirJSON(url('/evolucion')); if (t !== turno) return; datos = r.chequeos; estaticos = r.estaticos.map(c => ({ ...c, estatico: true })); pintar(); }
     catch (e) { if (t === turno) $('evo-info').textContent = 'No se pudo leer la evolución: ' + e.message; }
   }
   $('evo-cuerpo').addEventListener('change', e => {
-    const id = Number(e.target.dataset.evo);
+    const id = e.target.dataset.evo;
     if (!id) return;
     if (e.target.checked) afuera.delete(id); else afuera.add(id);
     pintar();
@@ -132,8 +168,8 @@
   chico.addEventListener('change', pintar);
   window.evolucionChequeo = {
     cargar,
-    olvidar() { turno++; datos = null; afuera = new Set(); $('evo-cuerpo').innerHTML = $('evo-info').textContent = ''; },
-    informe() { const cs = datos && elegidos(); enPapel = true; try { return cs?.length > 1 ? cuerpo(cs) : ''; } finally { enPapel = false; } },
+    olvidar() { turno++; datos = null; estaticos = []; afuera = new Set(); $('evo-cuerpo').innerHTML = $('evo-info').textContent = ''; },
+    informe() { if (!datos) return ''; enPapel = true; try { return PARTES().map(([, , , cs, armar]) => cs.length > 1 ? armar(cs) : '').join(''); } finally { enPapel = false; } },
   };
 })();
 </script>

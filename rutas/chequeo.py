@@ -106,8 +106,9 @@ def api_estaticos_guardar():
 @nucleo.app.get(f"{_RAIZ}/evolucion")
 @auth.requiere_rol("admin")
 def api_chequeos_evolucion():
-    """Todos los chequeos del VPR en el tiempo, para la solapa «Evolución»."""
-    return jsonify({"chequeos": chequeo_maquina.evolucion(nucleo._tambo_del_request())})
+    """Todos los chequeos en el tiempo, los del VPR y los estáticos, para la solapa «Evolución»."""
+    tambo = nucleo._tambo_del_request()
+    return jsonify({"chequeos": chequeo_maquina.evolucion(tambo), "estaticos": estatico.evolucion(tambo)})
 
 
 @nucleo.app.get(f"{_RAIZ}/dias")

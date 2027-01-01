@@ -299,7 +299,8 @@ class Rutas(ConBase):
         self.assertEqual(self.c.get(u).json["resumen"]["vacas"], 4)
         self.assertEqual(self.c.get(u + "/archivo").data, xml(self.meds))
         self.assertEqual(self.c.get("/api/chequeos/dias").json["marcas"], [{"dia": "2026-01-14", "que": "Chequeo"}])
-        self.assertEqual(self.c.get("/api/chequeos/evolucion").json["chequeos"][0]["vacas"], 4)
+        e = self.c.get("/api/chequeos/evolucion").json
+        self.assertEqual((e["chequeos"][0]["vacas"], e["estaticos"]), (4, []))
         self.assertEqual(self.c.post(u, json={"nota": "hola"}).json["nota"], "hola")
         self.assertEqual(self.c.post(u, json={"trabajo": {"fecha": "2026-01-15", "unidades": [4], "que": ""}}).json["trabajo"]["unidades"], [4])
         self.assertEqual(self.c.post(u, json={"trabajo": {"fecha": "2026-01-15", "unidades": "4"}}).status_code, 400)

@@ -115,6 +115,17 @@ class Guardado(unittest.TestCase):
         for c in (datos(), datos({"sens": 1}, dia="2999-01-01"), datos({"sens": 1}, dia="hoy")):
             self.assertRaises(cm.ChequeoError, es.guardar, "x", c, "")
 
+    def test_la_evolucion(self):
+        for d, n, f in (("2026-05-10", 2, 50), ("2026-03-10", .5, 60)):
+            a = es.guardar("x", datos({"sens": n}, [{"n": 1, "f": 60}, {"n": 4, "f": f}], dia=d, ppm=60, lavado={"tini": 72, "hard": 200}), "ana")
+        es.anular("x", es.guardar("x", datos({"sens": 9}, dia="2026-04-01"), "ana"))
+        x, y = es.evolucion("x")
+        self.assertEqual((x["id"], x["dia"], y["dia"], x["estado"], y["estado"]), (a, "2026-03-10", "2026-05-10", "ok", "mal"))
+        self.assertEqual((x["fallas"], y["fallas"], y["unidades"], y["medidas_en"]), ({}, {"4": ["pulsador"]}, {"pulsadores": {"medidas": 2, "fallan": 1}}, [1, 4]))
+        self.assertEqual((y["estados"], y["juzgadas"]), ({"ok": 2, "at": 0, "mal": 2}, 4))
+        self.assertEqual([(c["clave"], c["parte"], c["estado"]) for c in y["controles"]], [("sens", "pruebas", "mal"), ("tini", "lavado", "ok"), ("hard", "lavado", None)])
+        self.assertEqual(es.evolucion("otro"), [])
+
     def test_el_mas_cercano(self):
         for d in ("2026-01-10", "2026-03-01", "2026-03-25", "2025-06-01"):
             es.guardar("x", datos({"sens": 1}, dia=d), "")

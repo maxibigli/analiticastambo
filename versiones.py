@@ -18,6 +18,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.37", "2027-01-01", (
+        "Chequeo de máquina › Evolución: se suman los chequeos estáticos, con la prueba de agua, los medidores y el lavado, comparados en gráficos de líneas.",
+        "Una tabla muestra qué unidades fallaron en cada chequeo y en qué. Los controles que alguna vez dieron mal tienen su propio gráfico.",
+    )),
     ("2.36", "2027-01-01", (
         "Chequeo de máquina: nueva solapa «Evolución», con los chequeos comparados en gráficos de líneas. Se elige cuáles entran y se ve el promedio y cada vaca medida.",
         "Una tabla dice cuánto cambió cada medida del primero al último, y si el cambio es claro o puede ser por las vacas que se midieron. Se puede imprimir.",

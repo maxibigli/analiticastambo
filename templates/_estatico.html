@@ -217,6 +217,7 @@
   });
 
   window.graficosEstatico = graficos;          // los usa el informe para imprimir
+  window.abrirEstatico = id => { if (!lista?.some(x => x.id === id)) return; if (editando == null) { abierto = id; pintar(); } caja.scrollIntoView({ block: 'start' }); };
   window.cargarEstatico = () => { if (editando == null) cargar(); };          // con la carga abierta no se pisa lo escrito
   window.olvidarEstatico = () => { turno++; lista = abierto = null; cerrar(); caja.hidden = true; $('est-ver').innerHTML = ''; decir(''); };
 })();
