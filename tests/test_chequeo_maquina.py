@@ -347,8 +347,11 @@ class Rutas(ConBase):
         r = self.r
         for sala, puestos, forma, comparten, da in (("convencional", 60, (2, 30), True, [30, 60]), ("convencional", 60, (2, 30), False, [60]), ("rotativa", 80, (1, 0), True, [80])):
             with mock.patch.object(r.salas, "de", lambda t: mock.Mock(cantidad_puestos=lambda t: puestos)), mock.patch.object(r.tambos, "tipo_sala", lambda t: sala), \
-                    mock.patch.object(self.app, "_forma_unidades", lambda t, s: forma), mock.patch.object(r.unidades_config, "leer", lambda t, s: ({"compartidas": comparten}, None)):
-                self.assertEqual(self.bajadas("x"), da)
+                    mock.patch.object(r.sala_convencional, "puestos_cargados", lambda t: True), mock.patch.object(self.app, "_forma_unidades", lambda t, s: forma), mock.patch.object(r.unidades_config, "leer", lambda t, s: ({"compartidas": comparten}, None)):
+                self.assertEqual(self.bajadas("ponderosa"), da)
+        for sala in ("convencional", "rotativa"):          # sin su sala cargada, lo que figura es de otro tambo
+            with mock.patch.object(r.tambos, "tipo_sala", lambda t: sala), mock.patch.object(r.sala_convencional, "puestos_cargados", lambda t: False):
+                self.assertEqual(self.bajadas("otro"), [])
         self.assertEqual([r._entero(x) for x in ("30", " 30 unidades", "2x30", "", None, "muchas")], [30, 30, None, None, None, None])
 
     def test_al_subir_busca_los_ordenos(self):

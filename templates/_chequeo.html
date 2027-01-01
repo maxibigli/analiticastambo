@@ -260,7 +260,7 @@
     q.onclose = () => listo(r);
     q.showModal(); f.nombre.focus();
   });
-  window.bajadasDelTambo = () => tambo?.bajadas?.length ? `Tiene que ser de un equipo de ${tambo.bajadas.join(' o ')} bajadas, las de este tambo.` : 'LactIA no sabe cuántas bajadas tiene este tambo: fijate que coincidan.';
+  window.bajadasDelTambo = () => tambo?.bajadas?.length ? `Tiene que ser de un equipo de ${tambo.bajadas.join(' o ')} bajadas, las de este tambo.` : 'Este tambo no tiene cargados los puestos por lado en Configuración, Sala de ordeño, así que LactIA no puede comprobar las bajadas: fijate que coincidan.';
 
   async function cargar(abrir) {
     const t = ++turno;

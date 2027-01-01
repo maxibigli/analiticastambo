@@ -125,6 +125,11 @@ def configuracion(tambo: str) -> dict:
     return {**RESPALDO, **propio}
 
 
+def puestos_cargados(tambo: str) -> bool:
+    """Si el tambo cargó sus puestos por lado. Sin eso `configuracion` contesta el respaldo, que puede ser de otra sala."""
+    return "puestos_por_lado" in _leer_config().get(tambo, {})
+
+
 def guardar_configuracion(tambo: str, cambios: dict) -> dict:
     """Guarda lados/puestos_por_lado/ventana_vivo_min para el tambo."""
     claves_validas = set(RESPALDO)

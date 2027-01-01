@@ -16,6 +16,7 @@ import tambos
 import unidades
 import unidades_config
 import rutina_chequeo
+import sala_convencional
 import salas
 import vpr
 
@@ -41,10 +42,13 @@ def _faltan_unidades(exc):
 
 
 def _bajadas(tambo: str) -> list:
-    """Cuántas unidades tiene la sala del tambo; si dos puestos comparten una, vale también la cantidad de puestos. [] = no se sabe."""
+    """Cuántas unidades tiene la sala del tambo; si dos puestos comparten una, vale también la cantidad de puestos. [] = no se
+    sabe: un tambo que no cargó su sala figura con la de otro (2 × 16, o los 80 de la rotativa de La Ponderosa) y eso no sirve para rechazar."""
     try:
-        puestos = salas.de(tambo).cantidad_puestos(tambo)
         sala = tambos.tipo_sala(tambo)
+        if not (sala_convencional.puestos_cargados(tambo) if sala == "convencional" else tambo.startswith(tambos.PRINCIPAL_DE_FABRICA)):
+            return []
+        puestos = salas.de(tambo).cantidad_puestos(tambo)
         _, por_lado = nucleo._forma_unidades(tambo, sala)
         comparten = sala == "convencional" and unidades_config.leer(tambo, sala)[0]["compartidas"]
     except Exception as exc:  # noqa: BLE001

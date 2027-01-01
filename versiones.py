@@ -18,6 +18,9 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.41", "2027-01-01", (
+        "Chequeo de máquina: si el tambo no tiene cargados sus puestos por lado en Configuración, el chequeo ya no se rechaza por las bajadas. Avisa que no las puede comprobar.",
+    )),
     ("2.40", "2027-01-01", (
         "Chequeo de máquina: un chequeo cargado por error se puede eliminar desde la web, escribiendo el nombre del tambo. «Anular» sigue estando, para sacarlo de las cuentas sin perderlo.",
         "Antes de cargar se escribe el nombre del tambo, y la cantidad de bajadas del chequeo tiene que ser la de ese tambo. Si no coincide, no se guarda.",

@@ -327,7 +327,7 @@ def mismas_bajadas(del_chequeo, del_tambo: list) -> None:
         raise FaltanUnidades("El chequeo no dice cuántas bajadas tiene el equipo.")
     if del_tambo and del_chequeo not in del_tambo:
         raise ChequeoError(f"El chequeo es de un equipo de {del_chequeo:g} bajadas y este tambo tiene {' o '.join(map(str, del_tambo))}. Parece de otro tambo. "
-                           "Si es de este, corregí la cantidad en el chequeo o en Configuración, Sala de ordeño.")
+                           "Si es de este, corregí la cantidad en el chequeo o los puestos por lado en Configuración, Sala de ordeño.")
 
 
 def eliminar(tambo: str, id_, usuario: str, tabla: str = "chequeo") -> None:
