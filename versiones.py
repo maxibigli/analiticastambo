@@ -18,6 +18,9 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.26", "2026-12-31", (
+        "Para el servidor: una prueba de solo lectura que busca en DelPro las vacas medidas con el VPR y dice en qué unidad se ordeñó cada una. Es el primer paso para cruzar los chequeos de la máquina con Unidades y Rutina. En las pantallas no cambia nada.",
+    )),
     ("2.25", "2026-12-30", (
         "Configuración, «Tambos»: para agregar uno alcanza con elegir la carpeta de sus backups. El servidor arma su base, le da acceso de solo lectura y la deja actualizándose sola; el avance se ve ahí mismo. El panel del servidor tiene que estar abierto.",
         "Un tambo que ya se había agregado a mano se puede completar con su carpeta, sin borrarlo.",

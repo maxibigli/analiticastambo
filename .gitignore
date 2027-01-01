@@ -211,3 +211,6 @@ vpn_config.json.tmp
 # Despachos de leche cargados por planilla o a mano, propio de cada instalación.
 entregas_leche.db
 entregas_leche.db-journal
+
+# Prueba de cruce del VPR con DelPro (probar_cruce_vpr.py): lleva los RP de las vacas medidas, no va al repo.
+cruce_vpr_*.txt
