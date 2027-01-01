@@ -31,6 +31,25 @@ class Cuentas(unittest.TestCase):
             with self.subTest(k=k, bien=bien):
                 self.assertEqual((estado(k, bien, otras), estado(k, mal, otras)), ("ok", "mal"))
 
+    def test_el_vumetro_dice_lo_mismo_que_la_prueba(self):
+        d = {"nominal": 46, "vtrab": 46, "minima": 900, "resm": 1000, "pump": 2000, "unidades": 30}
+        for k, _, _, _, cumple, *_ in es.PRUEBAS:
+            if k not in es._RANGOS:
+                self.assertIsNone(cumple(5, d), k)
+                continue
+            for borde, afuera in zip(es._RANGOS[k](d), (-.01, .01)):
+                if borde is not None:
+                    self.assertEqual((cumple(borde - afuera, d), cumple(borde + afuera, d)), (True, False), k)
+        for k, _, _, _, juzgar, *_ in es.LAVADO:
+            b = es._BANDAS_LAVADO.get(k)
+            self.assertEqual(b is None, juzgar(50) is None, k)
+            for borde, afuera, dentro, fuera in zip(b or (), (-.01, -.01, .01, .01), ("at", "ok", "ok", "at"), ("mal", "at", "at", "mal")):
+                if borde is not None:
+                    self.assertEqual((juzgar(borde), juzgar(borde + afuera)), (dentro, fuera), k)
+        r = es.calcular(es.validar(datos({"sens": 2, "pump": 2000, "gauge": 46})))
+        self.assertEqual({p["clave"]: p["bandas"] for p in r["pruebas"] if p["bandas"]}, {"sens": (None, None, 1, 1)})
+        self.assertEqual(r["hallazgos"][0]["clave"], "sens")
+
     def test_sin_el_dato_del_que_depende_no_juzga(self):
         for k, extra in (("vtrab", {"nominal": None}), ("rese", {"unidades": None}), ("mleak", {"unidades": None}), ("gauge", {}), ("rleak", {}), ("vleak", {}), ("resm", {}), ("pump", {})):
             self.assertIsNone(estado(k, 40, **extra), k)

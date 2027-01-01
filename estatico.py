@@ -82,6 +82,14 @@ PRUEBAS = (
     ("cleak", "Fuga por grupo de ordeñe", "L/min", "hasta 2", _hasta(2), "ISO 5707, 8.6", "Revisar las válvulas de corte y las gomas de los grupos."),
 )
 _EN_PALABRAS = ("nominal ± 2", "medido ± 1", "según unidades", "35 o 10 % de la manual", "35 o 5 % de la manual", "5 % de la bomba", "10 más 2 por unidad")
+# El rango de cada prueba en números, para dibujar su vúmetro: (desde, hasta), None = sin límite de ese lado. Tiene que decir lo mismo que `cumple`
+# (`tests/test_estatico.py` compara los dos). En «menos de» el borde ya no cumple: en el dibujo no se nota.
+_RANGOS = {
+    "vtrab": lambda d: (d["nominal"] - 2, d["nominal"] + 2), "gauge": lambda d: (d["vtrab"] - 1, d["vtrab"] + 1), "rese": lambda d: (d["minima"], None),
+    "loss": lambda d: (None, max(35, d["resm"] * 0.1)), "rleak": lambda d: (None, max(35, d["resm"] * 0.05)), "vleak": lambda d: (None, d["pump"] * 0.05), "mleak": lambda d: (None, 10 + 2 * d["unidades"]),
+    **{k: lambda d, m=m: (None, m) for k, m in (("sens", 1), ("fall", 2), ("shoot", 2), ("drs", 1), ("drp", 3), ("dpl", 2), ("cleak", 2))}, "air": lambda d: (4, 12),
+}
+_BANDAS_LAVADO = {"tini": (65, 71, 77, 85), "tfin": (43, 49, None, None)}          # [atención desde, bien desde, bien hasta, atención hasta]
 CALCULADAS = ("loss",)          # salen de otras: no se cargan
 
 
@@ -119,9 +127,9 @@ def _con_agua(datos: dict) -> tuple:
     for k, titulo, unidad, limite, juzgar, accion, _ in LAVADO:
         v = (datos.get("lavado") or {}).get(k)
         e = None if v is None else juzgar(v)
-        lavado.append({"clave": k, "titulo": titulo, "unidad": unidad, "valor": v, "limite": limite, "estado": e})
+        lavado.append({"clave": k, "titulo": titulo, "unidad": unidad, "valor": v, "limite": limite, "estado": e, "bandas": _BANDAS_LAVADO.get(k) if e else None})
         if e in ("at", "mal"):
-            hallazgos.append({"titulo": titulo, "estado": e, "texto": f"Dio {_n(v)} {unidad}; la referencia es {limite}.", "accion": accion, "por_unidad": False})
+            hallazgos.append({"titulo": titulo, "estado": e, "texto": f"Dio {_n(v)} {unidad}; la referencia es {limite}.", "accion": accion, "por_unidad": False, "clave": k})
     return agua, medidores, lavado, hallazgos
 
 
@@ -137,10 +145,11 @@ def calcular(datos: dict) -> dict:
         # El límite va con su unidad, salvo cuando falta el dato del que sale: ahí es una regla en palabras.
         lim = f"{lim} {unidad}" if lim and lim not in _EN_PALABRAS else lim
         bien = None if v is None else cumple(v, d)
+        desde, hasta = _RANGOS[k](d) if bien is not None else (None, None)
         pruebas.append({"clave": k, "titulo": titulo, "unidad": unidad, "valor": v, "limite": lim, "norma": norma, "calculada": k in CALCULADAS,
-                        "estado": None if bien is None else "ok" if bien else "mal"})
+                        "estado": None if bien is None else "ok" if bien else "mal", "bandas": None if bien is None else (desde, desde, hasta, hasta)})
         if bien is False:
-            hallazgos.append({"titulo": titulo, "texto": f"Dio {_n(v)} {unidad}; el límite es {lim} ({norma}).", "accion": accion, "estado": "mal", "por_unidad": False})
+            hallazgos.append({"titulo": titulo, "texto": f"Dio {_n(v)} {unidad}; el límite es {lim} ({norma}).", "accion": accion, "estado": "mal", "por_unidad": False, "clave": k})
     # Pulsadores: frecuencia ±5 % de la nominal, relación ±5 puntos de la nominal y entre los dos lados, fase b ≥ 30 % y fase d ≥ 150 ms.
     ppm, rel, pulsadores = datos["ppm"], datos["relacion"], []
     for p in datos["pulsadores"]:

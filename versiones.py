@@ -18,6 +18,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.44", "2027-01-01", (
+        "Chequeo de máquina, estático y lavado: cada control que tiene límite se ve en un reloj como los del dinámico, con el límite, lo que dio el chequeo anterior y qué hacer si está mal.",
+        "Los relojes salen también al imprimir.",
+    )),
     ("2.43", "2027-01-01", (
         "Chequeo de máquina: la lista de chequeos está arriba de todo, en el dinámico y en el estático. Al tocar una fecha, lo de abajo es de ese chequeo, también los relojes.",
     )),
