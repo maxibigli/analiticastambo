@@ -196,7 +196,7 @@ function pintarSaludRcsSecas(d) {
     </tr>`).join('') + `</tbody></table></div>`);
 }
 
-let saludBcs = null, chartBcs = null;
+let saludBcs = null, chartBcs = null, saludResumen = null;
 const BCS_REPRO_ORDEN = ['Vacía', 'Inseminada', 'Preñada', 'En secado', '-'];
 
 const bcsNum = v => v.toFixed(2).replace('.', ',');
@@ -215,8 +215,13 @@ function pintarSaludBcs(d) {
     ? 'DelPro no tiene la curva cargada en esta base: se usa la de referencia de LactIA.'
     : `La curva y sus límites son los cargados en DelPro${d.raza ? ` (raza ${d.raza})` : ''}.`
       + (d.otras_curvas ? ' Hay razas con otra curva: cada vaca se compara contra la suya y el gráfico dibuja la de la más común.' : '');
-  document.getElementById('bcs-referencia').textContent = (deDelPro ? 'La referencia es la banda de DelPro' : 'La referencia es')
-    + (d.tolerancia == null ? '.' : deDelPro ? ` (± ${bcsNum(d.tolerancia)}).` : ` ± ${bcsNum(d.tolerancia)}.`);
+  const deFabrica = d.tolerancia_curva == null ? '' : ` (± ${bcsNum(d.tolerancia_curva)})`;
+  document.getElementById('bcs-referencia').textContent = d.tolerancia_propia
+    ? `Este tambo usa su propia tolerancia: ± ${bcsNum(d.tolerancia)} alrededor del objetivo.`
+    : `Este tambo usa los límites de ${deDelPro ? 'DelPro' : 'la curva de referencia'}${deFabrica}.`;
+  const volver = document.getElementById('bcs-tolerancia-volver');
+  volver.hidden = !d.tolerancia_propia;
+  volver.textContent = `Volver a la de ${deDelPro ? 'DelPro' : 'referencia'}${deFabrica}`;
   const presentes = [...new Set((d.vacas || []).map(v => v.reproductivo))];
   const cont = document.getElementById('bcs-repro-check');
   const estados = BCS_REPRO_ORDEN.filter(r => presentes.includes(r)).join('|');
@@ -235,7 +240,7 @@ function bcsVacaDe(puntos, chart) {
 }
 
 function renderSaludBcs() {
-  const cont = document.getElementById('bcs-fuera-cuerpo');
+  const listas = { abajo: document.getElementById('bcs-abajo-cuerpo'), arriba: document.getElementById('bcs-arriba-cuerpo') };
   const info = document.getElementById('bcs-info');
   if (!saludBcs) return;
   const reproActivos = [...document.querySelectorAll('#bcs-repro-check input:checked')].map(c => c.dataset.repro);
@@ -249,13 +254,11 @@ function renderSaludBcs() {
   cuerpo.hidden = false;                         // antes de dibujar: un gráfico oculto queda de 0x0
   if (!vacas.length) {
     info.textContent = 'Ninguna vaca con lectura en los estados elegidos.';
-    cont.innerHTML = ''; chartBcs = dibujar('chart-bcs', chartBcs, { type: 'scatter', data: { datasets: [] } });
+    listas.abajo.innerHTML = listas.arriba.innerHTML = ''; chartBcs = dibujar('chart-bcs', chartBcs, { type: 'scatter', data: { datasets: [] } });
     return;
   }
-  // El Resumen SIEMPRE usa la referencia del tambo (v.fuera_de_rango, calculado en el backend): lo que se explora acá es aparte.
-  // Sin tocar el casillero (o con la referencia escrita) mandan los límites que
-  // calculó el servidor para cada vaca. Otro número es solo para mirar: ± eso
-  // alrededor del objetivo — es una resta, no una consulta nueva.
+  // Mandan los límites que calculó el servidor con la tolerancia guardada. Mientras se escribe otro número se adelanta
+  // cómo quedaría (es una resta); al confirmarlo se guarda y el servidor recalcula.
   const escrito = parseFloat(document.getElementById('bcs-tolerancia').value);
   const explora = escrito > 0 && escrito !== saludBcs.tolerancia;
   const limites = v => explora ? [v.objetivo - escrito, v.objetivo + escrito] : [v.banda_inf, v.banda_sup];
@@ -264,9 +267,9 @@ function renderSaludBcs() {
   // se pinta aparte para que no desaparezca en silencio del gráfico.
   const sinDel = vacas.filter(v => v.objetivo == null);
   const conDel = vacas.filter(v => v.objetivo != null);
-  const afuera = v => explora ? Math.abs(v.score - v.objetivo) > escrito : v.fuera_de_rango;
-  const fuera = conDel.filter(afuera);
-  const enRango = conDel.filter(v => !afuera(v));
+  const lado = v => !explora ? v.desvio : v.score < v.objetivo - escrito ? 'abajo' : v.score > v.objetivo + escrito ? 'arriba' : null;
+  const abajo = conDel.filter(v => lado(v) === 'abajo'), arriba = conDel.filter(v => lado(v) === 'arriba');
+  const enRango = conDel.filter(v => !lado(v));
   const curva = (saludBcs.curva || []).slice().sort((a, b) => a.del - b.del);
   const margen = explora ? escrito : saludBcs.tolerancia;
   const nombreBanda = margen == null ? 'Banda de DelPro' : `Banda (± ${bcsNum(margen)})`;
@@ -284,7 +287,9 @@ function renderSaludBcs() {
         borderDash: [4, 3], pointRadius: 0, tension: .25, order: 5 },
       { label: 'En rango', data: enRango.map(v => ({ x: v.del, y: v.score, rp: v.rp })),
         backgroundColor: css('--muted'), pointRadius: 3.5, order: 1 },
-      { label: 'Fuera de rango', data: fuera.map(v => ({ x: v.del, y: v.score, rp: v.rp })),
+      { label: 'Por arriba', data: arriba.map(v => ({ x: v.del, y: v.score, rp: v.rp })),
+        backgroundColor: css('--warning'), pointStyle: 'triangle', pointRadius: 5, order: 0 },
+      { label: 'Por debajo', data: abajo.map(v => ({ x: v.del, y: v.score, rp: v.rp })),
         backgroundColor: css('--critical'), pointRadius: 4.5, order: 0 },
     ] },
     options: {
@@ -305,17 +310,12 @@ function renderSaludBcs() {
       },
     },
   });
-  info.innerHTML = `<b>${fmt(fuera.length)}</b> de ${fmt(conDel.length)} vacas fuera de la banda${explora ? ` de ± ${bcsNum(escrito)}` : ''}.`
+  info.innerHTML = `<b>${fmt(abajo.length + arriba.length)}</b> de ${fmt(conDel.length)} vacas fuera de la banda${margen == null ? '' : ` de ± ${bcsNum(margen)}`}: <b>${fmt(abajo.length)}</b> por debajo y <b>${fmt(arriba.length)}</b> por arriba.`
     + (sinDel.length ? ` ${sinDel.length === 1 ? 'A 1 vaca le' : `A ${fmt(sinDel.length)} vacas les`} faltan los días en leche y no se ${sinDel.length === 1 ? 'pudo' : 'pudieron'} comparar.` : '');
-  if (!fuera.length) {
-    cont.innerHTML = '<p class="rend-que">Ninguna.</p>';
-    return;
-  }
   const lejos = v => v.score - v.objetivo;
-  fuera.sort((a, b) => Math.abs(lejos(b)) - Math.abs(lejos(a)));
-  cont.innerHTML = `<p class="rend-que">Primero las más alejadas del objetivo.</p><div class="rcs-lista"><table class="rcs-tabla">
+  const lista = fuera => !fuera.length ? '<p class="rend-que">Ninguna.</p>' : `<p class="rend-que">${fuera.length === 1 ? '1 vaca.' : `${fmt(fuera.length)} vacas. Primero las más alejadas del objetivo.`}</p><div class="rcs-lista"><table class="rcs-tabla">
     <thead><tr><th>Vaca</th><th>Score</th><th>Contra el objetivo</th><th>Banda</th><th>DEL</th><th>Rodeo</th><th>Lactancia</th><th>Estado</th><th>Lectura</th></tr></thead>
-    <tbody>` + fuera.map(v => `<tr>
+    <tbody>` + fuera.sort((a, b) => Math.abs(lejos(b)) - Math.abs(lejos(a))).map(v => `<tr>
       <td>${enlaceRP(v.rp) ?? escHtml(fmt(v.rp))}</td><td><b>${bcsNum(v.score)}</b></td>
       <td>${lejos(v) > 0 ? '+' : ''}${bcsNum(lejos(v))}</td>
       <td>${limites(v).map(bcsNum).join(' a ')}</td><td>${fmt(v.del)}</td>
@@ -323,7 +323,61 @@ function renderSaludBcs() {
       <td>${v.reproductivo === '-' ? '—' : escHtml(v.reproductivo)}</td>
       <td>${escHtml(valorTarea(v.fecha_score))}</td>
     </tr>`).join('') + `</tbody></table></div>`;
+  listas.abajo.innerHTML = lista(abajo);
+  listas.arriba.innerHTML = lista(arriba);
 }
+
+let bcsGuardado = 0, bcsCola = Promise.resolve();
+const bcsAviso = texto => { document.getElementById('bcs-tolerancia-estado').textContent = texto; };
+
+// Otro tambo: el número escrito (o recién guardado) es del anterior.
+function olvidarBcsTolerancia() {
+  bcsGuardado++;
+  const casillero = document.getElementById('bcs-tolerancia');
+  casillero.value = casillero.dataset.referencia = '';
+  bcsAviso('');
+}
+
+// Guarda el ± de este tambo (null = los límites de DelPro) y pone al día lo que lo usa: esta pestaña, el Resumen y el mapa.
+function guardarBcsTolerancia(valor) {
+  const tambo = tamboActual, este = ++bcsGuardado, vigente = () => este === bcsGuardado && tambo === tamboActual;
+  bcsAviso('Guardando…');
+  return bcsCola = bcsCola.then(async () => {      // de a uno: el último que se eligió es el que queda
+    let guardado = false;
+    try {
+      await pedirJSON('/api/salud/bcs_tolerancia', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tambo, tolerancia: valor }) });
+      guardado = true;
+      if (!vigente()) return;
+      const d = await pedirJSON('/api/salud/bcs_vacas?tambo=' + encodeURIComponent(tambo));
+      if (!vigente()) return;
+      const casillero = document.getElementById('bcs-tolerancia');
+      if (valor == null || parseFloat(casillero.value) === valor) casillero.value = casillero.dataset.referencia;
+      pintarSaludBcs(d);
+      if (saludResumen) {
+        saludResumen.datos.bcs = d;
+        pintarSaludResumen(saludResumen.datos, saludResumen.listos);
+      }
+      window.mapaProblemas?.actualizar();
+      bcsAviso(valor == null ? 'Listo: este tambo vuelve a usar los límites de siempre.' : 'Guardada para este tambo.');
+    } catch (e) {
+      if (!vigente()) return;
+      bcsAviso(guardado ? 'Guardada. Falta volver a leer las vacas: tocá «Actualizar».' : `No se guardó: ${e.message}`);
+    }
+  });
+}
+
 document.getElementById('bcs-tolerancia').addEventListener('input', renderSaludBcs);
+document.getElementById('bcs-tolerancia').addEventListener('change', e => {
+  const { value, dataset, validity } = e.target, n = parseFloat(value);
+  if (!saludBcs || value === dataset.referencia) return bcsAviso('');
+  if (validity.badInput || value === '' || !(n >= 0.05 && n <= 1)) {
+    e.target.value = dataset.referencia;
+    renderSaludBcs();
+    return bcsAviso('La tolerancia va de 0,05 a 1. Quedó la que estaba.');
+  }
+  guardarBcsTolerancia(n);
+});
+document.getElementById('bcs-tolerancia-volver').addEventListener('click', () => guardarBcsTolerancia(null));
 document.getElementById('bcs-repro-check').addEventListener('change', renderSaludBcs);
 

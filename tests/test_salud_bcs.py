@@ -201,6 +201,20 @@ class LaReferenciaQueSeMuestra(unittest.TestCase):
         self.assertIsNone(r["tolerancia"])                                    # ya no es el mismo ± en todo DEL
 
 
+class LaToleranciaDelTambo(unittest.TestCase):
+    def test_reemplaza_los_limites_de_delpro_pero_no_el_objetivo(self):
+        r = salud.evaluar_bcs([vaca(1, 3, 300, 2.84), vaca(2, 3, 300, 3.65), vaca(3, 7, 0, 3.66), vaca(4, 3, None, 3.0)], HOLSTEIN + JERSEY, 0.4)
+        self.assertEqual([banda(v) for v in r["vacas"][:3]],
+                         [(3.25, 2.85, 3.65, True), (3.25, 2.85, 3.65, False), (3.25, 2.85, 3.65, True)])
+        self.assertEqual([v["desvio"] for v in r["vacas"]], ["abajo", None, "arriba", None])
+        self.assertEqual((r["tolerancia"], r["tolerancia_propia"], r["tolerancia_curva"]), (0.4, True, None))
+        self.assertEqual(next(p for p in r["curva"] if p["del"] == 300), {"del": 300, "objetivo": 3.25, "banda_inf": 2.85, "banda_sup": 3.65})
+
+    def test_sin_tolerancia_propia_dice_para_que_lado(self):
+        r = salud.evaluar_bcs([vaca(1, 3, 300, 2.9), vaca(2, 3, 300, 3.6)], HOLSTEIN)
+        self.assertEqual(([v["desvio"] for v in r["vacas"]], r["tolerancia_propia"]), (["abajo", "arriba"], False))
+
+
 class SinCurvaEnDelPro(unittest.TestCase):
     def test_usa_la_de_referencia_y_lo_dice(self):
         r = salud.evaluar_bcs([vaca(1, 3, 300, 3.51)], [])
@@ -257,6 +271,28 @@ class LaRuta(unittest.TestCase):
         codigo, d = self.pedir()
         self.assertEqual((codigo, d["fuente"], d["vacas"][0]["fuera_de_rango"]), (200, "delpro", True))
 
+    def test_la_tolerancia_se_guarda_por_tambo_y_cambia_lo_que_contesta(self):
+        import configuracion_tambo
+        import tempfile
+        carpeta = tempfile.TemporaryDirectory()
+        self.addCleanup(carpeta.cleanup)
+        parche = mock.patch.object(configuracion_tambo, "_RUTA", os.path.join(carpeta.name, "c.json"))
+        parche.start()
+        self.addCleanup(parche.stop)
+        self.guardar("salud_bcs_vacas", VACAS)
+        self.guardar("salud_bcs_curvas", CURVA)
+        poner = lambda v: self.cliente.post("/api/salud/bcs_tolerancia", json={"tambo": TAMBO, "tolerancia": v})
+        self.assertEqual(poner(0.4).get_json(), {"tolerancia": 0.4})
+        d = self.pedir()[1]
+        self.assertEqual((d["tolerancia"], d["tolerancia_propia"], d["vacas"][0]["fuera_de_rango"]), (0.4, True, False))
+        self.assertIsNone(configuracion_tambo.config_de("lamartina_local")["bcs_tolerancia"])
+        for malo in (0, 1.5, -0.2, "x", "nan"):
+            self.assertEqual(poner(malo).status_code, 400, malo)
+        self.assertEqual(self.pedir()[1]["tolerancia"], 0.4)
+        self.assertEqual(self.cliente.post("/api/salud/bcs_tolerancia", json={"tambo": TAMBO}).status_code, 400)
+        poner(None)
+        self.assertEqual((self.pedir()[1]["tolerancia"], self.pedir()[1]["vacas"][0]["desvio"]), (0.25, "arriba"))
+
     def test_la_primera_vez_pide_las_dos_cosas_juntas(self):
         codigo, d = self.pedir()
         self.assertEqual((codigo, d["calentando"]), (202, True))
@@ -293,7 +329,7 @@ class LaPantalla(unittest.TestCase):
         with open(os.path.join(app.app.root_path, "static", "js", "enlace_ficha.js"), encoding="utf-8") as f:
             enlace = f.read()
         ayudas = "".join(html[i:html.index("\n}\n", i) + 3] for i in map(html.index, ("function escHtml(s) {", "function valorTarea(v) {", "function fmt(n) {")))
-        codigo = ayudas + enlace.replace("function enlaceRP", "function enlaceRPReal") + """
+        codigo = "(async () => {" + ayudas + enlace.replace("function enlaceRP", "function enlaceRPReal") + """
             const els = {};
             const abiertas = [], abrirFichaCorta = rp => abiertas.push(rp);
             const el = id => els[id] || (els[id] = { value: '', innerHTML: '', textContent: '', dataset: {} });
@@ -307,13 +343,14 @@ class LaPantalla(unittest.TestCase):
         codigo += """
             const linea = nombre => grafico.data.datasets.find(d => d.label.startsWith(nombre));
             process.stdout.write(JSON.stringify({
-              info: el('bcs-info').innerHTML, lista: el('bcs-fuera-cuerpo').innerHTML,
+              info: el('bcs-info').innerHTML, abajo: el('bcs-abajo-cuerpo').innerHTML, arriba: el('bcs-arriba-cuerpo').innerHTML,
+              lista: el('bcs-abajo-cuerpo').innerHTML + el('bcs-arriba-cuerpo').innerHTML, volver: el('bcs-tolerancia-volver').hidden,
               fuente: el('bcs-fuente').textContent, referencia: el('bcs-referencia').textContent,
               casillero: el('bcs-tolerancia').value, banda: linea('Banda').label,
               inferior: linea('Banda inferior').data.find(p => p.x === 300).y,
               estados: el('bcs-repro-check').innerHTML, oculto: el('bcs-cuerpo').hidden, extra: __EXTRA__ }));
-        """.replace("__EXTRA__", extra)
-        r = subprocess.run([NODE, "-e", codigo], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        })();""".replace("__EXTRA__", extra)
+        r = subprocess.run([NODE, "-"], input=codigo, capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
@@ -338,17 +375,68 @@ class LaPantalla(unittest.TestCase):
         self.assertIn("2,75 a 3,50", p["lista"])
         self.assertNotIn("<td>100</td>", p["lista"])
 
-    def test_escribir_otra_tolerancia_es_solo_para_mirar(self):
+    def test_mientras_se_escribe_otra_tolerancia_se_adelanta_como_queda(self):
         p = self.pintar(self.respuesta(HOLSTEIN, vaca(100, 3, 300, 3.6), vaca(101, 3, 300, 3.4)), escrito="0.1")
         self.assertIn("<b>2</b> de 2 vacas fuera de la banda de ± 0,10", p["info"])
         self.assertEqual(p["banda"], "Banda (± 0,10)")
 
+    def test_las_de_abajo_y_las_de_arriba_van_por_separado(self):
+        p = self.pintar(self.respuesta(HOLSTEIN, vaca(100, 3, 300, 3.6), vaca(101, 3, 300, 2.5), vaca(102, 3, 300, 2.9), vaca(103, 3, 300, 3.2)),
+                        extra="grafico.data.datasets.slice(-3).map(d => [d.label, d.data.map(p => p.rp)])")
+        self.assertIn("<b>3</b> de 4 vacas fuera de la banda de ± 0,25: <b>2</b> por debajo y <b>1</b> por arriba", p["info"])
+        self.assertEqual(p["extra"], [["En rango", [103]], ["Por arriba", [100]], ["Por debajo", [101, 102]]])
+        self.assertLess(p["abajo"].index("<td>101</td>"), p["abajo"].index("<td>102</td>"))
+        self.assertNotIn("<td>100</td>", p["abajo"])
+        self.assertIn("<td>100</td>", p["arriba"])
+        self.assertTrue(p["volver"])                                        # usa la de DelPro: no hay a qué volver
+
+    def guardar_en_pantalla(self, pasos, falla=False):
+        filas = [dict(vaca(100, 3, 300, 3.6), grupo="Rodeo 1", lactancia=2, fecha_score="2026-11-19", reproductivo="Vacía")]
+        respuestas = {str(t): salud.evaluar_bcs([dict(f) for f in filas], HOLSTEIN, t) for t in (0.4, 0.5)}
+        respuestas["null"] = salud.evaluar_bcs([dict(f) for f in filas], HOLSTEIN)
+        return self.pintar(self.respuesta(HOLSTEIN, vaca(100, 3, 300, 3.6)), extra=f"""await (async () => {{
+            globalThis.window = globalThis; globalThis.tamboActual = 'a';
+            const respuestas = {json.dumps(respuestas)}, hecho = {{ guardadas: [], resumen: [], mapa: 0 }};
+            let puesta = null;
+            globalThis.pedirJSON = async (url, o) => {{
+              if (!o) return respuestas[String(puesta)];
+              if ({json.dumps(falla)}) throw new Error('sin permiso');
+              const d = JSON.parse(o.body); puesta = d.tolerancia; hecho.guardadas.push([d.tambo, puesta]); }};
+            globalThis.pintarSaludResumen = d => hecho.resumen.push(d.bcs.vacas[0].desvio);
+            globalThis.mapaProblemas = {{ actualizar: () => hecho.mapa++ }};
+            saludResumen = {{ datos: {{}}, listos: [] }};
+            {pasos}
+            return {{ ...hecho, aviso: el('bcs-tolerancia-estado').textContent, casillero: el('bcs-tolerancia').value,
+                      info: el('bcs-info').innerHTML, volver: el('bcs-tolerancia-volver').hidden }}; }})()""")["extra"]
+
+    def test_la_tolerancia_queda_guardada_y_pone_al_dia_el_resumen_y_el_mapa(self):
+        r = self.guardar_en_pantalla("el('bcs-tolerancia').value = '0.4'; await guardarBcsTolerancia(0.4);")
+        self.assertEqual((r["guardadas"], r["resumen"], r["mapa"], r["casillero"], r["volver"]), ([["a", 0.4]], [None], 1, "0.4", False))
+        self.assertIn("<b>0</b> de 1 vacas fuera de la banda de ± 0,40", r["info"])
+        self.assertIn("Guardada", r["aviso"])
+
+    def test_volver_a_la_de_delpro(self):
+        r = self.guardar_en_pantalla("el('bcs-tolerancia').value = '0.4'; await guardarBcsTolerancia(0.4); await guardarBcsTolerancia(null);")
+        self.assertEqual((r["guardadas"][-1], r["resumen"][-1], r["casillero"], r["volver"]), (["a", None], "arriba", "0.25", True))
+
+    def test_dos_cambios_seguidos_dejan_el_ultimo(self):
+        r = self.guardar_en_pantalla("guardarBcsTolerancia(0.4); el('bcs-tolerancia').value = '0.5'; await guardarBcsTolerancia(0.5);")
+        self.assertEqual((r["guardadas"], r["mapa"], r["casillero"]), ([["a", 0.4], ["a", 0.5]], 1, "0.5"))
+
+    def test_si_se_cambia_de_tambo_no_se_pinta_lo_del_anterior(self):
+        r = self.guardar_en_pantalla("const p = guardarBcsTolerancia(0.4); tamboActual = 'b'; olvidarBcsTolerancia(); await p;")
+        self.assertEqual((r["guardadas"], r["mapa"], r["casillero"], r["aviso"]), ([["a", 0.4]], 0, "", ""))
+
+    def test_si_no_se_pudo_guardar_lo_dice(self):
+        r = self.guardar_en_pantalla("await guardarBcsTolerancia(0.4);", falla=True)
+        self.assertEqual((r["aviso"], r["mapa"]), ("No se guardó: sin permiso", 0))
+
     def test_cada_punto_dice_de_que_vaca_es(self):
         p = self.pintar(self.respuesta(HOLSTEIN, vaca(3339, 3, 300, 3.6)), extra="""(() => {
-            const d = grafico.data.datasets.findIndex(x => x.label === 'Fuera de rango');
+            const d = grafico.data.datasets.findIndex(x => x.label === 'Por arriba');
             return grafico.options.plugins.tooltip.callbacks.label(
               { dataset: grafico.data.datasets[d], raw: grafico.data.datasets[d].data[0] }); })()""")
-        self.assertEqual(p["extra"], "Fuera de rango: vaca 3339 · DEL 300 · score 3,60")
+        self.assertEqual(p["extra"], "Por arriba: vaca 3339 · DEL 300 · score 3,60")
 
     def test_tocar_un_punto_abre_la_ficha_corta_de_esa_vaca(self):
         p = self.pintar(self.respuesta(HOLSTEIN, vaca(3339, 3, 300, 3.6), vaca(101, 3, 300, 3.2)), extra="""(() => {
@@ -356,7 +444,7 @@ class LaPantalla(unittest.TestCase):
             const de = n => ({ datasetIndex: grafico.data.datasets.findIndex(x => x.label === n), index: 0 });
             grafico.options.onClick({}, [], chart);                                   // en el vacío
             grafico.options.onClick({}, [{ datasetIndex: 0, index: 0 }], chart);      // sobre la curva objetivo
-            grafico.options.onClick({}, [de('En rango'), de('Fuera de rango')], chart);   // encimados: la roja
+            grafico.options.onClick({}, [de('En rango'), de('Por arriba')], chart);   // encimados: la de afuera
             grafico.options.onHover({}, [de('En rango')], chart);
             return [abiertas, chart.canvas.style.cursor]; })()""")
         self.assertEqual(p["extra"], [[3339], "pointer"])

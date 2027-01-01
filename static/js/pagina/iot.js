@@ -472,9 +472,10 @@ function pintarSaludResumen(d, listos) {
     const c = base('bcs', 'Condición corporal', 4), x = d.bcs;
     if (x && x.vacas) {
       const evaluables = x.vacas.filter(v => v.fuera_de_rango != null);
-      const fuera = evaluables.filter(v => v.fuera_de_rango).length;
+      const abajo = evaluables.filter(v => v.desvio === 'abajo').length, arriba = evaluables.filter(v => v.desvio === 'arriba').length;
+      const fuera = abajo + arriba;
       c.estado = 'ok'; c.pct = pct(fuera, evaluables.length);
-      c.sub = `${fuera.toLocaleString('es-AR')} de ${evaluables.length.toLocaleString('es-AR')} vacas fuera de su rango para el DEL`;
+      c.sub = `${fuera.toLocaleString('es-AR')} de ${evaluables.length.toLocaleString('es-AR')} vacas fuera de su rango para el DEL: ${abajo.toLocaleString('es-AR')} por debajo y ${arriba.toLocaleString('es-AR')} por arriba`;
     } else if (listos[4]) c.sub = 'esta sala no tiene cámara BCS';
     cartas.push(c);
   }

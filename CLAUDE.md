@@ -990,7 +990,7 @@ Pedido del tambo: la torta «Composición del rodeo» no servía; en su lugar, a
 pestañas. `problemas.py` (cuenta, sin leer la base) + `templates/_problemas.html` (SVG propio) +
 `GET /api/salud/problemas`. Usa las MISMAS filas que «Caídas de producción» (`caidas.sql`), las curvas de score y las
 dos fuentes de renguera. Cada vaca es un punto entre sus problemas (caída, ordeños perdidos, conductividad, RCS, score
-fuera de curva, renguera, vacía con más de 150 DEL); «lo que se junta» compara cada par o trío con lo que daría la
+fuera de curva, renguera, vacía con más de 150 DEL; el score bajo y el alto son dos problemas); «lo que se junta» compara cada par o trío con lo que daría la
 casualidad. **El corte de 150 DEL es propio, no sale de DelPro.** Un problema sin datos se nombra, no se cuenta en cero.
 
   * **Dos vistas** (botón «Anillos / Puntos», se recuerda en el navegador): «Anillos» (01/01/2027, pedida por el tambo
@@ -1539,15 +1539,13 @@ tienen sentido: el rango ahora es por vaca, no un número que se pueda escribir
 una vez para todo el rodeo). El filtro por estado reproductivo se mantiene
 igual que antes.
 
-**Tolerancia de vista, exploratoria (18/08/2026)**: la referencia oficial son los
-límites de DelPro — la tarjeta resumen (`vu-bcs-val`, KPI arriba de la pantalla)
-SIEMPRE los usa sin importar nada más. Dentro de la tarjeta de detalle, el input
-"Tolerancia (± puntos)" recalcula todo del lado del cliente (clasificación por vaca,
-bandas del gráfico, orden de la tabla) como objetivo ± ese número, sin pegarle de
-nuevo al backend. Arranca con el margen de la referencia si es parejo y vacío
-(«DelPro») si no; escribir otro número es solo para explorar ("¿quiénes están MUY
-lejos del objetivo?") y la tarjeta lo aclara para que no se confunda con el número
-de arriba.
+**Tolerancia propia de cada tambo, y por debajo / por arriba (01/01/2027, pedido del tambo).** Cambiar «Tolerancia ±» en
+Condición corporal la GUARDA para ese tambo (`configuracion_tambo`, `bcs_tolerancia`, 0,05 a 1;
+`POST /api/salud/bcs_tolerancia`, null = volver a DelPro); antes era solo para mirar. El objetivo sigue siendo el de la
+curva de DelPro: se reemplazan los límites por objetivo ± eso. `salud.evaluar_bcs` es el único lugar que decide, y marca
+`desvio` («abajo», «arriba» o None); de ahí leen la pestaña (dos listas), la tarjeta del Resumen y el Mapa de problemas, que
+tiene dos problemas: `bcs_bajo` y `bcs_alto`. Se aplica al contestar: no vuelve a leer la base. No la usan «Caídas de
+producción» (sus cortes de score, 2,75 y 3,25, son fijos) ni los índices de Atención (miran los puntos perdidos).
 
 ## Rediseño visual: modo oscuro fijo + pulido de tarjetas/tipografía (23/08/2026)
 

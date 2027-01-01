@@ -93,7 +93,7 @@
   let datos = null, pedido = 0, reintento = null, esperas = 0, elegidos = new Set(), soloVarios = false;
   let nivel = 0, vista = null, todas = false, bajada = 0;      // nivel elegido (0 = todos), vaca elegida, coincidencias desplegadas
   const GUARDADA = 'lactia-mapa-problemas';
-  let modo = 'anillos';
+  let modo = 'anillos', armado = false;
   try { if (localStorage.getItem(GUARDADA) === 'puntos') modo = 'puntos'; } catch { /* sin guardado, la de siempre */ }
   // Con los datos de dos tambos ninguna vaca junta más de 4: por eso el centro empieza en 4.
   const NIVELES = [[4, 'Crítico', '4 o más'], [3, 'Alto', '3'], [2, 'Moderado', '2'], [1, 'Leve', '1']];
@@ -267,7 +267,7 @@
       const [x1, y1] = polar(borde[4][1], desde(i)), [x2, y2] = polar(R, desde(i));
       return `<line class="mp-radio" x1="${escHtml(f1(x1))}" y1="${escHtml(f1(y1))}" x2="${escHtml(f1(x2))}" y2="${escHtml(f1(y2))}"/>`;
     }).join('') : '';
-    const CORTOS = { caida: 'Caída', ordenos: 'Ordeños', conductividad: 'Conduct.', rcs: 'Células', bcs: 'Condición', renga: 'Renguera', vacia: 'Vacía' };
+    const CORTOS = { caida: 'Caída', ordenos: 'Ordeños', conductividad: 'Conduct.', rcs: 'Células', bcs_bajo: 'Score bajo', bcs_alto: 'Score alto', renga: 'Renguera', vacia: 'Vacía' };
     const nombres = activos.map((p, i) => {
       const a = desde(i) + paso / 2, [x, y] = polar(R + G.letra * 0.9, a), c = Math.cos(a);
       const ancla = Math.abs(c) < 0.15 ? 'middle' : c > 0 ? 'start' : 'end', renglones = [];
@@ -403,6 +403,7 @@
     pedido++;
     clearTimeout(reintento);
     datos = null;
+    armado = false;
     elegidos = new Set();
     soloVarios = todas = false;
     nivel = 0;
@@ -413,13 +414,23 @@
   // No se arma solo: la lectura es pesada (la misma de «Caídas de producción») y se pide cuando alguien la quiere ver.
   function preparar(aviso) {
     if (datos) return render();
+    armado = false;
     const cont = document.getElementById('mapa-cuerpo');
     cont.innerHTML = `${aviso ? `<div class="aviso">${escHtml(aviso)}</div>` : ''}
       <div class="mp-controles"><button type="button" class="mp-chip" data-mp="armar">Armar el mapa</button></div>`;
     cont.onclick = e => { if (e.target.closest('[data-mp]')) { esperas = 0; cargar(); } };
   }
 
+  // Cambió un criterio guardado (la tolerancia del score): si el mapa está armado se rehace, sin perder los filtros.
+  function actualizar() {
+    if (!armado) return;
+    datos = null;                   // lo anterior ya no vale: si la lectura falla, no se vuelve a mostrar
+    esperas = 0;
+    cargar();
+  }
+
   async function cargar() {
+    armado = true;
     const este = ++pedido;          // si entretanto se pide otra cosa (otro tambo), esta respuesta no se pinta
     clearTimeout(reintento);
     const cont = document.getElementById('mapa-cuerpo');
@@ -438,6 +449,6 @@
     }
   }
 
-  globalThis.mapaProblemas = { cargar, preparar, olvidar, pintar: d => { datos = d; render(); } };
+  globalThis.mapaProblemas = { cargar, preparar, olvidar, actualizar, pintar: d => { datos = d; render(); } };
 })();
 </script>

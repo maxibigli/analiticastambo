@@ -16,7 +16,8 @@ DEL_VACIA = 150          # vacía más allá de esto: no es un número de DelPro
 MIN_JUNTAS, VECES_JUNTAS, TOPE_JUNTOS = 5, 1.5, 6
 
 PROBLEMAS = [("caida", "Caída de leche"), ("ordenos", "Perdió ordeños"), ("conductividad", "Conductividad alta"),
-             ("rcs", "Células somáticas altas"), ("bcs", "Condición corporal fuera de curva"), ("renga", "Renguera"),
+             ("rcs", "Células somáticas altas"), ("bcs_bajo", "Condición corporal baja"),
+             ("bcs_alto", "Condición corporal alta"), ("renga", "Renguera"),
              ("vacia", f"Vacía con más de {DEL_VACIA} días")]
 
 
@@ -41,8 +42,9 @@ def _juntos(vacas, evaluadas, titulos) -> list:
     return salida[:TOPE_JUNTOS]
 
 
-def analizar(columns, rows, filas_curva, rengas=None) -> dict:
-    """`rengas`: números de vaca que las cámaras marcan; None = no hay lecturas de renguera en este tambo."""
+def analizar(columns, rows, filas_curva, rengas=None, tolerancia_bcs=None) -> dict:
+    """`tolerancia_bcs`: la del tambo para el score (None = los límites de DelPro).
+    `rengas`: números de vaca que las cámaras marcan; None = no hay lecturas de renguera en este tambo."""
     filas = [dict(zip(columns, r)) for r in rows]
     completos = caidas.dias_completos(filas)
     recientes, previos = completos[:DIAS], completos[DIAS:DIAS + caidas.DIAS_PREVIOS]
@@ -58,7 +60,7 @@ def analizar(columns, rows, filas_curva, rengas=None) -> dict:
     con_score = [{"rp": f["rp"], "raza": f["raza_id"], "del": f["del"], "score": float(f["bcs"])}
                  for f in filas if f["bcs"] is not None]
     if con_score:
-        salud.evaluar_bcs(con_score, filas_curva)
+        salud.evaluar_bcs(con_score, filas_curva, tolerancia_bcs)
     fuera = {v["rp"]: v for v in con_score if v["fuera_de_rango"]}
 
     disponible = {
@@ -66,7 +68,8 @@ def analizar(columns, rows, filas_curva, rengas=None) -> dict:
         "ordenos": hay_comparacion,
         "conductividad": any(f[f"c{i}"] for f in filas for i in recientes),
         "rcs": any(f["scc"] is not None for f in filas),
-        "bcs": bool(con_score),
+        "bcs_bajo": bool(con_score),
+        "bcs_alto": bool(con_score),
         "renga": rengas is not None,
         "vacia": any(f["del"] is not None for f in filas),
     }
@@ -89,7 +92,10 @@ def analizar(columns, rows, filas_curva, rengas=None) -> dict:
             detalle["rcs"] = f"{f['scc']:g} mil células" + (
                 f", y {antes:g} en el control anterior" if antes is not None and antes > salud.UMBRAL_RCS_BASE else "")
         if rp in fuera:
-            detalle["bcs"] = f"score {_n(round(fuera[rp]['score'], 2))} (objetivo {_n(round(fuera[rp]['objetivo'], 2))})"
+            s = fuera[rp]
+            limite = f"mínimo {_n(round(s['banda_inf'], 2))}" if s["desvio"] == "abajo" else f"máximo {_n(round(s['banda_sup'], 2))}"
+            detalle["bcs_bajo" if s["desvio"] == "abajo" else "bcs_alto"] = (
+                f"score {_n(round(s['score'], 2))} ({limite}, objetivo {_n(round(s['objetivo'], 2))})")
         if rengas is not None and rp in rengas:
             detalle["renga"] = "marcada por la cámara"
         if f["reproductivo"] == "Vacía" and f["del"] is not None and f["del"] > DEL_VACIA:

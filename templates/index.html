@@ -1861,24 +1861,30 @@
       <div class="rend-grilla" id="bcs-cuerpo" hidden>
         <section class="rend-g rend-ancho">
           <h3>Cada vaca contra su curva</h3>
-          <p class="rend-que">Un punto por vaca, con su última lectura. En rojo, las que están fuera de la banda. Tocá un punto para
-            abrir la ficha.</p>
+          <p class="rend-que">Un punto por vaca, con su última lectura. En rojo, las que están por debajo de la banda; con triángulo
+            ámbar, las que están por arriba. Tocá un punto para abrir la ficha.</p>
           <div class="rend-elegir">
             <span id="bcs-repro-check" class="rod-chips" style="margin:0"></span>
             <label>Tolerancia ±
               <input type="number" id="bcs-tolerancia" step="0.05" min="0.05" max="1" style="width:88px"></label>
+            <button type="button" class="secundario" id="bcs-tolerancia-volver" hidden></button>
+            <span class="rend-que" id="bcs-tolerancia-estado" role="status" style="margin:0"></span>
           </div>
           <div class="chart-box" style="height:340px"><canvas id="chart-bcs"></canvas></div>
           <details class="explica-det"><summary>Cómo se calcula</summary>
             <p>La banda es lo esperable para el momento de la lactancia de cada vaca: perder condición después del parto es normal.
               <span id="bcs-fuente"></span></p>
-            <p><span id="bcs-referencia"></span> Escribir otra tolerancia solo cambia lo que se ve acá, para encontrar primero a las
-              más alejadas: el Resumen sigue usando la referencia.</p>
+            <p><span id="bcs-referencia"></span> Al cambiar la tolerancia queda guardada para este tambo, y la usan también el
+              Resumen y el Mapa de problemas. No cambia nada en DelPro.</p>
           </details>
         </section>
         <section class="rend-g rend-ancho">
-          <h3>Vacas fuera de la banda</h3>
-          <div id="bcs-fuera-cuerpo"></div>
+          <h3>Por debajo de la banda</h3>
+          <div id="bcs-abajo-cuerpo"></div>
+        </section>
+        <section class="rend-g rend-ancho">
+          <h3>Por arriba de la banda</h3>
+          <div id="bcs-arriba-cuerpo"></div>
         </section>
       </div>
     </div>

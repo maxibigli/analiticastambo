@@ -41,16 +41,16 @@ class LaCuenta(unittest.TestCase):
         filas = [sana(1, ahora=30.0), sana(2, ordenos_ahora=2), sana(3, cond=130), sana(4, scc=850, scc_ant=100),
                  sana(5, bcs=2.0), vaca(6, reproductivo="Vacía", **{"del": 200}), sana(7)]
         r = analizar(filas, rengas={7})
-        esperado = {1: ["caida"], 2: ["ordenos"], 3: ["conductividad"], 4: ["rcs"], 5: ["bcs"], 6: ["vacia"], 7: ["renga"]}
+        esperado = {1: ["caida"], 2: ["ordenos"], 3: ["conductividad"], 4: ["rcs"], 5: ["bcs_bajo"], 6: ["vacia"], 7: ["renga"]}
         self.assertEqual({v["rp"]: v["problemas"] for v in r["vacas"]}, esperado)
         self.assertEqual(de(r, 1)["detalle"]["caida"], "cayó 25 % (40 → 30 kg)")
         self.assertEqual(de(r, 3)["detalle"]["conductividad"], "conductividad 130")
         self.assertEqual(de(r, 4)["detalle"]["rcs"], "850 mil células")
-        self.assertEqual(de(r, 5)["detalle"]["bcs"], "score 2 (objetivo 3)")
+        self.assertEqual(de(r, 5)["detalle"]["bcs_bajo"], "score 2 (mínimo 2,5, objetivo 3)")
         self.assertEqual(de(r, 6)["detalle"]["vacia"], "vacía con 200 días en leche")
 
     def test_el_score_de_la_camara_va_con_dos_decimales(self):
-        self.assertEqual(de(analizar([sana(1, bcs=2.1533)]), 1)["detalle"]["bcs"], "score 2,15 (objetivo 3)")
+        self.assertEqual(de(analizar([sana(1, bcs=2.1533)]), 1)["detalle"]["bcs_bajo"], "score 2,15 (mínimo 2,5, objetivo 3)")
 
     def test_celulas_altas_dos_controles_seguidos_se_dice(self):
         r = analizar([sana(1, scc=900, scc_ant=500)])
@@ -59,6 +59,14 @@ class LaCuenta(unittest.TestCase):
     def test_los_limites_no_cuentan(self):
         filas = [sana(1, ahora=34.5, cond=115, scc=300, bcs=3.5), vaca(2, **{"del": 150})]
         self.assertEqual(analizar(filas)["vacas"], [])
+
+    def test_el_score_bajo_y_el_alto_van_por_separado_con_la_tolerancia_del_tambo(self):
+        filas = [sana(1, bcs=2.0), sana(2, bcs=4.0), sana(3, bcs=2.7), sana(4, bcs=3.3)]
+        self.assertEqual({v["rp"]: v["problemas"] for v in analizar(filas)["vacas"]}, {1: ["bcs_bajo"], 2: ["bcs_alto"]})
+        r = problemas.analizar(COLUMNAS, filas, CURVA, None, 0.2)
+        self.assertEqual({v["rp"]: v["problemas"] for v in r["vacas"]},
+                         {1: ["bcs_bajo"], 2: ["bcs_alto"], 3: ["bcs_bajo"], 4: ["bcs_alto"]})
+        self.assertEqual(de(r, 4)["detalle"]["bcs_alto"], "score 3,3 (máximo 3,2, objetivo 3)")
 
     def test_primero_las_que_juntan_mas_problemas(self):
         filas = [sana(1, cond=130), sana(2, cond=130, scc=800), sana(3, ahora=20.0, cond=130, scc=800), sana(4, ahora=20.0)]
@@ -69,7 +77,7 @@ class LaCuenta(unittest.TestCase):
     def test_lo_que_no_se_puede_mirar_se_dice(self):
         r = analizar([sana(1, scc=None, bcs=None)])
         estado = {p["clave"]: p["disponible"] for p in r["problemas"]}
-        self.assertEqual(estado, {"caida": True, "ordenos": True, "conductividad": True, "rcs": False, "bcs": False,
+        self.assertEqual(estado, {"caida": True, "ordenos": True, "conductividad": True, "rcs": False, "bcs_bajo": False, "bcs_alto": False,
                                   "renga": False, "vacia": True})
         sin_cond = sana(1)
         for i in range(16):
@@ -125,9 +133,9 @@ class LaPantalla(unittest.TestCase):
             const abrirFichaCorta = rp => abiertas.push(rp);
             const tocar = datos => el('mapa-cuerpo').onclick({ target: { closest: () => ({ dataset: datos }) } });
         """.replace("__VISTA__", json.dumps(self.VISTA)) + script + f"""
-            mapaProblemas.pintar({json.dumps(datos)});
+            (async () => {{ mapaProblemas.pintar({json.dumps(datos)});
             {pasos}
-            process.stdout.write(JSON.stringify({{ html: el('mapa-cuerpo').innerHTML, abiertas, guardado }}));
+            process.stdout.write(JSON.stringify({{ html: el('mapa-cuerpo').innerHTML, abiertas, guardado }})); }})();
         """
         r = subprocess.run([NODE, "-"], input=codigo, capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -189,6 +197,16 @@ class LaPantalla(unittest.TestCase):
         p = self.pintar(analizar(self.FILAS), "mapaProblemas.olvidar(); mapaProblemas.preparar();")
         self.assertIn("Armar el mapa", p["html"])
 
+    def test_si_cambia_la_tolerancia_se_rehace_solo_si_estaba_armado_y_conserva_el_filtro(self):
+        otro = json.dumps(analizar(self.FILAS[:4]))
+        pasos = f"""globalThis.tamboActual = 'a'; const pedidas = []; globalThis.pedirJSON = async u => {{ pedidas.push(u); return {otro}; }};
+            mapaProblemas.olvidar(); mapaProblemas.preparar(); mapaProblemas.actualizar(); const antes = pedidas.length;
+            await mapaProblemas.cargar(); tocar({{ mp: 'problema', v: 'rcs' }}); mapaProblemas.actualizar();
+            await new Promise(r => setTimeout(r, 5)); abiertas.push(antes, pedidas.length);"""
+        p = self.pintar(analizar(self.FILAS), pasos)
+        self.assertEqual(p["abiertas"], [0, 2])
+        self.assertRegex(p["html"], r'data-v="rcs"\s+aria-pressed="true"')
+
     def test_sin_datos_lo_dice(self):
         self.assertIn("No hay", self.pintar(analizar([]))["html"])
 
@@ -232,7 +250,7 @@ class LosAnillos(LaPantalla):
         datos = analizar(self.FILAS)
         html = self.pintar(datos)["html"]
         dichas = {k: int(n) for k, n in re.findall(r'data-mp="coincide" data-v="([^"]+)".*?<b>(\d+) vaca', html, re.S)}
-        self.assertEqual(dichas, {"conductividad+rcs": 8, "caida+conductividad+rcs": 2, "caida+conductividad+rcs+bcs": 1})
+        self.assertEqual(dichas, {"conductividad+rcs": 8, "caida+conductividad+rcs": 2, "caida+conductividad+rcs+bcs_bajo": 1})
         for combo, n in dichas.items():
             self.assertEqual(len(self.listadas(self.pintar(datos, f"tocar({{ mp: 'coincide', v: '{combo}' }});"))), n)
 

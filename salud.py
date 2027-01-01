@@ -448,12 +448,15 @@ def _banda_bcs(dim, puntos) -> tuple:
     return tuple(round(v, 3) for v in valores)
 
 
-def evaluar_bcs(vacas: list[dict], filas_curva: list[dict]) -> dict:
+def evaluar_bcs(vacas: list[dict], filas_curva: list[dict], tolerancia: float | None = None) -> dict:
     """Anota cada vaca (`raza`, `del`, `score`) con su objetivo, sus límites y si
     está fuera, contra la curva de DelPro de SU raza (`filas_curva`: las de
     `SQL_BCS_CURVAS`; vacías = la de referencia), y arma lo que pinta la
     pantalla. Sin DEL no hay con qué comparar. Una raza sin curva usa la de la
-    raza más común de la lista, que es también la que dibuja el gráfico."""
+    raza más común de la lista, que es también la que dibuja el gráfico.
+    `tolerancia`: la que guardó el tambo; reemplaza los límites de DelPro por
+    objetivo ± eso (el objetivo sigue siendo el de DelPro). `desvio` dice para
+    qué lado está fuera: «abajo», «arriba» o None."""
     curvas, nombres = {}, {}
     for f in filas_curva:
         curvas.setdefault(f["raza"], []).append((f["del"], f["objetivo"], f["minimo"], f["maximo"]))
@@ -466,23 +469,34 @@ def evaluar_bcs(vacas: list[dict], filas_curva: list[dict]) -> dict:
         principal = cuantas.most_common(1)[0][0] if cuantas else min(curvas)
     por_defecto = curvas.get(principal, _CURVA_BCS_REFERENCIA)
 
+    def banda(dim, puntos):
+        objetivo, minimo, maximo = _banda_bcs(dim, puntos)
+        if tolerancia is not None:
+            minimo, maximo = round(objetivo - tolerancia, 3), round(objetivo + tolerancia, 3)
+        return objetivo, minimo, maximo
+
     usadas = []
     for v in vacas:
+        v["desvio"] = None
         if v["del"] is None:
             v["objetivo"] = v["banda_inf"] = v["banda_sup"] = v["fuera_de_rango"] = None
             continue
         puntos = curvas.get(v["raza"], por_defecto)
         if puntos not in usadas:
             usadas.append(puntos)
-        v["objetivo"], v["banda_inf"], v["banda_sup"] = _banda_bcs(v["del"], puntos)
-        v["fuera_de_rango"] = v["score"] is not None and not v["banda_inf"] <= v["score"] <= v["banda_sup"]
+        v["objetivo"], v["banda_inf"], v["banda_sup"] = banda(v["del"], puntos)
+        if v["score"] is not None:
+            v["desvio"] = "abajo" if v["score"] < v["banda_inf"] else "arriba" if v["score"] > v["banda_sup"] else None
+        v["fuera_de_rango"] = v["desvio"] is not None
     usadas = usadas or [por_defecto]
     # Hay un solo «± X» únicamente si las curvas en uso lo tienen igual en todos sus puntos.
     margenes = {round(m, 3) for puntos in usadas for _, obj, mn, mx in puntos for m in (obj - mn, mx - obj)}
-    grafico = [dict(zip(("del", "objetivo", "banda_inf", "banda_sup"), (d, *_banda_bcs(d, por_defecto))))
+    grafico = [dict(zip(("del", "objetivo", "banda_inf", "banda_sup"), (d, *banda(d, por_defecto))))
                for d in range(-30, 451, 10)]
+    de_la_curva = margenes.pop() if len(margenes) == 1 else None
     return {"vacas": vacas, "curva": grafico,
-            "tolerancia": margenes.pop() if len(margenes) == 1 else None,
+            "tolerancia": de_la_curva if tolerancia is None else tolerancia,
+            "tolerancia_propia": tolerancia is not None, "tolerancia_curva": de_la_curva,
             "fuente": "delpro" if curvas else "lactia",
             "raza": nombres.get(principal), "otras_curvas": len(usadas) > 1}
 

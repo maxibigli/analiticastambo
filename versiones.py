@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.46", "2027-01-01", (
+        "Salud del rodeo, Condición corporal: las vacas por debajo y por arriba de la banda se ven por separado, en el gráfico y en dos listas.",
+        "La tolerancia que se elige ahí queda guardada para ese tambo, y la usan también el Resumen y el Mapa de problemas. Con un botón se vuelve a la de DelPro.",
+        "En el Mapa de problemas, la condición corporal baja y la alta son dos problemas distintos.",
+    )),
     ("2.45", "2027-01-01", (
         "Salud del rodeo, «Mapa de problemas»: vista nueva en anillos. Cuantos más problemas junta una vaca, más al centro está; al tocarla se ve todo lo que tiene.",
         "A la derecha, qué problemas coinciden en las mismas vacas y la lista, que se filtra por coincidencia, problema o nivel. La vista anterior sigue en el botón «Puntos».",
