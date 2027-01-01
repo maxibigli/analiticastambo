@@ -18,6 +18,9 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.35", "2027-01-01", (
+        "Chequeo de máquina: «Informe para el cliente», una versión corta en palabras simples con lo que hay que revisar. El completo sigue en su propio botón.",
+    )),
     ("2.34", "2027-01-01", (
         "Chequeo de máquina: el informe para imprimir lleva todos los gráficos de la pantalla, cada uno con su explicación.",
         "También suma lo que encontró el VPR y, debajo de la curva de cada vaca, lo que DelPro dice de ella.",

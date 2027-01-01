@@ -135,6 +135,8 @@
     #chq-informe .inf-vums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4pt 10pt; margin-top: 9pt; } #chq-informe .inf-vums div { text-align: center; font-size: 9pt; } #chq-informe .inf-vums svg.chq-vum { max-width: 108pt; }
     #chq-informe .inf-dda th, #chq-informe .inf-dda td { padding: 2.5pt 3pt; font-size: 8pt; }
     #chq-informe .inf-firma { display: grid; grid-template-columns: 1fr 1fr; gap: 20pt; margin-top: 18pt; break-inside: avoid; } #chq-informe .inf-firma p { padding-bottom: 14pt; border-bottom: .8pt solid var(--text-primary); }
+    #chq-informe .inf-grande { margin: 0 0 8pt; font-size: 13pt; } #chq-informe .inf-cinco { grid-template-columns: repeat(5, 1fr); } #chq-informe .inf-cinco svg.chq-vum { max-width: 92pt; } #chq-informe .inf-cinco .inf-gris { font-size: 8pt; line-height: 1.3; }
+    #chq-informe .inf-vacas-c { display: flex; flex-wrap: wrap; gap: 4pt 12pt; align-items: center; margin-top: 9pt; } #chq-informe .inf-vacas-c i { display: inline-block; width: 10pt; height: 10pt; margin-right: 3pt; border-radius: 50%; }
     #chq-informe .inf-junto { break-inside: avoid; }
     #chq-informe .inf-dos { display: grid; grid-template-columns: 5fr 7fr; gap: 4pt 16pt; } #chq-informe .inf-prob h3 .chq-estado { font-size: 8.5pt; }
     #chq-informe .chq-bs { font-size: 8.5pt; gap: 2.5pt 7pt; margin-top: 3pt; } #chq-informe .chq-riel { height: 6.5pt; } #chq-informe .chq-riel u { height: 11pt; top: -2pt; }
@@ -169,7 +171,8 @@
 </style>
 <div class="chq-cab">
   <h1 class="titulo-pagina">Chequeo de máquina</h1>
-  <button type="button" class="secundario" id="chq-imprimir" hidden>Informe para imprimir</button>
+  <button type="button" class="secundario" id="chq-corto" hidden>Informe para el cliente</button>
+  <button type="button" class="secundario" id="chq-imprimir" hidden>Informe completo</button>
   <button type="button" id="chq-subir">Cargar archivo del VPR</button>
   <input type="file" id="chq-archivo" accept=".xml,text/xml" hidden>
 </div>
@@ -540,6 +543,37 @@
     }).join('')}</div></div>`;
   }
 
+  // El informe corto, para el dueño del tambo: qué hay que hacer, sin palabras técnicas ni fuentes. `PLANO`: cada problema dicho simple.
+  const PLANO = { bimodal: 'la leche tarda en bajar', sobreordeno: 'la unidad queda puesta cuando ya no sale leche', deslizamientos: 'las pezoneras se resbalan', recolocaciones: 'la unidad se cae y hay que volver a ponerla', patadas: 'las vacas patean',
+    vacio_bajo: 'llega poco vacío al pezón', vacio_alto: 'llega demasiado vacío al pezón', final_alto: 'queda mucho vacío al final del ordeño', linea: 'el vacío de la línea no es parejo', estimulo: 'la preparación de la vaca no dura lo que tiene que durar', flujo_bajo: 'la leche sale más lento',
+    leche: 'mide una cantidad de leche distinta de la esperada', bloqueos: 'la unidad se bloquea', conductividad: 'la leche sale con conductividad alta', manual: 'se ordeña en manual o se retira a la fuerza', error_medidor: 'el medidor da error', deja_leche: 'queda leche sin sacar', retira_antes: 'se retira antes de tiempo', sin_leche: 'hay ordeños casi sin leche',
+    pulsado: 'el pulsador está fuera de límite', agua: 'pierde vacío en la prueba con agua', medidor: 'el medidor no mide bien', estatico: 'el equipo tiene medidas fuera de límite' };
+  const EXPLICA = { vacio: ['Vacío en el pezón', 'Cuando más leche baja'], final: ['Vacío al final', 'Cuando se corta la leche'], bimodal: ['Espera de la leche', 'Con la unidad ya puesta'], sobreordeno: ['Ordeño de más', 'Con la unidad puesta y sin leche'], estimulo: ['Preparación', 'Del primer contacto a la colocación'] };
+  const CORTO_MAX = 5;
+  function informeCorto() {
+    const res = d.resumen, p = res.promedios, i = d.info, ant = d.anterior, rut = d.rutina, rec = rut.datos.recomendaciones.split('\n').map(l => l.trim()).filter(Boolean), ts = d.textos?.trabajos || [];
+    const may = t => t ? t[0].toUpperCase() + t.slice(1) : '', junta = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}`;
+    const cosas = ts.length ? ts.slice(0, CORTO_MAX).map(t => `<div class="inf-trab"><i></i><div><b>${escHtml(t.titulo)}</b><p>${escHtml(t.problemas[0] === 'estatico' ? `Fuera de límite: ${junta(t.revisar.map(c => (c.causa[0].toLowerCase() + c.causa.slice(1)).replace(/ \(.*\)/, '')))}.` : may(junta([...new Set(t.problemas.map(k => PLANO[k]).filter(Boolean))])) + '.')}</p>${barrasTrabajo({ barras: (t.barras || []).slice(0, 2) })}
+        ${t.revisar.slice(0, t.problemas[0] === 'estatico' ? 3 : 2).map(c => `<p class="inf-gris">${t.problemas[0] === 'estatico' ? '' : `${escHtml(c.causa)}: `}${escHtml(t.problemas[0] === 'estatico' ? c.revisar : c.revisar[0].toLowerCase() + c.revisar.slice(1))}</p>`).join('')}</div></div>`)
+      : res.hallazgos.filter(h => h.accion).slice(0, CORTO_MAX).map(h => `<div class="inf-trab"><i></i><div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.accion)}</p></div></div>`);
+    const color = { ok: '--accent', at: '--warning', mal: '--critical' }, usadas = d.mediciones.filter(m => m.usa), orden = ['ok', 'at', 'mal'], no = rut.grupos.flatMap(g => g.preguntas).filter(q => q.r === 'no');
+    const afecta = rut.columnas.map(c => ({ n: escHtml(c), v: no.filter(q => q.afecta.includes(c)).length, que: 'alto' })).filter(f => f.v).sort((a, b) => b.v - a.v);
+    const bien = [...res.hallazgos.filter(h => h.estado === 'ok').map(h => h.titulo), ...(d.estatico?.pruebas || []).filter(x => x.estado === 'ok').map(x => x.titulo)];
+    const total = ts.length || cosas.length, quedan = total - cosas.length;
+    $('chq-informe').innerHTML = `<div class="inf-cab"><div><h1>Cómo está ordeñando la máquina</h1><p>${escHtml(agenteNombreTambo())}, ${dia(d.dia)}</p></div></div>
+      <p class="inf-grande">${res.estado === 'ok' && !total ? 'La máquina está ordeñando bien.' : total === 1 ? 'Hay una cosa para revisar.' : total ? `Hay ${total} cosas para revisar. ${quedan > 0 ? 'Acá están las más importantes.' : 'Van de la más a la menos importante.'}` : 'Hay valores al límite para seguir de cerca.'}</p>
+      <div class="inf-vums inf-cinco">${MEDIDAS.filter(([k]) => EXPLICA[k]).map(([k]) => `<div><b>${EXPLICA[k][0]}</b>${p[k] == null ? '<p class="inf-gris">Sin dato</p>' : vumetro(k, { v: p[k], dia: d.dia }, ant?.promedios[k] == null ? null : { v: ant.promedios[k], dia: ant.dia })}<p class="inf-gris">${EXPLICA[k][1]}</p></div>`).join('')}</div>
+      <p class="inf-gris">Azul: bien. Ámbar: atención. Rojo: para corregir.${ant ? ` El círculo hueco es el chequeo del ${dia(ant.dia)}.` : ''}</p>
+      <div class="inf-vacas-c"><b>Las ${usadas.length} vacas medidas</b><span>${[...usadas].sort((a, b) => orden.indexOf(a.estado) - orden.indexOf(b.estado)).map(m => `<i style="background:var(${color[m.estado]})"></i>`).join('')}</span><span class="inf-gris">${res.estados.ok} bien, ${res.estados.at} con atención y ${res.estados.mal} para corregir</span></div>
+      ${rec.length ? `<div class="inf-sec inf-junto"><h2>Qué recomienda el técnico</h2>${rec.map(l => `<div class="inf-trab"><i></i><div>${escHtml(l)}</div></div>`).join('')}</div>` : ''}
+      ${cosas.length ? `<div class="inf-sec"><h2>Qué hay que revisar</h2>${cosas.join('')}<p class="inf-gris">En gris, las causas posibles: se confirman yendo a mirar.${quedan > 0 ? ` Hay ${quedan} más en el informe completo.` : ''}</p></div>` : ''}
+      ${no.length ? `<div class="inf-sec inf-junto"><h2>En la rutina y el mantenimiento</h2><p>Para mejorar: ${escHtml(junta(no.map(q => q.corto.toLowerCase())))}.</p>${afecta.length ? '<h5>Cuántos de esos puntos afectan a cada cosa</h5>' + barras(afecta) : ''}</div>` : ''}
+      ${d.trabajo && d.analisis?.trabajo?.despues ? `<div class="inf-sec inf-junto"><h2>Lo que se hizo, ¿sirvió?</h2>${resultado()}</div>` : ''}
+      ${bien.length ? `<div class="inf-sec inf-junto"><h2>Lo que está bien</h2><p>${escHtml(junta(bien.map(t => t[0].toLowerCase() + t.slice(1)))).replace(/^./, c => c.toUpperCase())}.</p></div>` : ''}
+      ${rut.datos.proximo ? `<p style="margin-top:12pt"><b>Próximo control:</b> ${escHtml(rut.datos.proximo)}</p>` : ''}
+      <div class="inf-firma"><p>Responsable: <b>${escHtml(i.tecnico || '')}</b></p><p>Firma:</p></div>`;
+  }
+
   // El informe se arma recién al imprimir, con lo que está abierto.
   function informe() {
     const r = d.resumen, p = r.promedios, x = d.textos, a = d.analisis, ant = d.anterior, i = d.info, tambo = agenteNombreTambo();
@@ -627,7 +661,7 @@
     $('chq-nota').value = d.nota;
     const f = $('chq-trabajo');
     if (f && d.trabajo) f.que.value = d.trabajo.que;
-    $('chq-imprimir').hidden = false;
+    $('chq-imprimir').hidden = $('chq-corto').hidden = false;
     $('chq-detalle').hidden = false;
   }
 
@@ -702,7 +736,9 @@
 
   // Imprimir: solo el informe, en tema claro y A4. Al terminar todo vuelve como estaba.
   let antes = null;
-  $('chq-imprimir').addEventListener('click', () => window.print());
+  let corto = false;          // Ctrl+P saca el completo
+  $('chq-imprimir').addEventListener('click', () => { corto = false; window.print(); });
+  $('chq-corto').addEventListener('click', () => { corto = true; window.print(); });
   window.addEventListener('beforeprint', () => {
     if (!pag.offsetParent || !d || antes) return;
     const raiz = document.documentElement;
@@ -711,7 +747,8 @@
     document.body.classList.add('imprime-chq');
     antes.estilo.textContent = '@page { size: A4 portrait; margin: 13mm 12mm 14mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #5b6b7a; } }';
     document.head.appendChild(antes.estilo);
-    informe();
+    (corto ? informeCorto : informe)();
+    corto = false;
     // En papel no se puede tocar: cada plegado se cambia por su contenido.
     $('chq-informe').querySelectorAll('details').forEach(x => { const y = document.createElement('div'); y.className = x.className; y.append(...[...x.childNodes].filter(n => n.nodeName !== 'SUMMARY')); x.replaceWith(y); });
   });
@@ -730,7 +767,7 @@
     window.olvidarEstatico();
     turno++; clearTimeout(reloj); lista = d = abierto = borrador = null; buscadas = new Set(); decir('');
     for (const id of ['chq-vacio', 'chq-historico', 'chq-detalle']) $(id).hidden = true;
-    $('chq-imprimir').hidden = true;
+    $('chq-imprimir').hidden = $('chq-corto').hidden = true;
     $('chq-detalle').innerHTML = $('chq-lista').innerHTML = $('chq-grafico').innerHTML = '';
   };
 })();

@@ -199,5 +199,15 @@ class Sirvio(unittest.TestCase):
         self.assertIsNone(r["despues"])
 
 
+class InformeCorto(unittest.TestCase):
+    def test_todo_problema_tiene_su_frase_simple(self):
+        import re
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates", "_chequeo.html"), encoding="utf-8") as f:
+            plano = set(re.findall(r"(\w+): '", re.search(r"const PLANO = \{(.*?)\};", f.read(), re.S)[1]))
+        import chequeo_causas
+        import chequeo_diagnostico
+        self.assertLessEqual(set(chequeo_causas.CAUSAS) | set(chequeo_diagnostico.TITULOS) | set(chequeo_diagnostico._DE_FACTOR.values()) | {"pulsado", "agua", "medidor", "estatico"}, plano)
+
+
 if __name__ == "__main__":
     unittest.main()
