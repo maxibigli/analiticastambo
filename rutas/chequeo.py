@@ -5,6 +5,7 @@ import io
 from flask import jsonify, request, send_file
 
 import auth
+import chequeo_causas
 import chequeo_cruce
 import chequeo_maquina
 import devolucion_config
@@ -62,7 +63,7 @@ def _detalle(tambo: str, id_: int) -> dict:
     d = chequeo_maquina.ver(tambo, id_)
     with nucleo._cache_lock:
         cruzando = _clave(tambo, id_) in nucleo._refreshing
-    return {**d, "se_cruza": _se_cruza(tambo), "cruzando": cruzando, "cruce_error": None if cruzando else nucleo._fallo_de(_clave(tambo, id_))}
+    return {**d, "textos": chequeo_causas.armar(d["analisis"]), "se_cruza": _se_cruza(tambo), "cruzando": cruzando, "cruce_error": None if cruzando else nucleo._fallo_de(_clave(tambo, id_))}
 
 
 @nucleo.app.get(_RAIZ)
@@ -115,7 +116,7 @@ def api_chequeo_cruzar(id_):
 @nucleo.app.post(f"{_RAIZ}/<int:id_>")
 @auth.requiere_rol("admin")
 def api_chequeo_cambiar(id_):
-    """Una cosa por vez: {medicion, rp?, usa?}, {nota} o {anular: true|false}."""
+    """Una cosa por vez: {medicion, rp?, usa?}, {nota}, {trabajo: {fecha, unidades, que} o null} o {anular: true|false}."""
     tambo, c = nucleo._tambo_del_request(), request.get_json(silent=True)
     if not isinstance(c, dict):
         raise chequeo_maquina.ChequeoError("No llegaron los datos.")
@@ -123,6 +124,9 @@ def api_chequeo_cambiar(id_):
         _, error = _o_404(chequeo_maquina.corregir, tambo, id_, c["medicion"], c.get("rp"), c.get("usa"))
     elif "nota" in c:
         _, error = _o_404(chequeo_maquina.anotar, tambo, id_, c["nota"])
+    elif "trabajo" in c:
+        x = c["trabajo"] if isinstance(c["trabajo"], dict) else {}
+        _, error = _o_404(chequeo_maquina.trabajar, tambo, id_, x.get("fecha"), x.get("unidades"), x.get("que"))
     elif isinstance(c.get("anular"), bool):
         _, error = _o_404(chequeo_maquina.anular, tambo, id_, auth.usuario_actual() or "", volver=not c["anular"])
     else:

@@ -47,8 +47,8 @@ def _con():
             archivo TEXT NOT NULL, xml BLOB NOT NULL, version INTEGER NOT NULL, calculo BLOB NOT NULL, resumen TEXT NOT NULL,
             cambios TEXT NOT NULL DEFAULT '{}', nota TEXT NOT NULL DEFAULT '', cruce TEXT,
             subido_en TEXT NOT NULL, subido_por TEXT NOT NULL, anulado_en TEXT, anulado_por TEXT, UNIQUE (tambo, sesion))""")
-        if "analisis" not in {c[1] for c in con.execute("PRAGMA table_info(chequeo)")}:      # las bases de la 2.27
-            con.execute("ALTER TABLE chequeo ADD COLUMN analisis TEXT")
+        for c in {"analisis", "trabajo"} - {c[1] for c in con.execute("PRAGMA table_info(chequeo)")}:      # las bases de antes
+            con.execute(f"ALTER TABLE chequeo ADD COLUMN {c} TEXT")
         with con:
             yield con
     finally:
@@ -171,7 +171,7 @@ def ver(tambo: str, id_) -> dict:
         mediciones.append(m)
     return {**{k: fila[k] for k in ("id", "dia", "archivo", "nota", "subido_en", "subido_por", "anulado_en", "anulado_por")},
             "info": calculo["info"], "avisos": calculo["avisos"], "mediciones": mediciones, "resumen": resumen, "limites": vpr.LIM,
-            "analisis": json.loads(fila["analisis"]) if fila["analisis"] else None,
+            "analisis": json.loads(fila["analisis"]) if fila["analisis"] else None, "trabajo": json.loads(fila["trabajo"]) if fila["trabajo"] else None,
             "cruce": {k: v for k, v in cruce.items() if k != "mediciones"} if cruce else None,
             "anterior": {"id": antes["id"], "dia": antes["dia"], "promedios": json.loads(antes["resumen"])["promedios"]} if antes else None}
 
@@ -204,7 +204,7 @@ def corregir(tambo: str, id_, n, rp=None, usa=None) -> None:
                 raise ChequeoError("Dato inválido.")
             if usa and not vpr.sirve(m["a"]):
                 raise ChequeoError("Esa medición no sirve para los promedios.")
-            c["usa"] = usa
+            c["usa"], analisis = usa, None
         con.execute("UPDATE chequeo SET cambios = ?, resumen = ?, cruce = ?, analisis = ? WHERE id = ?",
                     (json.dumps(cambios, ensure_ascii=False), json.dumps(_resumen(calculo, cambios)), cruce, analisis, fila["id"]))
 
@@ -212,6 +212,23 @@ def corregir(tambo: str, id_, n, rp=None, usa=None) -> None:
 def anotar(tambo: str, id_, nota) -> None:
     with _lock, _con() as con:
         con.execute("UPDATE chequeo SET nota = ? WHERE id = ?", (str(nota or "").strip()[:4000], _fila(con, tambo, id_)["id"]))
+
+
+def trabajar(tambo: str, id_, fecha, unidades, que) -> None:
+    """Lo que se hizo después del chequeo: qué día, en qué unidades y qué. Sin fecha se borra. La comparación se vuelve a hacer."""
+    with _lock, _con() as con:
+        fila, trabajo = _fila(con, tambo, id_), None
+        if fecha:
+            try:
+                f, dia = dt.date.fromisoformat(str(fecha)), dt.date.fromisoformat(fila["dia"])
+            except ValueError:
+                raise ChequeoError("La fecha del trabajo no es válida.") from None
+            if not 0 <= (f - dia).days <= 28:
+                raise ChequeoError("El trabajo tiene que ser del día del chequeo o de las cuatro semanas siguientes.")
+            if not isinstance(unidades, list) or not unidades or len(unidades) > 200 or any(type(u) is not int or not 1 <= u <= 200 for u in unidades):
+                raise ChequeoError("Decí en qué unidades se trabajó, separadas por comas.")
+            trabajo = json.dumps({"fecha": f.isoformat(), "unidades": sorted(set(unidades)), "que": str(que or "").strip()[:300]}, ensure_ascii=False)
+        con.execute("UPDATE chequeo SET trabajo = ?, analisis = NULL WHERE id = ?", (trabajo, fila["id"]))
 
 
 def anular(tambo: str, id_, usuario: str, volver: bool = False) -> None:
@@ -263,5 +280,5 @@ def analizar(tambo: str, id_, hacer) -> None:
         return
     analisis = {**hacer(d, dt.datetime.fromisoformat(d["cruce"]["base_hasta"])), "en": _ahora()}
     with _lock, _con() as con:
-        con.execute("UPDATE chequeo SET analisis = ? WHERE id = ? AND cambios = ? AND huella = ?",
-                    (json.dumps(analisis, ensure_ascii=False), fila["id"], fila["cambios"], fila["huella"]))
+        con.execute("UPDATE chequeo SET analisis = ? WHERE id = ? AND cambios = ? AND huella = ? AND trabajo IS ?",
+                    (json.dumps(analisis, ensure_ascii=False), fila["id"], fila["cambios"], fila["huella"], fila["trabajo"]))

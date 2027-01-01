@@ -104,6 +104,26 @@ class Guardado(ConBase):
         self.assertEqual(self.subir(xml(self.meds, tambo="san juan"), igual=True)["que"], "nuevo")
         self.assertEqual(self.subir(xml(self.meds, tambo="", sesion="s2"))["que"], "nuevo")
 
+    def test_el_trabajo_hecho_se_guarda_y_obliga_a_comparar_de_nuevo(self):
+        id_ = self.subir()["id"]
+        cm.trabajar("ponderosa", id_, "2026-01-20", [9, 3, 9], " pezoneras ")
+        self.assertEqual(cm.ver("ponderosa", id_)["trabajo"], {"fecha": "2026-01-20", "unidades": [3, 9], "que": "pezoneras"})
+        for fecha, us in (("2026-01-13", [1]), ("2026-03-01", [1]), ("ayer", [1]), ("2026-01-20", []), ("2026-01-20", ["1"]), ("2026-01-20", [0])):
+            with self.subTest(fecha=fecha, us=us), self.assertRaises(cm.ChequeoError):
+                cm.trabajar("ponderosa", id_, fecha, us, "")
+        cm.trabajar("ponderosa", id_, None, None, None)
+        self.assertIsNone(cm.ver("ponderosa", id_)["trabajo"])
+
+    def test_una_base_de_la_version_anterior_sigue_andando(self):
+        id_ = self.subir()["id"]
+        import contextlib
+        import sqlite3
+        with contextlib.closing(sqlite3.connect(cm.RUTA_DB)) as con, con:
+            for c in ("trabajo", "analisis"):
+                con.execute(f"ALTER TABLE chequeo DROP COLUMN {c}")
+        d = cm.ver("ponderosa", id_)
+        self.assertEqual((d["trabajo"], d["analisis"]), (None, None))
+
     def test_cada_tambo_ve_los_suyos(self):
         a = self.subir()
         self.assertEqual(cm.listar("san_jose"), [])
@@ -228,6 +248,9 @@ class Rutas(ConBase):
         self.assertEqual(self.c.get(u).json["resumen"]["vacas"], 4)
         self.assertEqual(self.c.get(u + "/archivo").data, xml(self.meds))
         self.assertEqual(self.c.post(u, json={"nota": "hola"}).json["nota"], "hola")
+        self.assertEqual(self.c.post(u, json={"trabajo": {"fecha": "2026-01-15", "unidades": [4], "que": ""}}).json["trabajo"]["unidades"], [4])
+        self.assertEqual(self.c.post(u, json={"trabajo": {"fecha": "2026-01-15", "unidades": "4"}}).status_code, 400)
+        self.assertIsNone(self.c.post(u, json={"trabajo": None}).json["trabajo"])
         self.assertIsNotNone(self.c.post(u, json={"anular": True}).json["anulado_en"])
 
     def test_los_errores_se_dicen(self):

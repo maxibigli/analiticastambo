@@ -5,7 +5,7 @@
 <style>
   #page-chequeo .chq-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 12px; }
   #page-chequeo .chq-cab h1 { margin: 0; }
-  #page-chequeo .chq-cab button { margin-left: auto; }
+  #page-chequeo .chq-cab h1 { margin-right: auto; }
   #page-chequeo .rend-g { margin: 0 0 16px; }
   #page-chequeo.chq-soltar .chq-vacio, #page-chequeo.chq-soltar #chq-historico { outline: 2px dashed var(--accent); outline-offset: 4px; }
   #page-chequeo .chq-vacio { padding: 34px 20px; text-align: center; border: 1px dashed var(--border); border-radius: 14px; }
@@ -41,12 +41,61 @@
   #page-chequeo .chq-cruce td { min-width: 76px; }
   #page-chequeo .chq-cruce td:first-child { min-width: 190px; }
   #page-chequeo .chq-cruce td small, #page-chequeo .chq-cruce th small { display: block; font-weight: 400; color: var(--text-secondary); }
+  #page-chequeo .chq-trabajos { margin: 0; padding: 0; list-style: none; counter-reset: t; }
+  #page-chequeo .chq-trabajos > li { position: relative; padding: 14px 0 14px 44px; border-top: 1px solid var(--border); counter-increment: t; }
+  #page-chequeo .chq-trabajos > li::before { content: counter(t); position: absolute; left: 0; top: 13px; width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 50%; font-weight: 700; font-size: 14px; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+  #page-chequeo .chq-tit { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  #page-chequeo .chq-tit b { font-size: 16px; }
+  #page-chequeo .chq-tit span { font-size: 13px; color: var(--text-secondary); }
+  #page-chequeo .chq-trabajos p, #page-chequeo .chq-prob p { margin: 4px 0 0; max-width: 92ch; font-size: 14px; line-height: 1.5; }
+  #page-chequeo .chq-revisar { margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.5; }
+  #page-chequeo .chq-revisar li { margin: 6px 0 0; padding-left: 14px; border-left: 3px solid var(--border); max-width: 92ch; }
+  #page-chequeo .chq-revisar small { display: block; font-size: 12.5px; color: var(--text-secondary); }
+  #page-chequeo .chq-prob { padding: 10px 0; border-top: 1px solid var(--border); }
+  #page-chequeo .chq-prob summary { cursor: pointer; font-weight: 600; }
+  #page-chequeo .chq-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+  #page-chequeo .chq-form label { display: grid; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+  #page-chequeo .chq-form input { padding: 7px 9px; }
+  #page-chequeo .chq-form input[name=que] { width: min(320px, 76vw); }
+  #page-chequeo .chq-revisar a { color: var(--accent); }
+  #chq-informe { display: none; }
+  @media print {
+    body.imprime-chq header, body.imprime-chq #procesos-caja, body.imprime-chq #barra-abajo, body.imprime-chq #page-chequeo > :not(#chq-informe) { display: none !important; }
+    body.imprime-chq main { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+    body.imprime-chq { background: #fff; }
+    body.imprime-chq #chq-informe { display: block; font-size: 10.5pt; line-height: 1.42; color: var(--text-primary); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    #chq-informe h1 { margin: 0; font-size: 21pt; line-height: 1.1; }
+    #chq-informe h2 { margin: 0 0 7pt; padding-bottom: 3pt; font-size: 14pt; border-bottom: 1.5pt solid var(--accent); break-after: avoid; }
+    #chq-informe h3 { margin: 9pt 0 2pt; font-size: 11pt; break-after: avoid; }
+    #chq-informe p { margin: 2pt 0; }
+    #chq-informe .inf-sec { margin-top: 15pt; }
+    #chq-informe .inf-cab { display: flex; justify-content: space-between; align-items: end; gap: 12pt; margin-bottom: 9pt; }
+    #chq-informe .inf-cab p { font-size: 11pt; }
+    #chq-informe .inf-gris { color: var(--text-secondary); font-size: 9pt; }
+    #chq-informe .inf-cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6pt 10pt; margin: 0 0 11pt; }
+    #chq-informe .inf-cifras div { padding-top: 4pt; border-top: 2pt solid var(--border); }
+    #chq-informe .inf-cifras div.at { border-color: var(--warning); } #chq-informe .inf-cifras div.mal { border-color: var(--critical); }
+    #chq-informe .inf-cifras b { display: block; font-size: 15pt; line-height: 1.15; }
+    #chq-informe .inf-trab { display: grid; grid-template-columns: 15pt 1fr; gap: 0 7pt; padding: 6pt 0; border-top: .6pt solid var(--border); break-inside: avoid; }
+    #chq-informe .inf-trab > i { width: 11pt; height: 11pt; margin-top: 2pt; border: 1.2pt solid var(--text-primary); border-radius: 2pt; }
+    #chq-informe .inf-trab ul, #chq-informe .inf-prob ul { margin: 3pt 0 0; padding-left: 13pt; }
+    #chq-informe li { margin: 1.5pt 0; }
+    #chq-informe .inf-prob { break-inside: avoid; }
+    #chq-informe table { width: 100%; border-collapse: collapse; font-size: 9pt; font-variant-numeric: tabular-nums; }
+    #chq-informe th, #chq-informe td { padding: 3pt 4pt; text-align: left; vertical-align: top; border-bottom: .6pt solid var(--border); background: none; position: static; }
+    #chq-informe tr { break-inside: avoid; } #chq-informe thead { display: table-header-group; }
+    #chq-informe .inf-vacas { display: grid; grid-template-columns: 1fr 1fr; gap: 5pt 16pt; }
+    #chq-informe .inf-vacas svg { max-height: 74pt; }
+    #chq-informe .inf-vacas article { break-inside: avoid; min-width: 0; font-size: 9pt; }
+    #chq-informe .rp-link { font-size: 9.5pt; }
+  }
   #page-chequeo .chq-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: 13px; color: var(--text-secondary); }
   #page-chequeo .chq-leyenda i { display: inline-block; width: 20px; height: 3px; margin-right: 7px; vertical-align: middle; border-radius: 2px; }
-  @media (max-width: 560px) { #page-chequeo .chq-hallazgo { grid-template-columns: 1fr; } #page-chequeo .chq-hallazgo p { grid-column: 1; } #page-chequeo .chq-cab button { margin-left: 0; } }
+  @media (max-width: 560px) { #page-chequeo .chq-hallazgo { grid-template-columns: 1fr; } #page-chequeo .chq-hallazgo p { grid-column: 1; } }
 </style>
 <div class="chq-cab">
   <h1 class="titulo-pagina">Chequeo de máquina</h1>
+  <button type="button" class="secundario" id="chq-imprimir" hidden>Informe para imprimir</button>
   <button type="button" id="chq-subir">Cargar archivo del VPR</button>
   <input type="file" id="chq-archivo" accept=".xml,text/xml" hidden>
 </div>
@@ -63,6 +112,7 @@
   <div class="rend-tabla" id="chq-lista"></div>
 </section>
 <div id="chq-detalle" hidden></div>
+<div id="chq-informe"></div>
 <script>
 (function () {
   const $ = id => document.getElementById(id), pag = $('page-chequeo');
@@ -147,14 +197,19 @@
     else if (r.se_cruza && !r.anulado_en && !r.cruce_error && (!r.cruce || r.cruce.que === 'base' || falta(r)) && !buscadas.has(r.id)) { buscadas.add(r.id); buscar(); }
   }
 
-  const falta = r => !r.analisis || (Date.now() - Date.parse(r.analisis.en) > 12 * 3600e3 && Date.parse(r.analisis.despues?.hasta ?? r.dia) < Date.parse(r.dia) + 14 * 864e5 && Date.parse(r.analisis.en) < Date.parse(r.dia) + 30 * 864e5);
+  // Hay que volver a cruzar: nunca se hizo, es de antes del diagnóstico, o todavía faltan días de «después» y ya pasó otro.
+  const falta = r => {
+    if (!r.analisis || !('diagnostico' in r.analisis)) return true;
+    const DIA = 864e5, hecho = Date.parse(r.analisis.en), ultimo = Date.parse(r.trabajo?.fecha ?? r.dia), hay = Date.parse((r.trabajo ? r.analisis.trabajo?.despues?.[1] : r.analisis.despues?.hasta) ?? r.dia);
+    return Date.now() - hecho > 12 * 36e5 && hay < ultimo + 14 * DIA && hecho < ultimo + 30 * DIA;
+  };
 
   async function cambiar(cuerpo) {
     const t = turno, id = d.id;
     try {
       const r = await pedirJSON(url('/' + id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
       if (t !== turno) return;
-      if ('rp' in cuerpo) buscadas.delete(id);
+      if ('rp' in cuerpo || 'usa' in cuerpo || 'trabajo' in cuerpo) buscadas.delete(id);
       decir('');
       recibir(r);
     } catch (e) { if (t === turno) decir('No se guardó: ' + e.message); }
@@ -230,6 +285,63 @@
     return t;
   }
 
+  const fuente = x => x.url ? `<a href="${escHtml(x.url)}" target="_blank" rel="noopener">${escHtml(x.fuente)}</a>` : escHtml(x.fuente);
+  const MAS = 8;
+  function trabajos() {
+    const x = d.textos;
+    if (!x) return '';
+    const rep = x.representan ? `<p class="aviso" style="margin:12px 0 0">${escHtml(x.representan)}</p>` : '';
+    if (!x.trabajos.length) return `<section class="rend-g"><h3>Qué conviene revisar primero</h3><p class="aviso">En las dos semanas de antes ninguna unidad, turno ni sector se aparta de los demás, y el VPR no encontró nada que se repita.</p>${rep}</section>`;
+    const uno = t => `<li><div class="chq-tit"><b>${escHtml(t.titulo)}</b><span>${escHtml(t.seguro_texto)}${t.casos ? `, unos ${num(t.casos, 0)} ordeños por semana` : ''}</span></div>${t.porque.map(p => `<p>${escHtml(p)}</p>`).join('')}
+      <ul class="chq-revisar">${t.revisar.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}<small>${fuente(c)}</small></li>`).join('')}</ul></li>`;
+    const mas = x.trabajos.slice(MAS);
+    return `<section class="rend-g"><h3>Qué conviene revisar primero</h3><p class="aviso" style="margin:0 0 10px">Primero lo que vieron los dos sistemas y después lo que afecta a más ordeños. Son causas posibles para ir a mirar: los datos muestran dónde pasa, no por qué.</p>
+      <ol class="chq-trabajos">${x.trabajos.slice(0, MAS).map(uno).join('')}</ol>${mas.length ? `<details style="margin-top:10px"><summary>Y ${mas.length} más</summary><ol class="chq-trabajos" style="counter-reset:t ${MAS}">${mas.map(uno).join('')}</ol></details>` : ''}${rep}</section>`;
+  }
+  function problemas() {
+    const ps = d.textos?.problemas || [];
+    return ps.length ? `<section class="rend-g"><h3>Qué pasa y dónde</h3>${ps.map(p => `<details class="chq-prob"><summary>${escHtml(p.titulo)}</summary>${p.textos.map(t => `<p>${escHtml(t)}</p>`).join('')}<ul class="chq-revisar">${p.causas.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}<small>${fuente(c)}</small></li>`).join('')}</ul></details>`).join('')}</section>` : '';
+  }
+  const QUE_PASO = { mejoro: 'mejoró', igual: 'sigue igual', empeoro: 'empeoró', sin_dato: 'sin dato' };
+  function resultado() {
+    const t = d.trabajo, x = d.analisis?.trabajo;
+    if (!t) return '';
+    const hecho = `<p>${t.que ? escHtml(t.que[0].toUpperCase() + t.que.slice(1)) + ', e' : 'E'}l ${dia(t.fecha)}, en ${t.unidades.length === 1 ? 'la unidad' : 'las unidades'} ${t.unidades.map(Number).join(', ')}.</p>`;
+    if (!x) return hecho + (d.cruzando ? '<p class="aviso">Comparando con los ordeños de DelPro…</p>' : '<p class="aviso">Todavía no se pudo comparar con DelPro.</p>');
+    if (!x.despues) return hecho + '<p class="aviso">Para saber si sirvió hacen falta al menos tres días completos después del trabajo. Al volver a abrirlo se compara.</p>';
+    return hecho + `<div class="rend-tabla"><table><thead><tr><th>Unidad</th><th>Puntaje antes</th><th>Puntaje después</th><th>Resultado</th></tr></thead><tbody>${x.unidades.map(u => `<tr><td>${Number(u.unidad)}</td><td>${u.antes ?? '—'}</td><td>${u.despues ?? '—'}</td><td>${QUE_PASO[u.que]}</td></tr>`).join('')}</tbody></table></div>
+      <p class="aviso">${x.resto == null ? 'No quedaron unidades sin tocar para comparar.' : `Las unidades que no se tocaron cambiaron ${num(x.resto)} puntos en el mismo tiempo; eso ya está descontado.`} «Mejoró» es cinco puntos o más. Se compara del ${fecha(x.antes[0])} al ${fecha(x.antes[1])} contra del ${fecha(x.despues[0])} al ${fecha(x.despues[1])}.</p>`;
+  }
+  function hecho() {
+    if (!d.se_cruza) return '';
+    const t = d.trabajo, max = new Date(Date.parse(d.dia) + 28 * 864e5).toISOString().slice(0, 10);
+    return `<section class="rend-g"><h3>Qué se hizo y si sirvió</h3>${resultado() || '<p class="aviso" style="margin:0 0 10px">Anotá el día del trabajo y las unidades que se tocaron. LactIA las compara antes y después contra las que no se tocaron.</p>'}
+      <form class="chq-form" id="chq-trabajo"><label>Día<input type="date" name="fecha" min="${d.dia}" max="${max}" value="${t ? t.fecha : ''}" required></label><label>Unidades, separadas por comas<input name="unidades" inputmode="numeric" value="${t ? t.unidades.map(Number).join(', ') : ''}" required></label><label>Qué se hizo<input name="que" maxlength="300" value=""></label><button type="submit">Guardar</button>${t ? '<button type="button" class="secundario" data-sin-trabajo>Borrar</button>' : ''}</form></section>`;
+  }
+
+  // El informe se arma recién al imprimir, con lo que está abierto.
+  function informe() {
+    const r = d.resumen, p = r.promedios, x = d.textos, a = d.analisis, ant = d.anterior, i = d.info, tambo = agenteNombreTambo();
+    const trab = (t, n) => `<div class="inf-trab"><i></i><div><b>${n}. ${escHtml(t.titulo)}</b> <span class="inf-gris">${escHtml(t.seguro_texto)}${t.casos ? `, unos ${num(t.casos, 0)} ordeños por semana` : ''}</span>${t.porque.map(y => `<p>${escHtml(y)}</p>`).join('')}<ul>${t.revisar.slice(0, 4).map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}</li>`).join('')}</ul></div></div>`;
+    const ts = x?.trabajos || [], fuentes = [...new Map([...ts, ...(x?.problemas || [])].flatMap(t => t.revisar || t.causas).filter(c => c.url).map(c => [c.url, c])).values()];
+    const us = (a?.unidades || []).filter(u => u.puntaje != null && (u.puntaje < 100 || u.medidas.length)).sort((m, n) => m.puntaje - n.puntaje), rango2 = y => y ? rango(y) : '';
+    const vacas = d.mediciones.filter(m => m.usa);
+    // Lo que ya está en la lista de arriba no se repite: se dice en qué punto.
+    const ya = k => { const ns = ts.slice(0, MAS).flatMap((t, n) => t.problemas.includes(k) ? [n + 1] : []); return ns.length ? `${ns.length === 1 ? 'el punto' : 'los puntos'} ${ns.join(', ').replace(/, (\d+)$/, ' y $1')} de la lista` : ''; };
+    $('chq-informe').innerHTML = `<div class="inf-cab"><div><h1>Chequeo de ordeño</h1><p>${escHtml(tambo)}, ${dia(d.dia)}</p></div><p class="inf-gris">${escHtml([i.tecnico && `Técnico: ${i.tecnico}`, i.sistema, i.nominal && `${i.nominal} kPa nominales`].filter(Boolean).join(' · '))}</p></div>
+      <p>Se midieron ${r.vacas} vacas con el VPR: ${r.estados.ok} bien, ${r.estados.at} con atención y ${r.estados.mal} para corregir.${a?.antes?.ordenos ? ` Se compararon con los ${num(a.antes.ordenos, 0)} ordeños de DelPro del ${rango(a.antes)}.` : ''} ${escHtml(x?.representan || '')}</p>
+      <div class="inf-cifras" style="margin-top:9pt">${MEDIDAS.map(([k, nom, u, lo, hi]) => `<div class="${p[k] != null && (lo != null && p[k] < lo || hi != null && p[k] > hi) ? 'mal' : ''}"><b>${valor(k, p[k])}${p[k] == null ? '' : ' ' + u}</b>${nom}<br><span class="inf-gris">${lo != null ? `de ${lo} a ${hi}` : hi != null ? `hasta ${hi}` : 'sin límite'}</span></div>`).join('')}</div>
+      <h2>Qué conviene revisar</h2>${ts.length ? ts.slice(0, MAS).map((t, n) => trab(t, n + 1)).join('') : x ? '<p>Ninguna unidad, turno ni sector se aparta de los demás.</p>' : r.hallazgos.filter(h => h.accion).map(h => `<div class="inf-trab"><i></i><div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)} ${escHtml(h.accion)}</p></div></div>`).join('') || '<p>Nada para corregir en las vacas medidas.</p>'}
+      ${ts.length > MAS ? `<p class="inf-gris">Hay ${ts.length - MAS} más en la pantalla, con menos peso.</p>` : ''}
+      ${x?.problemas.length ? `<div class="inf-sec"><h2>Qué pasa y dónde</h2>${x.problemas.map(q => `<div class="inf-prob"><h3>${escHtml(q.titulo)}</h3>${q.textos.map(t => `<p>${escHtml(t)}</p>`).join('')}${ya(q.clave) ? `<p>Qué revisar: ${ya(q.clave)}.</p>` : `<ul>${q.causas.slice(0, 3).map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}</li>`).join('')}</ul>`}</div>`).join('')}</div>` : ''}
+      ${us.length ? `<div class="inf-sec"><h2>Las unidades</h2><p class="inf-gris" style="margin-bottom:5pt">De 100 para abajo, con todos sus ordeños. Están las que perdieron puntos y las medidas. Antes: ${rango2(a.antes)}.${a.despues ? ` Después: ${rango2(a.despues)}.` : ''}</p><table><thead><tr><th>Unidad</th><th>Puestos</th><th>Antes</th><th>Después</th><th>Medida con el VPR</th><th>Qué le restó</th></tr></thead><tbody>${us.map(u => `<tr><td><b>${Number(u.unidad)}</b></td><td>${u.puestos.map(Number).join(' y ')}</td><td>${u.puntaje}</td><td>${u.despues ?? '—'}</td><td>${u.medidas.map(m => escHtml(m.rp || `n.º ${m.n}`)).join(', ') || '—'}</td><td>${u.perdidas.map(y => `${escHtml(y.nombre)} (${Number(y.puntos)})`).join(', ') || 'nada'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="inf-sec"><h2>Las vacas medidas</h2><p class="inf-gris" style="margin-bottom:6pt">Azul: vacío en el colector. Gris: en la línea. Ámbar: la leche todavía no baja. Rojo: sobreordeño. La franja va de 32 a 42 kPa.</p><div class="inf-vacas">${vacas.map(m => { const o = m.delpro || {}; return `<article><p>${vaca(m)} ${pill(m.estado)} ${[o.unidad != null && `unidad ${Number(o.unidad)}`, o.kg != null && num(o.kg) + ' kg'].filter(Boolean).join(', ')}</p>${curva(m)}<p>${num(m.a.vacio)} kPa, final ${num(m.a.final)}; ${m.a.bimodal == null ? '' : `bimodal ${num(m.a.bimodal, 0)} s, `}sobreordeño ${num(m.a.sobreordeno, 0)} s${m.a.caidas ? `, caídas ${num(m.a.caidas, 0)}` : ''}.</p></article>`; }).join('')}</div></div>
+      <div class="inf-sec">${ant ? `<h2>Contra el chequeo del ${dia(ant.dia)}</h2><table style="margin-bottom:12pt"><thead><tr><th>Promedio</th><th>${dia(ant.dia)}</th><th>${dia(d.dia)}</th></tr></thead><tbody>${MEDIDAS.map(([k, nom, u]) => `<tr><td>${nom}, ${u}</td><td>${valor(k, ant.promedios[k])}</td><td>${valor(k, p[k])}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${d.trabajo ? `<h2>Qué se hizo y si sirvió</h2>${resultado()}` : ''}${d.nota ? `<h2>Nota</h2><p style="white-space:pre-wrap">${escHtml(d.nota)}</p>` : ''}
+        <h2 style="margin-top:12pt">Cómo leerlo</h2><p>El VPR mide el vacío en pocas vacas y muestra cómo ordeña la máquina. DelPro registra todos los ordeños y muestra si eso se repite y dónde. Un lugar se marca cuando pasa al menos un cuarto más que en el resto y la diferencia no se explica por el azar; es un corte de LactIA, no un límite técnico. Qué causa mirar primero según el lugar, y si parece el medidor o la unidad, también es criterio de LactIA. Las causas son posibles: se confirman yendo a mirar.</p>
+        ${fuentes.length ? `<h3>De dónde salen las causas</h3><ul class="inf-gris">${fuentes.map(c => `<li>${escHtml(c.fuente)}</li>`).join('')}</ul>` : ''}</div>`;
+  }
+
   function curva(m) {
     const v = m.colector, a = m.a, W = 380, H = 120, ini = Math.max(0, ((a.pone ?? 0) - 12) * 2 | 0), fin = Math.min(v.length - 1, Math.ceil(((a.saca ?? v.length / 2) + 8) * 2));
     const X = i => 26 + (i - ini) / Math.max(1, fin - ini) * (W - 32), Y = k => H - 18 - Math.max(0, Math.min(55, k)) * (H - 28) / 55;
@@ -254,8 +366,9 @@
         <p class="aviso" style="margin:0 0 12px">${n} mediciones, ${r.vacas} en los promedios: ${r.estados.ok} bien, ${r.estados.at} con atención y ${r.estados.mal} para corregir.${datos.length ? ` ${escHtml(datos.join(', '))}.` : ''}</p>
         <div class="chq-cifras">${MEDIDAS.map(([k, nom, u, lo, hi]) => `<div><b>${valor(k, p[k])}${p[k] == null ? '' : ' ' + u}</b><span>${nom}${lo != null ? `, de ${lo} a ${hi}` : hi != null ? `, hasta ${hi}` : ''}</span>${ant && ant.promedios[k] != null ? `<span>${valor(k, ant.promedios[k])} el ${dia(ant.dia)}</span>` : ''}</div>`).join('')}</div>
         ${d.avisos.map(a => `<p class="aviso">${escHtml(a)}</p>`).join('')}</section>
-      <section class="rend-g"><h3>Qué se encontró</h3>${r.hallazgos.map(h => `<div class="chq-hallazgo"><div>${pill(h.estado)}</div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)}</p>${h.accion ? `<p class="chq-accion">${escHtml(h.accion)}</p>` : ''}</div>`).join('') || '<p class="aviso">Ninguna medición sirve para los promedios.</p>'}</section>
-      ${cruceSala()}${cruceUnidades()}
+      ${trabajos()}
+      <section class="rend-g"><h3>Qué encontró el VPR</h3>${r.hallazgos.map(h => `<div class="chq-hallazgo"><div>${pill(h.estado)}</div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)}</p>${h.accion ? `<p class="chq-accion">${escHtml(h.accion)}</p>` : ''}</div>`).join('') || '<p class="aviso">Ninguna medición sirve para los promedios.</p>'}</section>
+      ${problemas()}${cruceSala()}${cruceUnidades()}${hecho()}
       <section class="rend-g"><h3>Vaca por vaca</h3><p class="aviso" style="margin:0 0 10px">${delpro()}</p>
         <div class="rend-tabla"><table><thead><tr><th>N.º</th><th>RP</th>${hay ? '<th>Unidad</th><th>Puesto</th><th>Leche, kg</th><th>Flujo pico, kg/min</th>' : ''}<th>Duración, min</th><th>Estímulo, s</th><th>Curva bimodal, s</th><th>Vacío a flujo máx., kPa</th><th>Vacío final, kPa</th><th>Sobre­ordeño, s</th><th>Caídas</th><th>En los promedios</th></tr></thead><tbody>
         ${d.mediciones.map(m => { const o = m.delpro || {}, c = (k, t) => `<td class="${m.sirve ? m.estados[k] || '' : ''}">${t}</td>`;
@@ -274,6 +387,9 @@
         <div class="chq-pie"><button type="button" data-nota>Guardar nota</button><a href="${url(`/${d.id}/archivo`)}">Bajar el archivo original</a><button type="button" class="secundario" data-anular>${d.anulado_en ? 'Restaurar chequeo' : 'Anular chequeo'}</button><span>Cargado el ${dia(d.subido_en.slice(0, 10))} por ${escHtml(d.subido_por || 'sin usuario')}.</span></div>
         <p class="aviso" style="margin:12px 0 0">El vacío a flujo máximo es el promedio de los 20 segundos más bajos de un tramo parejo. La curva bimodal y el sobreordeño se deducen del vacío. Los 60 a 120 s de estímulo y los 30 s son referencias de trabajo, no límites de una norma.</p></section>`;
     $('chq-nota').value = d.nota;
+    const f = $('chq-trabajo');
+    if (f && d.trabajo) f.que.value = d.trabajo.que;
+    $('chq-imprimir').hidden = false;
     $('chq-detalle').hidden = false;
   }
 
@@ -310,10 +426,11 @@
   pag.addEventListener('dragleave', e => { if (!pag.contains(e.relatedTarget)) pag.classList.remove('chq-soltar'); });
   pag.addEventListener('drop', e => { e.preventDefault(); pag.classList.remove('chq-soltar'); subir(e.dataTransfer.files[0]); });
   pag.addEventListener('click', e => {
-    const b = e.target.closest('[data-abrir],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular]');
+    const b = e.target.closest('[data-abrir],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular],[data-sin-trabajo]');
     if (!b) return;
     if (b.dataset.abrir) { decir(''); ver(Number(b.dataset.abrir)); }
     else if ('buscar' in b.dataset) buscar();
+    else if ('sinTrabajo' in b.dataset) cambiar({ trabajo: null });
     else if (b.dataset.poner) cambiar({ medicion: Number(b.dataset.poner), rp: b.dataset.valor });
     else if ('nota' in b.dataset) cambiar({ nota: $('chq-nota').value }).then(() => { if (!$('chq-info').textContent) decir('Nota guardada.'); });
     else if ('anular' in b.dataset) { if (d.anulado_en || confirm('¿Anular este chequeo? Sale del histórico y se puede restaurar.')) cambiar({ anular: !d.anulado_en }); }
@@ -328,10 +445,41 @@
   });
   pag.addEventListener('change', e => { if (e.target.dataset.usa) cambiar({ medicion: Number(e.target.dataset.usa), usa: e.target.checked }); });
 
+  pag.addEventListener('submit', e => {
+    if (e.target.id !== 'chq-trabajo') return;
+    e.preventDefault();
+    const f = e.target, us = f.unidades.value.split(/[\s,;y]+/).filter(Boolean).map(Number);
+    if (us.some(u => !Number.isInteger(u) || u < 1)) { decir('Escribí los números de las unidades separados por comas.'); return; }
+    cambiar({ trabajo: { fecha: f.fecha.value, unidades: us, que: f.que.value } });
+  });
+
+  // Imprimir: solo el informe, en tema claro y A4. Al terminar todo vuelve como estaba.
+  let antes = null;
+  $('chq-imprimir').addEventListener('click', () => window.print());
+  window.addEventListener('beforeprint', () => {
+    if (!pag.offsetParent || !d || antes) return;
+    const raiz = document.documentElement;
+    antes = { tema: raiz.getAttribute('data-theme'), estilo: document.createElement('style') };
+    raiz.setAttribute('data-theme', 'light');
+    document.body.classList.add('imprime-chq');
+    antes.estilo.textContent = '@page { size: A4 portrait; margin: 13mm 12mm 14mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #5b6b7a; } }';
+    document.head.appendChild(antes.estilo);
+    informe();
+  });
+  window.addEventListener('afterprint', () => {
+    if (!antes) return;
+    if (antes.tema == null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', antes.tema);
+    document.body.classList.remove('imprime-chq');
+    antes.estilo.remove();
+    $('chq-informe').innerHTML = '';
+    antes = null;
+  });
+
   window.cargarChequeo = () => cargar();
   window.olvidarChequeo = () => {       // cambió el tambo: lo que está a la vista es de otro
     turno++; clearTimeout(reloj); lista = d = abierto = null; buscadas = new Set(); decir('');
     for (const id of ['chq-vacio', 'chq-historico', 'chq-detalle']) $(id).hidden = true;
+    $('chq-imprimir').hidden = true;
     $('chq-detalle').innerHTML = $('chq-lista').innerHTML = $('chq-grafico').innerHTML = '';
   };
 })();

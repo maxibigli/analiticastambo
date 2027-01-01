@@ -14,6 +14,7 @@ from __future__ import annotations
 import collections
 import datetime as dt
 
+import chequeo_diagnostico
 import comunes
 import devolucion
 import rutina
@@ -22,7 +23,8 @@ import unidades
 DIAS = 14
 MIN_DIAS_DESPUES = 3
 MIN_ORDENOS = 30            # con menos, un turno o un sector no muestra número
-MAX_FILAS = 200_000
+MAX_FILAS = 300_000
+MAX_TRABAJO = 28            # días después del chequeo hasta los que puede ser el trabajo: más lejos ya conviene otro chequeo
 # (clave, título, medida del VPR con la que se compara, unidad)
 MEDIDAS = (
     ("bimodal", "El flujo cae apenas arranca (bimodal)", "bimodal", "% de los ordeños"),
@@ -72,11 +74,13 @@ def _media(x: list, minimo: int = 1):
     return round(sum(x) / len(x), 2) if len(x) >= minimo else None
 
 
-def analizar(columnas, filas, dia: dt.date, rangos: dict, forma: tuple, cfg: dict, vacas: list, sectores: int = 0) -> dict:
+def analizar(columnas, filas, dia: dt.date, rangos: dict, forma: tuple, cfg: dict, vacas: list, sectores: int = 0,
+             mediciones=(), trabajo: dict | None = None, hasta: dt.date | None = None) -> dict:
     """`filas` de `sql_unidades(con_hora=True)` desde el primer día de «antes». `forma`: (lados, puestos por lado). `vacas`: las
-    mediciones con su ordeño encontrado, [{n, rp, unidad}]."""
+    mediciones con su ordeño encontrado, [{n, rp, unidad}]. `mediciones`: todas las del VPR, [{n, usa, a, unidad, puesto, inicio}].
+    `trabajo`: {fecha, unidades, que}, y `hasta` el último día completo, para ver si sirvió."""
     desde, (lados, por_lado) = rangos["antes"][0], forma
-    res = {"dia": dia.isoformat(), "avisos": [], "sala": [], "turnos": [], "sectores": [], "unidades": [], "vacas": {},
+    res = {"dia": dia.isoformat(), "avisos": [], "diagnostico": None, "trabajo": None, "sala": [], "turnos": [], "sectores": [], "unidades": [], "vacas": {},
            **{k: {"desde": r[0].isoformat(), "hasta": r[1].isoformat(), "ordenos": 0} if r else None for k, r in rangos.items()}}
     i = {k: columnas.index(k) for k in ("hora", "dia", "puesto")}
     filas = [[devolucion._fecha(x) if k == i["hora"] else x for k, x in enumerate(f)] for f in filas if f[i["puesto"]] and f[i["dia"]] is not None]
@@ -112,21 +116,33 @@ def analizar(columnas, filas, dia: dt.date, rangos: dict, forma: tuple, cfg: dic
                                 "sectores": grupo(x, sector, [s["numero"] for s in res["sectores"]])})
 
     # Unidades: el mismo análisis de la pestaña, una vez por período.
-    dias = (max(r[1] for r in rangos.values() if r) - desde).days + 1
+    dias = (max([r[1] for r in rangos.values() if r] + ([hasta] if trabajo and hasta else [])) - desde).days + 1
     agregado = unidades.agregar(columnas, filas, "convencional", dias, lados, por_lado, cfg.get("compartidas", True))
     if agregado["problema_sala"]:
         res["avisos"].append(agregado["problema_sala"])
+        por = {}
     else:
         por = {k: {u["unidad"]: u for u in unidades.analizar(agregado, desde, *r, cfg)["unidades"]} if r else {} for k, r in rangos.items()}
         medidas = collections.defaultdict(list)
         for m in vacas:
             if m["unidad"] is not None:
                 medidas[m["unidad"]].append({"n": m["n"], "rp": m["rp"]})
-        nombres = {f["clave"]: f["nombre"] for f in unidades.factores_de("convencional")}
+        nombres, de = {f["clave"]: f["nombre"] for f in unidades.factores_de("convencional")}, unidades.medidas_de("convencional")
         for u, x in por["antes"].items():
             res["unidades"].append({"unidad": u, "puestos": x["puestos"], "puntaje": x["puntaje"], "medidas": medidas.get(u, []),
                                     "despues": por["despues"].get(u, {}).get("puntaje"), "ordenos": x["ordenos"],
-                                    "perdidas": [{"nombre": nombres[p["factor"]], "puntos": p["puntos"]} for p in x["perdidas"]]})
+                                    "perdidas": [{"nombre": nombres[p["factor"]], "factor": p["factor"], "puntos": p["puntos"], "obs": p["obs"], "esp": p["esp"],
+                                                  "pct": p["medida"] in unidades.SUCESOS, "unidad": de[p["medida"]]["unidad"],
+                                                  "donde": x["donde"].get(p["factor"])} for p in x["perdidas"]]})
+        if trabajo and hasta:
+            res["trabajo"] = {**trabajo, **chequeo_diagnostico.sirvio(trabajo, lambda d, h: {
+                u["unidad"]: u["puntaje"] for u in unidades.analizar(agregado, desde, d, h, cfg)["unidades"]}, hasta, DIAS)}
+    unidad = [unidades.unidad_de(p, cfg.get("compartidas", True), por_lado) for p in c["puesto"]]
+    fila_de = {(p, str(h)[:19].replace(" ", "T")): j for j, (p, h) in enumerate(zip(c["puesto"], c["hora"]))}
+    res["diagnostico"] = chequeo_diagnostico.diagnosticar(
+        v, {"unidad": unidad, "turno": turno, "vaca": [None if x else a for a, x in zip(c["animal"], c["comodin"])]}, cual,
+        [{**m, "i": fila_de.get((m.get("puesto"), m.get("inicio")))} for m in mediciones], dict(zip(unidad, sector)), por,
+        agregado if por else None, desde, rangos, res["unidades"], c["hora"])
 
     # Cada vaca medida en sus ordeños de antes. Va por el animal y no por el RP: un número se puede repetir.
     for m in vacas:
@@ -187,7 +203,9 @@ def traer(tambo: str, chequeo: dict, base_hasta: dt.datetime, forma: tuple, cfg:
     import salas.convencional as sala
     dia = dt.date.fromisoformat(chequeo["dia"])
     rangos = periodos(dia, base_hasta)
-    hasta = max(r[1] for r in (*rangos.values(), (None, dia)) if r)
+    trabajo, hasta = chequeo.get("trabajo"), max(r[1] for r in (*rangos.values(), (None, dia)) if r)
+    if trabajo:
+        hasta = max(hasta, min(dt.date.fromisoformat(trabajo["fecha"]) + dt.timedelta(days=DIAS), base_hasta.date() - dt.timedelta(days=1)))
     r = db.run_query(sala.sql_unidades(rangos["antes"][0].isoformat(), hasta.isoformat(), con_hora=True), tambo=tambo, max_rows=MAX_FILAS)
     columnas, filas = r["columns"], r["rows"]
     # El animal de cada medición: el del ordeño encontrado (mismo puesto y misma hora).
@@ -199,7 +217,9 @@ def traer(tambo: str, chequeo: dict, base_hasta: dt.datetime, forma: tuple, cfg:
         animal = por_ordeno.get((o.get("puesto"), o.get("inicio")))
         if animal is not None:
             vacas.append({"n": m["n"], "rp": m["rp"], "unidad": o.get("unidad"), "animal": animal})
-    res = analizar(columnas, filas, dia, rangos, forma, cfg, vacas, sectores)
+    mediciones = [{"n": m["n"], "usa": m["usa"], "a": m["a"], **{k: (m.get("delpro") or {}).get(k) for k in ("unidad", "puesto", "inicio")}}
+                  for m in chequeo["mediciones"]]
+    res = analizar(columnas, filas, dia, rangos, forma, cfg, vacas, sectores, mediciones, trabajo, hasta)
     if r["truncated"]:
         res["avisos"].append("DelPro devolvió demasiados ordeños: faltan algunos en la cuenta.")
     animales = {m["animal"] for m in vacas}

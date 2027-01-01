@@ -18,6 +18,12 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.29", "2026-12-31", (
+        "Chequeo de máquina: dice qué conviene revisar primero. Cruza el VPR con todos los ordeños y separa si el problema es de una unidad, un puesto, un sector, un turno, las vacas o toda la sala.",
+        "Cada problema trae causas posibles y qué ir a mirar, con la fuente de donde sale. También avisa desde qué día falla una unidad y si parece la unidad o el medidor.",
+        "Podés anotar qué unidades se arreglaron y qué día: compara antes y después contra las que no se tocaron.",
+        "«Informe para imprimir»: el chequeo completo en hojas A4, para dejar en el tambo.",
+    )),
     ("2.28", "2026-12-31", (
         "Chequeo de máquina: lo que midió el VPR se compara con todos los ordeños de las dos semanas de antes y de después, por turno y por sector de la fosa, para ver si pasa siempre y dónde.",
         "Muestra el puntaje de las unidades medidas antes y después del chequeo, y cuáles conviene medir la próxima vez.",

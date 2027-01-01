@@ -123,8 +123,8 @@ class DelPro(unittest.TestCase):
             k = next((k for k in filas_ if k in sql), None)
             return {"columns": {"AS rodeo": ["animal", "rodeo", "lactancia", "del"], "AS scc": ["animal", "fecha", "scc"], None: ["animal", "fecha"]}[k],
                     "rows": filas_.get(k, []), "truncated": False}
-        chequeo = {"dia": DIA.isoformat(), "mediciones": [{"n": 1, "rp": "5", "delpro": {"puesto": 3, "inicio": inicio.isoformat(), "unidad": 3}},
-                                                          {"n": 2, "rp": "", "delpro": None}]}
+        chequeo = {"dia": DIA.isoformat(), "mediciones": [{"n": 1, "rp": "5", "usa": True, "a": {}, "delpro": {"puesto": 3, "inicio": inicio.isoformat(), "unidad": 3}},
+                                                          {"n": 2, "rp": "", "usa": True, "a": {}, "delpro": None}]}
         with mock.patch.object(db, "run_query", run_query):
             r = cc.traer("x", chequeo, dt.datetime(2026, 3, 20, 20), (2, 10), {}, 0, lambda que, e: errores.append(que))
         return r, pedidos, errores
