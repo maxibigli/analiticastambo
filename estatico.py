@@ -109,20 +109,20 @@ def _con_agua(datos: dict) -> tuple:
     fuera = [x for x in agua if x["estado"] in ("at", "mal")]
     if fuera:
         hallazgos.append({"titulo": "Vacío en el colector con agua", "estado": _peor([x["estado"] for x in fuera]), "texto": f"Fuera de 32 a 42 kPa: {', '.join(str(x['n']) for x in fuera)}.",
-                          "accion": "Revisar mangueras, medidor y conexiones de esas unidades, y repetir la prueba.", "por_unidad": True})
+                          "accion": "Revisar mangueras, medidor y conexiones de esas unidades, y repetir la prueba.", "por_unidad": True, "clave": "agua"})
     caidas = [x["caida"] for x in agua if x["caida"] is not None]
     if len(caidas) > 2:
         tipica = statistics.median(caidas)
         for x in agua:
             x["de_mas"] = x["caida"] is not None and x["caida"] - tipica > CAIDA_DE_MAS
         if any(x["de_mas"] for x in agua):
-            hallazgos.append({"titulo": "Unidades con más caída que el resto", "estado": "at", "accion": "Comparar esas unidades con una buena: algo frena el paso (manguera, medidor o filtro).", "por_unidad": True,
+            hallazgos.append({"titulo": "Unidades con más caída que el resto", "estado": "at", "accion": "Comparar esas unidades con una buena: algo frena el paso (manguera, medidor o filtro).", "por_unidad": True, "clave": "caida",
                               "texto": f"Pierden más de {CAIDA_DE_MAS} kPa por encima de la caída típica ({_n(tipica)} kPa): {', '.join(str(x['n']) for x in agua if x['de_mas'])}."})
     malos = [x for x in medidores if x["estado"] == "mal"]
     if malos:
         lista = ", ".join(f"{x['n']} ({_n(x['error'])} %)" for x in malos)
         hallazgos.append({"titulo": "Medidores de leche", "estado": "mal", "texto": f"Error mayor a {_n(tol)} %: {lista}.",
-                          "accion": "Limpiar y calibrar esos medidores.", "por_unidad": True})
+                          "accion": "Limpiar y calibrar esos medidores.", "por_unidad": True, "clave": "medidores"})
     lavado = []
     for k, titulo, unidad, limite, juzgar, accion, _ in LAVADO:
         v = (datos.get("lavado") or {}).get(k)
@@ -167,7 +167,7 @@ def calcular(datos: dict) -> dict:
     malos = [p["n"] for p in pulsadores if p["mal"]]
     if malos:
         hallazgos.append({"titulo": "Pulsado", "texto": f"Fuera de los límites en {len(malos)} de {len(pulsadores)}: {', '.join(map(str, malos))}.",
-                          "accion": "Hacer el servicio de esos pulsadores (membranas, filtros y mangueras) y volver a medirlos.", "estado": "mal", "por_unidad": True})
+                          "accion": "Hacer el servicio de esos pulsadores (membranas, filtros y mangueras) y volver a medirlos.", "estado": "mal", "por_unidad": True, "clave": "pulsadores"})
     agua, medidores, lavado, mas = _con_agua(datos)
     hallazgos = sorted(hallazgos + mas, key=lambda h: h["estado"] != "mal")
     estados = [x["estado"] for x in (*pruebas, *pulsadores, *agua, *medidores, *lavado)]

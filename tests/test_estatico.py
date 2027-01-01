@@ -1,6 +1,7 @@
 """El chequeo estático: cada prueba contra su límite, los pulsadores, lo que se rechaza, el guardado y su entrada en el diagnóstico."""
 import datetime as dt
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -49,6 +50,12 @@ class Cuentas(unittest.TestCase):
         r = es.calcular(es.validar(datos({"sens": 2, "pump": 2000, "gauge": 46})))
         self.assertEqual({p["clave"]: p["bandas"] for p in r["pruebas"] if p["bandas"]}, {"sens": (None, None, 1, 1)})
         self.assertEqual(r["hallazgos"][0]["clave"], "sens")
+
+    def test_el_informe_para_el_cliente_nombra_todo_lo_que_puede_fallar(self):
+        with open(os.path.join(RAIZ, "templates", "_chequeo.html"), encoding="utf-8") as f:
+            temas = re.search(r"const TEMAS_E = \[(.*?)\]\];", f.read(), re.S)[1]
+        claves = [k for grupo in re.findall(r"\[((?:'\w+'(?:, )?)+)\]?", temas) for k in re.findall(r"'(\w+)'", grupo)]
+        self.assertEqual(sorted(claves), sorted([*es._RANGOS, *es._BANDAS_LAVADO, "pulsadores", "agua", "caida", "medidores"]))
 
     def test_sin_el_dato_del_que_depende_no_juzga(self):
         for k, extra in (("vtrab", {"nominal": None}), ("rese", {"unidades": None}), ("mleak", {"unidades": None}), ("gauge", {}), ("rleak", {}), ("vleak", {}), ("resm", {}), ("pump", {})):

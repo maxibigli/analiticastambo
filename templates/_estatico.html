@@ -81,12 +81,15 @@
     return [lo == null ? 0 : Math.max(0, Math.min(lo - ancho, min - ancho * .1)), Math.max((hi ?? lo) + ancho, max + ancho * .1), at0, ok0, ok1, at1];
   }
   // Un vúmetro por cada control que tiene límite: la aguja es este chequeo y el círculo, el anterior. En papel, sin el plegado.
+  // `papel`: {clave: [nombre simple, qué es]} en el informe para el cliente, true en el completo.
+  const anterior = x => (lista || []).find(e => !e.anulado_en && e.dia < x.dia);
   function relojes(x, controles, papel) {
-    const ant = (lista || []).find(e => !e.anulado_en && e.dia < x.dia);
+    const ant = anterior(x);
     return controles.filter(p => p.bandas).map(p => {
       const q = [...(ant?.pruebas || []), ...(ant?.lavado || [])].find(y => y.clave === p.clave && y.valor != null), h = x.hallazgos.find(y => y.clave === p.clave);
-      return `<div><b>${escHtml(p.titulo)}</b>${window.chq.dibujarVumetro(p.titulo, p.unidad, escala(p.bandas, [p.valor, ...(q ? [q.valor] : [])]), { v: p.valor }, q && { v: q.valor, dia: ant.dia })}
-        ${papel ? '' : pill(p.estado)}<p class="${papel ? 'inf-gris' : 'aviso'}">Límite: ${escHtml(p.limite)}.${q ? ` El ${dia(ant.dia)} dio ${num(q.valor)}.` : ''}</p>${h && !papel ? `<details><summary>Qué hacer</summary><p>${escHtml(h.accion)}</p></details>` : ''}</div>`;
+      const simple = papel?.[p.clave];
+      return `<div><b>${escHtml(simple ? simple[0] : p.titulo)}</b>${window.chq.dibujarVumetro(p.titulo, p.unidad, escala(p.bandas, [p.valor, ...(q ? [q.valor] : [])]), { v: p.valor }, q && { v: q.valor, dia: ant.dia })}
+        ${papel ? '' : pill(p.estado)}<p class="${papel ? 'inf-gris' : 'aviso'}">${simple ? simple[1] : `Límite: ${escHtml(p.limite)}.${q ? ` El ${dia(ant.dia)} dio ${num(q.valor)}.` : ''}`}</p>${h && !papel ? `<details><summary>Qué hacer</summary><p>${escHtml(h.accion)}</p></details>` : ''}</div>`;
     }).join('');
   }
   // Una marca por unidad contra una banda de referencia [desde, hasta]. Con `cero`, barras desde el cero (el error de un medidor tiene signo).
@@ -116,8 +119,10 @@
     $('est-lista').innerHTML = lista.length ? `<table><thead><tr><th>Chequeo</th><th>Resultado</th><th>Controles</th><th>Para revisar</th><th>Pulsadores que fallan</th><th>Unidades que fallan con agua</th><th>Medidores que fallan</th><th>Nota</th></tr></thead><tbody>${lista.map(e =>
       `<tr class="${e.id === abierto ? 'chq-abierto' : ''} ${e.anulado_en ? 'chq-fuera' : ''}"><td><button type="button" class="chq-link" data-est="abrir" data-id="${Number(e.id)}">${dia(e.dia)}</button></td><td>${e.anulado_en ? 'Anulado' : pill(e.estado)}</td><td>${num(e.juzgadas)}</td><td>${e.hallazgos.length}</td><td>${fallan(e, 'pulsadores')}</td><td>${fallan(e, 'agua')}</td><td>${fallan(e, 'medidores')}</td><td>${escHtml((e.nota || '').slice(0, 60))}${(e.nota || '').length > 60 ? '…' : ''}</td></tr>`).join('')}</tbody></table>` : '';
   }
+  // Todo lo medido en cada unidad, para la pantalla y el informe completo.
+  const tablas = x => `${x.pulsadores.length ? `<h4>Pulsadores</h4>${tablaPuls(x.pulsadores)}` : ''}${x.agua.length ? `<h4>Ordeño simulado con agua</h4>${tablaAgua(x.agua)}` : ''}${x.medidores.length ? `<h4>Medidores de leche</h4>${tablaMed(x.medidores)}` : ''}`;
   function pintar() {
-    pintarLista();
+    pintarLista(); window.chq.botones();
     const x = lista.find(e => e.id === abierto);
     if (!x) { $('est-ver').innerHTML = editando == null ? '<p class="aviso">Se mide con el equipo en marcha y sin vacas: bomba, regulador, líneas, pulsadores, la prueba con agua, los medidores y el lavado. El archivo del VPR no lo trae: se carga a mano o con la planilla de Excel.</p>' : ''; return; }
     const medidas = x.pruebas.filter(p => p.valor != null), lav = x.lavado.filter(p => p.valor != null);
@@ -126,10 +131,9 @@
       <p class="aviso">${x.datos.unidades ? `${num(x.datos.unidades)} unidades` : 'Sin cantidad de unidades'}${x.datos.nominal ? `, ${num(x.datos.nominal)} kPa nominales` : ''}. ${x.juzgadas} controles contra su límite.</p>
       ${[['Bomba, regulador y líneas', x.pruebas], ['Lavado', x.lavado]].map(([t, c]) => { const v = relojes(x, c); return v && `<h4>${t}</h4><p class="aviso" style="margin:0">Azul: dentro del límite. Rojo: para corregir.${t === 'Lavado' ? ' Ámbar: atención.' : ''} La aguja es este chequeo y el círculo, el anterior.</p><div class="est-vums">${v}</div>`; }).join('')}
       ${x.pulsadores.length || x.agua.length || x.medidores.length ? '<h4>Por unidad</h4>' : ''}${x.hallazgos.filter(h => h.por_unidad).map(h => `<details class="chq-prob"><summary>${pill(h.estado)} ${escHtml(h.titulo)}</summary><p>${escHtml(h.texto)}</p><p class="aviso">${escHtml(h.accion)}</p></details>`).join('')}${graficos(x)}
-      <details class="est-tablas"><summary>Todo lo medido</summary>${medidas.length ? tablaPruebas(medidas) : ''}${x.pulsadores.length ? `<h4>Pulsadores</h4>${tablaPuls(x.pulsadores)}` : ''}${x.agua.length ? `<h4>Ordeño simulado con agua</h4>${tablaAgua(x.agua)}` : ''}
-        ${x.medidores.length ? `<h4>Medidores de leche</h4>${tablaMed(x.medidores)}` : ''}${lav.length ? `<h4>Lavado</h4>${tablaPruebas(lav)}` : ''}</details>
+      <details class="est-tablas"><summary>Todo lo medido</summary>${medidas.length ? tablaPruebas(medidas) : ''}${tablas(x)}${lav.length ? `<h4>Lavado</h4>${tablaPruebas(lav)}` : ''}</details>
       ${x.nota ? `<p style="white-space:pre-wrap">${escHtml(x.nota)}</p>` : ''}
-      <div class="chq-pie"><button type="button" class="secundario" data-est="imprimir">Imprimir</button><button type="button" class="secundario" data-est="editar">Corregir</button><button type="button" class="secundario" data-est="anular">${x.anulado_en ? 'Restaurar' : 'Anular'}</button><button type="button" class="secundario" data-est="eliminar">Eliminar…</button><span>Cargado el ${dia(x.cargado_en.slice(0, 10))} por ${escHtml(x.cargado_por || 'sin usuario')}.</span></div>`;
+      <div class="chq-pie"><button type="button" class="secundario" data-est="editar">Corregir</button><button type="button" class="secundario" data-est="anular">${x.anulado_en ? 'Restaurar' : 'Anular'}</button><button type="button" class="secundario" data-est="eliminar">Eliminar…</button><span>Cargado el ${dia(x.cargado_en.slice(0, 10))} por ${escHtml(x.cargado_por || 'sin usuario')}.</span></div>`;
   }
 
   // ------------------------------------------------------------------ la carga
@@ -240,7 +244,6 @@
     const q = b.dataset.est, x = lista.find(y => y.id === abierto);
     if (q === 'nuevo') abrirForm(null);
     else if (q === 'excel') $('est-archivo').click();
-    else if (q === 'imprimir') window.print();
     else if (q === 'editar') abrirForm(x);
     else if (q === 'cerrar') cerrar();
     else if (q === 'abrir') { abierto = Number(b.dataset.id); pintar(); }
@@ -279,10 +282,12 @@
   window.subirEstaticos = subir;
   window.estaticoAbierto = () => lista?.find(x => x.id === abierto) || null;
   window.relojesEstatico = relojes;
+  window.tablasEstatico = tablas;
+  window.estaticoAnterior = anterior;
   window.graficosEstatico = graficos;          // los usa el informe para imprimir
   window.abrirEstatico = id => { if (!lista?.some(x => x.id === id)) return; if (editando == null) { abierto = id; pintar(); } caja.scrollIntoView({ block: 'start' }); };
   window.cargarEstatico = () => { if (editando == null) cargar(); };          // con la carga abierta no se pisa lo escrito
-  window.olvidarEstatico = () => { turno++; lista = abierto = null; cerrar(); caja.hidden = true; $('est-ver').innerHTML = $('est-lista').innerHTML = ''; decir(''); };
+  window.olvidarEstatico = () => { turno++; lista = abierto = null; cerrar(); caja.hidden = true; $('est-ver').innerHTML = $('est-lista').innerHTML = ''; decir(''); window.chq.botones(); };
 })();
 </script>
 {% endraw %}

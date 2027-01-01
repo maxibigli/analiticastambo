@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.45", "2027-01-01", (
+        "Chequeo de máquina, estático y lavado: «Informe para el cliente», resumido y en palabras simples, e «Informe completo», con los relojes y las tablas de cada unidad.",
+        "El informe completo del dinámico trae los valores de todas las vacas, todas las unidades, todo lo que hay para revisar y el límite debajo de cada reloj.",
+        "Para tenerlos en PDF, al imprimir elegí «Guardar como PDF»: el archivo ya sale con el nombre del tambo y la fecha.",
+    )),
     ("2.44", "2027-01-01", (
         "Chequeo de máquina, estático y lavado: cada control que tiene límite se ve en un reloj como los del dinámico, con el límite, lo que dio el chequeo anterior y qué hacer si está mal.",
         "Los relojes salen también al imprimir.",
