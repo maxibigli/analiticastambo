@@ -61,6 +61,39 @@ class Cuentas(unittest.TestCase):
                 es.validar(c)
 
 
+class ConAgua(unittest.TestCase):
+    def calc(self, **k):
+        return es.calcular(es.validar(datos(**k)))
+
+    def test_vacio_con_agua_y_caida_contra_las_demas(self):
+        r = self.calc(agua=[{"n": 1, "line": 46, "claw": 38}, {"n": 2, "line": 46, "claw": 37}, {"n": 3, "line": 46, "claw": 34.4}, {"n": 4, "line": 46, "claw": 30}, {"n": 5, "claw": 42.5}, {"n": 6, "flow": 4}])
+        self.assertEqual([(x["n"], x["caida"], x["estado"], x["de_mas"]) for x in r["agua"]],
+                         [(1, 8, "ok", False), (2, 9, "ok", False), (3, 11.6, "ok", False), (4, 16, "mal", True), (5, None, "at", False), (6, None, None, False)])
+        self.assertEqual([h["titulo"] for h in r["hallazgos"]], ["Vacío en el colector con agua", "Unidades con más caída que el resto"])
+
+    def test_medidores(self):
+        m = [{"n": 1, "real": 10, "read": 10.3}, {"n": 2, "real": 10, "read": 9.6}, {"n": 3, "real": 0, "read": 5}, {"n": 4, "read": 5}]
+        r = self.calc(medidores=m, tolerancia=3)
+        self.assertEqual([(x["error"], x["estado"]) for x in r["medidores"]], [(3, "ok"), (-4, "mal"), (None, None), (None, None)])
+        self.assertIn("2 (-4 %)", r["hallazgos"][0]["texto"])
+        self.assertEqual({x["estado"] for x in self.calc(medidores=m)["medidores"]}, {None})      # sin la del fabricante no se juzga
+
+    def test_lavado(self):
+        for k, casos in (("tini", {71: "ok", 77: "ok", 70.9: "at", 85: "at", 64.9: "mal", 85.1: "mal"}), ("tfin", {49: "ok", 48.9: "at", 43: "at", 42.9: "mal"}), ("alk", {12: None}), ("hard", {300: None})):
+            for v, e in casos.items():
+                self.assertEqual(next(x for x in self.calc(lavado={k: v})["lavado"] if x["clave"] == k)["estado"], e, (k, v))
+
+    def test_lo_que_se_rechaza_y_lo_viejo_se_lee(self):
+        for k in ({"agua": [{"n": 1}, {"n": 1}]}, {"agua": {}, "medidores": "x"}, {"medidores": [{"n": 1, "real": -1}]}, {"tolerancia": 90}, {"lavado": {"alk": 15}}, {"lavado": [1]}):
+            with self.subTest(k=k), self.assertRaises(cm.ChequeoError):
+                es.validar(datos(**k))
+        viejo = es.validar(datos({"sens": 1}))
+        for k in ("agua", "medidores", "tolerancia", "lavado"):
+            del viejo[k]
+        r = es.calcular(viejo)
+        self.assertEqual((r["estado"], r["agua"], r["medidores"], {x["valor"] for x in r["lavado"]}), ("ok", [], [], {None}))
+
+
 class Guardado(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -106,6 +139,14 @@ class EnElDiagnostico(unittest.TestCase):
         self.assertIn("la fase b", t[1]["porque"][-1])
         self.assertEqual((t[1]["revisar"][0]["causa"], t[1]["seguro"]), ("Pulsador fuera de límites", 3))
         self.assertIn("al menos 900", t[0]["porque"][0])
+
+    def test_el_medidor_y_el_agua_van_a_su_unidad_y_el_lavado_a_la_sala(self):
+        t = ca.armar(self.analisis(), self.est(medidores=[{"n": 9, "real": 10, "read": 9}, {"n": 4, "real": 10, "read": 11}], tolerancia=3, agua=[{"n": 9, "line": 46, "claw": 30}], lavado={"tfin": 45}))["trabajos"]
+        self.assertEqual([(x["titulo"], x["seguro"]) for x in t], [("Unidad 9, puestos 9 y 39", 3), ("El equipo, para toda la sala", 2), ("Unidad 4", 2)])
+        self.assertEqual([b["contra"] for b in t[0]["barras"]], ["Se esperaba", "Pesado"])
+        self.assertIn("10 % de menos", " ".join(t[0]["porque"]))
+        self.assertIn("quedó en 30 kPa y perdió 16 kPa", " ".join(t[0]["porque"]))
+        self.assertEqual(t[0]["seguro_texto"], "Lo ven DelPro y el estático")
 
     def test_un_estatico_bueno_no_cambia_nada(self):
         self.assertEqual(ca.armar(self.analisis(), self.est(medidas={"rese": 1200})), ca.armar(self.analisis()))

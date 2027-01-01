@@ -1,21 +1,38 @@
 # -*- coding: utf-8 -*-
-"""El chequeo estático: con el equipo en marcha y sin vacas, lo que dan la bomba, el regulador, las líneas y los pulsadores.
+"""El chequeo estático: con el equipo en marcha y sin vacas, lo que dan la bomba, el regulador, las líneas y los pulsadores; y las pruebas
+con agua: el ordeño simulado, los medidores de leche y el lavado.
 
 Se carga a mano: el archivo del VPR trae esos pasos vacíos. Las pruebas, los límites y la norma que se cita en cada uno son los del chequeo
-del CRM (`public/chequeo/calc.js`, `STATIC` y `statics`); el texto de la ISO 5707 no se leyó acá. Un cambio se hace en los dos lados.
+del CRM (`public/chequeo/calc.js`, `STATIC`, `statics` y `water`); el texto de la ISO 5707 no se leyó acá. Un cambio se hace en los dos lados.
 Lo que queda vacío no se juzga. Se guarda lo medido y las cuentas se hacen al leer, en la tabla `estatico` de `chequeos.db`."""
 from __future__ import annotations
 
 import datetime as dt
 import json
 import math
+import statistics
 
 import chequeo_maquina as cm
+import vpr
 
 MAX_PULSADORES = 200
 # Para un chequeo del VPR vale el estático más cercano, hasta tantos días antes o después.
 DIAS_ANTES, DIAS_DESPUES = 90, 30
 PULSADO = ("f", "ra", "rb", "b", "d")
+AGUA, MEDIDOR = ("flow", "line", "claw"), ("real", "read")      # caudal, vacío en la línea y en el colector; pesado y leído
+CAIDA_DE_MAS = 3        # kPa por encima de la caída típica: esa unidad frena el paso
+# (clave, control, unidad, referencia en palabras, estado del valor, qué hacer, máximo que se acepta al cargar)
+LAVADO = (
+    ("tini", "Temperatura del agua al empezar el lavado", "°C", "71 a 77 °C", lambda v: "ok" if 71 <= v <= 77 else "at" if 65 <= v <= 85 else "mal",
+     "Ajustar la temperatura del termotanque o el termostato a lo que pide el detergente.", 100),
+    ("tfin", "Temperatura al terminar de circular", "°C", "al menos 49 °C", lambda v: "ok" if v >= 49 else "at" if v >= 43 else "mal",
+     "Acortar la circulación o subir la temperatura de arranque para que el agua no se enfríe de más.", 100),
+    ("tmin", "Tiempo de circulación", "min", "según el producto", lambda v: None, "", 120),
+    ("vol", "Agua por unidad en cada ciclo", "L", "según el equipo", lambda v: None, "", 200),
+    ("alk", "pH de la solución alcalina", "", "según el producto", lambda v: None, "", 14),
+    ("acid", "pH de la solución ácida", "", "según el producto", lambda v: None, "", 14),
+    ("hard", "Dureza del agua", "ppm", "define la dosis", lambda v: None, "", 5000),
+)
 
 
 def _n(x) -> str:
@@ -68,6 +85,46 @@ _EN_PALABRAS = ("nominal ± 2", "medido ± 1", "según unidades", "35 o 10 % de 
 CALCULADAS = ("loss",)          # salen de otras: no se cargan
 
 
+def _peor(estados):
+    return next((e for e in ("mal", "at", "ok") if e in estados), None)
+
+
+def _con_agua(datos: dict) -> tuple:
+    """(ordeño simulado, medidores, lavado, hallazgos). Lo cargado antes de la 2.32 no trae estas partes."""
+    agua, medidores, hallazgos, tol = [], [], [], datos.get("tolerancia")
+    for x in datos.get("agua") or []:
+        caida = None if x["line"] is None or x["claw"] is None else round(x["line"] - x["claw"], 1)
+        agua.append({**x, "caida": caida, "de_mas": False, "estado": None if x["claw"] is None else vpr.estado("vacio", x["claw"])})
+    for x in datos.get("medidores") or []:
+        error = None if not x["real"] or x["read"] is None else round((x["read"] - x["real"]) / x["real"] * 100, 1)
+        medidores.append({**x, "error": error, "estado": None if error is None or tol is None else "ok" if abs(error) <= tol else "mal"})
+    fuera = [x for x in agua if x["estado"] in ("at", "mal")]
+    if fuera:
+        hallazgos.append({"titulo": "Vacío en el colector con agua", "estado": _peor([x["estado"] for x in fuera]), "texto": f"Fuera de 32 a 42 kPa: {', '.join(str(x['n']) for x in fuera)}.",
+                          "accion": "Revisar mangueras, medidor y conexiones de esas unidades, y repetir la prueba.", "por_unidad": True})
+    caidas = [x["caida"] for x in agua if x["caida"] is not None]
+    if len(caidas) > 2:
+        tipica = statistics.median(caidas)
+        for x in agua:
+            x["de_mas"] = x["caida"] is not None and x["caida"] - tipica > CAIDA_DE_MAS
+        if any(x["de_mas"] for x in agua):
+            hallazgos.append({"titulo": "Unidades con más caída que el resto", "estado": "at", "accion": "Comparar esas unidades con una buena: algo frena el paso (manguera, medidor o filtro).", "por_unidad": True,
+                              "texto": f"Pierden más de {CAIDA_DE_MAS} kPa por encima de la caída típica ({_n(tipica)} kPa): {', '.join(str(x['n']) for x in agua if x['de_mas'])}."})
+    malos = [x for x in medidores if x["estado"] == "mal"]
+    if malos:
+        lista = ", ".join(f"{x['n']} ({_n(x['error'])} %)" for x in malos)
+        hallazgos.append({"titulo": "Medidores de leche", "estado": "mal", "texto": f"Error mayor a {_n(tol)} %: {lista}.",
+                          "accion": "Limpiar y calibrar esos medidores.", "por_unidad": True})
+    lavado = []
+    for k, titulo, unidad, limite, juzgar, accion, _ in LAVADO:
+        v = (datos.get("lavado") or {}).get(k)
+        e = None if v is None else juzgar(v)
+        lavado.append({"clave": k, "titulo": titulo, "unidad": unidad, "valor": v, "limite": limite, "estado": e})
+        if e in ("at", "mal"):
+            hallazgos.append({"titulo": titulo, "estado": e, "texto": f"Dio {_n(v)} {unidad}; la referencia es {limite}.", "accion": accion, "por_unidad": False})
+    return agua, medidores, lavado, hallazgos
+
+
 def calcular(datos: dict) -> dict:
     """Cada prueba con su límite y si cumple (`estado`: «ok», «mal» o None), los pulsadores y lo que hay que corregir."""
     m = dict(datos["medidas"])
@@ -83,7 +140,7 @@ def calcular(datos: dict) -> dict:
         pruebas.append({"clave": k, "titulo": titulo, "unidad": unidad, "valor": v, "limite": lim, "norma": norma, "calculada": k in CALCULADAS,
                         "estado": None if bien is None else "ok" if bien else "mal"})
         if bien is False:
-            hallazgos.append({"titulo": titulo, "texto": f"Dio {_n(v)} {unidad}; el límite es {lim} ({norma}).", "accion": accion})
+            hallazgos.append({"titulo": titulo, "texto": f"Dio {_n(v)} {unidad}; el límite es {lim} ({norma}).", "accion": accion, "estado": "mal", "por_unidad": False})
     # Pulsadores: frecuencia ±5 % de la nominal, relación ±5 puntos de la nominal y entre los dos lados, fase b ≥ 30 % y fase d ≥ 150 ms.
     ppm, rel, pulsadores = datos["ppm"], datos["relacion"], []
     for p in datos["pulsadores"]:
@@ -101,10 +158,12 @@ def calcular(datos: dict) -> dict:
     malos = [p["n"] for p in pulsadores if p["mal"]]
     if malos:
         hallazgos.append({"titulo": "Pulsado", "texto": f"Fuera de los límites en {len(malos)} de {len(pulsadores)}: {', '.join(map(str, malos))}.",
-                          "accion": "Hacer el servicio de esos pulsadores (membranas, filtros y mangueras) y volver a medirlos."})
-    estados = [x["estado"] for x in (*pruebas, *pulsadores)]
-    return {"pruebas": pruebas, "pulsadores": pulsadores, "hallazgos": hallazgos, "juzgadas": sum(1 for e in estados if e),
-            "estado": "mal" if "mal" in estados else "ok" if "ok" in estados else None}
+                          "accion": "Hacer el servicio de esos pulsadores (membranas, filtros y mangueras) y volver a medirlos.", "estado": "mal", "por_unidad": True})
+    agua, medidores, lavado, mas = _con_agua(datos)
+    hallazgos = sorted(hallazgos + mas, key=lambda h: h["estado"] != "mal")
+    estados = [x["estado"] for x in (*pruebas, *pulsadores, *agua, *medidores, *lavado)]
+    return {"pruebas": pruebas, "pulsadores": pulsadores, "agua": agua, "medidores": medidores, "lavado": lavado, "hallazgos": hallazgos, "juzgadas": sum(1 for e in estados if e),
+            "estado": _peor(estados)}
 
 
 # --------------------------------------------------------------------------- lo que llega de la pantalla
@@ -116,26 +175,33 @@ def _numero(x, que: str, desde=0, hasta=100000):
     return x
 
 
+def _filas(lista, que: str, campos: dict) -> list:
+    """Las filas por unidad de una tabla: cada unidad una sola vez, sin las vacías. `campos`: {clave: máximo}."""
+    if not isinstance(lista, list) or len(lista) > MAX_PULSADORES:
+        raise cm.ChequeoError("No se entienden los datos.")
+    res = {}
+    for p in lista:
+        if not isinstance(p, dict) or type(p.get("n")) is not int or not 1 <= p["n"] <= 200 or p["n"] in res:
+            raise cm.ChequeoError(f"{que}: cada unidad va una sola vez, con su número.")
+        res[p["n"]] = {"n": p["n"], **{k: _numero(p.get(k), f"{que} {p['n']}", hasta=m) for k, m in campos.items()}}
+    return [x for _, x in sorted(res.items()) if any(x[k] is not None for k in campos)]
+
+
 def validar(c) -> dict:
     if not isinstance(c, dict):
         raise cm.ChequeoError("No llegaron los datos.")
-    medidas, unidades, pulsadores = c.get("medidas") or {}, _numero(c.get("unidades"), "Unidades", 1, 200), c.get("pulsadores") or []
-    if not isinstance(medidas, dict) or not isinstance(pulsadores, list) or len(pulsadores) > MAX_PULSADORES:
+    medidas, unidades, lavado = c.get("medidas") or {}, _numero(c.get("unidades"), "Unidades", 1, 200), c.get("lavado") or {}
+    if not isinstance(medidas, dict) or not isinstance(lavado, dict):
         raise cm.ChequeoError("No se entienden los datos.")
     if unidades is not None and unidades != int(unidades):
         raise cm.ChequeoError("Las unidades tienen que ser un número entero.")
     res = {"nominal": _numero(c.get("nominal"), "Vacío nominal", 20, 70), "unidades": unidades, "corta_solo": c.get("corta_solo") is True,
            "ppm": _numero(c.get("ppm"), "Frecuencia nominal", 30, 200), "relacion": _numero(c.get("relacion"), "Relación nominal", 30, 90),
-           "medidas": {k: _numero(medidas.get(k), titulo, hasta=100 if unidad == "kPa" else 100000) for k, titulo, unidad, *_ in PRUEBAS if k not in CALCULADAS}, "pulsadores": []}
-    vistos = set()
-    for p in pulsadores:
-        if not isinstance(p, dict) or type(p.get("n")) is not int or not 1 <= p["n"] <= 200 or p["n"] in vistos:
-            raise cm.ChequeoError("Cada pulsador va una sola vez, con su número de unidad.")
-        vistos.add(p["n"])
-        x = {k: _numero(p.get(k), f"Pulsador {p['n']}", hasta={"f": 200, "d": 2000}.get(k, 100)) for k in PULSADO}
-        if any(v is not None for v in x.values()):
-            res["pulsadores"].append({"n": p["n"], **x})
-    res["pulsadores"].sort(key=lambda p: p["n"])
+           "medidas": {k: _numero(medidas.get(k), titulo, hasta=100 if unidad == "kPa" else 100000) for k, titulo, unidad, *_ in PRUEBAS if k not in CALCULADAS},
+           "pulsadores": _filas(c.get("pulsadores") or [], "Pulsador", {"f": 200, "ra": 100, "rb": 100, "b": 100, "d": 2000}),
+           "agua": _filas(c.get("agua") or [], "Ordeño con agua, unidad", {"flow": 50, "line": 100, "claw": 100}),
+           "medidores": _filas(c.get("medidores") or [], "Medidor", {"real": 200, "read": 200}), "tolerancia": _numero(c.get("tolerancia"), "Tolerancia de los medidores", 0, 50),
+           "lavado": {k: _numero(lavado.get(k), titulo, hasta=m) for k, titulo, *_, m in LAVADO}}
     return res
 
 
@@ -143,7 +209,7 @@ def validar(c) -> dict:
 def guardar(tambo: str, c, usuario: str, id_=None) -> int:
     """Uno nuevo, o el `id_` corregido."""
     datos = validar(c)
-    if all(v is None for v in datos["medidas"].values()) and not datos["pulsadores"]:
+    if all(v is None for v in datos["medidas"].values()) and not (datos["pulsadores"] or datos["agua"] or datos["medidores"]) and all(v is None for v in datos["lavado"].values()):
         raise cm.ChequeoError("Cargá al menos una medición.")
     try:
         dia = dt.date.fromisoformat(str(c.get("dia")))

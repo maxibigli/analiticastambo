@@ -13,10 +13,18 @@
   #chq-estatico .est-puls { max-height: 420px; overflow: auto; }
   #chq-estatico .est-puls input.mal { border-color: var(--critical); }
   #chq-estatico h4 { margin: 16px 0 6px; font-size: 14.5px; }
+  #chq-estatico .est-form details { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+  #chq-estatico .est-form summary, #chq-estatico .est-tablas summary { cursor: pointer; font-weight: 600; width: fit-content; }
+  #chq-estatico .est-tablas { margin-top: 12px; }
+  #chq-estatico td.at, #chq-estatico .est-dif.at { color: color-mix(in srgb, var(--warning) 72%, var(--text-primary)); }
+  #chq-estatico .est-dif.mal { color: color-mix(in srgb, var(--critical) 62%, var(--text-primary)); }
+  #chq-estatico .est-puls input.at { border-color: var(--warning); }
+  .est-grafs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px 24px; }
+  .est-grafs article { min-width: 0; }
   #chq-estatico .est-form { border-top: 1px solid var(--border); margin-top: 12px; }
 </style>
 <section class="rend-g" id="chq-estatico" hidden>
-  <div class="est-cab"><h3>Chequeo estático</h3><button type="button" class="secundario" data-est="nuevo">Cargar chequeo estático</button></div>
+  <div class="est-cab"><h3>Chequeo estático, agua y lavado</h3><button type="button" class="secundario" data-est="nuevo">Cargar chequeo estático</button></div>
   <div id="est-info" class="aviso" role="status"></div>
   <div id="est-form"></div>
   <div id="est-ver"></div>
@@ -25,7 +33,9 @@
 (function () {
   const $ = id => document.getElementById(id), caja = $('chq-estatico');
   const PULS = [['f', 'Pulsos por minuto'], ['ra', 'Relación delantera, %'], ['rb', 'Relación trasera, %'], ['b', 'Fase b, %'], ['d', 'Fase d, ms']];
-  const ESTADO = { ok: 'Bien', mal: 'Corregir' }, DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const AGUA = [['flow', 'Caudal, kg/min'], ['line', 'Vacío en la línea, kPa'], ['claw', 'Vacío en el colector, kPa']], MEDIDOR = [['real', 'Pesado, kg'], ['read', 'Leído, kg']];
+  const GRUPOS = { pulsadores: PULS, agua: AGUA, medidores: MEDIDOR };
+  const ESTADO = { ok: 'Bien', at: 'Atención', mal: 'Corregir' }, DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   // `E.editando`: el id del que se corrige, 0 si es nuevo, null si el formulario está cerrado.
   let turno = 0, lista = null, abierto = null, editando = null, calculo = null, espera = null, plantilla = null;
   const url = (r = '') => `/api/chequeos/estaticos${r}?tambo=${encodeURIComponent(tamboActual)}`;
@@ -51,18 +61,43 @@
 
   // ------------------------------------------------------------------ lo guardado
   const tablaPruebas = ps => `<div class="rend-tabla"><table><thead><tr><th>Prueba</th><th>Medido</th><th>Límite</th><th>Resultado</th><th>Norma</th></tr></thead><tbody>${ps.map(p =>
-    `<tr><td>${escHtml(p.titulo)}</td><td class="${p.estado || ''}">${num(p.valor)} ${p.unidad}</td><td>${escHtml(p.limite) || '—'}</td><td>${pill(p.estado) || (p.limite ? 'falta un dato' : '—')}</td><td>${escHtml(p.norma)}</td></tr>`).join('')}</tbody></table></div>`;
+    `<tr><td>${escHtml(p.titulo)}</td><td class="${p.estado || ''}">${num(p.valor)} ${p.unidad}</td><td>${escHtml(p.limite) || '—'}</td><td>${pill(p.estado) || (p.limite ? 'falta un dato' : '—')}</td><td>${escHtml(p.norma || '')}</td></tr>`).join('')}</tbody></table></div>`;
+  const tablaAgua = ps => `<div class="rend-tabla est-puls"><table><thead><tr><th>Unidad</th>${AGUA.map(c => `<th>${c[1]}</th>`).join('')}<th>Caída, kPa</th><th>Resultado</th></tr></thead><tbody>${ps.map(p =>
+    `<tr><td>${Number(p.n)}</td><td>${num(p.flow)}</td><td>${num(p.line)}</td><td class="${p.estado || ''}">${num(p.claw)}</td><td class="${p.de_mas ? 'at' : ''}">${num(p.caida)}</td><td>${pill(p.estado)}</td></tr>`).join('')}</tbody></table></div>`;
+  const tablaMed = ps => `<div class="rend-tabla est-puls"><table><thead><tr><th>Unidad</th>${MEDIDOR.map(c => `<th>${c[1]}</th>`).join('')}<th>Error, %</th><th>Resultado</th></tr></thead><tbody>${ps.map(p =>
+    `<tr><td>${Number(p.n)}</td><td>${num(p.real)}</td><td>${num(p.read)}</td><td class="${p.estado || ''}">${num(p.error)}</td><td>${pill(p.estado)}</td></tr>`).join('')}</tbody></table></div>`;
+  // Una marca por unidad contra una banda de referencia [desde, hasta]. Con `cero`, barras desde el cero (el error de un medidor tiene signo).
+  function porUnidad({ ps, banda, unidad, nombre, cero }) {
+    const W = 460, H = 190, izq = 38, der = W - 8, arr = 12, aba = H - 24, vs = ps.map(p => p.v).concat(banda || [], cero ? [0] : []), a = Math.min(...vs), b = Math.max(...vs), m = (b - a || 1) * .12;
+    const Y = v => aba - (v - a + m) / (b - a + 2 * m) * (aba - arr), paso = (der - izq) / ps.length, X = i => izq + paso * (i + .5), cada = Math.ceil(ps.length / 15);
+    const color = { ok: '--accent', at: '--warning', mal: '--critical' };
+    let s = banda ? `<rect x="${izq}" width="${der - izq}" y="${Y(banda[1]).toFixed(1)}" height="${(Y(banda[0]) - Y(banda[1])).toFixed(1)}" fill="var(--accent)" opacity=".12"/>` : '';
+    for (const v of [...new Set([...(banda || [a, b]), ...(cero ? [0] : [])])]) s += `<text x="${izq - 5}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${num(v)}</text><line x1="${izq}" x2="${der}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--border)"/>`;
+    ps.forEach((p, i) => {
+      const c = `fill="var(${color[p.e] || '--text-secondary'})"`, t = `<title>Unidad ${Number(p.n)}: ${num(p.v)} ${unidad}</title>`;
+      s += cero ? `<rect x="${(X(i) - Math.min(11, paso * .36)).toFixed(1)}" width="${Math.min(22, paso * .72).toFixed(1)}" y="${Math.min(Y(p.v), Y(0)).toFixed(1)}" height="${Math.max(1.5, Math.abs(Y(p.v) - Y(0))).toFixed(1)}" ${c}>${t}</rect>` : `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4.5" ${c}>${t}</circle>`;
+      if (i % cada === 0) s += `<text x="${X(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${Number(p.n)}</text>`;
+    });
+    return `<article><h4>${nombre}, ${unidad}</h4><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${nombre}, por unidad">${s}</svg></article>`;
+  }
+  function graficos(x) {
+    const claw = x.agua.filter(p => p.claw != null).map(p => ({ n: p.n, v: p.claw, e: p.estado })), cae = x.agua.filter(p => p.caida != null).map(p => ({ n: p.n, v: p.caida, e: p.de_mas ? 'at' : 'ok' })), err = x.medidores.filter(p => p.error != null).map(p => ({ n: p.n, v: p.error, e: p.estado })), tol = x.datos.tolerancia;
+    const g = [claw.length && porUnidad({ ps: claw, banda: [32, 42], unidad: 'kPa', nombre: 'Con agua: vacío en el colector' }), cae.length && porUnidad({ ps: cae, unidad: 'kPa', nombre: 'Con agua: caída desde la línea', cero: true }),
+      err.length && porUnidad({ ps: err, banda: tol == null ? null : [-tol, tol], unidad: '%', nombre: 'Medidores: error', cero: true })].filter(Boolean);
+    return g.length ? `<div class="est-grafs">${g.join('')}</div>${err.length && tol == null ? '<p class="aviso">Sin la tolerancia que indica el fabricante, el error de los medidores no se juzga.</p>' : ''}` : '';
+  }
   const tablaPuls = ps => `<div class="rend-tabla est-puls"><table><thead><tr><th>Unidad</th>${PULS.map(c => `<th>${c[1]}</th>`).join('')}<th>Resultado</th></tr></thead><tbody>${ps.map(p =>
     `<tr><td>${Number(p.n)}</td>${PULS.map(([k]) => `<td class="${p.mal.includes(k) ? 'mal' : ''}">${num(p[k])}</td>`).join('')}<td>${pill(p.estado)}</td></tr>`).join('')}</tbody></table></div>`;
   function pintar() {
     const x = lista.find(e => e.id === abierto);
-    if (!x) { $('est-ver').innerHTML = editando == null ? '<p class="aviso">Se mide con el equipo en marcha y sin vacas: bomba, regulador, líneas y pulsadores. El archivo del VPR no lo trae, se carga a mano.</p>' : ''; return; }
-    const medidas = x.pruebas.filter(p => p.valor != null);
+    if (!x) { $('est-ver').innerHTML = editando == null ? '<p class="aviso">Se mide con el equipo en marcha y sin vacas: bomba, regulador, líneas, pulsadores, la prueba con agua, los medidores y el lavado. El archivo del VPR no lo trae, se carga a mano.</p>' : ''; return; }
+    const medidas = x.pruebas.filter(p => p.valor != null), lav = x.lavado.filter(p => p.valor != null);
     $('est-ver').innerHTML = `${lista.length > 1 ? `<p style="margin:10px 0 0">${lista.map(e => e.id === abierto ? `<b>${dia(e.dia)}</b>` : `<button type="button" class="chq-link" data-est="abrir" data-id="${e.id}">${dia(e.dia)}</button>`).join(', ')}</p>` : ''}
       <h4>${dia(x.dia)} ${x.anulado_en ? '<span class="aviso">(anulado, no cuenta en el diagnóstico)</span>' : pill(x.estado)}</h4>
       <p class="aviso">${x.datos.unidades ? `${num(x.datos.unidades)} unidades` : 'Sin cantidad de unidades'}${x.datos.nominal ? `, ${num(x.datos.nominal)} kPa nominales` : ''}. ${x.juzgadas} controles contra su límite.</p>
-      ${x.hallazgos.map(h => `<div class="chq-hallazgo"><div>${pill('mal')}</div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)}</p><p class="chq-accion">${escHtml(h.accion)}</p></div>`).join('')}
-      ${medidas.length ? tablaPruebas(medidas) : ''}${x.pulsadores.length ? `<h4>Pulsadores</h4>${tablaPuls(x.pulsadores)}` : ''}
+      ${x.hallazgos.map(h => `<details class="chq-prob"><summary>${pill(h.estado)} ${escHtml(h.titulo)}</summary><p>${escHtml(h.texto)}</p><p class="aviso">${escHtml(h.accion)}</p></details>`).join('')}${graficos(x)}
+      <details class="est-tablas"><summary>Todo lo medido</summary>${medidas.length ? tablaPruebas(medidas) : ''}${x.pulsadores.length ? `<h4>Pulsadores</h4>${tablaPuls(x.pulsadores)}` : ''}${x.agua.length ? `<h4>Ordeño simulado con agua</h4>${tablaAgua(x.agua)}` : ''}
+        ${x.medidores.length ? `<h4>Medidores de leche</h4>${tablaMed(x.medidores)}` : ''}${lav.length ? `<h4>Lavado</h4>${tablaPruebas(lav)}` : ''}</details>
       ${x.nota ? `<p style="white-space:pre-wrap">${escHtml(x.nota)}</p>` : ''}
       <div class="chq-pie"><button type="button" class="secundario" data-est="editar">Corregir</button><button type="button" class="secundario" data-est="anular">${x.anulado_en ? 'Restaurar' : 'Anular'}</button><span>Cargado el ${dia(x.cargado_en.slice(0, 10))} por ${escHtml(x.cargado_por || 'sin usuario')}.</span></div>`;
   }
@@ -73,35 +108,45 @@
     const nominal = datos ? datos.nominal : ult?.datos.nominal ?? (parseFloat(c?.info.nominal) || null), unidades = datos ? datos.unidades : ult?.datos.unidades ?? entero(c?.info.unidades);
     editando = x ? x.id : 0; calculo = null; decir('');
     const hoy = new Date(), iso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+    const abre = (hay, si) => hay || si ? 'open' : '';
     const campo = (n, rot, v) => `<label>${rot}<input type="text" inputmode="decimal" name="${n}" value="${escrito(v)}"></label>`, base = datos || ult?.datos;
     $('est-form').innerHTML = `<form class="est-form" id="est-carga" autocomplete="off"><h4>${x ? 'Corregir el chequeo estático' : 'Nuevo chequeo estático'}</h4>
       <p class="aviso">Cargá solo lo que mediste: lo vacío no se juzga ni sale en el informe.</p>
       <div class="est-datos"><label>Día<input type="date" name="dia" max="${iso}" value="${x ? x.dia : iso}" required></label>${campo('nominal', 'Vacío nominal, kPa', nominal)}${campo('unidades', 'Unidades', unidades)}
         <label class="est-tilde"><input type="checkbox" name="corta_solo" ${base?.corta_solo ? 'checked' : ''}>Los colectores cortan solos el aire al caerse</label></div>
-      <div class="rend-tabla"><table><thead><tr><th>Prueba</th><th>Medido</th><th>Límite</th><th>Resultado</th></tr></thead><tbody>${plantilla.pruebas.map(p => `<tr data-prueba="${p.clave}"><td>${escHtml(p.titulo)}</td>
-        <td>${p.calculada ? '<span data-calc>—</span>' : `<input type="text" inputmode="decimal" name="m-${p.clave}" aria-label="${escHtml(p.titulo)}" value="${escrito(datos?.medidas[p.clave])}">`} ${p.unidad}</td><td data-lim></td><td data-res></td></tr>`).join('')}</tbody></table></div>
-      <h4>Pulsadores</h4><p class="aviso">Podés copiar las columnas desde Excel y pegarlas en la primera casilla.</p>
+      <p class="aviso">En las tablas por unidad podés copiar las columnas desde Excel y pegarlas en la primera casilla.</p>
+      <details ${abre(datos && plantilla.pruebas.some(p => datos.medidas[p.clave] != null), !x)}><summary>Bomba, regulador y líneas</summary><div class="rend-tabla"><table><thead><tr><th>Prueba</th><th>Medido</th><th>Límite</th><th>Resultado</th></tr></thead><tbody>${plantilla.pruebas.map(p => `<tr data-prueba="${p.clave}"><td>${escHtml(p.titulo)}</td>
+        <td>${p.calculada ? '<span data-calc>—</span>' : `<input type="text" inputmode="decimal" name="m-${p.clave}" aria-label="${escHtml(p.titulo)}" value="${escrito(datos?.medidas[p.clave])}">`} ${p.unidad}</td><td data-lim></td><td data-res></td></tr>`).join('')}</tbody></table></div></details>
+      <details ${abre(datos?.pulsadores.length)}><summary>Pulsadores</summary>
       <div class="est-datos">${campo('ppm', 'Frecuencia nominal, pulsos por minuto', base?.ppm)}${campo('relacion', 'Relación nominal, %', base?.relacion)}</div>
-      <div class="rend-tabla est-puls" id="est-puls"></div>
+      <div class="rend-tabla est-puls" data-grupo="pulsadores"></div></details>
+      <details ${abre(datos?.agua?.length)}><summary>Ordeño simulado con agua</summary><div class="rend-tabla est-puls" data-grupo="agua"></div></details>
+      <details ${abre(datos?.medidores?.length)}><summary>Medidores de leche</summary><div class="est-datos">${campo('tolerancia', 'Tolerancia que indica el fabricante, %', base?.tolerancia)}</div><div class="rend-tabla est-puls" data-grupo="medidores"></div></details>
+      <details ${abre(datos && Object.values(datos.lavado || {}).some(v => v != null))}><summary>Lavado</summary><div class="rend-tabla"><table><thead><tr><th>Control</th><th>Medido</th><th>Referencia</th><th>Resultado</th></tr></thead><tbody>${plantilla.lavado.map(p => `<tr data-lavado="${p.clave}"><td>${escHtml(p.titulo)}</td>
+        <td><input type="text" inputmode="decimal" name="l-${p.clave}" aria-label="${escHtml(p.titulo)}" value="${escrito(datos?.lavado?.[p.clave])}"> ${p.unidad}</td><td>${escHtml(p.limite)}</td><td data-res></td></tr>`).join('')}</tbody></table></div></details>
       <div class="est-datos"><label style="flex:1 1 280px">Nota<textarea name="nota" maxlength="4000"></textarea></label></div>
       <div class="chq-pie"><button type="submit">Guardar</button><button type="button" class="secundario" data-est="cerrar">Cancelar</button><span id="est-aviso" role="status"></span></div></form>`;
     $('est-carga').nota.value = x?.nota || '';
-    filasPuls(datos?.pulsadores);
+    filasPuls(datos || {});
     pintar(); recalcular(0);
     caja.scrollIntoView({ block: 'start' });
   }
   const leer = v => { const s = String(v).trim().replace(/\s/g, '').replace(',', '.'); return s === '' ? null : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s; };
   // Una fila por unidad; lo que ya se escribió se conserva aunque cambie la cantidad.
   function filasPuls(previos) {
-    const f = $('est-carga'), u = leer(f.unidades.value), n = Number.isInteger(u) && u > 0 && u <= 200 ? u : 0, antes = previos || deForm().pulsadores, por = Object.fromEntries(antes.map(p => [p.n, p]));
-    $('est-puls').innerHTML = n ? `<table><thead><tr><th>Unidad</th>${PULS.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${Array.from({ length: n }, (_, i) => `<tr><td>${i + 1}</td>${PULS.map(([k, rot], j) =>
-      `<td><input type="text" inputmode="decimal" data-p="${i + 1}" data-k="${k}" data-col="${j}" aria-label="Unidad ${i + 1}, ${rot}" value="${escHtml(escrito(por[i + 1]?.[k]))}"></td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="aviso">Poné cuántas unidades hay para cargar los pulsadores.</p>';
+    const f = $('est-carga'), u = leer(f.unidades.value), n = Number.isInteger(u) && u > 0 && u <= 200 ? u : 0, antes = previos || deForm();
+    for (const [g, cols] of Object.entries(GRUPOS)) {
+      const por = Object.fromEntries((antes[g] || []).map(p => [p.n, p]));
+      f.querySelector(`[data-grupo="${g}"]`).innerHTML = n ? `<table><thead><tr><th>Unidad</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}${g === 'pulsadores' ? '' : `<th>${g === 'agua' ? 'Caída' : 'Error'}</th>`}</tr></thead><tbody>${Array.from({ length: n }, (_, i) => `<tr><td>${i + 1}</td>${cols.map(([k, rot], j) =>
+      `<td><input type="text" inputmode="decimal" data-p="${i + 1}" data-k="${k}" data-col="${j}" aria-label="Unidad ${i + 1}, ${rot}" value="${escHtml(escrito(por[i + 1]?.[k]))}"></td>`).join('')}${g === 'pulsadores' ? '' : `<td class="est-dif" data-dif="${i + 1}"></td>`}</tr>`).join('')}</tbody></table>` : '<p class="aviso">Poné cuántas unidades hay para cargar esta tabla.</p>';
+    }
   }
   function deForm() {
-    const f = $('est-carga'), v = n => leer(f.elements[n].value), ps = {};
-    f.querySelectorAll('[data-p]').forEach(i => { const x = leer(i.value); if (x != null) (ps[i.dataset.p] ||= { n: Number(i.dataset.p) })[i.dataset.k] = x; });
+    const f = $('est-carga'), v = n => leer(f.elements[n].value);
+    const de = g => { const ps = {}; f.querySelectorAll(`[data-grupo="${g}"] [data-p]`).forEach(i => { const x = leer(i.value); if (x != null) (ps[i.dataset.p] ||= { n: Number(i.dataset.p) })[i.dataset.k] = x; }); return Object.values(ps); };
     return { dia: f.dia.value, nota: f.nota.value, nominal: v('nominal'), unidades: v('unidades'), corta_solo: f.corta_solo.checked, ppm: v('ppm'), relacion: v('relacion'),
-      medidas: Object.fromEntries(plantilla.pruebas.filter(p => !p.calculada).map(p => [p.clave, v('m-' + p.clave)])), pulsadores: Object.values(ps) };
+      medidas: Object.fromEntries(plantilla.pruebas.filter(p => !p.calculada).map(p => [p.clave, v('m-' + p.clave)])), pulsadores: de('pulsadores'), agua: de('agua'), medidores: de('medidores'), tolerancia: v('tolerancia'),
+      lavado: Object.fromEntries(plantilla.lavado.map(p => [p.clave, v('l-' + p.clave)])) };
   }
   // El resultado de cada prueba lo dice el servidor mientras se escribe.
   function recalcular(ms = 350) {
@@ -119,8 +164,13 @@
         tr.querySelector('[data-res]').innerHTML = pill(p.estado) || (p.valor != null && p.limite ? 'falta un dato' : '');
         if (p.calculada) tr.querySelector('[data-calc]').textContent = num(p.valor);
       });
+      r.lavado.forEach(p => { f.querySelector(`[data-lavado="${p.clave}"] [data-res]`).innerHTML = pill(p.estado); });
+      const dif = (g, ps, k, u, e) => { const por = Object.fromEntries(ps.map(p => [p.n, p])); f.querySelectorAll(`[data-grupo="${g}"] [data-dif]`).forEach(c => { const p = por[c.dataset.dif]; c.textContent = p && p[k] != null ? `${num(p[k])} ${u}` : ''; c.className = 'est-dif ' + (p && e(p) || ''); }); };
+      dif('agua', r.agua, 'caida', 'kPa', p => p.de_mas ? 'at' : ''); dif('medidores', r.medidores, 'error', '%', p => p.estado);
+      const claw = Object.fromEntries(r.agua.map(p => [p.n, p.estado]));
+      f.querySelectorAll('[data-k="claw"]').forEach(i => { for (const e of ['at', 'mal']) i.classList.toggle(e, claw[i.dataset.p] === e); });
       const mal = Object.fromEntries(r.pulsadores.map(p => [p.n, p.mal]));
-      f.querySelectorAll('[data-p]').forEach(i => i.classList.toggle('mal', !!mal[i.dataset.p]?.includes(i.dataset.k)));
+      f.querySelectorAll('[data-grupo="pulsadores"] [data-p]').forEach(i => i.classList.toggle('mal', !!mal[i.dataset.p]?.includes(i.dataset.k)));
     }, ms);
   }
   function cerrar() { editando = null; clearTimeout(espera); $('est-form').innerHTML = ''; if (lista) pintar(); }
@@ -135,7 +185,7 @@
     if (!i || !/[\t\n]/.test(texto.trim())) return;
     e.preventDefault();
     texto.replace(/\r/g, '').replace(/\n$/, '').split('\n').forEach((fila, a) => fila.split('\t').forEach((v, b) => {
-      const c = caja.querySelector(`[data-p="${Number(i.dataset.p) + a}"][data-col="${Number(i.dataset.col) + b}"]`);
+      const c = i.closest('[data-grupo]').querySelector(`[data-p="${Number(i.dataset.p) + a}"][data-col="${Number(i.dataset.col) + b}"]`);
       if (c) c.value = v.trim();
     }));
     recalcular();
@@ -166,6 +216,7 @@
     }
   });
 
+  window.graficosEstatico = graficos;          // los usa el informe para imprimir
   window.cargarEstatico = () => { if (editando == null) cargar(); };          // con la carga abierta no se pisa lo escrito
   window.olvidarEstatico = () => { turno++; lista = abierto = null; cerrar(); caja.hidden = true; $('est-ver').innerHTML = ''; decir(''); };
 })();

@@ -265,6 +265,19 @@ def _donde(p: dict, a: dict) -> str:
     return base
 
 
+def _barras(t: dict, a: dict, dg: dict) -> list:
+    """Lo que se dibuja de un trabajo: cada medida suya contra lo que se esperaba o contra el resto."""
+    if t["tipo"] != "unidad":
+        p = next(p for p in dg["problemas"] if p["clave"] == t["problemas"][0])
+        return [] if t["resto"] is None else [{"titulo": _MEDIDA[p["clave"]], "valor": t["valor"], "ref": t["resto"], "contra": "El resto"}]
+    u = next(x for x in a["unidades"] if x["unidad"] == t["cual"])
+    res = [{"titulo": f"{p['nombre']}" + (f", {p['unidad']}" + (" de los ordeños" if p["pct"] else "") if p["unidad"] else ""), "valor": p["obs"], "ref": p["esp"], "contra": "Se esperaba"}
+           for p in u["perdidas"] if p["puntos"] >= 5]
+    dichos = {p["factor"] for p in u["perdidas"] if p["puntos"] >= 5}
+    return res + [{"titulo": _MEDIDA[p["clave"]], "valor": l["valor"], "ref": l["resto"], "contra": "El resto"} for p in dg["problemas"] for l in p["lugares"]
+                  if l["tipo"] == "unidad" and l["cual"] == t["cual"] and p["clave"] not in dichos and not (p["clave"] == "sobreordeno" and "bajo_arranque" in dichos)]
+
+
 def _con_estatico(trabajos: list, est: dict | None) -> list:
     """Suma lo que dio mal en el chequeo estático: un pulsador, a su unidad; lo demás, a un trabajo de toda la sala. Va primero en su
     nivel de seguridad: es una medición contra una norma, no una comparación."""
@@ -273,22 +286,33 @@ def _con_estatico(trabajos: list, est: dict | None) -> list:
     dia = _fecha(est["dia"])
     que = {"f": "la frecuencia", "ra": "la relación delantera", "rb": "la relación trasera", "b": "la fase b", "d": "la fase d"}
     pulsador = {"causa": "Pulsador fuera de límites", "revisar": "Hacer el servicio (membranas, filtros y mangueras) y volver a medirlo.", "fuente": f"Chequeo estático del {dia}", "url": ""}
+    frena = {"causa": "Algo frena la leche en esa unidad", "revisar": "Comparar manguera, medidor y filtro con los de una unidad buena, y repetir la prueba con agua.", "fuente": pulsador["fuente"], "url": ""}
+    medidor = {"causa": "Medidor descalibrado", "revisar": "Limpiarlo, calibrarlo y volver a probarlo.", "fuente": pulsador["fuente"], "url": ""}
+    # (unidad, problema, por qué, qué revisar, barras)
+    suyos = [(p["n"], "pulsado", f"En el estático del {dia}, el pulsador dio fuera de límites en {_lista([que[k] for k in p['mal']])}.", pulsador, []) for p in est["pulsadores"] if p["mal"]]
+    for x in est.get("agua", []):
+        if x["estado"] in ("at", "mal") or x["de_mas"]:
+            suyos.append((x["n"], "agua", f"En la prueba con agua del {dia}" + (f", el colector quedó en {_n(x['claw'])} kPa" if x["claw"] is not None else "")
+                          + (f"{' y' if x['claw'] is not None else ','} perdió {_n(x['caida'])} kPa desde la línea" if x["caida"] is not None else "") + ".", frena, []))
+    suyos += [(x["n"], "medidor", f"En la prueba del {dia}, el medidor leyó {_n(x['read'])} kg y se pesaron {_n(x['real'])}: {_n(abs(x['error']))} % de {'más' if x['error'] > 0 else 'menos'}.", medidor,
+               [{"titulo": "Prueba del medidor, kg", "valor": x["read"], "ref": x["real"], "contra": "Pesado"}]) for x in est.get("medidores", []) if x["estado"] == "mal"]
     nuevos = []
-    for p in (p for p in est["pulsadores"] if p["mal"]):
-        texto = f"En el estático del {dia}, el pulsador dio fuera de límites en {_lista([que[k] for k in p['mal']])}."
-        suyo = next((t for t in trabajos if t["tipo"] == "unidad" and t["cual"] == p["n"]), None)
-        if suyo:
-            suyo["porque"].append(texto)
-            suyo["revisar"] = [pulsador] + suyo["revisar"]
+    for n, problema, texto, revisar, barras in suyos:
+        suyo = next((t for t in trabajos + nuevos if t["tipo"] == "unidad" and t["cual"] == n), None)
+        if suyo is None:
+            nuevos.append({"titulo": f"Unidad {n}", "tipo": "unidad", "cual": n, "seguro": 2, "seguro_texto": "Lo midió el estático", "casos": None,
+                           "problemas": [problema], "barras": barras, "porque": [texto], "revisar": [revisar]})
+            continue
+        suyo["porque"].append(texto)
+        suyo["barras"] = suyo.get("barras", []) + barras
+        suyo["revisar"] = [revisar] + [x for x in suyo["revisar"] if x["causa"] != revisar["causa"]]
+        if suyo in trabajos and "estático" not in suyo["seguro_texto"] and suyo["seguro_texto"] != "Lo ven los tres":
+            suyo["seguro_texto"] = "Lo ven los tres" if suyo["seguro"] == 3 else "Lo ven DelPro y el estático"
             suyo["seguro"] = 3
-            suyo["seguro_texto"] = "Lo ven DelPro y el estático" if suyo["seguro_texto"] != SEGURO[3] else "Lo ven los tres"
-        else:
-            nuevos.append({"titulo": f"Unidad {p['n']}", "tipo": "unidad", "cual": p["n"], "seguro": 2, "seguro_texto": "Lo midió el estático", "casos": None,
-                           "problemas": ["pulsado"], "porque": [texto], "revisar": [pulsador]})
-    sala = [h for h in est["hallazgos"] if h["titulo"] != "Pulsado"]
+    sala = [h for h in est["hallazgos"] if not h["por_unidad"]]
     if sala:
-        nuevos.append({"titulo": "El equipo, para toda la sala", "tipo": "sala", "cual": None, "seguro": 3, "seguro_texto": f"Lo midió el estático del {dia}", "casos": None,
-                       "problemas": ["estatico"], "porque": [f"{h['titulo']}: {h['texto']}" for h in sala],
+        nuevos.append({"titulo": "El equipo, para toda la sala", "tipo": "sala", "cual": None, "seguro": 3 if any(h["estado"] == "mal" for h in sala) else 2, "seguro_texto": f"Lo midió el estático del {dia}", "casos": None,
+                       "problemas": ["estatico"], "barras": [], "porque": [f"{h['titulo']}: {h['texto']}" for h in sala],
                        "revisar": [{"causa": h["titulo"], "revisar": h["accion"], "fuente": f"Chequeo estático del {dia}", "url": ""} for h in sala]})
     return sorted(nuevos + trabajos, key=lambda t: (-t["seguro"], t["problemas"] != ["estatico"]))
 
@@ -309,14 +333,14 @@ def armar(a: dict | None, est: dict | None = None) -> dict | None:
                 porque.append(_donde(p, a))
             rev = causas(t["problemas"], [t["tipo"]])
         trabajos.append({"titulo": _titulo(t, a), "tipo": t["tipo"], "cual": t["cual"], "seguro": t["seguro"], "seguro_texto": SEGURO[t["seguro"]],
-                         "casos": t["casos"], "problemas": t["problemas"], "porque": porque, "revisar": rev})
+                         "casos": t["casos"], "problemas": t["problemas"], "barras": _barras(t, a, dg), "porque": porque, "revisar": rev})
     problemas = []
     for p in dg["problemas"]:
         lugares = list(dict.fromkeys(x["tipo"] for x in p["lugares"])) + (["vacas"] if p["vacas"] else [])
         suyas = causas([p["clave"]], lugares or ["sala"], 4)
         if p["clave"] == "bimodal" and p["lo_ve"]["que"] == "no_se_ve":
             suyas = causas(["bimodal"], ["vpr"]) + suyas
-        problemas.append({"clave": p["clave"], "titulo": p["titulo"], "textos": [x for x in (_lo_ve(p), _donde(p, a)) if x], "causas": suyas})
+        problemas.append({"clave": p["clave"], "titulo": p["titulo"], "lo_ve": p["lo_ve"], "general": p["general"], "medida": _MEDIDA.get(p["clave"], ""), "lugares": p["lugares"][:4], "textos": [x for x in (_lo_ve(p), _donde(p, a)) if x], "causas": suyas})
     r, representan = dg["representan"], ""
     if r:
         raras = [x for x in r if not x["parecidas"]]

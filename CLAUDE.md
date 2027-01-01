@@ -6189,5 +6189,9 @@ administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina
     viven solo en el servidor (`/estaticos/calcular` contesta mientras se escribe). Para un chequeo del VPR vale el más cercano, de 90 días antes a
     30 después, y `chequeo_causas._con_estatico` lo suma al diagnóstico.
   * Los vúmetros usan `ESCALAS` en la plantilla: sus bandas tienen que ser las de `vpr._ESTADO` (hay una prueba).
-  * Falta: la prueba con agua, los medidores, el lavado y las 23 preguntas de rutina del CRM.
+  * **Agua, medidores y lavado** (2.32): van en el mismo registro del estático (`estatico._con_agua`, reglas de `water` del CRM). La tolerancia del
+    medidor la carga el tambo (la del fabricante); sin ella el error no se juzga. Un medidor o una unidad que falla se suma a su trabajo.
+  * **En pantalla, gráficos y el texto plegado** (pedido del tambo): cada plegado lleva `data-k` para seguir abierto cuando se redibuja. En las
+    barras, tinta es el VPR y azul DelPro.
+  * Falta: las 23 preguntas de rutina del CRM.
   * Pruebas: `tests/test_estatico.py`, `tests/test_chequeo_diagnostico.py` (fallas plantadas y una sala sana), `tests/test_chequeo_maquina.py`, `tests/test_chequeo_cruce.py` y `tests/test_probar_cruce_vpr.py`.

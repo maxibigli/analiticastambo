@@ -3,6 +3,7 @@
    Diseño: docs/superpowers/specs/2026-12-31-chequeo-de-maquina-design.md #}
 {% raw %}
 <style>
+  #page-chequeo { --flujo: #8b6fd6; }
   #page-chequeo .chq-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 12px; }
   #page-chequeo .chq-cab h1 { margin: 0; }
   #page-chequeo .chq-cab h1 { margin-right: auto; }
@@ -62,6 +63,34 @@
   #page-chequeo .chq-revisar small { display: block; font-size: 12.5px; color: var(--text-secondary); }
   #page-chequeo .chq-prob { padding: 10px 0; border-top: 1px solid var(--border); }
   #page-chequeo .chq-prob summary { cursor: pointer; font-weight: 600; }
+  #page-chequeo .chq-ayuda { margin: 10px 0 0; font-size: 13px; color: var(--text-secondary); }
+  #page-chequeo .chq-ayuda summary, #page-chequeo .chq-mas summary { cursor: pointer; width: fit-content; color: var(--accent); }
+  #page-chequeo .chq-ayuda p { margin: 6px 0 0; max-width: 92ch; line-height: 1.5; }
+  #page-chequeo .chq-mas { margin-top: 10px; font-size: 13.5px; }
+  #page-chequeo .chq-mas p { margin: 6px 0 0; max-width: 92ch; font-size: 14px; line-height: 1.5; }
+  #page-chequeo .chq-bs { display: grid; grid-template-columns: minmax(84px, max-content) minmax(40px, 1fr) max-content; gap: 5px 10px; align-items: center; margin-top: 6px; font-size: 13px; font-weight: 400; }
+  #page-chequeo .chq-bs b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 400; } #page-chequeo .chq-bs b.alto { font-weight: 700; }
+  #page-chequeo .chq-riel { position: relative; display: block; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--border) 55%, transparent); }
+  #page-chequeo .chq-riel i { display: block; height: 100%; border-radius: 3px; background: var(--accent); opacity: .5; }
+  #page-chequeo .chq-riel i.alto { opacity: 1; } #page-chequeo .chq-riel i.vpr { background: var(--text-primary); opacity: .8; } #page-chequeo .chq-riel i.ref { background: var(--text-secondary); opacity: .5; }
+  #page-chequeo .chq-riel u { position: absolute; top: -3px; width: 3px; height: 16px; margin-left: -1px; border-radius: 2px; background: var(--text-primary); }
+  #page-chequeo .chq-comp { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 14px; }
+  #page-chequeo .chq-comp article { min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+  #page-chequeo .chq-comp h4 { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; justify-content: space-between; margin: 0 0 8px; font-size: 14.5px; }
+  #page-chequeo .chq-comp h5 { margin: 12px 0 0; font-size: 12.5px; font-weight: 400; color: var(--text-secondary); }
+  #page-chequeo .chq-estado.nada { color: var(--text-secondary); background: color-mix(in srgb, var(--border) 60%, transparent); }
+  #page-chequeo .chq-puntos { display: grid; grid-template-columns: 54px 1fr max-content; gap: 6px 10px; align-items: center; font-size: 13px; }
+  #page-chequeo .chq-puntos span { display: flex; flex-wrap: wrap; gap: 4px; }
+  #page-chequeo .chq-puntos i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--accent); } #page-chequeo .chq-puntos i.si { background: var(--accent); }
+  #page-chequeo .chq-puntos .vpr i { border-color: var(--text-primary); } #page-chequeo .chq-puntos .vpr i.si { background: var(--text-primary); }
+  #page-chequeo .chq-trabajos summary { cursor: pointer; list-style-position: outside; }
+  #page-chequeo .chq-trabajos summary .chq-tit { display: inline-flex; }
+  #page-chequeo .chq-trabajos .chq-graf { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px 26px; max-width: 760px; margin-top: 6px; }
+  #page-chequeo .chq-trabajos .chq-graf small { font-size: 12.5px; color: var(--text-secondary); }
+  #page-chequeo .chq-unis details { border-top: 1px solid var(--border); padding: 8px 0; }
+  #page-chequeo .chq-unis summary { display: grid; grid-template-columns: 82px minmax(60px, 1fr) 84px minmax(0, 190px); gap: 6px 12px; align-items: center; cursor: pointer; font-size: 14px; }
+  #page-chequeo .chq-unis summary em { white-space: nowrap; font-style: normal; font-variant-numeric: tabular-nums; } #page-chequeo .chq-unis p { margin: 6px 0 0; font-size: 14px; }
+  @media (max-width: 560px) { #page-chequeo .chq-unis summary { grid-template-columns: 76px minmax(60px, 1fr) 84px; } #page-chequeo .chq-unis summary > :last-child { grid-column: 1 / -1; } }
   #page-chequeo .chq-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
   #page-chequeo .chq-form label { display: grid; gap: 4px; font-size: 13px; color: var(--text-secondary); }
   #page-chequeo .chq-form input { padding: 7px 9px; }
@@ -89,6 +118,7 @@
     #chq-informe .inf-trab > i { width: 11pt; height: 11pt; margin-top: 2pt; border: 1.2pt solid var(--text-primary); border-radius: 2pt; }
     #chq-informe .inf-trab ul, #chq-informe .inf-prob ul { margin: 3pt 0 0; padding-left: 13pt; }
     #chq-informe li { margin: 1.5pt 0; }
+    #chq-informe .est-grafs { grid-template-columns: 1fr 1fr; gap: 6pt 16pt; margin-top: 8pt; } #chq-informe .est-grafs article { break-inside: avoid; } #chq-informe .est-grafs h4 { margin: 0 0 2pt; font-size: 9.5pt; }
     #chq-informe .inf-prob { break-inside: avoid; }
     #chq-informe table { width: 100%; border-collapse: collapse; font-size: 9pt; font-variant-numeric: tabular-nums; }
     #chq-informe th, #chq-informe td { padding: 3pt 4pt; text-align: left; vertical-align: top; border-bottom: .6pt solid var(--border); background: none; position: static; }
@@ -130,7 +160,7 @@
   const MEDIDAS = [['vacio', 'Vacío a flujo máximo', 'kPa', 32, 42], ['final', 'Vacío al final', 'kPa', null, 42], ['bimodal', 'Curva bimodal', 's', null, 30],
     ['sobreordeno', 'Sobreordeño', 's', null, 30], ['estimulo', 'Estímulo', 's', 60, 120], ['duracion', 'Duración del ordeño', 'min', null, null], ['linea', 'Vacío de trabajo', 'kPa', null, null]];
   const ESTADO = { ok: 'Bien', at: 'Atención', mal: 'Corregir' }, DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-  let turno = 0, lista = null, abierto = null, d = null, reloj = null, buscadas = new Set();
+  let turno = 0, lista = null, abierto = null, d = null, reloj = null, pintado = null, buscadas = new Set();
 
   const url = (r = '', q = '') => `/api/chequeos${r}?tambo=${encodeURIComponent(tamboActual)}${q}`;
   const num = (v, dec = 1) => v == null ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: dec });
@@ -221,8 +251,8 @@
     const x = d.analisis?.diario;
     if (!x || !x.dias.length) return '';
     const marcas = [{ dia: d.dia, que: 'Chequeo' }, ...(d.trabajo ? [{ dia: d.trabajo.fecha, que: d.trabajo.fecha === d.dia ? 'y trabajo' : 'Trabajo' }] : [])];
-    return `<section class="rend-g"><h3>Día por día en DelPro</h3><p class="aviso" style="margin:0 0 10px">Todos los ordeños de la sala, de dos semanas antes a dos después. La raya marca el chequeo${d.trabajo ? ' y el trabajo' : ''}.</p>
-      <div class="chq-mini">${d.analisis.sala.map(m => `<article><h4>${m.titulo}</h4><p class="aviso">${m.unidad}</p>${lineas({ ps: x.dias.map((f, i) => ({ dia: f, v: x.medidas[m.clave][i] })), unidad: m.unidad, nombre: m.titulo, marcas })}</article>`).join('')}</div></section>`;
+    return `<section class="rend-g"><h3>Día por día en DelPro</h3>
+      <div class="chq-mini">${d.analisis.sala.map(m => `<article><h4>${m.titulo}</h4><p class="aviso">${m.unidad}</p>${lineas({ ps: x.dias.map((f, i) => ({ dia: f, v: x.medidas[m.clave][i] })), unidad: m.unidad, nombre: m.titulo, marcas })}</article>`).join('')}</div>${ayuda('diario', `<p>Todos los ordeños de la sala, de dos semanas antes a dos después. La raya marca el chequeo${d.trabajo ? ' y el trabajo' : ''}.</p>`)}</section>`;
   }
 
   function pintarHistorico() {
@@ -301,31 +331,35 @@
       bien: `Se encontraron en DelPro ${c.halladas} de ${c.con_rp} vacas con RP.` }[c.que] + otra;
   }
 
+  // Todo texto largo va plegado. `k` identifica al plegado para que siga abierto cuando la pantalla se vuelve a dibujar.
+  const ayuda = (k, html, rot = 'Cómo se lee') => `<details class="chq-ayuda" data-k="${k}"><summary>${rot}</summary>${html}</details>`;
+  const ancho = (v, tope) => Math.min(100, Math.max(1.5, 100 * v / (tope || 1))).toFixed(1);
+  // Barras con nombre y valor. `fs`: [{n, v, que: 'vpr'|'ref'|'alto'|''}]. Tinta: el VPR. Azul: DelPro; lleno, donde se aparta.
+  const barras = (fs, tope = Math.max(...fs.map(f => f.v || 0))) => `<span class="chq-bs">${fs.map(f => `<span>${f.n}</span><span class="chq-riel">${f.v == null ? '' : `<i class="${f.que || ''}" style="width:${ancho(f.v, tope)}%"></i>`}</span><b class="${f.que === 'alto' ? 'alto' : ''}">${f.t ?? num(f.v)}</b>`).join('')}</span>`;
   const fecha = iso => dia(iso).slice(0, 9), rango = p => `${fecha(p.desde)} al ${fecha(p.hasta)}`;
   // Lo que midió el VPR, con las palabras de cada hallazgo, al lado de la medida de DelPro que más se le parece.
-  function vprDe(h) {
-    const ms = d.mediciones.filter(m => m.usa), con = k => ms.filter(m => m.a[k] != null), p = d.resumen.promedios;
-    if (h === 'bimodal') return `${con('bimodal').filter(m => m.a.bimodal >= 30).length} de ${con('bimodal').length} vacas con 30 s o más`;
-    if (h === 'sobreordeno') return `${valor(h, p[h])} s en promedio`;
-    if (h === 'caidas') return `caídas en ${ms.filter(m => m.a.caidas).length} de ${ms.length} vacas`;
-    return `${valor(h, p[h])} kPa en promedio`;
-  }
+  const vprDe = h => `${h === 'sobreordeno' ? 'sobreordeño' : h === 'final' ? 'vacío al final' : 'vacío a flujo máximo'} de ${valor(h, d.resumen.promedios[h])} ${h === 'sobreordeno' ? 's' : 'kPa'}`;
+  const puntos = (si, n) => Array.from({ length: n }, (_, i) => `<i class="${i < si ? 'si' : ''}"></i>`).join('');
   function cruceSala() {
     const x = d.analisis;
     if (!x) return '';
     const avisos = x.avisos.map(t => `<p class="aviso">${escHtml(t)}</p>`).join('');
     if (!x.sala.length) return avisos ? `<section class="rend-g"><h3>¿Pasa en todos los ordeños?</h3>${avisos}</section>` : '';
-    const celda = (v, tope, alto) => `<td>${v == null ? '—' : alto ? `<b>${num(v)}</b>` : num(v)}${v == null ? '' : `<i class="chq-barra" style="width:${Math.max(2, Math.round(100 * v / tope))}%;opacity:${alto ? 1 : .45}"></i>`}</td>`;
+    const ms = d.mediciones.filter(m => m.usa), cuenta = { bimodal: m => m.a.bimodal >= 30, caidas: m => m.a.caidas };
     const medidas = x.sala.map(m => {
-      const todos = [m.antes, m.despues, ...m.turnos, ...m.sectores].filter(v => v != null), tope = Math.max(...todos, .01), esPct = m.unidad[0] === '%';
+      const esPct = m.unidad[0] === '%', c = esPct && cuenta[m.hallazgo];
       // Se marca solo lo que se aparta de verdad: un cuarto más que el promedio. Con miles de ordeños siempre hay uno «más alto».
-      const grupo = l => l.map(v => celda(v, tope, esPct && v != null && m.antes > 0 && v >= m.antes * 1.25)).join('');
-      return `<tr><td>${m.titulo}<small>${m.unidad}</small></td><td>${vprDe(m.hallazgo)}</td>${celda(m.antes, tope)}${celda(m.despues, tope)}${grupo(m.turnos)}${grupo(m.sectores)}</tr>`;
+      const q = v => esPct && v != null && m.antes > 0 && v >= m.antes * 1.25 ? 'alto' : '', fs = [];
+      const k = c ? ms.filter(c).length : 0;
+      fs.push({ n: 'Antes', v: m.antes });
+      if (x.despues) fs.push({ n: 'Después', v: m.despues });
+      m.turnos.forEach((v, n) => fs.push({ n: `Turno ${Number(x.turnos[n].numero)}, ${escHtml(x.turnos[n].hora)}`, v, que: q(v) }));
+      m.sectores.forEach((v, n) => fs.push({ n: `Puestos ${escHtml(x.sectores[n].puestos)}`, v, que: q(v) }));
+      return `<article><h4>${m.titulo}</h4><h5 style="margin:0">${m.unidad}${m.hallazgo === 'caidas' ? '. En el VPR, vacas con caídas de vacío' : ''}</h5><div class="chq-puntos" style="margin:8px 0 4px"><b>VPR</b>${c ? `<span class="vpr">${puntos(k, ms.length)}</span><span>${k} de ${ms.length}</span>` : `<span>${vprDe(m.hallazgo)}</span>`}</div>${barras(fs)}</article>`;
     }).join('');
-    return `<section class="rend-g chq-cruce"><h3>¿Pasa en todos los ordeños?</h3>
-      <p class="aviso" style="margin:0 0 10px">El VPR midió ${d.resumen.vacas} vacas; acá están los ${num(x.antes.ordenos, 0)} ordeños del ${rango(x.antes)}${x.despues ? ` y los ${num(x.despues.ordenos, 0)} del ${rango(x.despues)}` : ''}. En negrita, los turnos y sectores donde pasa al menos un cuarto más que en el promedio.</p>${avisos}
-      <div class="rend-tabla"><table><thead><tr><th>En DelPro</th><th>El VPR</th><th>Antes<small>${rango(x.antes)}</small></th><th>Después<small>${x.despues ? rango(x.despues) : 'todavía no hay 3 días'}</small></th>${x.turnos.map(t => `<th>Turno ${Number(t.numero)}<small>desde las ${escHtml(t.hora)}</small></th>`).join('')}${x.sectores.map(t => `<th>Sector ${Number(t.numero)}<small>puestos ${escHtml(t.puestos)}</small></th>`).join('')}</tr></thead><tbody>${medidas}</tbody></table></div>
-      <p class="aviso" style="margin:10px 0 0">Los turnos y los sectores son de las dos semanas de antes. DelPro mide flujo y el VPR, vacío: no son la misma medida, sirven para ver si pasa siempre y dónde. El tiempo de estímulo DelPro no lo registra.${x.sectores.length ? '' : ' Para verlo por sector de la fosa, cargá cuántos hay en Configuración, «Devolución semanal».'}</p></section>`;
+    return `<section class="rend-g"><h3>¿Pasa en todos los ordeños?</h3>${avisos}<div class="chq-comp">${medidas}</div>
+      ${ayuda('sala', `<p>El VPR midió ${d.resumen.vacas} vacas. «Antes» son los ${num(x.antes.ordenos, 0)} ordeños de DelPro del ${rango(x.antes)}${x.despues ? ` y «Después», los ${num(x.despues.ordenos, 0)} del ${rango(x.despues)}` : '. Para «Después» todavía no hay tres días'}. Los turnos y los puestos son de las dos semanas de antes; en azul lleno, donde pasa al menos un cuarto más que en el promedio.</p>
+        <p>DelPro mide flujo y el VPR, vacío: no son la misma medida, sirven para ver si pasa siempre y dónde. El tiempo de estímulo DelPro no lo registra.${x.sectores.length ? '' : ' Para verlo por sector de la fosa, cargá cuántos hay en Configuración, «Devolución semanal».'}</p>`)}</section>`;
   }
   function cruceUnidades() {
     const us = d.analisis?.unidades || [];
@@ -333,11 +367,10 @@
     const peores = us.filter(u => u.puntaje != null).sort((a, b) => a.puntaje - b.puntaje), medidas = us.filter(u => u.medidas.length);
     const sin = peores.filter(u => !u.medidas.length && u.puntaje < 100).slice(0, 3), ver = [...new Set([...medidas.sort((a, b) => (a.puntaje ?? 101) - (b.puntaje ?? 101)), ...sin])];
     const quien = u => u.medidas.map(m => { const x = d.mediciones.find(y => y.n === m.n); return x ? `${vaca(x)} ${pill(x.estado)}` : ''; }).join(' ');
-    return `<section class="rend-g chq-cruce"><h3>Las unidades</h3>
-      <p class="aviso" style="margin:0 0 10px">${medidas.length ? `Se midieron ${medidas.length} de ${us.length} unidades.` : 'Todavía no se sabe en qué unidades se midió.'} El puntaje es el de la pestaña Unidades, con todos los ordeños de cada período.${sin.length ? ` Para el próximo chequeo conviene medir ${sin.length === 1 ? 'la' : 'las'} ${sin.map(u => `${u.unidad} (${u.puntaje} puntos)`).join(', ')}: ${sin.length === 1 ? 'es la de' : 'son las de'} peor puntaje entre las que quedaron sin medir.` : ''}</p>
-      <div class="rend-tabla"><table><thead><tr><th>Unidad</th><th>Medida en el chequeo</th><th>Puntaje antes</th><th>Puntaje después</th><th>Qué le restó antes</th></tr></thead><tbody>
-      ${ver.map(u => `<tr><td>${Number(u.unidad)}<small>puestos ${u.puestos.map(Number).join(' y ')}</small></td><td>${quien(u) || 'sin medir'}</td><td>${u.puntaje ?? '—'}</td><td>${u.despues ?? '—'}</td><td>${u.perdidas.map(p => `${escHtml(p.nombre)} (${Number(p.puntos)})`).join(', ') || 'nada'}</td></tr>`).join('')}</tbody></table></div>
-      <p class="aviso" style="margin:10px 0 0">Una vaca medida en una unidad muestra un caso: el puntaje sale de todas las vacas que pasaron por ella.</p></section>`;
+    const fila = u => `<details data-k="u${Number(u.unidad)}"><summary><b>Unidad ${Number(u.unidad)}</b><span class="chq-riel"><i class="${u.puntaje != null && u.puntaje < 100 ? 'alto' : ''}" style="width:${u.puntaje == null ? 0 : ancho(u.puntaje, 100)}%"></i>${u.despues == null ? '' : `<u style="left:${ancho(u.despues, 100)}%"></u>`}</span><em>${u.puntaje ?? '—'}${u.despues == null ? '' : ` → ${u.despues}`}</em><span>${quien(u) || '<span class="aviso">sin medir</span>'}</span></summary>
+      ${u.perdidas.length ? barras(u.perdidas.map(p => ({ n: escHtml(p.nombre), v: Number(p.puntos), t: `−${Number(p.puntos)}` })), 20) : '<p>No perdió puntos.</p>'}</details>`;
+    return `<section class="rend-g"><h3>Las unidades</h3><div class="chq-unis">${ver.map(fila).join('')}</div>
+      ${ayuda('unidades', `<p>La barra es el puntaje de las dos semanas de antes, sobre 100, y la raya el de después. Al tocar una unidad se ve qué le restó. Es el puntaje de la pestaña Unidades, con todos los ordeños.</p><p>${medidas.length ? `Se midieron ${medidas.length} de ${us.length} unidades.` : 'Todavía no se sabe en qué unidades se midió.'}${sin.length ? ` Para el próximo chequeo conviene medir ${sin.length === 1 ? 'la' : 'las'} ${sin.map(u => u.unidad).join(', ')}: ${sin.length === 1 ? 'es la de' : 'son las de'} peor puntaje entre las que quedaron sin medir.` : ''}</p>`)}</section>`;
   }
   function historia(m) {
     const x = d.analisis?.vacas[m.n];
@@ -360,15 +393,26 @@
     if (!x) return '';
     const rep = x.representan ? `<p class="aviso" style="margin:12px 0 0">${escHtml(x.representan)}</p>` : '';
     if (!x.trabajos.length) return `<section class="rend-g"><h3>Qué conviene revisar primero</h3><p class="aviso">En las dos semanas de antes ninguna unidad, turno ni sector se aparta de los demás, y el VPR no encontró nada que se repita.</p>${rep}</section>`;
-    const uno = t => `<li><div class="chq-tit"><b>${escHtml(t.titulo)}</b><span>${escHtml(t.seguro_texto)}${t.casos ? `, unos ${num(t.casos, 0)} ordeños por semana` : ''}</span></div>${t.porque.map(p => `<p>${escHtml(p)}</p>`).join('')}
-      <ul class="chq-revisar">${t.revisar.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}<small>${fuente(c)}</small></li>`).join('')}</ul></li>`;
+    const uno = t => `<li><details data-k="t-${escHtml(t.tipo)}-${t.cual ?? ''}-${escHtml(t.problemas[0])}"><summary><span class="chq-tit"><b>${escHtml(t.titulo)}</b><span>${escHtml(t.seguro_texto)}${t.casos ? `, unos ${num(t.casos, 0)} ordeños por semana` : ''}</span></span>
+      ${t.barras?.length ? `<span class="chq-graf">${t.barras.map(b => `<span><small>${escHtml(b.titulo)}</small>${barras([{ n: 'Acá', v: b.valor, que: 'alto' }, { n: escHtml(b.contra), v: b.ref, que: 'ref' }])}</span>`).join('')}</span>` : ''}</summary>
+      ${t.porque.map(p => `<p>${escHtml(p)}</p>`).join('')}<ul class="chq-revisar">${t.revisar.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}<small>${fuente(c)}</small></li>`).join('')}</ul></details></li>`;
     const mas = x.trabajos.slice(MAS);
-    return `<section class="rend-g"><h3>Qué conviene revisar primero</h3><p class="aviso" style="margin:0 0 10px">Primero lo que vieron los dos sistemas y después lo que afecta a más ordeños. Son causas posibles para ir a mirar: los datos muestran dónde pasa, no por qué.</p>
-      <ol class="chq-trabajos">${x.trabajos.slice(0, MAS).map(uno).join('')}</ol>${mas.length ? `<details style="margin-top:10px"><summary>Y ${mas.length} más</summary><ol class="chq-trabajos" style="counter-reset:t ${MAS}">${mas.map(uno).join('')}</ol></details>` : ''}${rep}</section>`;
+    return `<section class="rend-g"><h3>Qué conviene revisar primero</h3><p class="aviso" style="margin:0 0 10px">Tocá cada uno para ver por qué está y qué revisar.</p>
+      <ol class="chq-trabajos">${x.trabajos.slice(0, MAS).map(uno).join('')}</ol>${mas.length ? `<details class="chq-mas" data-k="t-mas"><summary>Y ${mas.length} más</summary><ol class="chq-trabajos" style="counter-reset:t ${MAS}">${mas.map(uno).join('')}</ol></details>` : ''}${ayuda('trabajos', `<p>Primero va lo que vieron los dos sistemas y después lo que afecta a más ordeños. Son causas posibles para ir a mirar: los datos muestran dónde pasa, no por qué.</p>${rep}`)}</section>`;
   }
+  const VEREDICTO = { confirma: ['ok', 'Coinciden'], en_parte: ['at', 'Coinciden en parte'], no_se_ve: ['at', 'No coinciden'], no_alcanza: ['nada', 'Pocas vacas para comparar'], sin_medida: ['nada', 'DelPro no lo registra'], solo_delpro: ['nada', 'El VPR no lo mide'] };
   function problemas() {
     const ps = d.textos?.problemas || [];
-    return ps.length ? `<section class="rend-g"><h3>Qué pasa y dónde</h3>${ps.map(p => `<details class="chq-prob"><summary>${escHtml(p.titulo)}</summary>${p.textos.map(t => `<p>${escHtml(t)}</p>`).join('')}<ul class="chq-revisar">${p.causas.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}<small>${fuente(c)}</small></li>`).join('')}</ul></details>`).join('')}</section>` : '';
+    if (!ps.length) return '';
+    const una = p => {
+      const v = p.lo_ve, [e, t] = VEREDICTO[v.que], NOMBRE = { unidad: 'Unidad', turno: 'Turno', sector: 'Sector' };
+      return `<article><h4>${escHtml(p.titulo)}<span class="chq-estado ${e}">${t}</span></h4>
+        <div class="chq-puntos">${v.que === 'solo_delpro' ? '' : `<b>VPR</b><span class="vpr">${puntos(v.encontro, v.midio)}</span><span>${v.encontro} de ${v.midio}</span>`}${v.buscados && v.que !== 'sin_medida' ? `<b>DelPro</b><span>${puntos(v.vistos, v.buscados)}</span><span>${v.vistos} de ${v.buscados}</span>` : ''}</div>
+        ${p.general == null ? '' : `<h5>DelPro, ${escHtml(p.medida)}</h5>${barras([{ n: 'Toda la sala', v: p.general }, ...p.lugares.map(l => ({ n: `${NOMBRE[l.tipo]} ${Number(l.cual)}`, v: l.valor, que: 'alto' }))])}`}
+        <details class="chq-mas" data-k="p-${escHtml(p.clave)}"><summary>Qué significa y qué revisar</summary>${p.textos.map(t => `<p>${escHtml(t)}</p>`).join('')}<ul class="chq-revisar">${p.causas.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}<small>${fuente(c)}</small></li>`).join('')}</ul></details></article>`;
+    };
+    return `<section class="rend-g"><h3>El VPR y DelPro, lado a lado</h3><div class="chq-comp">${ps.map(una).join('')}</div>
+      ${ayuda('comparar', '<p>Cada punto del VPR es una vaca medida; lleno, si tuvo el problema. Los de DelPro son los ordeños de esas mismas vacas que se encontraron; lleno, si DelPro también lo registró. Las barras son todos los ordeños de las dos semanas de antes: toda la sala y, en azul lleno, los lugares donde se junta.</p>')}</section>`;
   }
   const QUE_PASO = { mejoro: 'mejoró', igual: 'sigue igual', empeoro: 'empeoró', sin_dato: 'sin dato' };
   function resultado() {
@@ -389,9 +433,12 @@
 
   function informeEstatico(e) {
     const ps = e.pruebas.filter(p => p.valor != null), malos = e.pulsadores.filter(p => p.mal.length);
-    return `<h2 style="margin-top:12pt">Chequeo estático del ${dia(e.dia)}</h2><p>Con el equipo en marcha y sin vacas. ${e.hallazgos.length ? `${e.hallazgos.length} ${e.hallazgos.length === 1 ? 'punto' : 'puntos'} para corregir.` : 'Todo lo que se pudo juzgar está dentro de los límites.'}</p>
+    return `<h2 style="margin-top:12pt">Chequeo estático del ${dia(e.dia)}</h2><p>Con el equipo en marcha y sin vacas. ${e.hallazgos.length ? `${e.hallazgos.length} ${e.hallazgos.length === 1 ? 'punto' : 'puntos'} para revisar.` : 'Todo lo que se pudo juzgar está dentro de los límites.'}</p>
       ${ps.length ? `<table><thead><tr><th>Prueba</th><th>Medido</th><th>Límite</th><th>Resultado</th><th>Norma</th></tr></thead><tbody>${ps.map(p => `<tr><td>${escHtml(p.titulo)}</td><td>${num(p.valor)} ${p.unidad}</td><td>${escHtml(p.limite) || '—'}</td><td>${p.estado ? ESTADO[p.estado] : '—'}</td><td>${escHtml(p.norma)}</td></tr>`).join('')}</tbody></table>` : ''}
-      ${e.pulsadores.length ? `<p>Se midieron ${e.pulsadores.length} pulsadores. ${malos.length ? `Fuera de límites: ${malos.map(p => Number(p.n)).join(', ')}.` : 'Ninguno fuera de límites.'}</p>` : ''}`;
+      ${e.pulsadores.length ? `<p>Se midieron ${e.pulsadores.length} pulsadores. ${malos.length ? `Fuera de límites: ${malos.map(p => Number(p.n)).join(', ')}.` : 'Ninguno fuera de límites.'}</p>` : ''}
+      ${window.graficosEstatico(e)}
+      ${e.hallazgos.filter(h => h.por_unidad && h.titulo !== 'Pulsado').map(h => `<p><b>${escHtml(h.titulo)}.</b> ${escHtml(h.texto)}</p>`).join('')}
+      ${e.lavado.some(p => p.valor != null) ? `<h3>Lavado</h3><table><thead><tr><th>Control</th><th>Medido</th><th>Referencia</th><th>Resultado</th></tr></thead><tbody>${e.lavado.filter(p => p.valor != null).map(p => `<tr><td>${escHtml(p.titulo)}</td><td>${num(p.valor)} ${p.unidad}</td><td>${escHtml(p.limite)}</td><td>${ESTADO[p.estado] || '—'}</td></tr>`).join('')}</tbody></table>` : ''}`;
   }
 
   // El informe se arma recién al imprimir, con lo que está abierto.
@@ -410,7 +457,7 @@
       ${ts.length > MAS ? `<p class="inf-gris">Hay ${ts.length - MAS} más en la pantalla, con menos peso.</p>` : ''}
       ${x?.problemas.length ? `<div class="inf-sec"><h2>Qué pasa y dónde</h2>${x.problemas.map(q => `<div class="inf-prob"><h3>${escHtml(q.titulo)}</h3>${q.textos.map(t => `<p>${escHtml(t)}</p>`).join('')}${ya(q.clave) ? `<p>Qué revisar: ${ya(q.clave)}.</p>` : `<ul>${q.causas.slice(0, 3).map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}</li>`).join('')}</ul>`}</div>`).join('')}</div>` : ''}
       ${us.length ? `<div class="inf-sec"><h2>Las unidades</h2><p class="inf-gris" style="margin-bottom:5pt">De 100 para abajo, con todos sus ordeños. Están las que perdieron puntos y las medidas. Antes: ${rango2(a.antes)}.${a.despues ? ` Después: ${rango2(a.despues)}.` : ''}</p><table><thead><tr><th>Unidad</th><th>Puestos</th><th>Antes</th><th>Después</th><th>Medida con el VPR</th><th>Qué le restó</th></tr></thead><tbody>${us.map(u => `<tr><td><b>${Number(u.unidad)}</b></td><td>${u.puestos.map(Number).join(' y ')}</td><td>${u.puntaje}</td><td>${u.despues ?? '—'}</td><td>${u.medidas.map(m => escHtml(m.rp || `n.º ${m.n}`)).join(', ') || '—'}</td><td>${u.perdidas.map(y => `${escHtml(y.nombre)} (${Number(y.puntos)})`).join(', ') || 'nada'}</td></tr>`).join('')}</tbody></table></div>` : ''}
-      <div class="inf-sec"><h2>Las vacas medidas</h2><p class="inf-gris" style="margin-bottom:6pt">Azul: vacío en el colector. Gris: en la línea. Ámbar: la leche todavía no baja. Rojo: sobreordeño. La franja va de 32 a 42 kPa.</p><div class="inf-vacas">${vacas.map(m => { const o = m.delpro || {}; return `<article><p>${vaca(m)} ${pill(m.estado)} ${[o.unidad != null && `unidad ${Number(o.unidad)}`, o.kg != null && num(o.kg) + ' kg'].filter(Boolean).join(', ')}</p>${curva(m)}<p>${num(m.a.vacio)} kPa, final ${num(m.a.final)}; ${m.a.bimodal == null ? '' : `bimodal ${num(m.a.bimodal, 0)} s, `}sobreordeño ${num(m.a.sobreordeno, 0)} s${m.a.caidas ? `, caídas ${num(m.a.caidas, 0)}` : ''}.</p></article>`; }).join('')}</div></div>
+      <div class="inf-sec"><h2>Las vacas medidas</h2><p class="inf-gris" style="margin-bottom:6pt">Azul: vacío en el colector. Gris: en la línea. Ámbar: la leche todavía no baja. Rojo: sobreordeño. Barras violetas: flujo en DelPro en los primeros dos minutos. La franja va de 32 a 42 kPa.</p><div class="inf-vacas">${vacas.map(m => { const o = m.delpro || {}; return `<article><p>${vaca(m)} ${pill(m.estado)} ${[o.unidad != null && `unidad ${Number(o.unidad)}`, o.kg != null && num(o.kg) + ' kg'].filter(Boolean).join(', ')}</p>${curva(m)}<p>${num(m.a.vacio)} kPa, final ${num(m.a.final)}; ${m.a.bimodal == null ? '' : `bimodal ${num(m.a.bimodal, 0)} s, `}sobreordeño ${num(m.a.sobreordeno, 0)} s${m.a.caidas ? `, caídas ${num(m.a.caidas, 0)}` : ''}.</p></article>`; }).join('')}</div></div>
       <div class="inf-sec">${ant ? `<h2>Contra el chequeo del ${dia(ant.dia)}</h2><table style="margin-bottom:12pt"><thead><tr><th>Promedio</th><th>${dia(ant.dia)}</th><th>${dia(d.dia)}</th></tr></thead><tbody>${MEDIDAS.map(([k, nom, u]) => `<tr><td>${nom}, ${u}</td><td>${valor(k, ant.promedios[k])}</td><td>${valor(k, p[k])}</td></tr>`).join('')}</tbody></table>` : ''}
         ${d.trabajo ? `<h2>Qué se hizo y si sirvió</h2>${resultado()}` : ''}${d.nota ? `<h2>Nota</h2><p style="white-space:pre-wrap">${escHtml(d.nota)}</p>` : ''}
         ${d.estatico ? informeEstatico(d.estatico) : ''}
@@ -427,6 +474,9 @@
     for (const k of [0, 20, 40]) s += `<text x="21" y="${Y(k) + 4}" text-anchor="end">${k}</text><line x1="26" x2="${W - 6}" y1="${Y(k)}" y2="${Y(k)}" stroke="var(--border)"/>`;
     const cero = (a.pone ?? 0) * 2;
     for (let min = 0; X(cero + min * 120) < W - 20; min += (fin - ini > 1200 ? 2 : 1)) s += `<text x="${X(cero + min * 120)}" y="${H - 3}" text-anchor="middle">${min ? min + ' min' : '0'}</text>`;
+    // El flujo que DelPro guardó en los primeros dos minutos, sobre el mismo reloj: dónde cae el flujo y qué hacía el vacío.
+    const o = m.delpro || {}, tramos = [['f15', 0, 15], ['f30', 15, 30], ['f60', 30, 60], ['f120', 60, 120]].filter(t => o[t[0]] != null), F = H - 18, alto = k => Math.min(1, k / 6) * 40;
+    for (const [k, de, al] of tramos) s += `<rect x="${X(cero + de * 2).toFixed(1)}" y="${(F - alto(o[k])).toFixed(1)}" width="${Math.max(1, X(cero + al * 2) - X(cero + de * 2) - 1).toFixed(1)}" height="${alto(o[k]).toFixed(1)}" fill="var(--flujo)" opacity=".55"><title>Flujo en DelPro, de ${de} a ${al} s: ${num(o[k])} kg/min</title></rect>`;
     s += `<path d="${traza(m.linea, ini, fin)}" fill="none" stroke="var(--text-secondary)" opacity=".55"/><path d="${traza(v, ini, fin)}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>`;
     if (a.bimodal >= 30) s += `<path d="${traza(v, cero, a.pico * 2 - 20, i => medio(i) > 42)}" fill="none" stroke="var(--warning)" stroke-width="2.6"/>`;
     if (a.sobreordeno > 30) s += `<path d="${traza(v, (a.saca - a.sobreordeno) * 2, a.saca * 2 - 2)}" fill="none" stroke="var(--critical)" stroke-width="2.6"/>`;
@@ -437,31 +487,35 @@
   function pintar() {
     const r = d.resumen, p = r.promedios, ant = d.anterior, hay = d.mediciones.some(m => m.delpro?.puesto != null), i = d.info, n = d.mediciones.length;
     const datos = [i.tecnico && `Técnico: ${i.tecnico}`, i.sistema, i.linea && `línea ${i.linea}`, i.nominal && `${i.nominal} kPa nominales`, i.pulsador, i.medidor].filter(Boolean);
+    const abiertos = new Set(d.id === pintado ? [...$('chq-detalle').querySelectorAll('details[open][data-k]')].map(x => x.dataset.k) : []);
+    pintado = d.id;
     $('chq-detalle').innerHTML = `
       <section class="rend-g"><h3>Chequeo del ${dia(d.dia)} ${d.anulado_en ? '<span class="aviso">(anulado, no entra en el histórico)</span>' : pill(r.estado)}</h3>
         <p class="aviso" style="margin:0 0 12px">${n} mediciones, ${r.vacas} en los promedios: ${r.estados.ok} bien, ${r.estados.at} con atención y ${r.estados.mal} para corregir.${datos.length ? ` ${escHtml(datos.join(', '))}.` : ''}</p>
         <div class="chq-cifras">${MEDIDAS.map(([k, nom, u, lo, hi]) => `<div><b>${valor(k, p[k])}${p[k] == null ? '' : ' ' + u}</b><span>${nom}${lo != null ? `, de ${lo} a ${hi}` : hi != null ? `, hasta ${hi}` : ''}</span>${ant && ant.promedios[k] != null ? `<span>${valor(k, ant.promedios[k])} el ${dia(ant.dia)}</span>` : ''}</div>`).join('')}</div>
         ${d.avisos.map(a => `<p class="aviso">${escHtml(a)}</p>`).join('')}</section>
-      ${trabajos()}
-      <section class="rend-g"><h3>Qué encontró el VPR</h3>${r.hallazgos.map(h => `<div class="chq-hallazgo"><div>${pill(h.estado)}</div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)}</p>${h.accion ? `<p class="chq-accion">${escHtml(h.accion)}</p>` : ''}</div>`).join('') || '<p class="aviso">Ninguna medición sirve para los promedios.</p>'}</section>
-      ${problemas()}${diario()}${cruceSala()}${cruceUnidades()}${hecho()}
+      ${trabajos()}${problemas()}
+      <section class="rend-g"><h3>Qué encontró el VPR</h3>${r.hallazgos.map((h, n) => `<details class="chq-prob" data-k="h${n}"><summary>${pill(h.estado)} ${escHtml(h.titulo)}</summary><p>${escHtml(h.texto)}</p>${h.accion ? `<p class="aviso">${escHtml(h.accion)}</p>` : ''}</details>`).join('') || '<p class="aviso">Ninguna medición sirve para los promedios.</p>'}</section>
+      ${cruceSala()}${diario()}${cruceUnidades()}${hecho()}
       <section class="rend-g"><h3>Vaca por vaca</h3><p class="aviso" style="margin:0 0 10px">${delpro()}</p>
         <div class="rend-tabla"><table><thead><tr><th>N.º</th><th>RP</th>${hay ? '<th>Unidad</th><th>Puesto</th><th>Leche, kg</th><th>Flujo pico, kg/min</th>' : ''}<th>Duración, min</th><th>Estímulo, s</th><th>Curva bimodal, s</th><th>Vacío a flujo máx., kPa</th><th>Vacío final, kPa</th><th>Sobre­ordeño, s</th><th>Caídas</th><th>En los promedios</th></tr></thead><tbody>
         ${d.mediciones.map(m => { const o = m.delpro || {}, c = (k, t) => `<td class="${m.sirve ? m.estados[k] || '' : ''}">${t}</td>`;
           return `<tr class="${m.usa ? '' : 'chq-fuera'}"><td>${Number(m.n)}</td><td style="white-space:nowrap">${m.rp ? vaca(m) : ''} <button type="button" class="chq-link" data-rp="${Number(m.n)}">${m.rp ? 'cambiar' : 'poner RP'}</button></td>`
           + (hay ? `<td>${o.unidad ?? '—'}</td><td>${o.puesto ?? '—'}</td><td>${num(o.kg)}</td><td>${num(o.pico)}</td>` : '')
           + `<td>${valor('duracion', m.a.duracion)}</td>${c('estimulo', num(m.a.estimulo, 0))}${c('bimodal', num(m.a.bimodal, 0))}${c('vacio', num(m.a.vacio))}${c('final', num(m.a.final))}${c('sobreordeno', num(m.a.sobreordeno, 0))}${c('caidas', num(m.a.caidas, 0))}<td>${m.sirve ? `<input type="checkbox" data-usa="${Number(m.n)}" ${m.usa ? 'checked' : ''} aria-label="Usar la medición ${Number(m.n)} en los promedios">` : 'no sirve'}</td></tr>`; }).join('')}</tbody></table></div></section>
-      <section class="rend-g"><h3>Las curvas</h3><div class="chq-leyenda"><span><i style="background:var(--accent)"></i>vacío en el colector</span><span><i style="background:var(--text-secondary)"></i>vacío en la línea</span><span><i style="background:var(--warning)"></i>la leche todavía no baja</span><span><i style="background:var(--critical)"></i>sobreordeño de más de 30 s</span></div>
+      <section class="rend-g"><h3>Las curvas</h3><div class="chq-leyenda"><span><i style="background:var(--accent)"></i>vacío en el colector</span><span><i style="background:var(--text-secondary)"></i>vacío en la línea</span><span><i style="background:var(--warning)"></i>la leche todavía no baja</span><span><i style="background:var(--critical)"></i>sobreordeño de más de 30 s</span><span><i style="background:var(--flujo);height:9px"></i>flujo en DelPro, primeros 2 min</span></div>
         <div class="chq-vacas">${d.mediciones.map(m => { const o = m.delpro || {}, t = [];
           if (m.a.duda) t.push(escHtml(m.a.duda));
-          if (o.puesto != null) t.push(`Unidad ${o.unidad}, puesto ${o.puesto}. En DelPro: ${num(o.kg)} kg; flujo ${['f15', 'f30', 'f60', 'f120'].map(k => num(o[k])).join(' / ')} kg/min a los 0-15, 15-30, 30-60 y 60-120 s; al retirar, ${num(o.retiro)}.`);
+          const q = [];
+          if (o.puesto != null) q.push(`Unidad ${o.unidad}, puesto ${o.puesto}. En DelPro: ${num(o.kg)} kg; flujo ${['f15', 'f30', 'f60', 'f120'].map(k => num(o[k])).join(' / ')} kg/min a los 0-15, 15-30, 30-60 y 60-120 s; al retirar, ${num(o.retiro)}.`);
           else if (m.rp && o.nota) t.push(escHtml(o.nota) + '.');
           if (o.posibles?.length) t.push('A esa hora y con esa duración se ordeñó: ' + o.posibles.map(x => `la ${Number(x.rp)} en el puesto ${Number(x.puesto)} <button type="button" class="chq-link" data-poner="${Number(m.n)}" data-valor="${Number(x.rp)}">es esta</button>`).join(', ') + '.');
-          t.push(...historia(m));
-          return `<article class="chq-vaca"><div class="chq-quien">${vaca(m)}<span class="aviso">${m.a.duracion ? valor('duracion', m.a.duracion) + ' min' : ''}</span>${pill(m.estado)}</div>${curva(m)}${t.map(x => `<p>${x}</p>`).join('')}</article>`; }).join('')}</div></section>
+          q.push(...historia(m));
+          return `<article class="chq-vaca"><div class="chq-quien">${vaca(m)}<span class="aviso">${m.a.duracion ? valor('duracion', m.a.duracion) + ' min' : ''}</span>${pill(m.estado)}</div>${curva(m)}${t.map(x => `<p>${x}</p>`).join('')}${q.length ? `<details class="chq-mas" data-k="v${Number(m.n)}"><summary>Qué dice DelPro de esta vaca</summary>${q.map(x => `<p>${x}</p>`).join('')}</details>` : ''}</article>`; }).join('')}</div></section>
       <section class="rend-g"><h3>Nota</h3><textarea id="chq-nota" maxlength="4000" placeholder="Qué se cambió, qué queda por hacer"></textarea>
         <div class="chq-pie"><button type="button" data-nota>Guardar nota</button><a href="${url(`/${d.id}/archivo`)}">Bajar el archivo original</a><button type="button" class="secundario" data-anular>${d.anulado_en ? 'Restaurar chequeo' : 'Anular chequeo'}</button><span>Cargado el ${dia(d.subido_en.slice(0, 10))} por ${escHtml(d.subido_por || 'sin usuario')}.</span></div>
-        <p class="aviso" style="margin:12px 0 0">El vacío a flujo máximo es el promedio de los 20 segundos más bajos de un tramo parejo. La curva bimodal y el sobreordeño se deducen del vacío. Los 60 a 120 s de estímulo y los 30 s son referencias de trabajo, no límites de una norma.</p></section>`;
+        ${ayuda('medidas', `<p>El vacío a flujo máximo es el promedio de los 20 segundos más bajos de un tramo parejo. La curva bimodal y el sobreordeño se deducen del vacío. Los 60 a 120 s de estímulo y los 30 s son referencias de trabajo, no límites de una norma.</p>`, 'Cómo se calcula cada medida')}</section>`;
+    $('chq-detalle').querySelectorAll('details[data-k]').forEach(x => { x.open = abiertos.has(x.dataset.k); });
     $('chq-nota').value = d.nota;
     const f = $('chq-trabajo');
     if (f && d.trabajo) f.que.value = d.trabajo.que;

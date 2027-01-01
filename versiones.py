@@ -18,6 +18,11 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.32", "2027-01-01", (
+        "Chequeo de máquina: lo que midió el VPR y lo que registra DelPro se comparan en gráficos, problema por problema. Los textos quedan plegados y se abren al tocarlos.",
+        "En la curva de cada vaca se ve también el flujo que DelPro guardó en los primeros dos minutos.",
+        "El chequeo estático suma la prueba con agua, los medidores de leche y el lavado, con un gráfico por unidad. Lo que da mal se agrega a lo que hay que revisar de esa unidad.",
+    )),
     ("2.31", "2026-12-31", (
         "Chequeo de máquina: cada medida se ve en un vúmetro circular, con los colores del rango y una marca en el chequeo anterior.",
         "Chequeo estático: se cargan la bomba, el regulador, las reservas, las fugas y los pulsadores, y dice qué está fuera de límite mientras se escribe. Los pulsadores se pueden pegar desde Excel.",
