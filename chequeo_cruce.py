@@ -159,6 +159,12 @@ def analizar(columnas, filas, dia: dt.date, rangos: dict, forma: tuple, cfg: dic
             "animal": m["animal"], "ordenos": len(suyos), "unidades": len({unidades.unidad_de(c["puesto"][j], cfg.get("compartidas", True), por_lado) for j in suyos}),
             **{k: {"veces": sum(1 for j in suyos if v[k][j] == 100.0), "de": sum(1 for j in suyos if v[k][j] is not None)}
                for k in ("bimodal", "deslizamientos", "patadas")},
+            # Ordeño por ordeño y su curva habitual, para los gráficos de la vaca. El día del chequeo va en la serie pero no en los promedios.
+            "serie": sorted(({"hora": str(c["hora"][j])[:19].replace(" ", "T"), "puesto": c["puesto"][j], "antes": cual[j] == "antes",
+                              **{k: None if v[k][j] is None else round(float(v[k][j]), 2) for k in ("kg", "flujo_pico", "conductividad")},
+                              **{k: None if v[k][j] is None else v[k][j] == 100.0 for k in ("bimodal", "deslizamientos", "patadas")}}
+                             for j, a in enumerate(c["animal"]) if a == m["animal"] and c["hora"][j] is not None and (cual[j] == "antes" or en[j] == dia)), key=lambda x: x["hora"]),
+            "flujos": [_media([v[k][j] for j in suyos]) for k in ("flujo_0_15", "flujo_15_30", "flujo_30_60", "flujo_60_120")],
             **{k: _media([v[k][j] for j in suyos]) for k in ("kg", "flujo_pico", "flujo_retiro", "bajo_arranque", "conductividad")}}
     return res
 

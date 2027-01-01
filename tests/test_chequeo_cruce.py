@@ -95,6 +95,14 @@ class Cruce(unittest.TestCase):
         v = self.r["vacas"]["1"]
         self.assertEqual((v["ordenos"], v["bimodal"]["de"], v["kg"]), (28, 28, 12.0))      # dos ordeños por día
 
+    def test_los_ordenos_de_la_vaca_uno_por_uno(self):
+        v = self.r["vacas"]["1"]
+        self.assertEqual((len(v["serie"]), sum(x["antes"] for x in v["serie"]), v["serie"][-1]["hora"][:10]), (30, 28, "2026-03-20"))      # con los dos del día
+        self.assertEqual(v["serie"], sorted(v["serie"], key=lambda x: x["hora"]))
+        for k in ("bimodal", "deslizamientos", "patadas"):
+            self.assertEqual(sum(x[k] for x in v["serie"] if x["antes"]), v[k]["veces"], k)
+        self.assertEqual((v["flujos"][0], v["flujos"][3], v["serie"][0]["kg"]), (.8, 3.0, 12.0))
+
     def test_sin_despues_y_sin_ordenos(self):
         r = analizar([f for f in self.filas if f[COLS.index("dia")] <= 14], rangos={**RANGOS, "despues": None})
         self.assertIsNone(r["despues"])

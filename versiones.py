@@ -18,6 +18,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.38", "2027-01-01", (
+        "Chequeo de máquina: «Qué dice DelPro de esta vaca» ahora también en gráficos: el flujo de ese ordeño contra el de ella de siempre, y su leche, flujo y conductividad ordeño por ordeño.",
+        "Una tira muestra en cuáles de sus ordeños cayó el flujo, deslizó o pateó. También sale en el informe para imprimir.",
+    )),
     ("2.37", "2027-01-01", (
         "Chequeo de máquina › Evolución: se suman los chequeos estáticos, con la prueba de agua, los medidores y el lavado, comparados en gráficos de líneas.",
         "Una tabla muestra qué unidades fallaron en cada chequeo y en qué. Los controles que alguna vez dieron mal tienen su propio gráfico.",

@@ -6199,6 +6199,7 @@ administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina
     recomendaciones y firma. Flujo medio = leche ÷ minutos puesta, como en la DDA. Ojo: `m.a.pico` es un segundo; `m.delpro.pico`, kg/min.
   * **Todo gráfico de la pantalla va también en el informe** (2.34, pedido del tambo), con las mismas funciones; los plegados salen abiertos.
   * **Informe para el cliente** (2.35, `informeCorto`): sin palabras técnicas ni fuentes. Un problema nuevo necesita su frase en `PLANO` (hay una prueba).
+  * **«Qué dice DelPro de esta vaca»** (2.38, `graficosVaca`): sale de `analisis.vacas[n].serie` y `.flujos` (`chequeo_cruce`). Un chequeo cruzado antes no los tiene: al abrirlo se cruza de nuevo solo (`falta`).
   * **Solapa «Evolución»** (2.36; `_chequeo_evolucion.html`, `chequeo_maquina.evolucion`, `/api/chequeos/evolucion`): los chequeos sin anular, con el promedio y
     cada vaca. «Cambio claro» = la diferencia pasa dos errores estándar, con 5 vacas o más en los dos: es un corte propio, no una norma.
     Desde la 2.37 también los estáticos (`estatico.evolucion`), con sus casillas aparte: las fechas no coinciden. Cada control es una sola medición: se dice si pasó el límite, no «cambio claro».
