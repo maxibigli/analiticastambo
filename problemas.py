@@ -89,7 +89,7 @@ def analizar(columns, rows, filas_curva, rengas=None) -> dict:
             detalle["rcs"] = f"{f['scc']:g} mil células" + (
                 f", y {antes:g} en el control anterior" if antes is not None and antes > salud.UMBRAL_RCS_BASE else "")
         if rp in fuera:
-            detalle["bcs"] = f"score {_n(fuera[rp]['score'])} (objetivo {_n(round(fuera[rp]['objetivo'], 2))})"
+            detalle["bcs"] = f"score {_n(round(fuera[rp]['score'], 2))} (objetivo {_n(round(fuera[rp]['objetivo'], 2))})"
         if rengas is not None and rp in rengas:
             detalle["renga"] = "marcada por la cámara"
         if f["reproductivo"] == "Vacía" and f["del"] is not None and f["del"] > DEL_VACIA:

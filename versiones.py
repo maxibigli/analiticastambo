@@ -18,6 +18,10 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.45", "2027-01-01", (
+        "Salud del rodeo, «Mapa de problemas»: vista nueva en anillos. Cuantos más problemas junta una vaca, más al centro está; al tocarla se ve todo lo que tiene.",
+        "A la derecha, qué problemas coinciden en las mismas vacas y la lista, que se filtra por coincidencia, problema o nivel. La vista anterior sigue en el botón «Puntos».",
+    )),
     ("2.44", "2027-01-01", (
         "Chequeo de máquina, estático y lavado: cada control que tiene límite se ve en un reloj como los del dinámico, con el límite, lo que dio el chequeo anterior y qué hacer si está mal.",
         "Los relojes salen también al imprimir.",

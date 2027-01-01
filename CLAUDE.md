@@ -993,9 +993,15 @@ dos fuentes de renguera. Cada vaca es un punto entre sus problemas (caída, orde
 fuera de curva, renguera, vacía con más de 150 DEL); «lo que se junta» compara cada par o trío con lo que daría la
 casualidad. **El corte de 150 DEL es propio, no sale de DelPro.** Un problema sin datos se nombra, no se cuenta en cero.
 
-  * No se arma solo (botón «Armar el mapa»), por lo mismo que las caídas: **la consulta entera sigue SIN VERIFICAR
-    contra SQL Server**, y diagnóstico y celo no entran.
-  * Visto en el navegador con vacas inventadas.
+  * **Dos vistas** (botón «Anillos / Puntos», se recuerda en el navegador): «Anillos» (01/01/2027, pedida por el tambo
+    con una imagen, la de fábrica) y «Puntos», la primera, que se dejó. En «Anillos» el nivel es CUÁNTOS problemas junta
+    la vaca (1, 2, 3, 4 o más), no qué tan graves son. La imagen traía 5-6 en el centro, pero en las copias locales de La
+    Martina y La Ponderosa ninguna pasa de 4: el centro quedaba vacío. Cada vaca va una vez, en el sector de su problema
+    menos común; las que no entran se cuentan en una burbuja «+N».
+  * A la derecha, «Coincidencias» (combinaciones que existen, dentro de lo filtrado) y la lista. El número de cada
+    coincidencia son las vacas que tienen AL MENOS esos problemas: el mismo que queda en la lista al tocarla.
+  * No se arma solo (botón «Armar el mapa»). La consulta corrió el 01/01/2027 contra las dos copias locales (unos 3 s
+    cada una); en SERVER-DELPRO, sin probar. Diagnóstico y celo no entran.
 
 ## Dónde quedamos (05/08/2026)
 
