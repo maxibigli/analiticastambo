@@ -18,6 +18,9 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 _DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 
 VERSIONES = (
+    ("2.39", "2027-01-01", (
+        "Chequeo de máquina: el chequeo estático, el agua y el lavado se pueden cargar desde un Excel, desde cualquier PC. La planilla vacía se baja de la misma pantalla y se pueden subir varias juntas.",
+    )),
     ("2.38", "2027-01-01", (
         "Chequeo de máquina: «Qué dice DelPro de esta vaca» ahora también en gráficos: el flujo de ese ordeño contra el de ella de siempre, y su leche, flujo y conductividad ordeño por ordeño.",
         "Una tira muestra en cuáles de sus ordeños cayó el flujo, deslizó o pateó. También sale en el informe para imprimir.",

@@ -24,7 +24,8 @@
   #chq-estatico .est-form { border-top: 1px solid var(--border); margin-top: 12px; }
 </style>
 <section class="rend-g" id="chq-estatico" hidden>
-  <div class="est-cab"><h3>Chequeo estático, agua y lavado</h3><button type="button" class="secundario" data-est="nuevo">Cargar chequeo estático</button></div>
+  <div class="est-cab"><h3>Chequeo estático, agua y lavado</h3><button type="button" class="secundario" data-est="nuevo">Cargar a mano</button><button type="button" class="secundario" data-est="excel">Cargar desde Excel</button><a id="est-planilla" href="#" style="color:var(--accent)">Bajar la planilla vacía</a>
+    <input type="file" id="est-archivo" accept=".xlsx" multiple hidden></div>
   <div id="est-info" class="aviso" role="status"></div>
   <div id="est-form"></div>
   <div id="est-ver"></div>
@@ -52,7 +53,7 @@
       const [r, p] = await Promise.all([pedirJSON(url()), plantilla || enviar('/calcular', { medidas: {} })]);
       if (t !== turno) return;
       lista = r.estaticos; plantilla = p;
-      caja.hidden = false;
+      caja.hidden = false; $('est-planilla').href = url('/planilla');
       if (/^No se/.test($('est-info').textContent)) decir('');
       if (!lista.some(x => x.id === abierto)) abierto = (lista.find(x => !x.anulado_en) || lista[0])?.id ?? null;
       pintar();
@@ -90,7 +91,7 @@
     `<tr><td>${Number(p.n)}</td>${PULS.map(([k]) => `<td class="${p.mal.includes(k) ? 'mal' : ''}">${num(p[k])}</td>`).join('')}<td>${pill(p.estado)}</td></tr>`).join('')}</tbody></table></div>`;
   function pintar() {
     const x = lista.find(e => e.id === abierto);
-    if (!x) { $('est-ver').innerHTML = editando == null ? '<p class="aviso">Se mide con el equipo en marcha y sin vacas: bomba, regulador, líneas, pulsadores, la prueba con agua, los medidores y el lavado. El archivo del VPR no lo trae, se carga a mano.</p>' : ''; return; }
+    if (!x) { $('est-ver').innerHTML = editando == null ? '<p class="aviso">Se mide con el equipo en marcha y sin vacas: bomba, regulador, líneas, pulsadores, la prueba con agua, los medidores y el lavado. El archivo del VPR no lo trae: se carga a mano o con la planilla de Excel.</p>' : ''; return; }
     const medidas = x.pruebas.filter(p => p.valor != null), lav = x.lavado.filter(p => p.valor != null);
     $('est-ver').innerHTML = `${lista.length > 1 ? `<p style="margin:10px 0 0">${lista.map(e => e.id === abierto ? `<b>${dia(e.dia)}</b>` : `<button type="button" class="chq-link" data-est="abrir" data-id="${e.id}">${dia(e.dia)}</button>`).join(', ')}</p>` : ''}
       <h4>${dia(x.dia)} ${x.anulado_en ? '<span class="aviso">(anulado, no cuenta en el diagnóstico)</span>' : pill(x.estado)}</h4>
@@ -207,6 +208,7 @@
     if (!b || !lista) return;
     const q = b.dataset.est, x = lista.find(y => y.id === abierto);
     if (q === 'nuevo') abrirForm(null);
+    else if (q === 'excel') $('est-archivo').click();
     else if (q === 'editar') abrirForm(x);
     else if (q === 'cerrar') cerrar();
     else if (q === 'abrir') { abierto = Number(b.dataset.id); pintar(); }
@@ -214,6 +216,25 @@
       const t = turno;
       try { const r = await enviar('', { id: x.id, anular: !x.anulado_en }); if (t === turno) { lista = r.estaticos; pintar(); window.cargarChequeo(); } } catch (y) { if (t === turno) decir('No se pudo: ' + y.message); }
     }
+  });
+
+  // Uno o varios Excel: cada uno es un chequeo. El que falla no frena a los demás.
+  $('est-archivo').addEventListener('change', async e => {
+    const archivos = [...e.target.files], t = turno, mal = [];
+    e.target.value = '';
+    if (!archivos.length) return;
+    if (editando != null) { decir('Guardá o cancelá primero el chequeo que estás cargando a mano.'); return; }
+    let nuevos = 0, repetidos = 0;
+    for (const f of archivos) {
+      decir(`Cargando ${f.name}…`);
+      const cuerpo = new FormData();
+      cuerpo.append('archivo', f);
+      try { const r = await pedirJSON(url('/archivo'), { method: 'POST', body: cuerpo }); if (t !== turno) return; lista = r.estaticos; abierto = r.id; if (r.que === 'nuevo') nuevos++; else repetidos++; }
+      catch (x) { if (t !== turno) return; mal.push(`${f.name}: ${x.message}`); }
+    }
+    pintar();
+    if (nuevos) { await window.cargarChequeo(); }          // el diagnóstico del VPR los tiene en cuenta
+    decir([nuevos && (nuevos === 1 ? 'Se cargó un chequeo.' : `Se cargaron ${nuevos} chequeos.`), repetidos && (repetidos === 1 ? 'Uno ya estaba.' : `${repetidos} ya estaban.`), mal.length && `Con problemas: ${mal.join(' ')}`].filter(Boolean).join(' '));
   });
 
   window.graficosEstatico = graficos;          // los usa el informe para imprimir

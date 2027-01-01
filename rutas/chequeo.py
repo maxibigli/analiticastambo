@@ -10,6 +10,7 @@ import chequeo_cruce
 import chequeo_maquina
 import devolucion_config
 import estatico
+import estatico_planilla
 import tambos
 import unidades
 import unidades_config
@@ -101,6 +102,25 @@ def api_estaticos_guardar():
     else:
         id_, error = _o_404(estatico.guardar, tambo, c, auth.usuario_actual() or "", c.get("id"))
     return error or jsonify({"id": id_, "estaticos": estatico.listar(tambo)})
+
+
+@nucleo.app.get(f"{_RAIZ}/estaticos/planilla")
+@auth.requiere_rol("admin")
+def api_estaticos_planilla():
+    """El Excel vacío para completar."""
+    return send_file(io.BytesIO(estatico_planilla.armar()), as_attachment=True, download_name="chequeo-estatico.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@nucleo.app.post(f"{_RAIZ}/estaticos/archivo")
+@auth.requiere_rol("admin")
+def api_estaticos_archivo():
+    """El Excel completo (multipart, `archivo`)."""
+    tambo, archivo = nucleo._tambo_del_request(), request.files.get("archivo")
+    if archivo is None:
+        raise chequeo_maquina.ChequeoError("Elegí la planilla .xlsx del chequeo estático.")
+    r = estatico_planilla.guardar(tambo, archivo.read(estatico_planilla.MAX_BYTES + 1), auth.usuario_actual() or "")
+    return jsonify({**r, "estaticos": estatico.listar(tambo)})
 
 
 @nucleo.app.get(f"{_RAIZ}/evolucion")
