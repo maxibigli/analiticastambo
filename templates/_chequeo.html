@@ -135,6 +135,19 @@
     #chq-informe .inf-vums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4pt 10pt; margin-top: 9pt; } #chq-informe .inf-vums div { text-align: center; font-size: 9pt; } #chq-informe .inf-vums svg.chq-vum { max-width: 108pt; }
     #chq-informe .inf-dda th, #chq-informe .inf-dda td { padding: 2.5pt 3pt; font-size: 8pt; }
     #chq-informe .inf-firma { display: grid; grid-template-columns: 1fr 1fr; gap: 20pt; margin-top: 18pt; break-inside: avoid; } #chq-informe .inf-firma p { padding-bottom: 14pt; border-bottom: .8pt solid var(--text-primary); }
+    #chq-informe .inf-junto { break-inside: avoid; }
+    #chq-informe .inf-dos { display: grid; grid-template-columns: 5fr 7fr; gap: 4pt 16pt; } #chq-informe .inf-prob h3 .chq-estado { font-size: 8.5pt; }
+    #chq-informe .chq-bs { font-size: 8.5pt; gap: 2.5pt 7pt; margin-top: 3pt; } #chq-informe .chq-riel { height: 6.5pt; } #chq-informe .chq-riel u { height: 11pt; top: -2pt; }
+    #chq-informe .chq-puntos { font-size: 9pt; grid-template-columns: 38pt 1fr max-content; gap: 3pt 7pt; } #chq-informe .chq-puntos i { width: 8pt; height: 8pt; } #chq-informe h5 { margin: 5pt 0 0; font-size: 8.5pt; font-weight: 400; color: var(--text-secondary); }
+    #chq-informe .chq-graf { display: grid; grid-template-columns: 1fr 1fr; gap: 3pt 18pt; margin: 4pt 0; } #chq-informe .chq-graf small { font-size: 8.5pt; color: var(--text-secondary); }
+    #chq-informe .inf-hall { display: grid; grid-template-columns: 54pt 1fr; gap: 8pt; padding: 4pt 0; border-top: .6pt solid var(--border); break-inside: avoid; }
+    #chq-informe .rend-g { margin: 15pt 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+    #chq-informe .rend-g > h3 { margin: 0 0 7pt; padding-bottom: 3pt; font-size: 14pt; border-bottom: 1.5pt solid var(--accent); }
+    #chq-informe .chq-comp { grid-template-columns: 1fr 1fr 1fr; gap: 8pt; } #chq-informe .chq-comp article { padding: 6pt 7pt; border-radius: 5pt; break-inside: avoid; } #chq-informe .chq-comp h4 { margin: 0 0 3pt; font-size: 9.5pt; }
+    #chq-informe .chq-comp .chq-bs { grid-template-columns: max-content minmax(20pt, 1fr) max-content; font-size: 7.5pt; } #chq-informe .chq-comp .chq-puntos { grid-template-columns: 1fr max-content; font-size: 8pt; } #chq-informe .chq-comp .chq-puntos b { display: none; } #chq-informe .chq-comp .chq-puntos i { width: 6pt; height: 6pt; }
+    #chq-informe .chq-mini, #chq-informe .inf-lin { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt 16pt; margin: 0; } #chq-informe .chq-mini article, #chq-informe .inf-lin article { break-inside: avoid; min-width: 0; font-size: 9pt; } #chq-informe .chq-mini h4 { font-size: 9.5pt; }
+    #chq-informe .chq-ayuda { margin-top: 5pt; font-size: 9pt; } #chq-informe .chq-ayuda p { max-width: none; }
+    #chq-informe .chq-rut { grid-template-columns: 5fr 2fr 3fr; gap: 6pt 14pt; margin: 5pt 0 7pt; } #chq-informe .chq-tira i { min-width: 20pt; height: 14pt; font-size: 8pt; }
     #chq-informe tfoot { display: table-row-group; }
     #chq-informe .inf-trab { display: grid; grid-template-columns: 15pt 1fr; gap: 0 7pt; padding: 6pt 0; border-top: .6pt solid var(--border); break-inside: avoid; }
     #chq-informe .inf-trab > i { width: 11pt; height: 11pt; margin-top: 2pt; border: 1.2pt solid var(--text-primary); border-radius: 2pt; }
@@ -398,12 +411,13 @@
   }
   // Las 23 preguntas. `borrador`: lo que se está contestando y todavía no se guardó, para que una relectura no lo pise.
   const R = { si: 'Sí', no: 'No', na: 'No aplica' };
+  const tira = g => g.preguntas.map(q => `<i class="${q.r}" title="${escHtml(q.pregunta)} ${R[q.r] || 'Sin contestar'}">${q.clave}</i>`).join('');
   const impacto = (x, filas) => `<table class="chq-imp"><thead><tr><th>Se contestó que no</th>${x.columnas.map(c => `<th>${escHtml(c)}</th>`).join('')}</tr></thead><tbody>${filas.map(q =>
     `<tr><td>${q.clave} ${escHtml(q.corto)}</td>${x.columnas.map(c => `<td>${q.afecta.includes(c) ? '<b class="cruz" role="img" aria-label="afecta"></b>' : ''}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>En total</td>${x.columnas.map(c => `<td>${filas.filter(q => q.afecta.includes(c)).length || '—'}</td>`).join('')}</tr></tfoot></table>`;
   function rutina() {
     const x = d.rutina, qs = x.grupos.flatMap(g => g.preguntas), no = qs.filter(q => q.r === 'no'), choca = qs.filter(q => q.choca), b = borrador || x.datos;
     return `<section class="rend-g"><h3>Rutina y mantenimiento ${x.estado ? pill(x.estado) : ''}</h3>
-      <div class="chq-rut">${x.grupos.map(g => `<div><h4>${escHtml(g.titulo)}</h4><div class="chq-tira">${g.preguntas.map(q => `<i class="${q.r}" title="${escHtml(q.pregunta)} ${R[q.r] || 'Sin contestar'}">${q.clave}</i>`).join('')}</div></div>`).join('')}</div>
+      <div class="chq-rut">${x.grupos.map(g => `<div><h4>${escHtml(g.titulo)}</h4><div class="chq-tira">${tira(g)}</div></div>`).join('')}</div>
       ${no.length ? `<div class="rend-tabla">${impacto(x, no)}</div>` : x.contestadas ? '<p class="aviso">Ningún «no».</p>' : '<p class="aviso">Todavía no se contestó ninguna.</p>'}
       ${choca.map(q => `<p class="aviso"><b>${escHtml(q.corto)}:</b> se contestó ${q.r === 'si' ? 'que sí' : 'que no'}, pero lo medido dice otra cosa. ${escHtml(q.medido.texto)}</p>`).join('')}
       <details class="chq-mas" data-k="rutina"><summary>${x.contestadas ? 'Ver y cambiar las respuestas' : 'Contestar las 23 preguntas'}</summary><form class="chq-rform" id="chq-rutina" autocomplete="off">
@@ -450,27 +464,33 @@
 
   const fuente = x => x.url ? `<a href="${escHtml(x.url)}" target="_blank" rel="noopener">${escHtml(x.fuente)}</a>` : escHtml(x.fuente);
   const MAS = 8;
+  const barrasTrabajo = t => t.barras?.length ? `<span class="chq-graf">${t.barras.map(b => `<span><small>${escHtml(b.titulo)}</small>${barras([{ n: 'Acá', v: b.valor, que: 'alto' }, { n: escHtml(b.contra), v: b.ref, que: 'ref' }])}</span>`).join('')}</span>` : '';
   function trabajos() {
     const x = d.textos;
     if (!x) return '';
     const rep = x.representan ? `<p class="aviso" style="margin:12px 0 0">${escHtml(x.representan)}</p>` : '';
     if (!x.trabajos.length) return `<section class="rend-g"><h3>Qué conviene revisar primero</h3><p class="aviso">En las dos semanas de antes ninguna unidad, turno ni sector se aparta de los demás, y el VPR no encontró nada que se repita.</p>${rep}</section>`;
     const uno = t => `<li><details data-k="t-${escHtml(t.tipo)}-${t.cual ?? ''}-${escHtml(t.problemas[0])}"><summary><span class="chq-tit"><b>${escHtml(t.titulo)}</b><span>${escHtml(t.seguro_texto)}${t.casos ? `, unos ${num(t.casos, 0)} ordeños por semana` : ''}</span></span>
-      ${t.barras?.length ? `<span class="chq-graf">${t.barras.map(b => `<span><small>${escHtml(b.titulo)}</small>${barras([{ n: 'Acá', v: b.valor, que: 'alto' }, { n: escHtml(b.contra), v: b.ref, que: 'ref' }])}</span>`).join('')}</span>` : ''}</summary>
+      ${barrasTrabajo(t)}</summary>
       ${t.porque.map(p => `<p>${escHtml(p)}</p>`).join('')}<ul class="chq-revisar">${t.revisar.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}<small>${fuente(c)}</small></li>`).join('')}</ul></details></li>`;
     const mas = x.trabajos.slice(MAS);
     return `<section class="rend-g"><h3>Qué conviene revisar primero</h3><p class="aviso" style="margin:0 0 10px">Tocá cada uno para ver por qué está y qué revisar.</p>
       <ol class="chq-trabajos">${x.trabajos.slice(0, MAS).map(uno).join('')}</ol>${mas.length ? `<details class="chq-mas" data-k="t-mas"><summary>Y ${mas.length} más</summary><ol class="chq-trabajos" style="counter-reset:t ${MAS}">${mas.map(uno).join('')}</ol></details>` : ''}${ayuda('trabajos', `<p>Primero va lo que vieron los dos sistemas y después lo que afecta a más ordeños. Son causas posibles para ir a mirar: los datos muestran dónde pasa, no por qué.</p>${rep}`)}</section>`;
   }
   const VEREDICTO = { confirma: ['ok', 'Coinciden'], en_parte: ['at', 'Coinciden en parte'], no_se_ve: ['at', 'No coinciden'], no_alcanza: ['nada', 'Pocas vacas para comparar'], sin_medida: ['nada', 'DelPro no lo registra'], solo_delpro: ['nada', 'El VPR no lo mide'] };
+  // La comparación de un problema: los puntos del VPR y de DelPro y las barras de dónde se junta.
+  function comparado(p) {
+    const v = p.lo_ve, NOMBRE = { unidad: 'Unidad', turno: 'Turno', sector: 'Sector' };
+    return `<div class="chq-puntos">${v.que === 'solo_delpro' ? '' : `<b>VPR</b><span class="vpr">${puntos(v.encontro, v.midio)}</span><span>${v.encontro} de ${v.midio}</span>`}${v.buscados && v.que !== 'sin_medida' ? `<b>DelPro</b><span>${puntos(v.vistos, v.buscados)}</span><span>${v.vistos} de ${v.buscados}</span>` : ''}</div>
+        ${p.general == null ? '' : `<h5>DelPro, ${escHtml(p.medida)}</h5>${barras([{ n: 'Toda la sala', v: p.general }, ...p.lugares.map(l => ({ n: `${NOMBRE[l.tipo]} ${Number(l.cual)}`, v: l.valor, que: 'alto' }))])}`}`;
+  }
   function problemas() {
     const ps = d.textos?.problemas || [];
     if (!ps.length) return '';
     const una = p => {
-      const v = p.lo_ve, [e, t] = VEREDICTO[v.que], NOMBRE = { unidad: 'Unidad', turno: 'Turno', sector: 'Sector' };
+      const [e, t] = VEREDICTO[p.lo_ve.que];
       return `<article><h4>${escHtml(p.titulo)}<span class="chq-estado ${e}">${t}</span></h4>
-        <div class="chq-puntos">${v.que === 'solo_delpro' ? '' : `<b>VPR</b><span class="vpr">${puntos(v.encontro, v.midio)}</span><span>${v.encontro} de ${v.midio}</span>`}${v.buscados && v.que !== 'sin_medida' ? `<b>DelPro</b><span>${puntos(v.vistos, v.buscados)}</span><span>${v.vistos} de ${v.buscados}</span>` : ''}</div>
-        ${p.general == null ? '' : `<h5>DelPro, ${escHtml(p.medida)}</h5>${barras([{ n: 'Toda la sala', v: p.general }, ...p.lugares.map(l => ({ n: `${NOMBRE[l.tipo]} ${Number(l.cual)}`, v: l.valor, que: 'alto' }))])}`}
+        ${comparado(p)}
         <details class="chq-mas" data-k="p-${escHtml(p.clave)}"><summary>Qué significa y qué revisar</summary>${p.textos.map(t => `<p>${escHtml(t)}</p>`).join('')}<ul class="chq-revisar">${p.causas.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}<small>${fuente(c)}</small></li>`).join('')}</ul></details></article>`;
     };
     return `<section class="rend-g"><h3>El VPR y DelPro, lado a lado</h3><div class="chq-comp">${ps.map(una).join('')}</div>
@@ -496,9 +516,9 @@
   function informeRutina() {
     const x = d.rutina, t = x.datos, qs = x.grupos.flatMap(g => g.preguntas), no = qs.filter(q => q.r === 'no'), lineasDe = y => y.split('\n').map(l => l.trim()).filter(Boolean);
     return (t.recomendaciones || t.extractores || t.proximo ? `<h2 style="margin-top:12pt">Recomendaciones del técnico</h2>${t.recomendaciones ? `<ul>${lineasDe(t.recomendaciones).map(l => `<li>${escHtml(l)}</li>`).join('')}</ul>` : ''}${t.extractores ? `<p><b>Ajuste de los extractores:</b> ${escHtml(t.extractores)}</p>` : ''}${t.proximo ? `<p><b>Próximo control:</b> ${escHtml(t.proximo)}</p>` : ''}` : '')
-      + (x.contestadas || qs.some(q => q.r || q.nota) ? `<h2 style="margin-top:12pt">Rutina y mantenimiento</h2><p>${x.si} de ${x.contestadas} puntos cumplidos${x.contestadas < x.total ? `; ${x.total - x.contestadas} sin contestar o que no aplican` : ''}.</p>
+      + (x.contestadas || qs.some(q => q.r || q.nota) ? `<h2 style="margin-top:12pt">Rutina y mantenimiento</h2><p>${x.si} de ${x.contestadas} puntos cumplidos${x.contestadas < x.total ? `; ${x.total - x.contestadas} sin contestar o que no aplican` : ''}.</p><div class="chq-rut">${x.grupos.map(g => `<div><b>${escHtml(g.titulo)}</b><div class="chq-tira">${tira(g)}</div></div>`).join('')}</div>
         <table><thead><tr><th>Punto</th><th>Respuesta</th><th>Observación y lo medido</th></tr></thead><tbody>${x.grupos.map(g => `<tr><td colspan="3"><b>${escHtml(g.titulo)}</b></td></tr>${g.preguntas.map(q => `<tr><td>${q.clave} ${escHtml(q.pregunta)}</td><td class="${q.r === 'no' ? 'mal' : ''}">${R[q.r] || '—'}</td><td>${[q.nota, q.medido?.texto].filter(Boolean).map(escHtml).join(' ')}</td></tr>`).join('')}`).join('')}</tbody></table>
-        ${no.length ? `<h3>A qué afecta cada «no»</h3>${impacto(x, no)}` : ''}` : '');
+        ${no.length ? `<div class="inf-junto"><h3>A qué afecta cada «no»</h3>${impacto(x, no)}</div>` : ''}` : '');
   }
   function informeEstatico(e) {
     const ps = e.pruebas.filter(p => p.valor != null), malos = e.pulsadores.filter(p => p.mal.length);
@@ -510,28 +530,40 @@
       ${e.lavado.some(p => p.valor != null) ? `<h3>Lavado</h3><table><thead><tr><th>Control</th><th>Medido</th><th>Referencia</th><th>Resultado</th></tr></thead><tbody>${e.lavado.filter(p => p.valor != null).map(p => `<tr><td>${escHtml(p.titulo)}</td><td>${num(p.valor)} ${p.unidad}</td><td>${escHtml(p.limite)}</td><td>${ESTADO[p.estado] || '—'}</td></tr>`).join('')}</tbody></table>` : ''}`;
   }
 
+  // Las líneas de «Cómo viene la máquina», desde el segundo chequeo.
+  function evolucion() {
+    const vivos = lista.filter(c => !c.anulado_en).reverse();
+    if (vivos.length < 2) return '';
+    return `<div class="inf-sec"><h2>Cómo viene la máquina</h2><div class="inf-lin">${MEDIDAS.map(([k, nombre, unidad, lo, hi]) => {
+      const por = k === 'duracion' ? 60 : 1, ps = vivos.filter(c => c.resumen.promedios[k] != null).map(c => ({ dia: c.dia, v: c.resumen.promedios[k] / por, id: c.id, n: c.resumen.vacas }));
+      return ps.length > 1 ? `<article><b>${nombre}, ${unidad}</b>${lineas({ ps, lo, hi, unidad, nombre, bajo: ['bimodal', 'sobreordeno'].includes(k) })}<p class="inf-gris">${tendencia(k, ps, lo, hi, unidad)}</p></article>` : '';
+    }).join('')}</div></div>`;
+  }
+
   // El informe se arma recién al imprimir, con lo que está abierto.
   function informe() {
     const r = d.resumen, p = r.promedios, x = d.textos, a = d.analisis, ant = d.anterior, i = d.info, tambo = agenteNombreTambo();
-    const trab = (t, n) => `<div class="inf-trab"><i></i><div><b>${n}. ${escHtml(t.titulo)}</b> <span class="inf-gris">${escHtml(t.seguro_texto)}${t.casos ? `, unos ${num(t.casos, 0)} ordeños por semana` : ''}</span>${t.porque.map(y => `<p>${escHtml(y)}</p>`).join('')}<ul>${t.revisar.slice(0, 4).map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}</li>`).join('')}</ul></div></div>`;
+    const trab = (t, n) => `<div class="inf-trab"><i></i><div><b>${n}. ${escHtml(t.titulo)}</b> <span class="inf-gris">${escHtml(t.seguro_texto)}${t.casos ? `, unos ${num(t.casos, 0)} ordeños por semana` : ''}</span>${barrasTrabajo(t)}${t.porque.map(y => `<p>${escHtml(y)}</p>`).join('')}<ul>${t.revisar.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}</li>`).join('')}</ul></div></div>`;
     const ts = x?.trabajos || [], fuentes = [...new Map([...ts, ...(x?.problemas || [])].flatMap(t => t.revisar || t.causas).filter(c => c.url).map(c => [c.url, c])).values()];
     const us = (a?.unidades || []).filter(u => u.puntaje != null && (u.puntaje < 100 || u.medidas.length)).sort((m, n) => m.puntaje - n.puntaje), rango2 = y => y ? rango(y) : '';
-    const vacas = d.mediciones.filter(m => m.usa);
+    const vacas = d.mediciones;          // también las que no entran en los promedios: se dice en cada una
     // Lo que ya está en la lista de arriba no se repite: se dice en qué punto.
     const ya = k => { const ns = ts.slice(0, MAS).flatMap((t, n) => t.problemas.includes(k) ? [n + 1] : []); return ns.length ? `${ns.length === 1 ? 'el punto' : 'los puntos'} ${ns.join(', ').replace(/, (\d+)$/, ' y $1')} de la lista` : ''; };
     $('chq-informe').innerHTML = `<div class="inf-cab"><div><h1>Chequeo de ordeño</h1><p>${escHtml(tambo)}, ${dia(d.dia)}</p></div><p class="inf-gris">${escHtml([i.tecnico && `Técnico: ${i.tecnico}`, i.sistema, i.nominal && `${i.nominal} kPa nominales`].filter(Boolean).join(' · '))}</p></div>
       <p>Se midieron ${r.vacas} vacas con el VPR: ${r.estados.ok} bien, ${r.estados.at} con atención y ${r.estados.mal} para corregir.${a?.antes?.ordenos ? ` Se compararon con los ${num(a.antes.ordenos, 0)} ordeños de DelPro del ${rango(a.antes)}.` : ''} ${escHtml(x?.representan || '')}</p>
       <div class="inf-vums">${MEDIDAS.map(([k, nom, u]) => { const v = p[k] == null ? null : p[k] / (k === 'duracion' ? 60 : 1); return `<div><b>${nom}</b>${v == null ? `<p class="inf-gris">Sin dato</p>` : vumetro(k, { v, dia: d.dia }, ant?.promedios[k] == null ? null : { v: ant.promedios[k] / (k === 'duracion' ? 60 : 1), dia: ant.dia })}</div>`; }).join('')}</div>
-      <p class="inf-gris" style="margin-bottom:9pt">Promedios de las vacas medidas. Azul: dentro del rango. Ámbar: atención. Rojo: para corregir.</p>
+      <p class="inf-gris" style="margin-bottom:9pt">${ant ? 'El círculo hueco es el chequeo anterior. ' : ''}Promedios de las vacas medidas. Azul: dentro del rango. Ámbar: atención. Rojo: para corregir.</p>
       <h2>Datos del tambo y la instalación</h2><div>${datosTambo()}</div>
       <div class="inf-sec"><h2>Ensayo dinámico</h2><div class="inf-dda">${tablaDDA()}</div><p class="inf-gris" style="margin-top:3pt">Leche, flujo, rodeo, lactancia y días en leche: de DelPro. Flujo medio: la leche sobre los minutos que la unidad estuvo puesta.</p></div>
       <div class="inf-sec">
       <h2>Qué conviene revisar</h2>${ts.length ? ts.slice(0, MAS).map((t, n) => trab(t, n + 1)).join('') : x ? '<p>Ninguna unidad, turno ni sector se aparta de los demás.</p>' : r.hallazgos.filter(h => h.accion).map(h => `<div class="inf-trab"><i></i><div><b>${escHtml(h.titulo)}</b><p>${escHtml(h.texto)} ${escHtml(h.accion)}</p></div></div>`).join('') || '<p>Nada para corregir en las vacas medidas.</p>'}
       ${ts.length > MAS ? `<p class="inf-gris">Hay ${ts.length - MAS} más en la pantalla, con menos peso.</p>` : ''}</div>
-      ${x?.problemas.length ? `<div class="inf-sec"><h2>Qué pasa y dónde</h2>${x.problemas.map(q => `<div class="inf-prob"><h3>${escHtml(q.titulo)}</h3>${q.textos.map(t => `<p>${escHtml(t)}</p>`).join('')}${ya(q.clave) ? `<p>Qué revisar: ${ya(q.clave)}.</p>` : `<ul>${q.causas.slice(0, 3).map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}</li>`).join('')}</ul>`}</div>`).join('')}</div>` : ''}
-      ${us.length ? `<div class="inf-sec"><h2>Las unidades</h2><p class="inf-gris" style="margin-bottom:5pt">De 100 para abajo, con todos sus ordeños. Están las que perdieron puntos y las medidas. Antes: ${rango2(a.antes)}.${a.despues ? ` Después: ${rango2(a.despues)}.` : ''}</p><table><thead><tr><th>Unidad</th><th>Puestos</th><th>Antes</th><th>Después</th><th>Medida con el VPR</th><th>Qué le restó</th></tr></thead><tbody>${us.map(u => `<tr><td><b>${Number(u.unidad)}</b></td><td>${u.puestos.map(Number).join(' y ')}</td><td>${u.puntaje}</td><td>${u.despues ?? '—'}</td><td>${u.medidas.map(m => escHtml(m.rp || `n.º ${m.n}`)).join(', ') || '—'}</td><td>${u.perdidas.map(y => `${escHtml(y.nombre)} (${Number(y.puntos)})`).join(', ') || 'nada'}</td></tr>`).join('')}</tbody></table></div>` : ''}
-      <div class="inf-sec"><h2>Las vacas medidas</h2><p class="inf-gris" style="margin-bottom:6pt">Azul: vacío en el colector. Gris: en la línea. Ámbar: la leche todavía no baja. Rojo: sobreordeño. Barras violetas: flujo en DelPro en los primeros dos minutos. Zona gris: el estímulo, del primer contacto a la colocación. La franja va de 32 a 42 kPa.</p><div class="inf-vacas">${vacas.map(m => { const o = m.delpro || {}; return `<article><p>${vaca(m)} ${pill(m.estado)} ${[o.unidad != null && `unidad ${Number(o.unidad)}`, o.kg != null && num(o.kg) + ' kg'].filter(Boolean).join(', ')}</p>${curva(m)}<p>${num(m.a.vacio)} kPa, final ${num(m.a.final)}; ${m.a.bimodal == null ? '' : `bimodal ${num(m.a.bimodal, 0)} s, `}sobreordeño ${num(m.a.sobreordeno, 0)} s${m.a.caidas ? `, caídas ${num(m.a.caidas, 0)}` : ''}.</p></article>`; }).join('')}</div></div>
-      <div class="inf-sec">${ant ? `<h2>Contra el chequeo del ${dia(ant.dia)}</h2><table style="margin-bottom:12pt"><thead><tr><th>Promedio</th><th>${dia(ant.dia)}</th><th>${dia(d.dia)}</th></tr></thead><tbody>${MEDIDAS.map(([k, nom, u]) => `<tr><td>${nom}, ${u}</td><td>${valor(k, ant.promedios[k])}</td><td>${valor(k, p[k])}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${x?.problemas.length ? `<div class="inf-sec"><h2>El VPR y DelPro, lado a lado</h2><p class="inf-gris">Cada punto del VPR es una vaca medida; lleno, si tuvo el problema. Los de DelPro son los ordeños de esas mismas vacas que se encontraron; lleno, si también lo registró. Las barras son todos los ordeños de las dos semanas de antes.</p>${x.problemas.map(q => `<div class="inf-prob"><h3>${escHtml(q.titulo)} <span class="chq-estado ${VEREDICTO[q.lo_ve.que][0]}">${VEREDICTO[q.lo_ve.que][1]}</span></h3><div class="inf-dos"><div>${comparado(q)}</div><div>${q.textos.map(t => `<p>${escHtml(t)}</p>`).join('')}${ya(q.clave) ? `<p>Qué revisar: ${ya(q.clave)}.</p>` : `<ul>${q.causas.map(c => `<li><b>${escHtml(c.causa)}.</b> ${escHtml(c.revisar)}</li>`).join('')}</ul>`}</div></div></div>`).join('')}</div>` : ''}
+      ${r.hallazgos.length ? `<div class="inf-sec"><h2>Qué encontró el VPR</h2>${r.hallazgos.map(h => `<div class="inf-hall"><div>${pill(h.estado)}</div><div><b>${escHtml(h.titulo)}.</b> ${escHtml(h.texto)}${h.accion ? ` ${escHtml(h.accion)}` : ''}</div></div>`).join('')}</div>` : ''}
+      ${cruceSala()}${diario()}
+      ${us.length ? `<div class="inf-sec inf-junto"><h2>Las unidades</h2><p class="inf-gris" style="margin-bottom:5pt">De 100 para abajo, con todos sus ordeños. Están las que perdieron puntos y las medidas. Antes: ${rango2(a.antes)}.${a.despues ? ` Después: ${rango2(a.despues)}.` : ''}</p><table><thead><tr><th>Unidad</th><th>Puestos</th><th>Antes</th><th>Después</th><th style="width:26%">Puntaje; la raya, después</th><th>Medida con el VPR</th><th>Qué le restó</th></tr></thead><tbody>${us.map(u => `<tr><td><b>${Number(u.unidad)}</b></td><td>${u.puestos.map(Number).join(' y ')}</td><td>${u.puntaje}</td><td>${u.despues ?? '—'}</td><td><span class="chq-riel"><i class="${u.puntaje < 100 ? 'alto' : ''}" style="width:${ancho(u.puntaje, 100)}%"></i>${u.despues == null ? '' : `<u style="left:${ancho(u.despues, 100)}%"></u>`}</span></td><td>${u.medidas.map(m => escHtml(m.rp || `n.º ${m.n}`)).join(', ') || '—'}</td><td>${u.perdidas.map(y => `${escHtml(y.nombre)} (${Number(y.puntos)})`).join(', ') || 'nada'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="inf-sec"><h2>Las vacas medidas</h2><p class="inf-gris" style="margin-bottom:6pt">Azul: vacío en el colector. Gris: en la línea. Ámbar: la leche todavía no baja. Rojo: sobreordeño. Barras violetas: flujo en DelPro en los primeros dos minutos. Zona gris: el estímulo, del primer contacto a la colocación. La franja va de 32 a 42 kPa.</p><div class="inf-vacas">${vacas.map(m => { const o = m.delpro || {}; return `<article><p>${vaca(m)} ${pill(m.estado)} ${[o.unidad != null && `unidad ${Number(o.unidad)}`, o.kg != null && num(o.kg) + ' kg'].filter(Boolean).join(', ')}</p>${curva(m)}${m.usa ? '' : `<p>No entra en los promedios. ${escHtml(m.a.duda || '')}</p>`}<p ${m.sirve ? '' : 'hidden'}>${num(m.a.vacio)} kPa, final ${num(m.a.final)}; ${m.a.bimodal == null ? '' : `bimodal ${num(m.a.bimodal, 0)} s, `}sobreordeño ${num(m.a.sobreordeno, 0)} s${m.a.estimulo == null ? '' : `, estímulo ${num(m.a.estimulo, 0)} s`}${m.a.caidas ? `, caídas ${num(m.a.caidas, 0)}` : ''}.</p>${o.puesto == null ? '' : `<p>Flujo en DelPro: ${['f15', 'f30', 'f60', 'f120'].map(k => num(o[k])).join(' / ')} kg/min a los 0-15, 15-30, 30-60 y 60-120 s; al retirar, ${num(o.retiro)}.</p>`}${historia(m).map(t => `<p class="inf-gris">${t}</p>`).join('')}</article>`; }).join('')}</div></div>
+      ${evolucion()}<div class="inf-sec">${ant ? `<h2>Contra el chequeo del ${dia(ant.dia)}</h2><table style="margin-bottom:12pt"><thead><tr><th>Promedio</th><th>${dia(ant.dia)}</th><th>${dia(d.dia)}</th></tr></thead><tbody>${MEDIDAS.map(([k, nom, u]) => `<tr><td>${nom}, ${u}</td><td>${valor(k, ant.promedios[k])}</td><td>${valor(k, p[k])}</td></tr>`).join('')}</tbody></table>` : ''}
         ${d.trabajo ? `<h2>Qué se hizo y si sirvió</h2>${resultado()}` : ''}${d.nota ? `<h2>Nota</h2><p style="white-space:pre-wrap">${escHtml(d.nota)}</p>` : ''}
         ${informeRutina()}${d.estatico ? informeEstatico(d.estatico) : ''}
         <h2 style="margin-top:12pt">Cómo leerlo</h2><p>El VPR mide el vacío en pocas vacas y muestra cómo ordeña la máquina. DelPro registra todos los ordeños y muestra si eso se repite y dónde. Un lugar se marca cuando pasa al menos un cuarto más que en el resto y la diferencia no se explica por el azar; es un corte de LactIA, no un límite técnico. Qué causa mirar primero según el lugar, y si parece el medidor o la unidad, también es criterio de LactIA. Las causas son posibles: se confirman yendo a mirar.</p>
@@ -680,6 +712,8 @@
     antes.estilo.textContent = '@page { size: A4 portrait; margin: 13mm 12mm 14mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #5b6b7a; } }';
     document.head.appendChild(antes.estilo);
     informe();
+    // En papel no se puede tocar: cada plegado se cambia por su contenido.
+    $('chq-informe').querySelectorAll('details').forEach(x => { const y = document.createElement('div'); y.className = x.className; y.append(...[...x.childNodes].filter(n => n.nodeName !== 'SUMMARY')); x.replaceWith(y); });
   });
   window.addEventListener('afterprint', () => {
     if (!antes) return;

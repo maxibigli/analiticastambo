@@ -6197,4 +6197,5 @@ administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina
     del VPR. Cinco se comparan con lo medido (`medido`); qué «no» explica cada problema (`EXPLICA`) es criterio propio.
   * **El informe junta lo de los tres PDF** (VPR, planilla DDA del técnico y CRM): datos del tambo, tabla con promedio y desvío, rutina, impacto,
     recomendaciones y firma. Flujo medio = leche ÷ minutos puesta, como en la DDA. Ojo: `m.a.pico` es un segundo; `m.delpro.pico`, kg/min.
+  * **Todo gráfico de la pantalla va también en el informe** (2.34, pedido del tambo), con las mismas funciones; los plegados salen abiertos.
   * Pruebas: `tests/test_estatico.py`, `tests/test_chequeo_diagnostico.py` (fallas plantadas y una sala sana), `tests/test_chequeo_maquina.py`, `tests/test_chequeo_cruce.py` y `tests/test_probar_cruce_vpr.py`.
