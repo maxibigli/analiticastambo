@@ -191,6 +191,28 @@ class Guardado(ConBase):
         self.subir()                                  # volver a subirlo lo restaura
         self.assertEqual(cm.ver("ponderosa", b)["anterior"]["id"], a)
 
+    def test_la_evolucion(self):
+        b = self.subir(xml(self.meds, sesion="s2", dia="20260310"))["id"]
+        a = self.subir()["id"]
+        cm.corregir("ponderosa", a, 4, usa=False)
+        cm.trabajar("ponderosa", a, "2026-01-20", [3], "")
+        e = cm.evolucion("ponderosa")
+        self.assertEqual([c["id"] for c in e], [a, b])                 # por día, no por orden de carga
+        self.assertEqual((e[0]["trabajo"]["fecha"], e[1]["trabajo"]), ("2026-01-20", None))
+        for c, n in zip(e, (3, 4)):
+            resumen = cm.ver("ponderosa", c["id"])["resumen"]
+            self.assertEqual(c["estados"], resumen["estados"])
+            for k, m in c["medidas"].items():
+                self.assertEqual((m["n"], len(m["vacas"])), (n, n), k)
+                self.assertAlmostEqual(m["media"], resumen["promedios"][k] / (60 if k == "duracion" else 1), delta=.02, msg=k)
+        x = e[1]["medidas"]
+        self.assertEqual((x["bimodal"]["fuera"], x["duracion"]["fuera"]), (3, None))       # 10, 30, 50 y 70 s contra 30
+        self.assertEqual([v["rp"] for v in x["vacio"]["vacas"]], ["101", "102", "103", "104"])
+        self.assertNotIn("kg", x)                                      # sin cruce no hay datos de DelPro
+        cm.anular("ponderosa", a, "ana")
+        self.assertEqual([c["id"] for c in cm.evolucion("ponderosa")], [b])
+        self.assertEqual(cm.evolucion("san_jose"), [])
+
     def test_si_cambian_las_cuentas_se_rehacen_desde_el_archivo(self):
         a = self.subir()["id"]
         cm.corregir("ponderosa", a, 4, usa=False)
@@ -221,6 +243,7 @@ class Cruce(ConBase):
     def test_guarda_la_unidad_de_cada_vaca(self):
         d = self.cruzar()
         self.assertEqual((d["cruce"]["que"], d["cruce"]["halladas"]), ("bien", 6))
+        self.assertEqual(cm.evolucion("ponderosa")[0]["medidas"]["kg"]["n"], 6)
         self.assertEqual([(m["delpro"]["unidad"], m["delpro"]["puesto"]) for m in d["mediciones"]], [(i + 1, i + 31) for i in range(6)])
 
     def test_cambiar_un_rp_lo_tira(self):
@@ -276,6 +299,7 @@ class Rutas(ConBase):
         self.assertEqual(self.c.get(u).json["resumen"]["vacas"], 4)
         self.assertEqual(self.c.get(u + "/archivo").data, xml(self.meds))
         self.assertEqual(self.c.get("/api/chequeos/dias").json["marcas"], [{"dia": "2026-01-14", "que": "Chequeo"}])
+        self.assertEqual(self.c.get("/api/chequeos/evolucion").json["chequeos"][0]["vacas"], 4)
         self.assertEqual(self.c.post(u, json={"nota": "hola"}).json["nota"], "hola")
         self.assertEqual(self.c.post(u, json={"trabajo": {"fecha": "2026-01-15", "unidades": [4], "que": ""}}).json["trabajo"]["unidades"], [4])
         self.assertEqual(self.c.post(u, json={"trabajo": {"fecha": "2026-01-15", "unidades": "4"}}).status_code, 400)
@@ -305,7 +329,8 @@ class Rutas(ConBase):
     def test_solo_administradores(self):
         for rol in ("operario", "checklist"):
             c = self.cliente(rol)
-            self.assertIn(c.get("/api/chequeos").status_code, (401, 403), rol)
+            for u in ("", "/evolucion"):
+                self.assertIn(c.get("/api/chequeos" + u).status_code, (401, 403), rol)
 
 
 if __name__ == "__main__":

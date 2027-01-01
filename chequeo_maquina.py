@@ -170,14 +170,54 @@ def dias(tambo: str) -> list:
     return [{"dia": dia, "que": que} for dia, que in sorted(marcas)]
 
 
+DEL_CRUCE = ("kg", "pico", "medio")        # lo que de cada vaca medida sale de DelPro
+
+
 def _tabla(mediciones: list) -> dict:
     """{medida: {media, desvio, n}} de las vacas que cuentan: lo del VPR y lo que dio DelPro. El desvío es el de la muestra, desde dos."""
     usadas, res = [m for m in mediciones if m["usa"]], {}
-    for k in ("duracion", "estimulo", "bimodal", "vacio", "final", "sobreordeno", "kg", "pico", "medio"):
+    for k in ("duracion", "estimulo", "bimodal", "vacio", "final", "sobreordeno", *DEL_CRUCE):
         # `pico` también está en la curva: ahí es un segundo, no un flujo.
-        vs = [x for x in ((m["delpro"] or {} if k in ("kg", "pico", "medio") else m["a"]).get(k) for m in usadas) if x is not None]
+        vs = [x for x in ((m["delpro"] or {} if k in DEL_CRUCE else m["a"]).get(k) for m in usadas) if x is not None]
         if vs:
             res[k] = {"media": round(statistics.fmean(vs), 2), "desvio": round(statistics.stdev(vs), 2) if len(vs) > 1 else None, "n": len(vs)}
+    return res
+
+
+def _mediciones(calculo: dict, fila) -> list:
+    """Cada medición con lo corregido a mano, su estado y el ordeño que se le encontró en DelPro."""
+    cruce, mediciones = json.loads(fila["cruce"]) if fila["cruce"] else None, []
+    for m in _con_cambios(calculo, json.loads(fila["cambios"])):
+        m["estados"] = {k: vpr.estado(k, m["a"].get(k)) for k in vpr._ESTADO}
+        m["estado"] = vpr.peor(list(m["estados"].values())) if m["sirve"] else None
+        m["delpro"] = (cruce or {}).get("mediciones", {}).get(str(m["n"]))
+        if m["delpro"] and m["delpro"].get("kg") is not None and m["a"].get("duracion"):          # como en el ensayo DDA: la leche sobre los minutos puesta
+            m["delpro"]["medio"] = round(m["delpro"]["kg"] / (m["a"]["duracion"] / 60), 2)
+        mediciones.append(m)
+    return mediciones
+
+
+def evolucion(tambo: str) -> list:
+    """Los chequeos sin anular, del más viejo al más nuevo, con cada medida resumida y el valor de cada vaca que cuenta.
+
+    `error` es el error estándar del promedio (con dos vacas o más): sirve para no tomar por un cambio de la máquina lo que puede ser solo
+    que se midieron otras vacas. La duración va en minutos."""
+    res = []
+    with _con() as con:
+        for fila in con.execute("SELECT * FROM chequeo WHERE tambo = ? AND anulado_en IS NULL ORDER BY dia, id", (tambo,)).fetchall():
+            calculo, resumen = _al_dia(con, fila)
+            usadas, medidas = [m for m in _mediciones(calculo, fila) if m["usa"]], {}
+            for k in (*vpr.MEDIDAS, "linea", *DEL_CRUCE):
+                por = 60 if k == "duracion" else 1
+                vs = [(m["rp"], x / por) for m in usadas if (x := (m["delpro"] or {} if k in DEL_CRUCE else m["a"]).get(k)) is not None]
+                if vs:
+                    media = statistics.fmean(v for _, v in vs)
+                    estados = [vpr.estado(k, v) for _, v in vs]
+                    medidas[k] = {"media": round(media, 4), "n": len(vs), "estado": vpr.estado(k, media), "fuera": sum(e != "ok" for e in estados) if estados[0] else None,
+                                  "error": round(statistics.stdev(v for _, v in vs) / len(vs) ** .5, 4) if len(vs) > 1 else None,
+                                  "vacas": [{"rp": rp, "v": round(v, 2)} for rp, v in vs]}
+            res.append({"id": fila["id"], "dia": fila["dia"], "nota": fila["nota"], "vacas": resumen["vacas"], "estado": resumen["estado"], "estados": resumen["estados"],
+                        "trabajo": json.loads(fila["trabajo"]) if fila["trabajo"] else None, "medidas": medidas})
     return res
 
 
@@ -188,14 +228,7 @@ def ver(tambo: str, id_) -> dict:
         antes = con.execute("SELECT id, dia, resumen FROM chequeo WHERE tambo = ? AND anulado_en IS NULL AND (dia, id) < (?, ?) "
                             "ORDER BY dia DESC, id DESC LIMIT 1", (tambo, fila["dia"], fila["id"])).fetchone()
     cruce = json.loads(fila["cruce"]) if fila["cruce"] else None
-    mediciones = []
-    for m in _con_cambios(calculo, json.loads(fila["cambios"])):
-        m["estados"] = {k: vpr.estado(k, m["a"].get(k)) for k in vpr._ESTADO}
-        m["estado"] = vpr.peor(list(m["estados"].values())) if m["sirve"] else None
-        m["delpro"] = (cruce or {}).get("mediciones", {}).get(str(m["n"]))
-        if m["delpro"] and m["delpro"].get("kg") is not None and m["a"].get("duracion"):          # como en el ensayo DDA: la leche sobre los minutos puesta
-            m["delpro"]["medio"] = round(m["delpro"]["kg"] / (m["a"]["duracion"] / 60), 2)
-        mediciones.append(m)
+    mediciones = _mediciones(calculo, fila)
     return {**{k: fila[k] for k in ("id", "dia", "archivo", "nota", "subido_en", "subido_por", "anulado_en", "anulado_por")},
             "info": calculo["info"], "avisos": calculo["avisos"], "mediciones": mediciones, "resumen": resumen, "tabla": _tabla(mediciones), "limites": vpr.LIM,
             "rutina": json.loads(fila["rutina"]) if fila["rutina"] else None,

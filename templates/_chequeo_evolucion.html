@@ -1,0 +1,140 @@
+{# Solapa «Evolución» de «Chequeo de máquina»: los chequeos del VPR comparados en el tiempo. Los promedios, los errores y los estados los da
+   `chequeo_maquina.evolucion`; acá se dibuja y se resta el último elegido contra el primero. Usa lo que deja `_chequeo.html` en `window.chq`. #}
+{% raw %}
+<style>
+  #page-chequeo .evo-elegir { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
+  #page-chequeo .evo-elegir label { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 99px; font-size: 13.5px; font-variant-numeric: tabular-nums; cursor: pointer; }
+  #page-chequeo .evo-elegir label:has(:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, transparent); }
+  #page-chequeo .evo-elegir input { margin: 0; accent-color: var(--accent); }
+  @media (pointer: coarse) { #page-chequeo .evo-elegir label { min-height: 44px; } }
+  .evo-grandes, .evo-grafs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 22px 28px; }
+  .evo-grandes article, .evo-grafs article { min-width: 0; }
+  .evo-grandes h4, .evo-grafs h4 { margin: 0; font-size: 15px; }
+  .evo-grafs p { margin: 2px 0 0; }
+  .evo-ley { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; font-size: 13px; color: var(--text-secondary); }
+  .evo-ley svg { display: inline-block !important; width: 26px !important; height: 8px !important; margin-right: 6px; vertical-align: middle; }
+  #page-chequeo .evo-tabla td small { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 400; }
+  @media print {
+    #chq-informe .evo-grandes, #chq-informe .evo-grafs { grid-template-columns: 1fr 1fr; gap: 9pt 16pt; }
+    #chq-informe .evo-grandes article, #chq-informe .evo-grafs article { break-inside: avoid; }
+    #chq-informe .evo-grandes h4, #chq-informe .evo-grafs h4 { font-size: 10pt; } #chq-informe .evo-ley { font-size: 8pt; }
+    #chq-informe [data-evo-no] { display: none; }
+  }
+</style>
+<div id="chq-tab-evolucion" hidden>
+  <div id="evo-info" class="aviso" role="status"></div>
+  <div id="evo-cuerpo"></div>
+</div>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), { MEDIDAS, num, dia, pill, url } = window.chq;
+  // Lo de DelPro va sin rango: no hay un límite para juzgarlo.
+  const TODAS = [...MEDIDAS, ['kg', 'Leche por ordeño', 'kg', null, null], ['medio', 'Flujo medio', 'kg/min', null, null], ['pico', 'Flujo máximo', 'kg/min', null, null]];
+  const DELPRO = ['kg', 'medio', 'pico'], CERO = ['bimodal', 'sobreordeno'], MIN_VACAS = 5, TRAZO = [['--accent', ''], ['--flujo', '7 4'], ['--text-primary', '2 4']];
+  const chico = matchMedia('(max-width: 640px)');
+  let enPapel = false, turno = 0, datos = null, afuera = new Set();
+  const corta = iso => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`, dec = u => u === 's' || u === '%' ? 0 : 1, muestra = (v, u) => num(v, dec(u)), fijo = x => x.toFixed(1);
+  const elegidos = () => datos.filter(c => !afuera.has(c.id));
+
+  // `series`: [{nombre, color, guion, ps: [{c, v}]}]; `banda`: [desde, hasta], null = sin límite de ese lado. Con `vacas`, un punto por vaca.
+  function grafico({ cs, series, unidad, nombre, banda, cero, tope, vacas }) {
+    const W = chico.matches || enPapel ? 400 : 620, H = W === 400 ? 220 : 262, izq = 44, der = W - 16, arr = 26, aba = H - 30, t = iso => Date.parse(iso + 'T12:00'), t0 = t(cs[0].dia), t1 = t(cs[cs.length - 1].dia);
+    const vs = series.flatMap(s => s.ps.map(p => p.v)).concat((vacas || []).map(p => p.v), (banda || []).filter(x => x != null)), min = Math.min(...vs), max = Math.max(...vs), aire = Math.max((max - min) * .12, max * .03, .5);
+    const a = cero || min - aire < 0 ? 0 : min - aire, b = tope ?? max + aire, X = iso => t1 === t0 ? (izq + der) / 2 : izq + 22 + (t(iso) - t0) / (t1 - t0) * (der - izq - 44), Y = v => aba - (v - a) / (b - a) * (aba - arr);
+    const bruto = (b - a) / 4, pot = 10 ** Math.floor(Math.log10(bruto)), paso = [1, 2, 5, 10].map(x => x * pot).find(x => x >= bruto);
+    let s = banda ? `<rect x="${izq}" width="${der - izq}" y="${fijo(Y(banda[1] ?? b))}" height="${fijo(Y(banda[0] ?? a) - Y(banda[1] ?? b))}" fill="var(--accent)" opacity=".1"/>` : '';
+    for (let v = Math.max(0, Math.ceil(a / paso - 1e-9)) * paso; v <= b + 1e-9; v += paso) s += `<line x1="${izq}" x2="${der}" y1="${fijo(Y(v))}" y2="${fijo(Y(v))}" stroke="var(--border)"/><text x="${izq - 7}" y="${fijo(Y(v) + 4)}" text-anchor="end">${num(v, paso < 1 ? 1 : 0)}</text>`;
+    let libre = -99;
+    for (const f of [...new Set(cs.filter(c => c.trabajo).map(c => c.trabajo.fecha))].filter(f => f >= cs[0].dia && f <= cs[cs.length - 1].dia).sort()) {
+      const x = X(f), fin = x > W * .8;
+      s += `<g><title>Trabajo del ${dia(f)}</title><line x1="${fijo(x)}" x2="${fijo(x)}" y1="${arr - 6}" y2="${aba}" stroke="var(--text-primary)" stroke-dasharray="2 3" opacity=".7"/>${x - libre > 62 ? `<text x="${fijo(x + (fin ? -4 : 4))}" y="14" text-anchor="${fin ? 'end' : 'start'}">Trabajo</text>` : ''}</g>`;
+      if (x - libre > 62) libre = x;
+    }
+    // Las fechas: siempre la primera y la última; de las del medio, las que entran.
+    const dias = [...new Set(cs.map(c => c.dia))];
+    libre = -99;
+    dias.forEach((f, i) => { const x = X(f), ult = i === dias.length - 1; if (!ult && (x - libre < 62 || X(dias[dias.length - 1]) - x < 62) && i) return; libre = x; s += `<text x="${fijo(x)}" y="${H - 9}" text-anchor="middle">${corta(f)}</text>`; });
+    for (const p of vacas || []) s += `<circle cx="${fijo(X(p.c.dia) + (p.i % 5 - 2) * 3)}" cy="${fijo(Y(p.v))}" r="3" fill="var(--text-secondary)" opacity=".4"><title>${p.rp ? `RP ${escHtml(p.rp)}` : 'Sin RP'}: ${muestra(p.v, unidad)} ${unidad}</title></circle>`;
+    for (const r of series) {
+      s += `<polyline points="${r.ps.map(p => `${fijo(X(p.c.dia))},${fijo(Y(p.v))}`).join(' ')}" fill="none" stroke="var(${r.color})" stroke-width="2.6" stroke-linejoin="round" ${r.guion ? `stroke-dasharray="${r.guion}"` : ''}/>`;
+      for (const p of r.ps) s += `<g data-abrir="${p.c.id}" style="cursor:pointer"><title>${escHtml(r.nombre)}, ${dia(p.c.dia)}: ${muestra(p.v, unidad)} ${unidad}</title><circle cx="${fijo(X(p.c.dia))}" cy="${fijo(Y(p.v))}" r="13" fill="transparent"/><circle cx="${fijo(X(p.c.dia))}" cy="${fijo(Y(p.v))}" r="5" fill="var(${r.color})" stroke="var(--surface-1)" stroke-width="2"/>`
+        + (series.length === 1 && r.ps.length < 9 ? `<text x="${fijo(X(p.c.dia))}" y="${fijo(Y(p.v) - 11)}" text-anchor="middle" style="fill:var(--text-primary);font-weight:700;paint-order:stroke;stroke:var(--surface-1);stroke-width:4px">${muestra(p.v, unidad)}</text>` : '') + '</g>';
+    }
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escHtml(nombre)}, del ${dia(cs[0].dia)} al ${dia(cs[cs.length - 1].dia)}">${s}</svg>`;
+  }
+  const medida = k => TODAS.find(m => m[0] === k), puntos = (cs, k) => cs.filter(c => c.medidas[k]).map(c => ({ c, v: c.medidas[k].media }));
+  function junto(cs, titulo, claves, unidad) {
+    const series = claves.map((k, i) => ({ nombre: medida(k)[1], color: TRAZO[i][0], guion: TRAZO[i][1], ps: puntos(cs, k) })).filter(s => s.ps.length);
+    return series.length ? conLeyenda(titulo, series, grafico({ cs, series, unidad, nombre: titulo, cero: unidad === 's' })) : '';
+  }
+  const conLeyenda = (titulo, series, svg) => `<article><h4>${titulo}</h4><div class="evo-ley">${series.map(s => `<span><svg viewBox="0 0 26 8" aria-hidden="true"><line x1="0" x2="26" y1="4" y2="4" stroke="var(${s.color})" stroke-width="3" ${s.guion ? `stroke-dasharray="${s.guion}"` : ''}/></svg>${s.nombre}</span>`).join('')}</div>${svg}</article>`;
+  function resultado(cs) {
+    const series = [['ok', 'Bien', '--accent', ''], ['at', 'Atención', '--warning', '7 4'], ['mal', 'Corregir', '--critical', '2 4']].map(([e, nombre, color, guion]) => ({ nombre, color, guion, ps: cs.filter(c => c.vacas).map(c => ({ c, v: 100 * c.estados[e] / c.vacas })) }));
+    return series[0].ps.length ? conLeyenda('Cómo dieron las vacas medidas, %', series, grafico({ cs, series, unidad: '%', nombre: 'Porcentaje de vacas por resultado', cero: true, tope: 100 })) : '';
+  }
+  // El cambio se da por claro si pasa dos veces el error de la diferencia: con pocas vacas el promedio se mueve solo por cuáles se midieron.
+  function cambio(cs, k, unidad) {
+    const ps = cs.filter(c => c.medidas[k]), x = ps[0]?.medidas[k], y = ps[ps.length - 1]?.medidas[k];
+    if (ps.length < 2) return null;
+    // Se resta lo que se ve, ya redondeado: si no, «13 a 13» podría decir que subió 1.
+    const ver = v => Number(v.toFixed(dec(unidad))), dif = ver(y.media) - ver(x.media), justo = ver(Math.abs(dif)), error = Math.hypot(x.error ?? 0, y.error ?? 0);
+    const texto = justo ? `${dif > 0 ? 'Subió' : 'Bajó'} ${muestra(justo, unidad)} ${unidad}` : 'Igual';
+    return { texto, desde: ps[0].dia, que: !justo ? '' : Math.min(x.n, y.n) < MIN_VACAS ? 'Pocas vacas para asegurarlo' : Math.abs(y.media - x.media) > 2 * error ? 'Cambio claro' : 'Puede ser por las vacas que se midieron' };
+  }
+  function tabla(cs) {
+    return `<div class="rend-tabla evo-tabla"><table><thead><tr><th>Promedio</th>${cs.map(c => `<th>${dia(c.dia)}</th>`).join('')}<th>Del primero al último</th></tr></thead><tbody><tr><td>Vacas que cuentan</td>${cs.map(c => `<td>${Number(c.vacas)}</td>`).join('')}<td></td></tr>${TODAS.filter(([k]) => cs.some(c => c.medidas[k])).map(([k, nombre, u]) => {
+      const q = cambio(cs, k, u);
+      return `<tr><td>${nombre}, ${u}</td>${cs.map(c => { const m = c.medidas[k]; return m ? `<td class="${m.estado || ''}">${muestra(m.media, u)}${m.fuera ? `<small>${m.fuera} de ${m.n} fuera</small>` : ''}</td>` : '<td>—</td>'; }).join('')}<td>${q ? `${q.texto}${q.que ? `<small>${q.que}</small>` : ''}` : '—'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+  function cuerpo(cs) {
+    const detalle = ks => ks.map(k => {
+      const [, nombre, unidad, lo, hi] = medida(k), ps = puntos(cs, k);
+      if (!ps.length) return '';
+      const q = cambio(cs, k, unidad), vacas = cs.flatMap(c => (c.medidas[k]?.vacas || []).map((x, i) => ({ c, i, ...x })));
+      return `<article><h4>${nombre}, ${unidad}</h4>${grafico({ cs, series: [{ nombre, color: '--accent', ps }], unidad, nombre, banda: lo == null && hi == null ? null : [lo, hi], cero: CERO.includes(k), vacas })}${q ? `<p class="aviso">${q.texto} desde el ${dia(q.desde)}.${q.que ? ` ${q.que}.` : ''}</p>` : ''}</article>`;
+    }).join('');
+    const delpro = detalle(DELPRO);
+    return `<section class="rend-g"><h3>Todo junto</h3><div class="evo-grandes">${junto(cs, 'Vacíos, kPa', ['vacio', 'final', 'linea'], 'kPa')}${junto(cs, 'Tiempos, segundos', ['bimodal', 'sobreordeno', 'estimulo'], 's')}${resultado(cs)}</div></section>
+      <section class="rend-g"><h3>Los promedios, chequeo por chequeo</h3>${tabla(cs)}</section>
+      <section class="rend-g"><h3>Cada medida</h3><p class="aviso" style="margin-bottom:10px">La línea es el promedio y cada punto gris, una vaca. La franja celeste es el rango de referencia.</p><div class="evo-grafs">${detalle(MEDIDAS.map(m => m[0]))}</div></section>
+      ${delpro ? `<section class="rend-g"><h3>La leche de esas vacas en DelPro</h3><div class="evo-grafs">${delpro}</div></section>` : ''}
+      <details class="chq-ayuda" data-evo-no><summary>Cómo se lee</summary><p>Cada chequeo mide pocas vacas y casi nunca las mismas: el promedio se mueve también por eso. «Cambio claro» quiere decir que la diferencia es más de dos veces lo que puede variar solo por las vacas elegidas, con ${MIN_VACAS} o más en los dos chequeos. Dice que cambió, no por qué.</p><p>La raya punteada marca un trabajo anotado en «Qué se hizo y si sirvió». Tocá un punto de una línea para abrir ese chequeo.</p></details>`;
+  }
+  function pintar() {
+    if (!datos) return;
+    const cs = elegidos();
+    if (datos.length < 2) {
+      $('evo-info').textContent = datos.length ? 'Hay un solo chequeo cargado. Con el segundo se empiezan a ver las líneas.' : 'Todavía no hay chequeos de este tambo. Se cargan en la solapa «Chequeos».';
+      $('evo-cuerpo').innerHTML = '';
+      return;
+    }
+    const foco = document.activeElement?.dataset?.evo, abierta = $('evo-cuerpo').querySelector('details')?.open;
+    $('evo-info').textContent = '';
+    $('evo-cuerpo').innerHTML = `<section class="rend-g"><div class="graf-cab" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between"><h3>Qué chequeos comparar</h3><button type="button" class="secundario" id="evo-imprimir" ${cs.length < 2 ? 'hidden' : ''}>Imprimir</button></div>
+      <div class="evo-elegir">${datos.map(c => `<label><input type="checkbox" data-evo="${c.id}" ${afuera.has(c.id) ? '' : 'checked'}>${dia(c.dia)}</label>`).join('')}</div></section>${cs.length > 1 ? cuerpo(cs) : '<p class="aviso">Elegí dos o más para compararlos.</p>'}`;
+    if (foco) $('evo-cuerpo').querySelector(`[data-evo="${foco}"]`)?.focus();
+    if (abierta) $('evo-cuerpo').querySelector('details')?.setAttribute('open', '');
+  }
+  async function cargar() {
+    const t = ++turno;
+    if (!datos) $('evo-info').textContent = 'Leyendo los chequeos…';
+    try { const r = await pedirJSON(url('/evolucion')); if (t !== turno) return; datos = r.chequeos; pintar(); }
+    catch (e) { if (t === turno) $('evo-info').textContent = 'No se pudo leer la evolución: ' + e.message; }
+  }
+  $('evo-cuerpo').addEventListener('change', e => {
+    const id = Number(e.target.dataset.evo);
+    if (!id) return;
+    if (e.target.checked) afuera.delete(id); else afuera.add(id);
+    pintar();
+  });
+  $('evo-cuerpo').addEventListener('click', e => { if (e.target.id === 'evo-imprimir') window.print(); });
+  chico.addEventListener('change', pintar);
+  window.evolucionChequeo = {
+    cargar,
+    olvidar() { turno++; datos = null; afuera = new Set(); $('evo-cuerpo').innerHTML = $('evo-info').textContent = ''; },
+    informe() { const cs = datos && elegidos(); enPapel = true; try { return cs?.length > 1 ? cuerpo(cs) : ''; } finally { enPapel = false; } },
+  };
+})();
+</script>
+{% endraw %}

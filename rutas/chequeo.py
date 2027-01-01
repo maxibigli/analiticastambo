@@ -103,6 +103,13 @@ def api_estaticos_guardar():
     return error or jsonify({"id": id_, "estaticos": estatico.listar(tambo)})
 
 
+@nucleo.app.get(f"{_RAIZ}/evolucion")
+@auth.requiere_rol("admin")
+def api_chequeos_evolucion():
+    """Todos los chequeos del VPR en el tiempo, para la solapa «Evolución»."""
+    return jsonify({"chequeos": chequeo_maquina.evolucion(nucleo._tambo_del_request())})
+
+
 @nucleo.app.get(f"{_RAIZ}/dias")
 @auth.requiere_rol("admin")
 def api_chequeos_dias():

@@ -176,7 +176,12 @@
   <button type="button" id="chq-subir">Cargar archivo del VPR</button>
   <input type="file" id="chq-archivo" accept=".xml,text/xml" hidden>
 </div>
+<div class="lac-segment" id="chq-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
+  <button type="button" class="lac-segment__item" data-tab="chequeos" aria-pressed="true">Chequeos</button>
+  <button type="button" class="lac-segment__item" data-tab="evolucion" aria-pressed="false">Evolución</button>
+</div>
 <div id="chq-info" class="aviso" role="status" style="margin-bottom:10px"></div>
+<div id="chq-tab-chequeos">
 <div id="chq-vacio" class="chq-vacio" hidden>
   <b>Todavía no hay chequeos de este tambo</b>
   <p>Cargá el archivo .xml que guarda el VPR al terminar la sesión. Queda guardado con sus curvas y se suma al histórico. También lo podés arrastrar hasta acá.</p>
@@ -185,11 +190,12 @@
   <div class="graf-cab" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between">
     <h3>Cómo viene la máquina</h3><span class="aviso">Promedio de las vacas medidas en cada chequeo. Azul: dentro del rango. Ámbar: atención. Rojo: para corregir.</span>
   </div>
-  <div id="chq-grafico" class="chq-mini"></div>
+  <div id="chq-grafico" class="chq-mini chq-uno"></div>
   <div class="rend-tabla" id="chq-lista"></div>
 </section>
 {% endraw %}{% include "_estatico.html" %}{% raw %}
 <div id="chq-detalle" hidden></div>
+</div>
 <div id="chq-informe"></div>
 <script>
 (function () {
@@ -207,6 +213,19 @@
   const pill = e => e ? `<span class="chq-estado ${e}">${ESTADO[e]}</span>` : '';
   const vaca = m => enlaceRP(m.rp) || (m.rp ? escHtml(m.rp) : `medición ${Number(m.n)}`);
   const decir = t => { $('chq-info').textContent = t; };
+
+  // Las dos solapas. La de «Evolución» se vuelve a leer cada vez que se abre: en la otra se corrige y se anula.
+  let solapa = 'chequeos';
+  const botones = () => { $('chq-imprimir').hidden = $('chq-corto').hidden = solapa !== 'chequeos' || !d; };
+  function activar(tab) {
+    solapa = tab;
+    $('chq-tabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
+    for (const x of ['chequeos', 'evolucion']) $('chq-tab-' + x).hidden = x !== tab;
+    botones();
+    if (tab === 'evolucion') { decir(''); window.evolucionChequeo.cargar(); }
+  }
+  $('chq-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) activar(b.dataset.tab); });
+  window.chq = { MEDIDAS, num, dia, pill, url };
 
   async function cargar(abrir) {
     const t = ++turno;
@@ -295,12 +314,11 @@
 
   function pintarHistorico() {
     const vivos = lista.filter(c => !c.anulado_en).reverse();
-    $('chq-grafico').classList.toggle('chq-uno', vivos.length < 2);
     $('chq-grafico').innerHTML = MEDIDAS.map(([k, nombre, unidad, lo, hi]) => {
       const por = k === 'duracion' ? 60 : 1, ps = vivos.filter(c => c.resumen.promedios[k] != null).map(c => ({ dia: c.dia, v: c.resumen.promedios[k] / por, id: c.id, n: c.resumen.vacas })), u = ps[ps.length - 1];
       if (!u) return `<article><h4>${nombre}</h4><p class="aviso">Ningún chequeo lo tiene.</p></article>`;
-      // Con un solo chequeo no hay línea que mirar: queda el vúmetro. Desde el segundo, la línea va debajo.
-      return `<article><h4>${nombre}</h4>${vumetro(k, u, ps[ps.length - 2])}${ps.length > 1 ? lineas({ ps, lo, hi, unidad, nombre, bajo: ['bimodal', 'sobreordeno'].includes(k) }) : ''}<p class="aviso">${ps.length > 1 ? tendencia(k, ps, lo, hi, unidad) : dia(u.dia) + '.'}</p></article>`;
+      // Las líneas de todos los chequeos están en la solapa «Evolución».
+      return `<article><h4>${nombre}</h4>${vumetro(k, u, ps[ps.length - 2])}<p class="aviso">${ps.length > 1 ? tendencia(k, ps, lo, hi, unidad) : dia(u.dia) + '.'}</p></article>`;
     }).join('');
     $('chq-lista').innerHTML = '<table><thead><tr><th>Chequeo</th><th>Resultado</th><th>Vacas</th>' + MEDIDAS.map(m => `<th>${m[1]}, ${m[2]}</th>`).join('') + '<th>Nota</th></tr></thead><tbody>'
       + lista.map(c => `<tr class="${c.id === abierto ? 'chq-abierto' : ''} ${c.anulado_en ? 'chq-fuera' : ''}"><td><button type="button" class="chq-link" data-abrir="${c.id}">${dia(c.dia)}</button></td><td>${c.anulado_en ? 'Anulado' : pill(c.resumen.estado)}</td><td>${c.resumen.vacas}</td>`
@@ -661,12 +679,13 @@
     $('chq-nota').value = d.nota;
     const f = $('chq-trabajo');
     if (f && d.trabajo) f.que.value = d.trabajo.que;
-    $('chq-imprimir').hidden = $('chq-corto').hidden = false;
+    botones();
     $('chq-detalle').hidden = false;
   }
 
   async function subir(archivo, igual) {
     if (!archivo) return;
+    if (solapa !== 'chequeos') activar('chequeos');
     const t = ++turno, boton = $('chq-subir');
     clearTimeout(reloj);
     boton.disabled = true;
@@ -698,7 +717,7 @@
   pag.addEventListener('click', e => {
     const b = e.target.closest('[data-abrir],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular],[data-sin-trabajo]');
     if (!b) return;
-    if (b.dataset.abrir) { decir(''); ver(Number(b.dataset.abrir)); }
+    if (b.dataset.abrir) { if (solapa !== 'chequeos') { activar('chequeos'); $('chq-tabs').scrollIntoView({ block: 'start' }); } decir(''); ver(Number(b.dataset.abrir)); }
     else if ('buscar' in b.dataset) buscar();
     else if ('sinTrabajo' in b.dataset) cambiar({ trabajo: null });
     else if (b.dataset.poner) cambiar({ medicion: Number(b.dataset.poner), rp: b.dataset.valor });
@@ -740,14 +759,16 @@
   $('chq-imprimir').addEventListener('click', () => { corto = false; window.print(); });
   $('chq-corto').addEventListener('click', () => { corto = true; window.print(); });
   window.addEventListener('beforeprint', () => {
-    if (!pag.offsetParent || !d || antes) return;
+    const evo = solapa === 'evolucion' ? window.evolucionChequeo.informe() : '';
+    if (!pag.offsetParent || !d || antes || solapa === 'evolucion' && !evo) return;
     const raiz = document.documentElement;
     antes = { tema: raiz.getAttribute('data-theme'), estilo: document.createElement('style') };
     raiz.setAttribute('data-theme', 'light');
     document.body.classList.add('imprime-chq');
     antes.estilo.textContent = '@page { size: A4 portrait; margin: 13mm 12mm 14mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #5b6b7a; } }';
     document.head.appendChild(antes.estilo);
-    (corto ? informeCorto : informe)();
+    if (evo) $('chq-informe').innerHTML = `<div class="inf-cab"><div><h1>Evolución de los chequeos</h1><p>${escHtml(d.info.tambo || '')}</p></div></div>${evo}`;
+    else (corto ? informeCorto : informe)();
     corto = false;
     // En papel no se puede tocar: cada plegado se cambia por su contenido.
     $('chq-informe').querySelectorAll('details').forEach(x => { const y = document.createElement('div'); y.className = x.className; y.append(...[...x.childNodes].filter(n => n.nodeName !== 'SUMMARY')); x.replaceWith(y); });
@@ -762,14 +783,15 @@
   });
 
   window.chequeoAbierto = () => d;
-  window.cargarChequeo = () => { cargar(); window.cargarEstatico(); };
+  window.cargarChequeo = () => { cargar(); window.cargarEstatico(); if (solapa === 'evolucion') window.evolucionChequeo.cargar(); };
   window.olvidarChequeo = () => {       // cambió el tambo: lo que está a la vista es de otro
     window.olvidarEstatico();
     turno++; clearTimeout(reloj); lista = d = abierto = borrador = null; buscadas = new Set(); decir('');
     for (const id of ['chq-vacio', 'chq-historico', 'chq-detalle']) $(id).hidden = true;
-    $('chq-imprimir').hidden = $('chq-corto').hidden = true;
+    botones();
+    window.evolucionChequeo.olvidar();
     $('chq-detalle').innerHTML = $('chq-lista').innerHTML = $('chq-grafico').innerHTML = '';
   };
 })();
 </script>
-{% endraw %}
+{% endraw %}{% include "_chequeo_evolucion.html" %}

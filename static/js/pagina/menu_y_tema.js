@@ -13,7 +13,7 @@
     ['Gestión', ['tareas', 'checklist', 'configuracion']],
   ];
   // Página -> id de su barra de pestañas (el submenú se lee de ahí).
-  const BARRAS = { rutina: 'rutina-tabs', produccion: 'prod-tabs', repro: 'repro-tabs',
+  const BARRAS = { rutina: 'rutina-tabs', chequeo: 'chq-tabs', produccion: 'prod-tabs', repro: 'repro-tabs',
                    alimentacion: 'alim-tabs', rentabilidad: 'rent-tabs', salud: 'salud-tabs', configuracion: 'config-tabs' };
   // Páginas sin pestañas pero con varias tarjetas: el submenú salta a cada una.
   const ANCLAS = { entregas: [['Despachos de leche', 'despachos-card'], ['Cargas de leche', 'cicla-card'], ['Calidad según el comprador', 'laser-card'], ['El tambo contra el comprador', 'comparar-card'],
