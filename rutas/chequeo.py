@@ -16,6 +16,7 @@ import tambos
 import unidades
 import unidades_config
 import rutina_chequeo
+import rutina_planilla
 import sala_convencional
 import salas
 import vpr
@@ -210,6 +211,27 @@ def api_chequeo(id_):
 def api_chequeo_archivo(id_):
     r, error = _o_404(chequeo_maquina.original, nucleo._tambo_del_request(), id_)
     return error or send_file(io.BytesIO(r[1]), as_attachment=True, download_name=r[0], mimetype="application/xml")
+
+
+@nucleo.app.get(f"{_RAIZ}/<int:id_>/preguntas")
+@auth.requiere_rol("admin")
+def api_chequeo_preguntas(id_):
+    """El Excel de las 23 preguntas de ese chequeo, con lo que ya esté contestado."""
+    tambo = nucleo._tambo_del_request()
+    d, error = _o_404(chequeo_maquina.ver, tambo, id_)
+    return error or send_file(io.BytesIO(rutina_planilla.armar(d["rutina"], d["dia"], tambos.nombre_de(tambo))), as_attachment=True, download_name=f"preguntas-{d['dia']}.xlsx",
+                              mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@nucleo.app.post(f"{_RAIZ}/<int:id_>/preguntas")
+@auth.requiere_rol("admin")
+def api_chequeo_preguntas_subir(id_):
+    """Ese Excel contestado (multipart, `archivo`): reemplaza las respuestas del chequeo."""
+    tambo, archivo = nucleo._tambo_del_request(), request.files.get("archivo")
+    if archivo is None:
+        raise chequeo_maquina.ChequeoError("Elegí la planilla .xlsx de las preguntas.")
+    _, error = _o_404(rutina_planilla.guardar, tambo, tambos.nombre_de(tambo), id_, archivo.read(rutina_planilla.MAX_BYTES + 1))
+    return error or jsonify(_detalle(tambo, id_))
 
 
 @nucleo.app.post(f"{_RAIZ}/<int:id_>/cruzar")

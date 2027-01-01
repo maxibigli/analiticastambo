@@ -100,7 +100,7 @@
       <details class="est-tablas"><summary>Todo lo medido</summary>${medidas.length ? tablaPruebas(medidas) : ''}${x.pulsadores.length ? `<h4>Pulsadores</h4>${tablaPuls(x.pulsadores)}` : ''}${x.agua.length ? `<h4>Ordeño simulado con agua</h4>${tablaAgua(x.agua)}` : ''}
         ${x.medidores.length ? `<h4>Medidores de leche</h4>${tablaMed(x.medidores)}` : ''}${lav.length ? `<h4>Lavado</h4>${tablaPruebas(lav)}` : ''}</details>
       ${x.nota ? `<p style="white-space:pre-wrap">${escHtml(x.nota)}</p>` : ''}
-      <div class="chq-pie"><button type="button" class="secundario" data-est="editar">Corregir</button><button type="button" class="secundario" data-est="anular">${x.anulado_en ? 'Restaurar' : 'Anular'}</button><button type="button" class="secundario" data-est="eliminar">Eliminar…</button><span>Cargado el ${dia(x.cargado_en.slice(0, 10))} por ${escHtml(x.cargado_por || 'sin usuario')}.</span></div>`;
+      <div class="chq-pie"><button type="button" class="secundario" data-est="imprimir">Imprimir</button><button type="button" class="secundario" data-est="editar">Corregir</button><button type="button" class="secundario" data-est="anular">${x.anulado_en ? 'Restaurar' : 'Anular'}</button><button type="button" class="secundario" data-est="eliminar">Eliminar…</button><span>Cargado el ${dia(x.cargado_en.slice(0, 10))} por ${escHtml(x.cargado_por || 'sin usuario')}.</span></div>`;
   }
 
   // ------------------------------------------------------------------ la carga
@@ -211,6 +211,7 @@
     const q = b.dataset.est, x = lista.find(y => y.id === abierto);
     if (q === 'nuevo') abrirForm(null);
     else if (q === 'excel') $('est-archivo').click();
+    else if (q === 'imprimir') window.print();
     else if (q === 'editar') abrirForm(x);
     else if (q === 'cerrar') cerrar();
     else if (q === 'abrir') { abierto = Number(b.dataset.id); pintar(); }
@@ -226,10 +227,10 @@
   });
 
   // Uno o varios Excel: cada uno es un chequeo. El que falla no frena a los demás.
-  $('est-archivo').addEventListener('change', async e => {
-    const archivos = [...e.target.files], t = turno, mal = [];
-    e.target.value = '';
-    if (!archivos.length) return;
+  $('est-archivo').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; subir(fs); });
+  async function subir(archivos) {
+    const t = turno, mal = [];
+    if (!archivos.length || !lista) return;
     if (editando != null) { decir('Guardá o cancelá primero el chequeo que estás cargando a mano.'); return; }
     const ok = await confirmarTambo({ titulo: archivos.length > 1 ? `Cargar ${archivos.length} chequeos estáticos` : 'Cargar un chequeo estático', que: bajadasDelTambo(), boton: 'Cargar' });
     if (!ok || t !== turno) return;
@@ -244,8 +245,10 @@
     pintar();
     if (nuevos) { await window.cargarChequeo(); }          // el diagnóstico del VPR los tiene en cuenta
     decir([nuevos && (nuevos === 1 ? 'Se cargó un chequeo.' : `Se cargaron ${nuevos} chequeos.`), repetidos && (repetidos === 1 ? 'Uno ya estaba.' : `${repetidos} ya estaban.`), mal.length && `Con problemas: ${mal.join(' ')}`].filter(Boolean).join(' '));
-  });
+  }
 
+  window.subirEstaticos = subir;
+  window.estaticoAbierto = () => lista?.find(x => x.id === abierto) || null;
   window.graficosEstatico = graficos;          // los usa el informe para imprimir
   window.abrirEstatico = id => { if (!lista?.some(x => x.id === id)) return; if (editando == null) { abierto = id; pintar(); } caja.scrollIntoView({ block: 'start' }); };
   window.cargarEstatico = () => { if (editando == null) cargar(); };          // con la carga abierta no se pisa lo escrito

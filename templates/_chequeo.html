@@ -183,15 +183,18 @@
   <button type="button" class="secundario" id="chq-imprimir" hidden>Informe completo</button>
   <button type="button" id="chq-subir">Cargar archivo del VPR</button>
   <input type="file" id="chq-archivo" accept=".xml,text/xml" hidden>
+  <input type="file" id="chq-preguntas" accept=".xlsx" hidden>
 </div>
 <div class="lac-segment" id="chq-tabs" role="group" aria-label="Sección" style="margin-bottom:14px">
-  <button type="button" class="lac-segment__item" data-tab="chequeos" aria-pressed="true">Chequeos</button>
-  <button type="button" class="lac-segment__item" data-tab="evolucion" aria-pressed="false">Evolución</button>
+  <button type="button" class="lac-segment__item" data-tab="chequeos" aria-pressed="true">Dinámico</button>
+  <button type="button" class="lac-segment__item" data-tab="evolucion" aria-pressed="false">Evolución del dinámico</button>
+  <button type="button" class="lac-segment__item" data-tab="estatico" aria-pressed="false">Estático y lavado</button>
+  <button type="button" class="lac-segment__item" data-tab="evolucionE" aria-pressed="false">Evolución del estático</button>
 </div>
 <div id="chq-info" class="aviso" role="status" style="margin-bottom:10px"></div>
 <div id="chq-tab-chequeos">
 <div id="chq-vacio" class="chq-vacio" hidden>
-  <b>Todavía no hay chequeos de este tambo</b>
+  <b>Todavía no hay chequeos dinámicos de este tambo</b>
   <p>Cargá el archivo .xml que guarda el VPR al terminar la sesión. Queda guardado con sus curvas y se suma al histórico. También lo podés arrastrar hasta acá.</p>
 </div>
 <section class="rend-g" id="chq-historico" hidden>
@@ -201,9 +204,9 @@
   <div id="chq-grafico" class="chq-mini chq-uno"></div>
   <div class="rend-tabla" id="chq-lista"></div>
 </section>
-{% endraw %}{% include "_estatico.html" %}{% raw %}
 <div id="chq-detalle" hidden></div>
 </div>
+<div id="chq-tab-estatico" hidden>{% endraw %}{% include "_estatico.html" %}{% raw %}</div>
 <div id="chq-informe"></div>
 <dialog class="version-dialogo" id="chq-confirma" aria-labelledby="chq-confirma-t"><form>
   <h2 id="chq-confirma-t"></h2><p id="chq-confirma-que"></p>
@@ -228,15 +231,17 @@
   const vaca = m => enlaceRP(m.rp) || (m.rp ? escHtml(m.rp) : `medición ${Number(m.n)}`);
   const decir = t => { $('chq-info').textContent = t; };
 
-  // Las dos solapas. La de «Evolución» se vuelve a leer cada vez que se abre: en la otra se corrige y se anula.
+  // Las solapas: cada tipo de chequeo y su evolución, que comparte el lugar (`_chequeo_evolucion.html` dibuja una u otra). La evolución se vuelve a leer cada vez que se abre: en la otra se corrige y se anula.
   let solapa = 'chequeos';
-  const botones = () => { $('chq-imprimir').hidden = $('chq-corto').hidden = solapa !== 'chequeos' || !d; };
+  const botones = () => { $('chq-imprimir').hidden = $('chq-corto').hidden = solapa !== 'chequeos' || !d; $('chq-subir').hidden = solapa !== 'chequeos'; };
+  const evoDe = { evolucion: 'd', evolucionE: 'e' };
   function activar(tab) {
     solapa = tab;
     $('chq-tabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
-    for (const x of ['chequeos', 'evolucion']) $('chq-tab-' + x).hidden = x !== tab;
-    botones();
-    if (tab === 'evolucion') { decir(''); window.evolucionChequeo.cargar(); }
+    for (const x of ['chequeos', 'estatico']) $('chq-tab-' + x).hidden = x !== tab;
+    $('chq-tab-evolucion').hidden = !evoDe[tab];
+    botones(); decir('');
+    if (evoDe[tab]) window.evolucionChequeo.cargar(evoDe[tab]);
   }
   $('chq-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) activar(b.dataset.tab); });
   window.chq = { MEDIDAS, num, dia, pill, url };
@@ -486,6 +491,7 @@
       <div class="chq-rut">${x.grupos.map(g => `<div><h4>${escHtml(g.titulo)}</h4><div class="chq-tira">${tira(g)}</div></div>`).join('')}</div>
       ${no.length ? `<div class="rend-tabla">${impacto(x, no)}</div>` : x.contestadas ? '<p class="aviso">Ningún «no».</p>' : '<p class="aviso">Todavía no se contestó ninguna.</p>'}
       ${choca.map(q => `<p class="aviso"><b>${escHtml(q.corto)}:</b> se contestó ${q.r === 'si' ? 'que sí' : 'que no'}, pero lo medido dice otra cosa. ${escHtml(q.medido.texto)}</p>`).join('')}
+      <div class="chq-pie"><button type="button" class="secundario" data-preguntas>Cargar respuestas desde Excel</button><a href="${url(`/${d.id}/preguntas`)}" style="color:var(--accent)">Bajar la planilla de preguntas</a></div>
       <details class="chq-mas" data-k="rutina"><summary>${x.contestadas ? 'Ver y cambiar las respuestas' : 'Contestar las 23 preguntas'}</summary><form class="chq-rform" id="chq-rutina" autocomplete="off">
         ${x.grupos.map(g => `<h4 style="margin-top:16px">${escHtml(g.titulo)}</h4>${g.preguntas.map(q => { const y = b.resp[q.clave] || {}; return `<fieldset><legend>${q.clave} ${escHtml(q.pregunta)}</legend><div class="chq-op">${Object.entries(R).map(([v, t]) => `<label><input type="radio" name="q${q.clave}" value="${v}" ${y.r === v ? 'checked' : ''}>${t}</label>`).join('')}
           <input type="text" name="n${q.clave}" maxlength="300" placeholder="Observación" aria-label="Observación de ${q.clave}" value="${escHtml(y.nota || '')}"></div>${q.medido ? `<p class="chq-med ${q.choca ? 'choca' : ''}">${escHtml(q.medido.texto)}</p>` : ''}</fieldset>`; }).join('')}`).join('')}
@@ -731,7 +737,7 @@
       <section class="rend-g"><h3>Chequeo del ${dia(d.dia)} ${d.anulado_en ? '<span class="aviso">(anulado, no entra en el histórico)</span>' : pill(r.estado)}</h3>
         <p class="aviso" style="margin:0 0 12px">${n} mediciones, ${r.vacas} en los promedios: ${r.estados.ok} bien, ${r.estados.at} con atención y ${r.estados.mal} para corregir.${datos.length ? ` ${escHtml(datos.join(', '))}.` : ''}</p>
         <div class="chq-cifras">${MEDIDAS.map(([k, nom, u, lo, hi]) => `<div><b>${valor(k, p[k])}${p[k] == null ? '' : ' ' + u}</b><span>${nom}${lo != null ? `, de ${lo} a ${hi}` : hi != null ? `, hasta ${hi}` : ''}</span>${ant && ant.promedios[k] != null ? `<span>${valor(k, ant.promedios[k])} el ${dia(ant.dia)}</span>` : ''}</div>`).join('')}</div>
-        ${d.avisos.map(a => `<p class="aviso">${escHtml(a)}</p>`).join('')}${ayuda('datos', `<div class="rend-tabla" style="margin-top:8px">${datosTambo()}</div>`, 'Datos del tambo y la instalación')}</section>
+        ${d.avisos.map(a => `<p class="aviso">${escHtml(a)}</p>`).join('')}<p class="aviso">${d.estatico ? `El diagnóstico tiene en cuenta el estático del ${dia(d.estatico.dia)}. <button type="button" class="chq-link" data-estatico="${Number(d.estatico.id)}">Ver</button>` : 'No hay un chequeo estático cercano a este día para sumar al diagnóstico.'}</p>${ayuda('datos', `<div class="rend-tabla" style="margin-top:8px">${datosTambo()}</div>`, 'Datos del tambo y la instalación')}</section>
       ${trabajos()}${problemas()}
       <section class="rend-g"><h3>Qué encontró el VPR</h3>${r.hallazgos.map((h, n) => `<details class="chq-prob" data-k="h${n}"><summary>${pill(h.estado)} ${escHtml(h.titulo)}</summary><p>${escHtml(h.texto)}</p>${h.accion ? `<p class="aviso">${escHtml(h.accion)}</p>` : ''}</details>`).join('') || '<p class="aviso">Ninguna medición sirve para los promedios.</p>'}</section>
       ${cruceSala()}${diario()}${cruceUnidades()}${rutina()}${hecho()}
@@ -760,6 +766,16 @@
     if (f && d.trabajo) f.que.value = d.trabajo.que;
     botones();
     $('chq-detalle').hidden = false;
+  }
+
+  async function subirPreguntas(archivo) {
+    if (!archivo || !d) return;
+    const hay = d.rutina.datos;
+    if ((borrador || Object.keys(hay.resp).length || hay.extractores || hay.recomendaciones || hay.proximo) && !confirm(`El chequeo del ${dia(d.dia)} ya tiene respuestas. ¿Cambiarlas por las de la planilla?`)) return;
+    const t = turno, id = d.id, fd = new FormData();
+    fd.append('archivo', archivo); decir(`Cargando ${archivo.name}…`);
+    try { const r = await pedirJSON(url(`/${id}/preguntas`), { method: 'POST', body: fd }); if (t !== turno || d?.id !== id) return; d = r; borrador = null; pintar(); decir(`Respuestas cargadas: ${d.rutina.contestadas} de ${d.rutina.total} preguntas.`); }
+    catch (e) { if (t === turno) decir('No se cargaron las respuestas: ' + e.message); }
   }
 
   async function subir(archivo, igual, datos, pide) {
@@ -799,12 +815,14 @@
   $('chq-archivo').addEventListener('change', e => subir(e.target.files[0]));
   pag.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); pag.classList.add('chq-soltar'); } });
   pag.addEventListener('dragleave', e => { if (!pag.contains(e.relatedTarget)) pag.classList.remove('chq-soltar'); });
-  pag.addEventListener('drop', e => { e.preventDefault(); pag.classList.remove('chq-soltar'); subir(e.dataTransfer.files[0]); });
+  pag.addEventListener('drop', e => { e.preventDefault(); pag.classList.remove('chq-soltar'); const fs = [...e.dataTransfer.files]; if (solapa === 'estatico' && fs.some(f => /\.xlsx$/i.test(f.name))) window.subirEstaticos(fs); else subir(fs[0]); });
+  $('chq-preguntas').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; subirPreguntas(f); });
   pag.addEventListener('click', e => {
-    const b = e.target.closest('[data-abrir],[data-estatico],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular],[data-eliminar],[data-sin-trabajo]');
+    const b = e.target.closest('[data-abrir],[data-estatico],[data-preguntas],[data-buscar],[data-rp],[data-poner],[data-nota],[data-anular],[data-eliminar],[data-sin-trabajo]');
     if (!b) return;
     if (b.dataset.abrir) { if (solapa !== 'chequeos') { activar('chequeos'); $('chq-tabs').scrollIntoView({ block: 'start' }); } decir(''); ver(Number(b.dataset.abrir)); }
-    else if (b.dataset.estatico) { activar('chequeos'); decir(''); window.abrirEstatico(Number(b.dataset.estatico)); }
+    else if (b.dataset.estatico) { activar('estatico'); window.abrirEstatico(Number(b.dataset.estatico)); }
+    else if ('preguntas' in b.dataset) $('chq-preguntas').click();
     else if ('buscar' in b.dataset) buscar();
     else if ('eliminar' in b.dataset) eliminar();
     else if ('sinTrabajo' in b.dataset) cambiar({ trabajo: null });
@@ -847,15 +865,15 @@
   $('chq-imprimir').addEventListener('click', () => { corto = false; window.print(); });
   $('chq-corto').addEventListener('click', () => { corto = true; window.print(); });
   window.addEventListener('beforeprint', () => {
-    const evo = solapa === 'evolucion' ? window.evolucionChequeo.informe() : '';
-    if (!pag.offsetParent || antes || !(solapa === 'evolucion' ? evo : d)) return;
+    const est = solapa === 'estatico' ? window.estaticoAbierto() : null, otro = evoDe[solapa] ? window.evolucionChequeo.informe() : est ? informeEstatico(est) : '';
+    if (!pag.offsetParent || antes || !(solapa === 'chequeos' ? d : otro)) return;
     const raiz = document.documentElement;
     antes = { tema: raiz.getAttribute('data-theme'), estilo: document.createElement('style') };
     raiz.setAttribute('data-theme', 'light');
     document.body.classList.add('imprime-chq');
     antes.estilo.textContent = '@page { size: A4 portrait; margin: 13mm 12mm 14mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #5b6b7a; } }';
     document.head.appendChild(antes.estilo);
-    if (evo) $('chq-informe').innerHTML = `<div class="inf-cab"><div><h1>Evolución de los chequeos</h1><p>${escHtml(d?.info.tambo || '')}</p></div></div>${evo}`;
+    if (otro) $('chq-informe').innerHTML = `<div class="inf-cab"><div><h1>${{ evolucion: 'Evolución del chequeo dinámico', evolucionE: 'Evolución del chequeo estático', estatico: 'Chequeo estático, agua y lavado' }[solapa]}</h1><p>${escHtml(tambo?.nombre || '')}</p></div></div>${otro}`;
     else (corto ? informeCorto : informe)();
     corto = false;
     // En papel no se puede tocar: cada plegado se cambia por su contenido.
@@ -871,7 +889,7 @@
   });
 
   window.chequeoAbierto = () => d;
-  window.cargarChequeo = () => { cargar(); window.cargarEstatico(); if (solapa === 'evolucion') window.evolucionChequeo.cargar(); };
+  window.cargarChequeo = () => { cargar(); window.cargarEstatico(); if (evoDe[solapa]) window.evolucionChequeo.cargar(evoDe[solapa]); };
   window.olvidarChequeo = () => {       // cambió el tambo: lo que está a la vista es de otro
     window.olvidarEstatico();
     turno++; clearTimeout(reloj); lista = d = abierto = borrador = tambo = null; if ($('chq-confirma').open) $('chq-confirma').close(); buscadas = new Set(); decir('');

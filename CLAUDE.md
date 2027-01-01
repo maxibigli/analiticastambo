@@ -6206,4 +6206,6 @@ administradores). Diseño: `docs/superpowers/specs/2026-12-31-chequeo-de-maquina
   * **Solapa «Evolución»** (2.36; `_chequeo_evolucion.html`, `chequeo_maquina.evolucion`, `/api/chequeos/evolucion`): los chequeos sin anular, con el promedio y
     cada vaca. «Cambio claro» = la diferencia pasa dos errores estándar, con 5 vacas o más en los dos: es un corte propio, no una norma.
     Desde la 2.37 también los estáticos (`estatico.evolucion`), con sus casillas aparte: las fechas no coinciden. Cada control es una sola medición: se dice si pasó el límite, no «cambio claro».
+  * **Cuatro solapas** (2.42, pedido del tambo): dinámico, su evolución, estático y su evolución. Las dos evoluciones comparten plantilla (`parte`).
+  * **Las 23 preguntas desde un Excel** (`rutina_planilla.py`, `/api/chequeos/<id>/preguntas`): se reconocen por su texto; Excel convierte «1.10» en 1,1. Reemplaza lo contestado.
   * Pruebas: `tests/test_estatico.py`, `tests/test_chequeo_diagnostico.py` (fallas plantadas y una sala sana), `tests/test_chequeo_maquina.py`, `tests/test_chequeo_cruce.py` y `tests/test_probar_cruce_vpr.py`.

@@ -1,4 +1,4 @@
-{# Solapa «Evolución» de «Chequeo de máquina»: los chequeos del VPR y los estáticos comparados en el tiempo. Los promedios, los errores y los estados
+{# Las dos solapas de evolución de «Chequeo de máquina»: los chequeos del VPR y los estáticos comparados en el tiempo; `parte` dice cuál se ve. Los promedios, los errores y los estados
    los dan `chequeo_maquina.evolucion` y `estatico.evolucion`; acá se dibuja y se resta el último elegido contra el primero. Usa lo que deja `_chequeo.html` en `window.chq`. #}
 {% raw %}
 <style>
@@ -34,7 +34,7 @@
   const TODAS = [...MEDIDAS, ['kg', 'Leche por ordeño', 'kg', null, null], ['medio', 'Flujo medio', 'kg/min', null, null], ['pico', 'Flujo máximo', 'kg/min', null, null]];
   const DELPRO = ['kg', 'medio', 'pico'], CERO = ['bimodal', 'sobreordeno'], MIN_VACAS = 5, TRAZO = [['--accent', ''], ['--flujo', '7 4'], ['--text-primary', '2 4']];
   const chico = matchMedia('(max-width: 640px)');
-  let enPapel = false, turno = 0, datos = null, estaticos = [], afuera = new Set();          // `afuera`: «d12» un dinámico, «e3» un estático
+  let parte = 'd', enPapel = false, turno = 0, datos = null, estaticos = [], afuera = new Set();          // `afuera`: «d12» un dinámico, «e3» un estático
   const corta = iso => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`, dec = u => u === 's' || u === '%' ? 0 : 1, muestra = (v, u) => num(v, dec(u)), fijo = x => x.toFixed(1);
   const elegidos = () => datos.filter(c => !afuera.has('d' + c.id)), elegidosE = () => estaticos.filter(c => !afuera.has('e' + c.id));
   const COLOR = { ok: '--accent', at: '--warning', mal: '--critical' };
@@ -140,20 +140,21 @@
       ${resto.length ? `<details class="chq-ayuda" data-k="resto"><summary>Los demás controles en gráficos</summary><div class="evo-grafs">${resto.map(uno).join('')}</div></details>` : ''}`;
   }
   const casillas = (lista, letra) => `<div class="evo-elegir">${lista.map(c => `<label><input type="checkbox" data-evo="${letra}${c.id}" ${afuera.has(letra + c.id) ? '' : 'checked'}>${dia(c.dia)}</label>`).join('')}</div>`;
-  const PARTES = () => [['Dinámicos, con el VPR', 'd', datos, elegidos(), cuerpo], ['Estáticos, agua y lavado', 'e', estaticos, elegidosE(), cuerpoE]];
+  const PARTES = () => [['Dinámicos, con el VPR', 'd', datos, elegidos(), cuerpo], ['Estáticos, agua y lavado', 'e', estaticos, elegidosE(), cuerpoE]].filter(p => p[1] === parte);
   function pintar() {
     if (!datos) return;
     const partes = PARTES().filter(p => p[2].length), dibuja = partes.some(p => p[3].length > 1);
-    $('evo-info').textContent = partes.length ? '' : 'Todavía no hay chequeos de este tambo. Se cargan en la solapa «Chequeos».';
+    $('evo-info').textContent = partes.length ? '' : parte === 'd' ? 'Todavía no hay chequeos dinámicos de este tambo. Se cargan en la solapa «Dinámico».' : 'Todavía no hay chequeos estáticos de este tambo. Se cargan en la solapa «Estático y lavado».';
     if (!partes.length) { $('evo-cuerpo').innerHTML = ''; return; }
     const foco = document.activeElement?.dataset?.evo, abiertos = [...$('evo-cuerpo').querySelectorAll('details[open]')].map(x => x.dataset.k);
     $('evo-cuerpo').innerHTML = `<section class="rend-g"><div class="graf-cab" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between"><h3>Qué chequeos comparar</h3><button type="button" class="secundario" id="evo-imprimir" ${dibuja ? '' : 'hidden'}>Imprimir</button></div>
-      ${partes.map(([titulo, letra, todos, cs]) => `<h4 style="margin:12px 0 4px;font-size:14.5px">${titulo}</h4>${casillas(todos, letra)}${todos.length < 2 ? '<p class="aviso">Hay uno solo. Con el segundo se empiezan a ver las líneas.</p>' : cs.length < 2 ? '<p class="aviso">Elegí dos o más para compararlos.</p>' : ''}`).join('')}</section>${partes.map(([, , , cs, armar]) => cs.length > 1 ? armar(cs) : '').join('')}`;
+      ${partes.map(([, letra, todos, cs]) => `${casillas(todos, letra)}${todos.length < 2 ? '<p class="aviso">Hay uno solo. Con el segundo se empiezan a ver las líneas.</p>' : cs.length < 2 ? '<p class="aviso">Elegí dos o más para compararlos.</p>' : ''}`).join('')}</section>${partes.map(([, , , cs, armar]) => cs.length > 1 ? armar(cs) : '').join('')}`;
     if (foco) $('evo-cuerpo').querySelector(`[data-evo="${foco}"]`)?.focus();
     for (const x of $('evo-cuerpo').querySelectorAll('details')) x.open = abiertos.includes(x.dataset.k);
   }
-  async function cargar() {
+  async function cargar(cual = parte) {
     const t = ++turno;
+    if (cual !== parte) { parte = cual; pintar(); }
     if (!datos) $('evo-info').textContent = 'Leyendo los chequeos…';
     try { const r = await pedirJSON(url('/evolucion')); if (t !== turno) return; datos = r.chequeos; estaticos = r.estaticos.map(c => ({ ...c, estatico: true })); pintar(); }
     catch (e) { if (t === turno) $('evo-info').textContent = 'No se pudo leer la evolución: ' + e.message; }
